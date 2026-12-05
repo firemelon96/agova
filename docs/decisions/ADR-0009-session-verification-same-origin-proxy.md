@@ -10,8 +10,10 @@ ADR-0007 adopted Better Auth and required the Express API to verify the session 
 
 - Better Auth inside the API, backed by PostgreSQL.
 - `GET /api/v1/me` protected by a session check.
-- Sign-in, sign-up, account, and sign-out pages in the web app.
+- Sign-in, account, and sign-out pages in the web app. Sign-up is invite-only: an operator command creates accounts.
+- Rate limiting on the auth routes, enabled in every environment.
 - Integration tests against PostgreSQL, plus end-to-end runs through the built servers and the Docker images.
+- A security review (`security-reviewer` agent); its findings and their disposition are recorded below.
 
 This ADR records the mechanism the spike validated.
 
@@ -22,6 +24,10 @@ Facts the decision rests on, checked against Better Auth 1.7.29 documentation an
 - Cookies default to `HttpOnly` and `SameSite=Lax`. `Secure` is added when the base URL is https or `NODE_ENV=production`.
 - Origin/CSRF protection checks the `Origin` header against `baseURL` and `trustedOrigins`, and uses Fetch Metadata for cookie-less sign-in requests.
 - **Better Auth disables its origin and CSRF checks by default when it detects a test environment** (`skipOriginCheck: isTest()` in `create-context.mjs`). The spike's first test run let an untrusted-origin sign-in through because of this.
+- Rate limiting is enabled by default **only when `NODE_ENV=production`**. Storage defaults to in-process memory. Sign-in and sign-up have a built-in rule of 3 requests per 10 seconds per client IP and path.
+- The rate limiter takes the client IP from `X-Forwarded-For` (configurable with `advanced.ipAddress.ipAddressHeaders`). A single value is used as-is. A multi-value chain resolves to no IP unless `advanced.ipAddress.trustedProxies` is set, and then the chain is read from the right. In production, requests without a resolvable IP share one bucket; in development and test they fall back to `127.0.0.1`.
+- `emailAndPassword.disableSignUp` blocks the sign-up endpoint for server-side calls (`auth.api.signUpEmail`) as well as HTTP.
+- Next.js 16 does not expose the client IP to `proxy.ts`. Its rewrite proxy forwards a client-supplied `X-Forwarded-For` unchanged and only fills in the socket address when the header is absent (verified in the spike).
 - The JWT plugin documentation says it "is not meant as a replacement for the session". The bearer plugin is for clients that cannot use cookies, "use this cautiously".
 
 ## Decision drivers
@@ -97,6 +103,9 @@ Trade-offs:
 - **CORS:** not needed for browser auth. The API's `CORS_ALLOWED_ORIGINS` allowlist remains for future direct callers (for example the booking widget), never with wildcards.
 - **Server-side reads:** web server components call `API_INTERNAL_URL/api/v1/me` with the forwarded `cookie` header. The web app never parses or verifies tokens itself.
 - **Credentials:** email and password only for now. Email verification is off until an email provider is chosen.
+- **Sign-up: invite-only** (`emailAndPassword.disableSignUp: true`) until an email provider exists. An operator creates accounts with `pnpm --filter @agova/api user:create` (`node dist/create-user.js` in the image). It prints a generated 144-bit temporary password once and has no `--password` option. The command calls `createCredentialUser` in `packages/auth`, which mirrors Better Auth's sign-up through its internal adapter.
+- **Rate limiting:** `rateLimit.enabled: true` in every environment, `storage: 'memory'` (single API instance), defaults of 100 requests per 10 seconds plus Better Auth's stricter sign-in and sign-up rule.
+- **Client IP:** `advanced.ipAddress.ipAddressHeaders: ['x-forwarded-for']`, set explicitly. The app cannot tell a real value from a forged one. The edge reverse proxy must make the header trustworthy (production checklist).
 
 ### Local development origins
 
@@ -108,10 +117,34 @@ Trade-offs:
 
 - [ ] `BETTER_AUTH_URL` is the https public origin of the web app; `trustedOrigins` contains only that origin (no localhost).
 - [ ] `BETTER_AUTH_SECRET` is at least 32 random characters, stored in the deployment's secret store, and has a rotation procedure.
-- [ ] The API is not publicly reachable, or `advanced.ipAddress`/trusted-proxy settings are configured. Better Auth's rate limiter trusts `X-Forwarded-For`, which the web proxy sets.
+- [ ] `BETTER_AUTH_SECRET` is rejected at startup if it equals the `.env.example` placeholder (review M3).
+- [ ] The edge reverse proxy **overwrites** `X-Forwarded-For` with the connecting client's address (for example nginx `proxy_set_header X-Forwarded-For $remote_addr;`), never appends to a client-supplied value (review H1). If the chosen proxy can only append, set `advanced.ipAddress.trustedProxies` to the proxy addresses instead, and test that a forged value does not get its own bucket.
+- [ ] Only the edge proxy can reach the web app, and only the web app can reach the API (private network or `127.0.0.1`). Otherwise, clients bypass the edge and choose their own `X-Forwarded-For`.
 - [ ] Rate-limit storage is shared (database or secondary storage) if the API runs more than one instance; the default is in-memory.
+- [ ] Web security headers, including a Content Security Policy, are set on the Next.js app (review L3).
 - [ ] TLS terminates at the reverse proxy; HTTP redirects to HTTPS.
 - [ ] Email verification is enabled once an email provider is chosen.
+
+### Before specific features (security review backlog)
+
+- [ ] **Before the first state-changing `/api/v1` route:** add Origin/CSRF protection to `/api/v1` (Better Auth's check covers only `/api/auth/*`) and test it (review M4).
+- [ ] **Before relying on long sessions:** `requireSession` should forward the refreshed session cookie that `getSession` can return, so the daily refresh reaches the browser (review L2).
+- [ ] **Before email flows (verification, password reset):** redact query strings from request logs, because those links carry tokens (review L4).
+- [ ] **Soon after merge:** a change-password screen. Invited users currently keep their temporary password (Better Auth's `/change-password` endpoint exists).
+
+## Security review (2026-12-06)
+
+| Finding | Disposition |
+|---|---|
+| H1: rate-limit key spoofable through `X-Forwarded-For` | Partly fixed in the app: header pinned explicitly; tests show a forged entry in a chain gets no fresh bucket. The remaining fix is at the edge (production checklist). |
+| M1: rate limiting off outside production and untested | Fixed: enabled in every environment, with integration tests (429, per-IP buckets, forged chain). |
+| M2: open sign-up without email verification | Fixed: invite-only sign-up and an operator command (owner decision). |
+| M3: placeholder secret accepted | Deferred to the production checklist. |
+| M4: no Origin/CSRF check on `/api/v1` | Deferred: required before the first state-changing route. |
+| L1: path traversal through the proxy | Not reproduced (`%2e%2e` returns 404 from Next.js; `..%2f` stays encoded under `/api/v1`). |
+| L2: refreshed session cookie not forwarded | Deferred (backlog above). |
+| L3: no web security headers or CSP | Deferred to the production checklist. |
+| L4: query strings in request logs | Deferred: required before email flows. |
 
 ## Consequences
 
@@ -131,7 +164,10 @@ Trade-offs:
 ### Risks
 
 - **Better Auth's test-environment default** silently disables origin/CSRF checks. Mitigation: `disableOriginCheck: false` is set explicitly, and integration tests assert 403 for untrusted origins and cross-site navigation.
-- **`X-Forwarded-For` spoofing** if the API is directly reachable. Mitigation: the production checklist above.
+- **`X-Forwarded-For` spoofing** lets an attacker rotate rate-limit buckets if the edge proxy does not overwrite the header or the web app or API is reachable directly. Mitigation: the production checklist above.
+- **Shared fallback bucket.** If no client IP can be resolved in production (for example an appending edge without `trustedProxies`), all clients share one sign-in bucket of 3 requests per 10 seconds, and anyone can lock everyone out. Mitigation: the edge configuration in the checklist, verified before launch.
+- **`createCredentialUser` uses Better Auth's internal adapter**, not a public API. An upgrade could change it silently. Mitigation: exact version pin; integration tests sign in with an account it created; re-check it against Better Auth's sign-up route on upgrade. Better Auth's admin plugin would be the public alternative, but it adds roles to the user table, which waits for PD-010.
+- **Temporary passwords** are handed over out of band and stay valid until changed. Mitigation: a change-password screen soon after merge; the command prints the password only once and never logs it.
 - **The `auth generate` CLI overwrites `schema.prisma`.** Mitigation: a header comment instructs generating into a scratch file and merging by hand.
 - **Library upgrades** may change defaults. Mitigation: exact version pins, and the integration tests cover the security-relevant behaviour.
 
@@ -140,7 +176,8 @@ Trade-offs:
 - [ ] Owner review: accept or revise this ADR, then merge the spike branch.
 - [ ] Decide organization roles (PD-010) before the membership and organization schema (ADR-0002). Evaluate Better Auth's organization plugin against our tenancy rules at that point.
 - [ ] Add Playwright end-to-end tests for sign-in, account, and sign-out when Playwright is introduced.
-- [ ] Choose an email provider; then enable email verification and password reset.
+- [ ] Choose an email provider; then enable email verification and password reset, and decide whether to reopen public sign-up.
+- [ ] Add a change-password screen for invited users.
 - [ ] Revisit the session lifetime (7 days, refreshed daily) with pilot businesses.
 
 ## References
@@ -148,5 +185,5 @@ Trade-offs:
 - ADR-0007 (Better Auth with an explicit API session-verification boundary)
 - ADR-0001, ADR-0002, ADR-0003
 - SAD v1.1 §8.1, §13.3 (`docs/architecture/SAD.md`)
-- Spike code: `packages/auth`, `apps/api/src/auth/session.ts`, `apps/api/test/integration/auth.test.ts`, `apps/web/src/proxy.ts`
-- Better Auth docs: Express integration, cookies, session management, security reference
+- Spike code: `packages/auth` (`index.ts`, `create-user.ts`), `apps/api/src/auth/session.ts`, `apps/api/src/cli/create-user.ts`, `apps/api/test/integration/{auth,rate-limit,create-user}.test.ts`, `apps/web/src/proxy.ts`
+- Better Auth docs: Express integration, cookies, session management, rate limiting, security reference

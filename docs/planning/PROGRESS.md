@@ -51,24 +51,25 @@ Update this file only when meaningful project progress occurs.
 
 ## ADR-0007 spike status (branch `spike/adr-0007-session-verification`, 2026-12-06)
 
-Done (4 commits on the branch):
+Done (commits on the branch):
 - `packages/auth` (Better Auth 1.7.29, Prisma adapter, email/password, telemetry off, origin checks forced on).
 - First migration `auth_core` (user, session, account, verification; timestamptz), applied to the local DB only.
 - API: Better Auth mounted at `/api/auth/*splat`; `requireSession` (DB lookup per request); `GET /api/v1/me`; env `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`.
 - Web: `src/proxy.ts` rewrites `/api/auth/*` and `/api/v1/*` to the API at runtime; `/sign-in`, `/account`, sign-out.
 - ADR-0009 (Proposed): same-origin proxy design, cookie/CORS/CSRF posture, local origins, production checklist.
 - Security review completed (security-reviewer agent). H1 confirmed by test; L1 (path traversal) did not reproduce.
+- H1 + M1: rate limiting enabled in every environment (memory storage), client IP header pinned to `X-Forwarded-For`; tests for 429, per-IP buckets, and a forged chain. The remaining H1 fix is at the edge (ADR-0009 checklist).
+- Invite-only sign-up: `disableSignUp: true`; `createCredentialUser` in `packages/auth`; operator command `pnpm --filter @agova/api user:create` (`node dist/create-user.js` in the image); sign-up toggle removed from `/sign-in`.
+- ADR-0009 updated with the review table, the invite-only decision, the edge requirements, and the deferred findings.
 
 Owner decisions on the review (2026-12-06):
 - Fix on the branch before merging: H1 (rate-limit IP spoofing via `X-Forwarded-For`) and M1 (rate limiting off outside production, untested).
 - Sign-up becomes **invite-only** until an email provider exists (M2). Better Auth `disableSignUp` also blocks server-side sign-up, so operator account creation must use `auth.$context` (`internalAdapter.createUser` + `linkAccount` with `providerId: 'credential'`, as Better Auth's own sign-up does).
 - Defer to the ADR-0009 checklist / Phase 2 backlog: M3 (reject the placeholder secret), M4 (Origin/CSRF middleware for `/api/v1` write routes, before the first one), L2 (refreshed session cookie not forwarded by `requireSession`), L3 (web security headers / CSP), L4 (redact query strings from logs before email flows).
 
-Remaining spike work:
-1. H1 + M1: enable rate limiting explicitly (`rateLimit.enabled: true`, memory storage for a single instance) with tests; set `advanced.ipAddress` explicitly. The real H1 fix is at the edge: the reverse proxy must overwrite (not append) `X-Forwarded-For`. Next.js forwards a client-supplied value unchanged and Better Auth 1.7.29 returns no IP for a multi-value chain unless `trustedProxies` is set.
-2. Invite-only: `disableSignUp: true`; operator command to create an account (generated temporary password shown once); remove the sign-up toggle from `/sign-in`; tests.
-3. Update ADR-0009 with the review's checklist additions, the invite-only decision, and the deferred findings.
-4. Owner: accept or revise ADR-0009, then merge the branch.
+Remaining:
+1. Owner: accept or revise ADR-0009, then merge the branch.
+2. Soon after merge: a change-password screen (invited users keep their temporary password until then).
 
 ## Phase 1 exit check (2026-12-05)
 
@@ -95,7 +96,7 @@ Remaining spike work:
 
 ## Next recommended task
 
-1. Finish the ADR-0007 spike's remaining work (see "ADR-0007 spike status" above), then owner review of ADR-0009 and merge.
+1. Owner review of ADR-0009, then merge the spike branch (see "ADR-0007 spike status" above). Then the change-password screen.
 2. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
 3. Decide whether the rest of Phase 2 (organizations, memberships, roles) may start before Phase 0 exits. PD-010 (roles) is needed before the membership schema.
 4. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
