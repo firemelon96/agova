@@ -1,3 +1,9 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+
+# pnpm 10 blocks dependency install scripts by default. Allow only those that are required:
+# Prisma downloads its engine binaries (used by migrate) in postinstall.
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - prisma

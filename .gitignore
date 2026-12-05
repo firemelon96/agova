@@ -12,3 +12,6 @@ dist/
 .next/
 coverage/
 *.tsbuildinfo
+
+# Generated Prisma client
+packages/db/src/generated/

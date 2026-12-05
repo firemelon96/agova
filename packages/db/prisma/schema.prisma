@@ -1,0 +1,11 @@
+// AGOVA database schema. The connection URL is configured in prisma.config.ts.
+// Phase 1 defines no models; tenant models start in Phase 2 (ADR-0002).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}

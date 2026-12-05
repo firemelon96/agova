@@ -12,7 +12,12 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:integration": "turbo run test:integration",
+    "db:up": "docker compose up -d --wait db",
+    "db:stop": "docker compose stop db",
+    "db:generate": "turbo run db:generate",
+    "db:migrate": "pnpm --filter @agova/db db:migrate"
   },
   "devDependencies": {
     "prettier": "3.10.2",
