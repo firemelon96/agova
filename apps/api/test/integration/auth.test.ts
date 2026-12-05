@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { errorResponseSchema, meResponseSchema } from '@agova/validation';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildTestApp, WEB_ORIGIN } from '../helpers';
+import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
 
 // Session verification against real PostgreSQL (ADR-0007, ADR-0009).
@@ -24,6 +24,7 @@ function sessionCookieFrom(setCookie: string[] | string | undefined): string {
 beforeAll(async () => {
   const res = await request(app)
     .post('/api/auth/sign-up/email')
+    .set('x-forwarded-for', nextClientIp())
     .set('origin', WEB_ORIGIN)
     .send({ email, password, name: 'Spike User' });
   expect(res.status).toBe(200);
@@ -39,6 +40,7 @@ describe('session cookie', () => {
   it('is HttpOnly and SameSite=Lax (Secure is added only in production / https)', async () => {
     const res = await request(app)
       .post('/api/auth/sign-in/email')
+      .set('x-forwarded-for', nextClientIp())
       .set('origin', WEB_ORIGIN)
       .send({ email, password });
     expect(res.status).toBe(200);
@@ -80,6 +82,7 @@ describe('origin checks', () => {
   it('rejects sign-in from an untrusted origin without setting a cookie', async () => {
     const res = await request(app)
       .post('/api/auth/sign-in/email')
+      .set('x-forwarded-for', nextClientIp())
       .set('origin', 'https://evil.example')
       .send({ email, password });
     expect(res.status).toBe(403);
@@ -99,6 +102,7 @@ describe('origin checks', () => {
   it('rejects a cross-site navigation login (Fetch Metadata)', async () => {
     const res = await request(app)
       .post('/api/auth/sign-in/email')
+      .set('x-forwarded-for', nextClientIp())
       .set('sec-fetch-site', 'cross-site')
       .set('sec-fetch-mode', 'navigate')
       .send({ email, password });
@@ -110,6 +114,7 @@ describe('sign-out', () => {
   it('revokes the session immediately', async () => {
     const signIn = await request(app)
       .post('/api/auth/sign-in/email')
+      .set('x-forwarded-for', nextClientIp())
       .set('origin', WEB_ORIGIN)
       .send({ email, password });
     const cookie = sessionCookieFrom(signIn.headers['set-cookie']);

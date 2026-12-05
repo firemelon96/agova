@@ -7,6 +7,18 @@ import { createLogger } from '../src/logger';
 export const WEB_ORIGIN = 'http://localhost:3000';
 export const TEST_SECRET = 'test-only-secret-at-least-32-characters-long';
 
+let lastClientOctet = 0;
+
+/**
+ * A distinct client IP (documentation range 203.0.113.0/24) for each call. Sent as
+ * X-Forwarded-For so tests do not share Better Auth's per-IP rate-limit buckets.
+ */
+export function nextClientIp(): string {
+  lastClientOctet += 1;
+  if (lastClientOctet > 254) throw new Error('nextClientIp: out of test addresses');
+  return `203.0.113.${lastClientOctet}`;
+}
+
 /** A Prisma client that is never queried; unit tests do not touch the database. */
 export function unusedDbClient(): PrismaClient {
   return createDbClient('postgresql://unit-tests@127.0.0.1:1/never-connected');

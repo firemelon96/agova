@@ -32,11 +32,30 @@ export function createAuth({ db, secret, baseURL, trustedOrigins }: AuthOptions)
       requireEmailVerification: false,
     },
     telemetry: { enabled: false },
+    rateLimit: {
+      // Better Auth enables rate limiting only when NODE_ENV=production by default. Keep it on
+      // everywhere so tests exercise it. Sign-in and sign-up have a built-in stricter rule
+      // (3 requests per 10 seconds per client IP and path).
+      enabled: true,
+      // In-process memory is correct only while the API runs as a single instance. Use shared
+      // storage before scaling out (ADR-0009 production checklist).
+      storage: 'memory',
+      window: 10,
+      max: 100,
+    },
     advanced: {
       // Better Auth disables its origin and CSRF checks by default when it detects a test
       // environment (NODE_ENV=test). Keep them on everywhere so tests exercise production
       // behaviour.
       disableOriginCheck: false,
+      ipAddress: {
+        // The rate limiter keys requests by the client IP in X-Forwarded-For. A single value is
+        // used as-is; a multi-value chain resolves to no IP (one shared bucket). Neither the web
+        // proxy nor the API can tell a real value from a forged one, so in production the edge
+        // reverse proxy must overwrite this header with the connecting client's address
+        // (ADR-0009 production checklist).
+        ipAddressHeaders: ['x-forwarded-for'],
+      },
     },
   });
 }
