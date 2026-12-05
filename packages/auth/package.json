@@ -1,0 +1,25 @@
+{
+  "name": "@agova/auth",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "auth:generate": "auth generate --config src/schema-config.ts --output ../db/prisma/schema.prisma --yes"
+  },
+  "dependencies": {
+    "better-auth": "1.7.29"
+  },
+  "devDependencies": {
+    "@agova/config": "workspace:*",
+    "@agova/db": "workspace:*",
+    "@types/node": "22.20.7",
+    "auth": "1.7.29",
+    "eslint": "9.39.5",
+    "typescript": "6.0.3"
+  }
+}
