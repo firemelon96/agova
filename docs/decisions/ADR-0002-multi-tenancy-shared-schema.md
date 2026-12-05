@@ -1,6 +1,6 @@
 # ADR-0002: Multi-tenancy with a shared PostgreSQL schema and organization-scoped records
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Decision owner: Product owner
 
@@ -34,7 +34,7 @@ Trade-offs: highest cost and operational burden; impractical at early SMB scale.
 
 ## Decision
 
-**Proposed, not yet accepted:** Option A. All tenants share one PostgreSQL database and schema. The rules:
+**Accepted (2026-12-05):** Option A. All tenants share one PostgreSQL database and schema. The rules:
 
 - Every tenant-owned record has an `organizationId`, directly or through a strictly enforced parent relationship.
 - The API derives organization access from the authenticated user's membership and never trusts a client-supplied `organizationId` alone.

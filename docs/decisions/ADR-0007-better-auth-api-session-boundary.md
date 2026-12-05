@@ -1,6 +1,6 @@
 # ADR-0007: Better Auth with an explicit API session-verification boundary
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Decision owner: Product owner
 
@@ -43,7 +43,7 @@ Which mechanism Better Auth supports cleanly, and how, must be verified against 
 
 ## Decision
 
-**Proposed, not yet accepted:** adopt Better Auth (Option A) as the authentication framework. The Express API independently verifies the session or credential on every protected request and derives organization membership server-side. The verification mechanism (options 1–3 above) stays open until a Phase 2 spike documents the choice, then this ADR is updated or followed by a new one.
+**Accepted (2026-12-05):** adopt Better Auth (Option A) as the authentication framework. The Express API independently verifies the session or credential on every protected request and derives organization membership server-side. The verification mechanism (options 1–3 above) stays open until a Phase 2 spike documents the choice, then this ADR is updated or followed by a new one.
 
 ## Consequences
 

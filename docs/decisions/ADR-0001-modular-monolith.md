@@ -1,6 +1,6 @@
 # ADR-0001: Modular monolith application architecture
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Decision owner: Product owner
 
@@ -41,7 +41,7 @@ Trade-offs: business rules leak into UI; no authoritative API boundary for the w
 
 ## Decision
 
-**Proposed, not yet accepted:** Option A, a modular monolith in a pnpm + Turborepo monorepo. Web, API, and worker run as separate processes built from the same repository. The Express API is the authoritative business-logic and data-access boundary. No microservices for the MVP.
+**Accepted (2026-12-05):** Option A, a modular monolith in a pnpm + Turborepo monorepo. Web, API, and worker run as separate processes built from the same repository. The Express API is the authoritative business-logic and data-access boundary. No microservices for the MVP.
 
 ## Consequences
 

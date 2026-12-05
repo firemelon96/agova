@@ -1,6 +1,6 @@
 # ADR-0003: Express REST API with shared Zod schemas as the API contract
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Decision owner: Product owner
 
@@ -36,7 +36,7 @@ Trade-offs: departs from the approved REST direction; less suited to a public wi
 
 ## Decision
 
-**Proposed, not yet accepted** (it reflects a product-owner direction recorded in SAD v1.1): Option A. The API is REST with versioned routes (`/api/v1/...`). Request, response, and error schemas live as shared Zod schemas in `packages/validation`, which the API and its clients import. OpenAPI and Orval are deferred. A later ADR may adopt them, for example if external integrators need a published contract. If that happens, the spec should be generated from the Zod schemas so there is still one source of truth.
+**Accepted (2026-12-05)** (formalizes the product-owner direction recorded in SAD v1.1): Option A. The API is REST with versioned routes (`/api/v1/...`). Request, response, and error schemas live as shared Zod schemas in `packages/validation`, which the API and its clients import. OpenAPI and Orval are deferred. A later ADR may adopt them, for example if external integrators need a published contract. If that happens, the spec should be generated from the Zod schemas so there is still one source of truth.
 
 ## Consequences
 
