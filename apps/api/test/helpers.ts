@@ -1,6 +1,7 @@
 import { Writable } from 'node:stream';
 import { createAuth } from '@agova/auth';
 import { createDbClient, type PrismaClient } from '@agova/db';
+import { createMemorySender, type EmailSender } from '@agova/notifications';
 import { createApp } from '../src/app';
 import { createLogger } from '../src/logger';
 
@@ -27,10 +28,16 @@ export function unusedDbClient(): PrismaClient {
 interface BuildAppOptions {
   db?: PrismaClient;
   checkDatabase?: () => Promise<void>;
+  /** Defaults to an in-memory sender, returned as `emails`. */
+  emailSender?: EmailSender;
 }
 
 /** Builds the app with captured log output, mirroring server.ts wiring. */
-export function buildTestApp({ db = unusedDbClient(), checkDatabase }: BuildAppOptions = {}) {
+export function buildTestApp({
+  db = unusedDbClient(),
+  checkDatabase,
+  emailSender,
+}: BuildAppOptions = {}) {
   const lines: string[] = [];
   const destination = new Writable({
     write(chunk: Buffer, _encoding, callback) {
@@ -38,11 +45,15 @@ export function buildTestApp({ db = unusedDbClient(), checkDatabase }: BuildAppO
       callback();
     },
   });
+  const emails = createMemorySender();
+  const emailErrors: { error: unknown; kind: string }[] = [];
   const auth = createAuth({
     db,
     secret: TEST_SECRET,
     baseURL: WEB_ORIGIN,
     trustedOrigins: [WEB_ORIGIN],
+    emailSender: emailSender ?? emails,
+    onEmailError: (error, kind) => emailErrors.push({ error, kind }),
   });
   const app = createApp({
     env: { CORS_ALLOWED_ORIGINS: [WEB_ORIGIN] },
@@ -50,5 +61,5 @@ export function buildTestApp({ db = unusedDbClient(), checkDatabase }: BuildAppO
     auth,
     checkDatabase: checkDatabase ?? (() => Promise.resolve()),
   });
-  return { app, auth, logs: () => lines.join('') };
+  return { app, auth, emails, emailErrors, logs: () => lines.join('') };
 }

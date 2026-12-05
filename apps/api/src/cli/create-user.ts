@@ -5,6 +5,7 @@
 //   Container:  docker compose exec api node dist/create-user.js --email ... --name ...
 import { createAuth, createCredentialUser, UserAlreadyExistsError } from '@agova/auth';
 import { createDbClient } from '@agova/db';
+import { createEmailSender } from '../email';
 import { EnvError, parseEnv } from '../env';
 import {
   CreateUserArgsError,
@@ -33,6 +34,8 @@ async function main(): Promise<number> {
       secret: env.BETTER_AUTH_SECRET,
       baseURL: env.BETTER_AUTH_URL,
       trustedOrigins: [env.BETTER_AUTH_URL],
+      emailSender: createEmailSender(env),
+      onEmailError: () => console.error('An account email failed to send.'),
     });
     const password = generateTemporaryPassword();
     const user = await createCredentialUser(auth, { ...args, password });

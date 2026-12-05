@@ -2,6 +2,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getServerEnv } from '../../env';
 import { getCurrentUser } from '../../lib/current-user';
+import { ChangePasswordForm } from './change-password-form';
 import { SignOutButton } from './sign-out-button';
 
 export const metadata = { title: 'Account · AGOVA' };
@@ -33,6 +34,7 @@ export default async function AccountPage() {
         <dd data-testid="account-email">{current.user.email}</dd>
       </dl>
       <SignOutButton />
+      <ChangePasswordForm />
     </main>
   );
 }

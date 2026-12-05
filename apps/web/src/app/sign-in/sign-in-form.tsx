@@ -2,20 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-
-/** Reads Better Auth's error message without trusting the response shape. */
-async function errorMessage(res: Response): Promise<string> {
-  try {
-    const body: unknown = await res.json();
-    if (typeof body === 'object' && body !== null && 'message' in body) {
-      const { message } = body;
-      if (typeof message === 'string' && message.length > 0) return message;
-    }
-  } catch {
-    // Fall through to the generic message.
-  }
-  return 'Something went wrong. Please try again.';
-}
+import { authErrorMessage, postAuth } from '../../lib/auth-errors';
 
 export function SignInForm() {
   const router = useRouter();
@@ -30,14 +17,9 @@ export function SignInForm() {
     setPending(true);
     setError(null);
     try {
-      // Same-origin: proxied to the API by src/proxy.ts (ADR-0009).
-      const res = await fetch('/api/auth/sign-in/email', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      const res = await postAuth('sign-in/email', payload);
       if (!res.ok) {
-        setError(await errorMessage(res));
+        setError(await authErrorMessage(res));
         return;
       }
       router.push('/account');

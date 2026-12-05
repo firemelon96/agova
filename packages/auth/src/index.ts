@@ -1,6 +1,11 @@
 import type { PrismaClient } from '@agova/db';
+import type { EmailSender } from '@agova/notifications';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { passwordResetEmail, RESET_PASSWORD_TOKEN_TTL_SECONDS } from './emails';
+
+/** Which account email failed to send. */
+export type AuthEmailKind = 'password-reset';
 
 export interface AuthOptions {
   db: PrismaClient;
@@ -14,13 +19,27 @@ export interface AuthOptions {
   baseURL: string;
   /** Origins allowed to make state-changing auth requests (CSRF/origin check). */
   trustedOrigins: string[];
+  /** Sends account email (ADR-0010). Required, so a missing sender fails loudly. */
+  emailSender: EmailSender;
+  /**
+   * Called when an account email fails to send. Sending does not block the request, so this is
+   * the only place a failure surfaces. The error never contains the link or token.
+   */
+  onEmailError: (error: unknown, kind: AuthEmailKind) => void;
 }
 
 /**
  * Creates the Better Auth instance. It runs only inside the API, which verifies sessions against
  * PostgreSQL on every request (ADR-0007, ADR-0009).
  */
-export function createAuth({ db, secret, baseURL, trustedOrigins }: AuthOptions) {
+export function createAuth({
+  db,
+  secret,
+  baseURL,
+  trustedOrigins,
+  emailSender,
+  onEmailError,
+}: AuthOptions) {
   return betterAuth({
     database: prismaAdapter(db, { provider: 'postgresql' }),
     secret,
@@ -31,8 +50,20 @@ export function createAuth({ db, secret, baseURL, trustedOrigins }: AuthOptions)
       // Invite-only until an email provider exists: accounts are created by an operator
       // (createCredentialUser). This also blocks Better Auth's server-side sign-up endpoint.
       disableSignUp: true,
-      // No email provider yet; verification is enabled once one is chosen.
+      // Email verification is ADR-0010 slice 4.
       requireEmailVerification: false,
+      // Password reset (ADR-0010). Single-use links, valid for 1 hour.
+      resetPasswordTokenExpiresIn: RESET_PASSWORD_TOKEN_TTL_SECONDS,
+      // A reset signs the user out on every device.
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: ({ user, url }) => {
+        // Not awaited: the response time must not depend on the email provider, and Better Auth
+        // already answers unknown emails the same way (ADR-0010).
+        void emailSender
+          .send(passwordResetEmail(user.email, url))
+          .catch((error: unknown) => onEmailError(error, 'password-reset'));
+        return Promise.resolve();
+      },
     },
     telemetry: { enabled: false },
     rateLimit: {
@@ -72,3 +103,4 @@ export {
   type CreatedUser,
   type NewCredentialUser,
 } from './create-user';
+export { passwordResetEmail, RESET_PASSWORD_TOKEN_TTL_SECONDS } from './emails';

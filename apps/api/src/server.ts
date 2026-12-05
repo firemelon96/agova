@@ -1,6 +1,7 @@
 import { createAuth } from '@agova/auth';
 import { createDbClient } from '@agova/db';
 import { createApp } from './app';
+import { createEmailSender } from './email';
 import { EnvError, parseEnv, type Env } from './env';
 import { createLogger } from './logger';
 
@@ -20,6 +21,14 @@ const auth = createAuth({
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
   trustedOrigins: [env.BETTER_AUTH_URL],
+  emailSender: createEmailSender(env),
+  // EmailSendError messages carry only the provider status, never the link or recipient.
+  onEmailError: (err, kind) => {
+    logger.error(
+      { kind, error: err instanceof Error ? err.message : 'unknown error' },
+      'Account email failed to send',
+    );
+  },
 });
 
 const app = createApp({

@@ -61,7 +61,7 @@ pnpm --filter @agova/api user:create --email person@example.com --name "Person N
 # In the container stack: docker compose exec api node dist/create-user.js --email ... --name ...
 ```
 
-Then sign in at http://localhost:3000/sign-in. There is no change-password screen yet.
+Then sign in at http://localhost:3000/sign-in. Users can change their password on `/account`, and reset a forgotten one from the sign-in page. Reset emails go to `apps/api/.outbox/` locally unless `EMAIL_TRANSPORT=resend`.
 
 ### Environment variables
 

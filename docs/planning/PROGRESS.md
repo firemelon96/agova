@@ -21,6 +21,8 @@ Update this file only when meaningful project progress occurs.
 - Canonical roadmap: phases 0–8 in IMPLEMENTATION_ROADMAP.md (2026-12-05).
 - ADR-0001, 0002, 0003, 0007 accepted (2026-12-05).
 - ADR-0009 accepted (2026-12-06): Better Auth in the API, reached through a same-origin proxy in the web app; invite-only sign-up until an email provider exists.
+- ADR-0010 slice 1 done (2026-12-06): `packages/notifications` (Resend, memory, outbox), email settings, `email:test` command (owner's test email arrived), request-log redaction of tokens (L4).
+- ADR-0010 slice 2 done (2026-12-06): password reset (`/forgot-password`, `/reset-password`, sessions revoked on reset) and change password on `/account`.
 - Email provider: Resend, sending from `mail.palawanwebsolution.com`, a temporary subdomain the owner has configured; AGOVA's own domain will replace it (owner decision, 2026-12-06).
 - ADR-0010 (account lifecycle) accepted (2026-12-06). Owner decisions: email invitations instead of temporary passwords, and invite-only sign-up for the pilot (2026-12-06).
 - Stay on ESLint 9 until the eslint-config-next plugins support ESLint 10, even though ESLint 9 is end-of-life (owner decision, 2026-12-05).
@@ -71,7 +73,7 @@ Owner decisions on the review (2026-12-06):
 - Defer to the ADR-0009 checklist / Phase 2 backlog: M3 (reject the placeholder secret), M4 (Origin/CSRF middleware for `/api/v1` write routes, before the first one), L2 (refreshed session cookie not forwarded by `requireSession`), L3 (web security headers / CSP), L4 (redact query strings from logs before email flows).
 
 Remaining:
-1. Soon: a change-password screen (invited users keep their temporary password until then).
+1. Done in ADR-0010 slice 2: a change-password screen.
 
 ## Phase 1 exit check (2026-12-05)
 
@@ -98,7 +100,7 @@ Remaining:
 
 ## Next recommended task
 
-1. Implement ADR-0010 in slices, starting with slice 1: `packages/notifications` (Resend adapter) and log redaction (L4). Later: buy AGOVA's own domain and move sending to it.
+1. ADR-0010 slice 3: email invitations replacing temporary passwords, then slice 4: email verification. Later: buy AGOVA's own domain and move sending to it.
 2. After ADR-0010's slices, draft ADR-0011 (OAuth sign-in).
 3. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
 4. Decide whether the rest of Phase 2 (organizations, memberships, roles) may start before Phase 0 exits. PD-010 (roles) is needed before the membership schema.

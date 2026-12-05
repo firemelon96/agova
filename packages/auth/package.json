@@ -9,9 +9,11 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "auth:generate": "auth generate --config src/schema-config.ts --output ../db/prisma/schema.prisma --yes"
   },
   "dependencies": {
+    "@agova/notifications": "workspace:*",
     "better-auth": "1.7.29"
   },
   "devDependencies": {
@@ -20,6 +22,7 @@
     "@types/node": "22.20.7",
     "auth": "1.7.29",
     "eslint": "9.39.5",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   }
 }

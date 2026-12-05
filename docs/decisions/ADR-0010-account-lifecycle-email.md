@@ -167,6 +167,7 @@ The rest of this section is the accepted design.
   - moving to the paid plan before a wider pilot.
 - **Spoofable rate-limit IP:** the per-IP limit depends on the edge proxy overwriting `X-Forwarded-For` (ADR-0009 production checklist).
 - **Tokens in logs:** if the redaction above regresses, tokens leak. Mitigation: the integration test that scans logs for captured tokens.
+- **Known gap: Next.js proxy errors.** When the API is unreachable, Next.js prints `Failed to proxy <full URL>` to the web server's output, including a reset token in the path. There is no setting for this message. The exposure needs an API outage while a link is being opened; the token is single-use and expires within an hour. Revisit if web logs are shipped to a third party. (`next dev` request logging is configured to skip token URLs.)
 - **Delivery to spam:** a new domain has no sending reputation. Mitigations:
   - SPF, DKIM, and DMARC;
   - plain, short templates;
