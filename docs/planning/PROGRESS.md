@@ -33,7 +33,10 @@ Phase 0 — Product validation and decisions.
 - Initial Product Development Plan and SAD v1.0 drafted.
 - Repository initialized with the Claude Code starter kit (2026-12-05).
 - SAD converted to Markdown (`docs/architecture/SAD.md`) and document conflicts resolved (2026-12-05).
+- ADR-0001, 0002, 0003, 0007 drafted as Proposed (2026-12-05); awaiting owner review.
 
 ## Next recommended task
 
-Validate the product decisions with real target businesses, then approve the MVP scope before scaffolding the repository.
+1. Owner reviews and accepts or revises ADR-0001, 0002, 0003, 0007 (`docs/decisions/`).
+2. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
+3. Owner decides whether Phase 1 (repository foundation) may start before Phase 0 exits. If yes, the next task is `/plan-feature` for the monorepo skeleton.
