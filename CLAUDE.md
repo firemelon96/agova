@@ -25,6 +25,7 @@ Proposed stack:
 - TypeScript, strict mode.
 - Next.js App Router for dashboard and hosted public booking pages.
 - Express REST API as the authoritative business-logic and data-access boundary.
+- Shared Zod schemas in `packages/validation` as the API contract; OpenAPI and Orval are deferred (SAD v1.1).
 - React + Vite for an embeddable widget, introduced when the hosted flow is stable or pilot requirements demand it.
 - PostgreSQL as the source of truth; Prisma for ORM and migrations.
 - Better Auth as the authentication candidate, with an explicit API session-verification design.
@@ -133,7 +134,7 @@ A task is not done merely because code was written. It is done when:
 
 Priority:
 1. Explicit product-owner decisions recorded in approved docs/ADRs.
-2. Current approved requirements and SAD.
+2. Current approved requirements and SAD (`docs/architecture/SAD.md`, approved baseline; its open decisions stay open).
 3. Existing implementation and tests, when consistent with approved docs.
 4. This instruction file.
 5. Claude's assumptions.

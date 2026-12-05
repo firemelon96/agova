@@ -27,7 +27,7 @@ If you already have a `CLAUDE.md`, merge the instructions instead of overwriting
 
 ## 2. First-time setup
 
-1. Put the AGOVA Product Development Plan and SAD in `docs/architecture/AGOVA_SAD_v1.0.md` (or keep the original Word document alongside it).
+1. The AGOVA Product Development Plan and SAD lives in `docs/architecture/SAD.md`. The original Word document is kept alongside it for reference only.
 2. Review `docs/product/PRODUCT_BRIEF.md` and fill in the unresolved decisions.
 3. Initialize Git and commit this setup before allowing Claude to modify application code.
 4. Open a terminal at the repository root and run `claude`.

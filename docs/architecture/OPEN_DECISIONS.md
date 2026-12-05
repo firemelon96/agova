@@ -13,3 +13,5 @@ These are intentionally unresolved. Claude must not turn them into requirements 
 | PD-007 | Hosting | VPS is a proposed cost-conscious baseline, not confirmed | Deployment |
 | PD-008 | SaaS pricing | Validate with pilot businesses | Billing implementation |
 | PD-009 | Widget timing | Hosted booking page first; widget when pilot need is clear | Public experience phase |
+| PD-010 | Organization roles | Owner/admin/staff initially; refine from actual workflows (SAD §13.2, §21) | Identity and tenancy phase |
+| PD-011 | Pilot success criteria | Choose targets from the product brief's success measures | Phase 0 exit / pilot readiness |

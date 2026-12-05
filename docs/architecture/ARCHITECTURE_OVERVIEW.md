@@ -1,6 +1,6 @@
 # AGOVA Architecture Overview
 
-Status: Baseline summary. The full approved SAD should be stored alongside this file.
+Status: Baseline summary of the approved SAD v1.1 (`docs/architecture/SAD.md`). The SAD wins where the two differ. Open decisions are listed in `OPEN_DECISIONS.md`.
 
 ## Architecture style
 
@@ -10,6 +10,7 @@ Modular monolith in a pnpm/Turborepo monorepo. Separate web, API, and (when need
 
 - Next.js App Router: dashboard and hosted public booking pages.
 - Express + TypeScript: REST API and authoritative business logic.
+- Shared Zod schemas (`packages/validation`): API contract for the API and its clients. OpenAPI/Orval deferred.
 - React + Vite: embeddable booking widget when needed.
 - PostgreSQL + Prisma: source of truth and data access.
 - Better Auth: candidate authentication framework; API session verification must be explicitly designed.
