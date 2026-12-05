@@ -1,6 +1,6 @@
 # ADR-0009: Session verification through a same-origin proxy to the API
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-06
 - Decision owner: Product owner
 
@@ -91,7 +91,7 @@ Trade-offs:
 
 ## Decision
 
-**Proposed, not yet accepted:** Option A.
+**Accepted (2026-12-06, product owner):** Option A.
 
 ### Configuration
 
@@ -173,7 +173,7 @@ Trade-offs:
 
 ## Follow-up actions
 
-- [ ] Owner review: accept or revise this ADR, then merge the spike branch.
+- [x] Owner review: accepted 2026-12-06; spike branch merged into `main`.
 - [ ] Decide organization roles (PD-010) before the membership and organization schema (ADR-0002). Evaluate Better Auth's organization plugin against our tenancy rules at that point.
 - [ ] Add Playwright end-to-end tests for sign-in, account, and sign-out when Playwright is introduced.
 - [ ] Choose an email provider; then enable email verification and password reset, and decide whether to reopen public sign-up.

@@ -6,7 +6,7 @@ Update this file only when meaningful project progress occurs.
 
 - Phase 0 (product validation and decisions): open. Product decisions below are unresolved.
 - Phase 1 (repository foundation): implemented and verified locally (2026-12-05). The owner approved starting it before Phase 0 exits. Exit criteria met; GitHub Actions CI is green on `main` (owner-confirmed, 2026-12-06).
-- Phase 2 (identity and tenancy): ADR-0007 session-verification spike in progress on branch `spike/adr-0007-session-verification` (not pushed, not merged). The owner approved the spike before Phase 0 exits.
+- Phase 2 (identity and tenancy): ADR-0007 session-verification spike complete; ADR-0009 accepted and the spike merged into `main` (2026-12-06). The owner approved the spike before Phase 0 exits.
 
 ## Confirmed direction
 
@@ -19,7 +19,8 @@ Update this file only when meaningful project progress occurs.
 - SAD v1.1 approved as the architecture baseline; its open decisions remain open (2026-12-05).
 - API contract: shared Zod schemas; OpenAPI/Orval deferred (2026-12-05).
 - Canonical roadmap: phases 0–8 in IMPLEMENTATION_ROADMAP.md (2026-12-05).
-- ADR-0001, 0002, 0003, 0007 accepted (2026-12-05). ADR-0007's session-verification mechanism is still open, pending a Phase 2 spike.
+- ADR-0001, 0002, 0003, 0007 accepted (2026-12-05).
+- ADR-0009 accepted (2026-12-06): Better Auth in the API, reached through a same-origin proxy in the web app; invite-only sign-up until an email provider exists.
 - Stay on ESLint 9 until the eslint-config-next plugins support ESLint 10, even though ESLint 9 is end-of-life (owner decision, 2026-12-05).
 - Keep `apps/web/AGENTS.md`, the agent-rules file Next.js 16.5 generates and maintains during `next dev` (owner decision, 2026-12-06). CLAUDE.md still takes precedence for project rules.
 
@@ -49,14 +50,14 @@ Update this file only when meaningful project progress occurs.
   - GitHub Actions CI (checks, database, docker).
   - README local-setup guide.
 
-## ADR-0007 spike status (branch `spike/adr-0007-session-verification`, 2026-12-06)
+## ADR-0007 spike (merged 2026-12-06)
 
 Done (commits on the branch):
 - `packages/auth` (Better Auth 1.7.29, Prisma adapter, email/password, telemetry off, origin checks forced on).
 - First migration `auth_core` (user, session, account, verification; timestamptz), applied to the local DB only.
 - API: Better Auth mounted at `/api/auth/*splat`; `requireSession` (DB lookup per request); `GET /api/v1/me`; env `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`.
 - Web: `src/proxy.ts` rewrites `/api/auth/*` and `/api/v1/*` to the API at runtime; `/sign-in`, `/account`, sign-out.
-- ADR-0009 (Proposed): same-origin proxy design, cookie/CORS/CSRF posture, local origins, production checklist.
+- ADR-0009: same-origin proxy design, cookie/CORS/CSRF posture, local origins, production checklist.
 - Security review completed (security-reviewer agent). H1 confirmed by test; L1 (path traversal) did not reproduce.
 - H1 + M1: rate limiting enabled in every environment (memory storage), client IP header pinned to `X-Forwarded-For`; tests for 429, per-IP buckets, and a forged chain. The remaining H1 fix is at the edge (ADR-0009 checklist).
 - Invite-only sign-up: `disableSignUp: true`; `createCredentialUser` in `packages/auth`; operator command `pnpm --filter @agova/api user:create` (`node dist/create-user.js` in the image); sign-up toggle removed from `/sign-in`.
@@ -68,8 +69,7 @@ Owner decisions on the review (2026-12-06):
 - Defer to the ADR-0009 checklist / Phase 2 backlog: M3 (reject the placeholder secret), M4 (Origin/CSRF middleware for `/api/v1` write routes, before the first one), L2 (refreshed session cookie not forwarded by `requireSession`), L3 (web security headers / CSP), L4 (redact query strings from logs before email flows).
 
 Remaining:
-1. Owner: accept or revise ADR-0009, then merge the branch.
-2. Soon after merge: a change-password screen (invited users keep their temporary password until then).
+1. Soon: a change-password screen (invited users keep their temporary password until then).
 
 ## Phase 1 exit check (2026-12-05)
 
@@ -96,7 +96,7 @@ Remaining:
 
 ## Next recommended task
 
-1. Owner review of ADR-0009, then merge the spike branch (see "ADR-0007 spike status" above). Then the change-password screen.
+1. Choose an email provider (SAD lists Resend as a candidate), then draft ADR-0010 (account lifecycle: email verification, password reset, sign-up policy) and ADR-0011 (OAuth sign-in: providers, account linking).
 2. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
 3. Decide whether the rest of Phase 2 (organizations, memberships, roles) may start before Phase 0 exits. PD-010 (roles) is needed before the membership schema.
 4. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
