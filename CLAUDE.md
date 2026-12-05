@@ -1,0 +1,141 @@
+# AGOVA — Claude Code Project Instructions
+
+## Project identity
+
+AGOVA is a multi-tenant booking and scheduling SaaS for service businesses. Initial commercial validation is planned in Palawan, Philippines, with potential expansion across the Philippines and internationally.
+
+AGOVA is a business booking-management platform, not a consumer travel marketplace, tour operator, or booking aggregator.
+
+## Product intent
+
+Businesses use AGOVA to publish bookable services, manage availability and reservations, handle customers, and optionally collect payments through their own payment provider account.
+
+The product may eventually support:
+- Capacity-based bookings (tours, classes, group activities).
+- Inventory/date-range bookings (rentals, units, equipment).
+- Appointment/time-slot bookings (services and consultations).
+
+Do not assume all three models are in the MVP. The first booking model and initial pilot segment remain product decisions.
+
+## Architecture baseline
+
+The approved direction is a modular monolith in a pnpm + Turborepo monorepo.
+
+Proposed stack:
+- TypeScript, strict mode.
+- Next.js App Router for dashboard and hosted public booking pages.
+- Express REST API as the authoritative business-logic and data-access boundary.
+- React + Vite for an embeddable widget, introduced when the hosted flow is stable or pilot requirements demand it.
+- PostgreSQL as the source of truth; Prisma for ORM and migrations.
+- Better Auth as the authentication candidate, with an explicit API session-verification design.
+- Zod for input validation.
+- Tailwind CSS + shadcn/ui.
+- Vitest, Supertest, and Playwright.
+- Docker-based deployment; VPS is a proposed baseline, not a confirmed hosting decision.
+
+Optional/later:
+- Redis + BullMQ when asynchronous jobs are needed.
+- Cloudinary for media; Resend for email.
+- One payment provider first, selected after merchant onboarding and capability verification.
+- Sentry before pilot/production.
+- Socket.IO, AI services, Kubernetes, Kafka, and complex observability are not MVP requirements.
+
+## Non-negotiable engineering principles
+
+1. Read the relevant product and architecture docs before changing architecture or domain behavior.
+2. Do not invent requirements. Identify assumptions and ask for a decision when the missing information changes behavior.
+3. Keep business rules in API/domain/application modules, not in UI components or the booking widget.
+4. Enforce organization membership and tenant scoping on the server for every protected tenant operation.
+5. Treat PostgreSQL as the source of truth for bookings and capacity. Use transactions and database constraints/locking for allocation; Redis locks alone are insufficient.
+6. Keep booking state and payment state separate.
+7. A browser redirect is not proof of payment. Verify provider webhooks and make processing idempotent.
+8. Do not store raw card data.
+9. Use UTC for persisted instants and retain the organization's IANA timezone for local scheduling.
+10. Validate untrusted inputs at boundaries with Zod or the project's established validation layer.
+11. Prefer the smallest change that satisfies the approved acceptance criteria.
+12. Add or update tests with behavior changes. Never claim tests passed unless they were actually run.
+13. Do not add dependencies, services, abstractions, or microservices without explaining the need.
+14. Do not perform destructive Git, database, or infrastructure actions without explicit approval.
+15. Never expose secrets in source, logs, examples, screenshots, or commits.
+
+## Token-efficient operating rules
+
+- Start by reading this file, then inspect only the relevant docs and source files.
+- Use `/project-audit` for initial discovery; do not repeatedly scan the entire repository.
+- Before implementation, produce a short plan with impacted files, assumptions, risks, and tests.
+- Implement one bounded task or vertical slice at a time.
+- Do not reread large documents if a relevant section or summary is sufficient.
+- Do not spawn subagents for trivial changes. Delegate only independent work that benefits from a separate context.
+- Ask subagents for concise findings with file paths, not long narrative reports.
+- Avoid repeatedly printing full files or huge command output. Use targeted searches and diffs.
+- Do not regenerate documentation that has not changed.
+- At the end of a session, use `/session-close` and update only the relevant project notes.
+
+## Required workflow for feature work
+
+1. Understand the request and identify the relevant product requirement.
+2. Read the relevant architecture/domain docs and inspect the existing implementation.
+3. Clarify unresolved behavior before coding.
+4. Write acceptance criteria and a small implementation plan.
+5. Implement the smallest complete vertical slice.
+6. Run focused tests, typecheck, lint, and relevant integration/E2E tests.
+7. Review the diff for security, tenant boundaries, migrations, and unintended scope.
+8. Update docs/ADR only when a decision or contract changed.
+9. Summarize files changed, commands run, results, known gaps, and next step.
+
+## Monorepo conventions
+
+The proposed layout is:
+
+```text
+apps/
+  web/                 # Next.js dashboard + hosted public pages
+  api/                 # Express REST API
+  worker/              # Background jobs, when introduced
+  booking-widget/      # React + Vite embed, when introduced
+packages/
+  db/                  # Prisma schema, migrations, database client
+  auth/                # Auth configuration and shared helpers
+  booking/              # Booking domain use cases and rules
+  availability/         # Availability calculation and allocation
+  payments/             # Provider-neutral payment contracts/adapters
+  notifications/        # Notification templates/dispatch
+  validation/           # Shared Zod schemas
+  api-client/           # Generated API client, if adopted
+  ui/                   # Shared presentational UI, only if justified
+  config/               # Shared tooling configuration
+docs/
+```
+
+This is a target structure, not proof that these directories already exist. Inspect the repository before assuming they do.
+
+## Dependency boundaries
+
+- Apps may depend on packages; domain packages must not import from apps.
+- Booking and availability must not depend on a specific payment gateway.
+- Payment adapters translate provider-specific details into internal contracts.
+- Do not create circular dependencies.
+- Keep shared UI presentational; business workflows belong in domain/application layers.
+- Centralize Prisma schema and migrations in `packages/db` if that package exists.
+
+## Definition of done
+
+A task is not done merely because code was written. It is done when:
+- Acceptance criteria are met.
+- Relevant tests are added/updated and pass.
+- Typecheck and lint pass for affected workspaces, where configured.
+- Tenant authorization and data integrity are considered.
+- No unrelated changes or secrets are included.
+- Documentation is updated if behavior, setup, or architecture changed.
+- The final response reports actual verification and remaining risks.
+
+## Source of truth and conflict handling
+
+Priority:
+1. Explicit product-owner decisions recorded in approved docs/ADRs.
+2. Current approved requirements and SAD.
+3. Existing implementation and tests, when consistent with approved docs.
+4. This instruction file.
+5. Claude's assumptions.
+
+If sources conflict, stop and report the conflict. Do not silently choose.

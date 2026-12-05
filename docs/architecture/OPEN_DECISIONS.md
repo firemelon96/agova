@@ -1,0 +1,15 @@
+# AGOVA Open Decisions
+
+These are intentionally unresolved. Claude must not turn them into requirements without owner approval.
+
+| ID | Decision | Recommendation / hypothesis | Required before |
+|---|---|---|---|
+| PD-001 | First pilot segment | Palawan tour/activity operators are a promising hypothesis | MVP backlog approval |
+| PD-002 | First booking model | Capacity-based tours/activities may be the best first validation model | Booking schema/design |
+| PD-003 | Booking confirmation | Decide immediate confirmation vs payment-pending vs manual approval | Booking state machine |
+| PD-004 | Payment policy | Decide full payment, deposit, pay-later/offline, or a limited combination | Payment implementation |
+| PD-005 | First gateway | Compare Xendit and PayMongo merchant onboarding, methods, webhooks, refunds | Payment implementation |
+| PD-006 | Merchant account ownership | Business-owned account recommended; verify gateway terms | Provider integration |
+| PD-007 | Hosting | VPS is a proposed cost-conscious baseline, not confirmed | Deployment |
+| PD-008 | SaaS pricing | Validate with pilot businesses | Billing implementation |
+| PD-009 | Widget timing | Hosted booking page first; widget when pilot need is clear | Public experience phase |
