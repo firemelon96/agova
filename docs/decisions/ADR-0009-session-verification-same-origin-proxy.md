@@ -1,0 +1,152 @@
+# ADR-0009: Session verification through a same-origin proxy to the API
+
+- Status: Proposed
+- Date: 2026-12-06
+- Decision owner: Product owner
+
+## Context
+
+ADR-0007 adopted Better Auth and required the Express API to verify the session on every protected request. It left the verification mechanism open until a spike. That spike ran on branch `spike/adr-0007-session-verification` and built a working slice:
+
+- Better Auth inside the API, backed by PostgreSQL.
+- `GET /api/v1/me` protected by a session check.
+- Sign-in, sign-up, account, and sign-out pages in the web app.
+- Integration tests against PostgreSQL, plus end-to-end runs through the built servers and the Docker images.
+
+This ADR records the mechanism the spike validated.
+
+Facts the decision rests on, checked against Better Auth 1.7.29 documentation and source:
+
+- `toNodeHandler(auth)` mounts the auth routes in Express. It must come before `express.json()`.
+- `auth.api.getSession({ headers })` looks the session up in the `session` table on each call unless `session.cookieCache` is enabled (it is off by default).
+- Cookies default to `HttpOnly` and `SameSite=Lax`. `Secure` is added when the base URL is https or `NODE_ENV=production`.
+- Origin/CSRF protection checks the `Origin` header against `baseURL` and `trustedOrigins`, and uses Fetch Metadata for cookie-less sign-in requests.
+- **Better Auth disables its origin and CSRF checks by default when it detects a test environment** (`skipOriginCheck: isTest()` in `create-context.mjs`). The spike's first test run let an untrusted-origin sign-in through because of this.
+- The JWT plugin documentation says it "is not meant as a replacement for the session". The bearer plugin is for clients that cannot use cookies, "use this cautiously".
+
+## Decision drivers
+
+- The API stays the single authority for authentication and authorization (ADR-0001, ADR-0007).
+- Sign-out and revocation must take effect immediately.
+- Keep cookies first-party: no cross-site cookies, no reliance on browser exceptions (Safari ITP).
+- Minimize CSRF and CORS surface.
+- Work identically on localhost and in production, without depending on undecided domains or hosting (PD-007).
+- Stay within documented Better Auth and Next.js behaviour.
+
+## Options considered
+
+### Option A: Better Auth in the API; the browser reaches it through the web origin (same-origin proxy)
+
+The web app's `src/proxy.ts` (Next.js 16 Proxy, Node.js runtime) rewrites `/api/auth/*` and `/api/v1/*` to `API_INTERNAL_URL`. The browser only talks to the web origin. Server components forward the incoming `cookie` header to the API.
+
+Benefits:
+- First-party, host-only cookie.
+- No credentialed CORS.
+- One trusted origin.
+- The API remains the only verifier.
+- Revocation is immediate (database lookup).
+- The same setup works on localhost and behind any domain.
+
+Trade-offs:
+- One extra hop through Next.js for browser API calls.
+- Next.js buffers proxied request bodies up to 10 MB (`proxyClientMaxBodySize`).
+- The web app must stay up for browser API access.
+
+### Option B: Better Auth in the API on its own subdomain, cookies shared across subdomains
+
+The browser calls `api.<domain>` directly with `credentials: 'include'`. Better Auth sets the cookie on the parent domain (`advanced.crossSubDomainCookies`).
+
+Benefits: no proxy hop.
+
+Trade-offs:
+- The cookie is sent to every subdomain.
+- Requires credentialed CORS.
+- Depends on domain decisions (PD-007).
+- More configuration to get right on localhost.
+
+### Option C: Signed tokens (Better Auth JWT plugin) for browser → API
+
+Trade-offs:
+- Documented as not a replacement for sessions.
+- Revocation lags by the token lifetime (15 minutes by default).
+- Adds key management and JWKS fetching.
+
+### Option D: Bearer tokens (Better Auth bearer plugin)
+
+Trade-offs:
+- Intended only for clients that cannot use cookies.
+- Tokens become readable by JavaScript.
+
+### Option E: Better Auth in the web app; the API reads a shared session store
+
+Trade-offs:
+- Both apps need database access.
+- Authentication logic leaves the API, contradicting ADR-0001.
+
+## Decision
+
+**Proposed, not yet accepted:** Option A.
+
+### Configuration
+
+- **Auth server:** Better Auth runs only in the API (`packages/auth` `createAuth`), mounted at `/api/auth/*splat` before `express.json()`.
+- **Verification:** `requireSession` calls `auth.api.getSession()` on every protected request. `session.cookieCache` stays **off** so revocation is immediate. Enabling it later needs a new decision.
+- **Base URL:** `BETTER_AUTH_URL` is the **web app's public origin** (locally `http://localhost:3000`). It is also the only entry in `trustedOrigins`.
+- **Origin/CSRF checks:** `advanced.disableOriginCheck: false` is set explicitly, so the checks run in every environment, including tests.
+- **Cookie:** `better-auth.session_token`, `HttpOnly`, `SameSite=Lax`, host-only (no `Domain`), `Path=/`. `Secure` in production. Default lifetime 7 days, refreshed daily (Better Auth defaults).
+- **CORS:** not needed for browser auth. The API's `CORS_ALLOWED_ORIGINS` allowlist remains for future direct callers (for example the booking widget), never with wildcards.
+- **Server-side reads:** web server components call `API_INTERNAL_URL/api/v1/me` with the forwarded `cookie` header. The web app never parses or verifies tokens itself.
+- **Credentials:** email and password only for now. Email verification is off until an email provider is chosen.
+
+### Local development origins
+
+- Web: `http://localhost:3000`. This is the public origin, `BETTER_AUTH_URL`, and the trusted origin.
+- API: `http://127.0.0.1:4000`. It is reached by the web app's proxy and server components, and is not used directly by the browser.
+- `Secure` is off on plain http in development, as Better Auth determines automatically.
+
+### Production checklist
+
+- [ ] `BETTER_AUTH_URL` is the https public origin of the web app; `trustedOrigins` contains only that origin (no localhost).
+- [ ] `BETTER_AUTH_SECRET` is at least 32 random characters, stored in the deployment's secret store, and has a rotation procedure.
+- [ ] The API is not publicly reachable, or `advanced.ipAddress`/trusted-proxy settings are configured. Better Auth's rate limiter trusts `X-Forwarded-For`, which the web proxy sets.
+- [ ] Rate-limit storage is shared (database or secondary storage) if the API runs more than one instance; the default is in-memory.
+- [ ] TLS terminates at the reverse proxy; HTTP redirects to HTTPS.
+- [ ] Email verification is enabled once an email provider is chosen.
+
+## Consequences
+
+### Positive
+
+- The trust boundary is simple: browser ↔ web origin ↔ API. Only the API verifies sessions.
+- Sign-out is effective immediately, as the spike tests show.
+- No credentialed CORS and no cross-site cookies.
+- No dependency on the hosting or domain decision.
+
+### Negative / trade-offs
+
+- Browser API calls pay one extra hop through Next.js.
+- Proxied request bodies are buffered in the web process (10 MB default limit).
+- Every protected request costs a session lookup in PostgreSQL. This is acceptable at pilot scale and indexed on `session.token`.
+
+### Risks
+
+- **Better Auth's test-environment default** silently disables origin/CSRF checks. Mitigation: `disableOriginCheck: false` is set explicitly, and integration tests assert 403 for untrusted origins and cross-site navigation.
+- **`X-Forwarded-For` spoofing** if the API is directly reachable. Mitigation: the production checklist above.
+- **The `auth generate` CLI overwrites `schema.prisma`.** Mitigation: a header comment instructs generating into a scratch file and merging by hand.
+- **Library upgrades** may change defaults. Mitigation: exact version pins, and the integration tests cover the security-relevant behaviour.
+
+## Follow-up actions
+
+- [ ] Owner review: accept or revise this ADR, then merge the spike branch.
+- [ ] Decide organization roles (PD-010) before the membership and organization schema (ADR-0002). Evaluate Better Auth's organization plugin against our tenancy rules at that point.
+- [ ] Add Playwright end-to-end tests for sign-in, account, and sign-out when Playwright is introduced.
+- [ ] Choose an email provider; then enable email verification and password reset.
+- [ ] Revisit the session lifetime (7 days, refreshed daily) with pilot businesses.
+
+## References
+
+- ADR-0007 (Better Auth with an explicit API session-verification boundary)
+- ADR-0001, ADR-0002, ADR-0003
+- SAD v1.1 §8.1, §13.3 (`docs/architecture/SAD.md`)
+- Spike code: `packages/auth`, `apps/api/src/auth/session.ts`, `apps/api/test/integration/auth.test.ts`, `apps/web/src/proxy.ts`
+- Better Auth docs: Express integration, cookies, session management, security reference

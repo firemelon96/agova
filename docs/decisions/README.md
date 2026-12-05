@@ -18,5 +18,6 @@ Do not mark an ADR Accepted unless the product owner has approved it.
 | [ADR-0002](ADR-0002-multi-tenancy-shared-schema.md) | Multi-tenancy with a shared PostgreSQL schema and organization-scoped records | Accepted | 2026-12-05 |
 | [ADR-0003](ADR-0003-rest-api-zod-contract.md) | Express REST API with shared Zod schemas as the API contract | Accepted | 2026-12-05 |
 | [ADR-0007](ADR-0007-better-auth-api-session-boundary.md) | Better Auth with an explicit API session-verification boundary | Accepted | 2026-12-05 |
+| [ADR-0009](ADR-0009-session-verification-same-origin-proxy.md) | Session verification through a same-origin proxy to the API | Proposed | 2026-12-06 |
 
 ADR-0004 (booking architecture), ADR-0005 (payments), ADR-0006 (frontend channels), and ADR-0008 (deployment) are listed in SAD §22 and not yet drafted. They depend on open decisions PD-002 to PD-009.

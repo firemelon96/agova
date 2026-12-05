@@ -63,6 +63,8 @@ One `.env` at the repository root is used for local development; [.env.example](
 | `API_HOST`, `API_PORT` | apps/api | Listen address (default `127.0.0.1:4000`) |
 | `CORS_ALLOWED_ORIGINS` | apps/api | Comma-separated origins allowed to call the API; no wildcards |
 | `LOG_LEVEL` | apps/api | pino log level (default `info`) |
+| `BETTER_AUTH_SECRET` | apps/api | Signs auth cookies; at least 32 random characters |
+| `BETTER_AUTH_URL` | apps/api | Public origin of the web app (the browser reaches `/api/auth` through it, ADR-0009) |
 | `API_INTERNAL_URL` | apps/web (server only) | Base URL the web server uses to reach the API |
 
 ## Commands
