@@ -5,7 +5,7 @@ Update this file only when meaningful project progress occurs.
 ## Current phase
 
 - Phase 0 (product validation and decisions): open. Product decisions below are unresolved.
-- Phase 1 (repository foundation): implemented and verified locally (2026-12-05). The owner approved starting it before Phase 0 exits. Its exit criteria are met locally; GitHub Actions has not run yet because the repository has not been pushed.
+- Phase 1 (repository foundation): implemented and verified locally (2026-12-05). The owner approved starting it before Phase 0 exits. Its exit criteria are met locally. `main` was pushed to GitHub on 2026-12-06; the first CI result has not been checked yet (the repository is private and `gh` is not installed locally).
 
 ## Confirmed direction
 
@@ -20,6 +20,7 @@ Update this file only when meaningful project progress occurs.
 - Canonical roadmap: phases 0–8 in IMPLEMENTATION_ROADMAP.md (2026-12-05).
 - ADR-0001, 0002, 0003, 0007 accepted (2026-12-05). ADR-0007's session-verification mechanism is still open, pending a Phase 2 spike.
 - Stay on ESLint 9 until the eslint-config-next plugins support ESLint 10, even though ESLint 9 is end-of-life (owner decision, 2026-12-05).
+- Keep `apps/web/AGENTS.md`, the agent-rules file Next.js 16.5 generates and maintains during `next dev` (owner decision, 2026-12-06). CLAUDE.md still takes precedence for project rules.
 
 ## Open decisions
 
@@ -60,7 +61,7 @@ Update this file only when meaningful project progress occurs.
 | Structured logging with redaction | Met | Unit test plus a manual run |
 | Security baseline | Met | Helmet headers, CORS allowlist, 100 KB body limit, no stack traces in errors |
 | Web uses the shared contract | Met | `/status` validates the readiness response with `@agova/validation` |
-| CI | Partly met | Workflow passes actionlint and the database job was rehearsed locally; first GitHub run pending a push |
+| CI | Partly met | Workflow passes actionlint and the database job was rehearsed locally; pushed 2026-12-06, first GitHub run result not yet checked |
 | Documented local setup | Met | README; `.env.example` contains placeholders only |
 
 ## Technical constraints to remember
@@ -72,7 +73,7 @@ Update this file only when meaningful project progress occurs.
 
 ## Next recommended task
 
-1. Push `main` to GitHub and confirm the first CI run passes (owner action).
+1. Check the first CI runs at https://github.com/firemelon96/agova/actions (commits `e4256f3`, `d337811`) and fix any failure. Untested on GitHub: the new major action versions and the GHA Docker cache.
 2. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
 3. Decide whether Phase 2 (identity and tenancy) may start before Phase 0 exits. If yes, the first task is the ADR-0007 spike: choose and document how the API verifies Better Auth sessions. PD-010 (roles) is needed before the membership schema.
 4. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
