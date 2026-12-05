@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createCredentialUser } from '@agova/auth';
 import { errorResponseSchema, meResponseSchema } from '@agova/validation';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -7,7 +8,7 @@ import { integrationDb } from './db';
 
 // Session verification against real PostgreSQL (ADR-0007, ADR-0009).
 const db = integrationDb();
-const { app, logs } = buildTestApp({ db });
+const { app, auth, logs } = buildTestApp({ db });
 
 const email = `spike-${randomUUID()}@example.test`;
 const password = `Pw-${randomUUID()}`;
@@ -22,11 +23,13 @@ function sessionCookieFrom(setCookie: string[] | string | undefined): string {
 }
 
 beforeAll(async () => {
+  // Public sign-up is disabled (invite-only); create the account the way the operator does.
+  await createCredentialUser(auth, { email, password, name: 'Spike User' });
   const res = await request(app)
-    .post('/api/auth/sign-up/email')
+    .post('/api/auth/sign-in/email')
     .set('x-forwarded-for', nextClientIp())
     .set('origin', WEB_ORIGIN)
-    .send({ email, password, name: 'Spike User' });
+    .send({ email, password });
   expect(res.status).toBe(200);
   sessionCookie = sessionCookieFrom(res.headers['set-cookie']);
 });

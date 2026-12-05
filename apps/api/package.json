@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run test/unit",
-    "test:integration": "vitest run test/integration"
+    "test:integration": "vitest run test/integration",
+    "user:create": "tsx --env-file-if-exists=../../.env src/cli/create-user.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

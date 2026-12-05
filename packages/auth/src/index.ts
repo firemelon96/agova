@@ -28,6 +28,9 @@ export function createAuth({ db, secret, baseURL, trustedOrigins }: AuthOptions)
     trustedOrigins,
     emailAndPassword: {
       enabled: true,
+      // Invite-only until an email provider exists: accounts are created by an operator
+      // (createCredentialUser). This also blocks Better Auth's server-side sign-up endpoint.
+      disableSignUp: true,
       // No email provider yet; verification is enabled once one is chosen.
       requireEmailVerification: false,
     },
@@ -61,3 +64,11 @@ export function createAuth({ db, secret, baseURL, trustedOrigins }: AuthOptions)
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+export {
+  createCredentialUser,
+  InvalidPasswordLengthError,
+  UserAlreadyExistsError,
+  type CreatedUser,
+  type NewCredentialUser,
+} from './create-user';

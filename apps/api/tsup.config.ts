@@ -4,7 +4,8 @@ import { defineConfig } from 'tsup';
 // into dist/server.js, so the runtime image needs no node_modules. This keeps optional peers of
 // @prisma/client (the Prisma CLI, Studio, TypeScript) out of the image.
 export default defineConfig({
-  entry: ['src/server.ts'],
+  // dist/server.js runs the API; dist/create-user.js is the operator command (invite-only sign-up).
+  entry: { server: 'src/server.ts', 'create-user': 'src/cli/create-user.ts' },
   format: ['esm'],
   platform: 'node',
   target: 'node22',

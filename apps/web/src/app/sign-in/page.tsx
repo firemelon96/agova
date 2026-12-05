@@ -7,6 +7,7 @@ export default function SignInPage() {
     <main>
       <h1>Sign in to AGOVA</h1>
       <SignInForm />
+      <p>AGOVA accounts are invite-only for now. Ask your administrator for access.</p>
     </main>
   );
 }

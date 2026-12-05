@@ -52,6 +52,17 @@ Then open:
 
 Stop with Ctrl+C, and stop PostgreSQL with `pnpm db:stop` (data is kept in a Docker volume).
 
+### Creating an account
+
+Sign-up is invite-only until an email provider is chosen ([ADR-0009](docs/decisions/ADR-0009-session-verification-same-origin-proxy.md)). An operator creates each account; the command prints a generated temporary password once:
+
+```bash
+pnpm --filter @agova/api user:create --email person@example.com --name "Person Name"
+# In the container stack: docker compose exec api node dist/create-user.js --email ... --name ...
+```
+
+Then sign in at http://localhost:3000/sign-in. There is no change-password screen yet.
+
 ### Environment variables
 
 One `.env` at the repository root is used for local development; [.env.example](.env.example) documents every variable. Each app validates its own variables at startup and exits with a message naming the problem (never the value) if one is missing or invalid. Never commit `.env`.
@@ -83,6 +94,7 @@ Run from the repository root.
 | `pnpm db:up` / `pnpm db:stop` | Start / stop local PostgreSQL |
 | `pnpm db:generate` | Regenerate the Prisma client |
 | `pnpm db:migrate` | Create and apply a migration in development (`prisma migrate dev`) |
+| `pnpm --filter @agova/api user:create` | Create an account (invite-only sign-up); prints a temporary password once |
 | `pnpm app:up` / `pnpm app:stop` | Build and run PostgreSQL, API, and web as containers / stop them |
 
 `pnpm app:up` uses the same ports (3000, 4000) as `pnpm dev`, so run one or the other. The containers are for local verification; production hosting is not decided yet (PD-007).

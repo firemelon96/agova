@@ -3,8 +3,6 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
-type Mode = 'sign-in' | 'sign-up';
-
 /** Reads Better Auth's error message without trusting the response shape. */
 async function errorMessage(res: Response): Promise<string> {
   try {
@@ -21,23 +19,19 @@ async function errorMessage(res: Response): Promise<string> {
 
 export function SignInForm() {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>('sign-in');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const payload =
-      mode === 'sign-up'
-        ? { name: form.get('name'), email: form.get('email'), password: form.get('password') }
-        : { email: form.get('email'), password: form.get('password') };
+    const payload = { email: form.get('email'), password: form.get('password') };
 
     setPending(true);
     setError(null);
     try {
       // Same-origin: proxied to the API by src/proxy.ts (ADR-0009).
-      const res = await fetch(`/api/auth/${mode}/email`, {
+      const res = await fetch('/api/auth/sign-in/email', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
@@ -57,13 +51,6 @@ export function SignInForm() {
 
   return (
     <form onSubmit={(e) => void onSubmit(e)} aria-busy={pending}>
-      {mode === 'sign-up' && (
-        <p>
-          <label htmlFor="name">Name</label>
-          <br />
-          <input id="name" name="name" autoComplete="name" required />
-        </p>
-      )}
       <p>
         <label htmlFor="email">Email</label>
         <br />
@@ -76,7 +63,7 @@ export function SignInForm() {
           id="password"
           name="password"
           type="password"
-          autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
+          autoComplete="current-password"
           minLength={8}
           required
         />
@@ -84,18 +71,7 @@ export function SignInForm() {
       {error && <p role="alert">{error}</p>}
       <p>
         <button type="submit" disabled={pending}>
-          {pending ? 'Please wait…' : mode === 'sign-up' ? 'Create account' : 'Sign in'}
-        </button>
-      </p>
-      <p>
-        <button
-          type="button"
-          onClick={() => {
-            setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in');
-            setError(null);
-          }}
-        >
-          {mode === 'sign-in' ? 'Need an account? Sign up' : 'Have an account? Sign in'}
+          {pending ? 'Please wait…' : 'Sign in'}
         </button>
       </p>
     </form>
