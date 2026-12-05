@@ -1,68 +1,111 @@
-# AGOVA — Claude Code Starter Kit
+# AGOVA
 
-This starter kit configures Claude Code for disciplined, token-conscious development of AGOVA.
+AGOVA is a multi-tenant booking and scheduling SaaS for service businesses, starting with a pilot in Palawan, Philippines. Businesses publish bookable services, manage availability and reservations, and optionally collect payments through their own provider account.
 
-## 1. Install into your repository
+The product and architecture are described in [docs/product/PRODUCT_BRIEF.md](docs/product/PRODUCT_BRIEF.md) and [docs/architecture/SAD.md](docs/architecture/SAD.md). Current status is in [docs/planning/PROGRESS.md](docs/planning/PROGRESS.md).
 
-Copy the contents of this folder into the root of your AGOVA repository. Preserve the `.claude/` directory.
-
-Expected top-level structure:
+## Repository layout
 
 ```text
-agova/
-├── CLAUDE.md
-├── .claude/
-│   ├── agents/
-│   ├── rules/
-│   └── skills/
-└── docs/
-    ├── product/
-    ├── architecture/
-    ├── decisions/
-    ├── planning/
-    └── templates/
+apps/
+  api/          Express 5 REST API: authoritative business logic and data access
+  web/          Next.js 16 dashboard and hosted public pages
+packages/
+  config/       Shared TypeScript and ESLint configuration
+  db/           Prisma schema, migrations, and database client
+  validation/   Shared Zod schemas: the API contract (ADR-0003)
+docs/           Product, architecture, decisions (ADRs), planning
 ```
 
-If you already have a `CLAUDE.md`, merge the instructions instead of overwriting it.
+It is a pnpm + Turborepo monorepo (a modular monolith, [ADR-0001](docs/decisions/ADR-0001-modular-monolith.md)). Workspace packages ship TypeScript source; Next.js compiles them, and the API build bundles them.
 
-## 2. First-time setup
+## Prerequisites
 
-1. The AGOVA Product Development Plan and SAD lives in `docs/architecture/SAD.md`. The original Word document is kept alongside it for reference only.
-2. Review `docs/product/PRODUCT_BRIEF.md` and fill in the unresolved decisions.
-3. Initialize Git and commit this setup before allowing Claude to modify application code.
-4. Open a terminal at the repository root and run `claude`.
-5. Start with `/project-audit` and ask Claude to report what exists. Do not ask it to scaffold the entire application until the audit and plan are reviewed.
+- **Node.js 22** (22.13 or newer; see `.nvmrc`). With nvm: `nvm use`.
+- **pnpm 10.14.0.** `corepack enable` installs the version pinned in `package.json`.
+- **Docker** with Compose v2, for PostgreSQL and the optional container stack.
 
-## 3. Recommended first prompt
+## Local setup
 
-```text
-Read CLAUDE.md and the relevant docs. Do not create or modify application code yet.
-Audit the repository, identify missing project decisions and inconsistencies,
-and propose a phased implementation plan for AGOVA. Distinguish confirmed
-decisions from assumptions. Keep the report concise and cite file paths.
+```bash
+# 1. Install dependencies (also generates the Prisma client on first build/test).
+pnpm install
+
+# 2. Create your local environment file and set a password.
+cp .env.example .env
+#    Edit .env: replace "replace-with-a-local-password" in BOTH POSTGRES_PASSWORD and
+#    DATABASE_URL. Use a URL-safe value, e.g. the output of: openssl rand -hex 16
+
+# 3. Start PostgreSQL (localhost only) and wait until it is healthy.
+pnpm db:up
+
+# 4. Run the API and web app in watch mode.
+pnpm dev
 ```
 
-## 4. Included skills
+Then open:
 
-- `/project-audit` — inspect repository and identify gaps without coding.
-- `/plan-feature` — turn a feature request into an implementation plan.
-- `/implement-feature` — implement one approved vertical slice.
-- `/review-changes` — review the current diff for correctness, security, and tests.
-- `/session-close` — summarize work and prepare a handoff.
-- `/create-adr` — document an architecture decision.
+- http://localhost:3000: web app
+- http://localhost:3000/status: shows whether the web app can reach the API and the API can reach the database
+- http://localhost:4000/api/v1/health: API liveness
+- http://localhost:4000/api/v1/health/ready: API readiness (checks the database)
 
-## 5. Included agents
+Stop with Ctrl+C, and stop PostgreSQL with `pnpm db:stop` (data is kept in a Docker volume).
 
-- `product-planner` — requirements and acceptance criteria.
-- `architecture-reviewer` — architecture and boundaries.
-- `database-reviewer` — schema, migrations, tenancy, and integrity.
-- `security-reviewer` — auth, tenant isolation, payments, and web security.
-- `code-reviewer` — read-only review of diffs and implementation.
+### Environment variables
 
-Use agents selectively. Do not launch every agent for every small task.
+One `.env` at the repository root is used for local development; [.env.example](.env.example) documents every variable. Each app validates its own variables at startup and exits with a message naming the problem (never the value) if one is missing or invalid. Never commit `.env`.
 
-## 6. Important
+| Variable | Used by | Purpose |
+|---|---|---|
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | docker compose | Local PostgreSQL container |
+| `DATABASE_URL` | packages/db, apps/api | PostgreSQL connection URL |
+| `API_HOST`, `API_PORT` | apps/api | Listen address (default `127.0.0.1:4000`) |
+| `CORS_ALLOWED_ORIGINS` | apps/api | Comma-separated origins allowed to call the API; no wildcards |
+| `LOG_LEVEL` | apps/api | pino log level (default `info`) |
+| `API_INTERNAL_URL` | apps/web (server only) | Base URL the web server uses to reach the API |
 
-This kit is a project instruction framework, not a substitute for tests, code review, or human approval. Claude's instructions are guidance; use Git, tests, permissions, and review to protect the repository.
+## Commands
 
-Do not add real API keys, passwords, database credentials, or production secrets to Markdown files.
+Run from the repository root.
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | API (tsx watch) and web (next dev) together |
+| `pnpm build` | Production builds of all apps |
+| `pnpm lint` | ESLint in every workspace |
+| `pnpm typecheck` | TypeScript in every workspace |
+| `pnpm test` | Unit tests (no database needed) |
+| `pnpm test:integration` | Integration tests against PostgreSQL (`pnpm db:up` first) |
+| `pnpm format` / `pnpm format:check` | Prettier (Markdown is excluded) |
+| `pnpm db:up` / `pnpm db:stop` | Start / stop local PostgreSQL |
+| `pnpm db:generate` | Regenerate the Prisma client |
+| `pnpm db:migrate` | Create and apply a migration in development (`prisma migrate dev`) |
+| `pnpm app:up` / `pnpm app:stop` | Build and run PostgreSQL, API, and web as containers / stop them |
+
+`pnpm app:up` uses the same ports (3000, 4000) as `pnpm dev`, so run one or the other. The containers are for local verification; production hosting is not decided yet (PD-007).
+
+## Continuous integration
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on pull requests and pushes to `main`:
+
+- **checks**: format, lint, typecheck, unit tests, build
+- **database**: Prisma validate, migrate deploy, and integration tests against a PostgreSQL 18 service container
+- **docker**: builds the API and web images
+
+## Working with Claude Code
+
+This repository is set up for AI-assisted development with Claude Code. [CLAUDE.md](CLAUDE.md) holds the project rules; `.claude/` holds path-scoped rules, agents, and skills.
+
+| Skill | Use it to |
+|---|---|
+| `/project-audit` | Inspect the repository and docs, and find gaps, without coding |
+| `/plan-feature` | Turn a request into a bounded implementation plan |
+| `/implement-feature` | Implement one approved task or vertical slice |
+| `/review-changes` | Review the current diff for correctness, security, and tests |
+| `/create-adr` | Record an architecture decision |
+| `/session-close` | Summarize the session and update progress notes |
+
+Read-only review agents: `product-planner`, `architecture-reviewer`, `database-reviewer`, `security-reviewer`, `code-reviewer`. Use them selectively.
+
+Claude's instructions are guidance, not a safety mechanism. Git, tests, CI, permissions, and human review protect the repository. Never put real credentials in Markdown, code, or commits.
