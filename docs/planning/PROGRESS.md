@@ -21,6 +21,8 @@ Update this file only when meaningful project progress occurs.
 - Canonical roadmap: phases 0–8 in IMPLEMENTATION_ROADMAP.md (2026-12-05).
 - ADR-0001, 0002, 0003, 0007 accepted (2026-12-05).
 - ADR-0009 accepted (2026-12-06): Better Auth in the API, reached through a same-origin proxy in the web app; invite-only sign-up until an email provider exists.
+- Email provider: Resend, sending from `mail.palawanwebsolution.com`, a temporary subdomain the owner has configured; AGOVA's own domain will replace it (owner decision, 2026-12-06).
+- ADR-0010 (account lifecycle) accepted (2026-12-06). Owner decisions: email invitations instead of temporary passwords, and invite-only sign-up for the pilot (2026-12-06).
 - Stay on ESLint 9 until the eslint-config-next plugins support ESLint 10, even though ESLint 9 is end-of-life (owner decision, 2026-12-05).
 - Keep `apps/web/AGENTS.md`, the agent-rules file Next.js 16.5 generates and maintains during `next dev` (owner decision, 2026-12-06). CLAUDE.md still takes precedence for project rules.
 
@@ -96,7 +98,8 @@ Remaining:
 
 ## Next recommended task
 
-1. Choose an email provider (SAD lists Resend as a candidate), then draft ADR-0010 (account lifecycle: email verification, password reset, sign-up policy) and ADR-0011 (OAuth sign-in: providers, account linking).
-2. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
-3. Decide whether the rest of Phase 2 (organizations, memberships, roles) may start before Phase 0 exits. PD-010 (roles) is needed before the membership schema.
-4. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
+1. Implement ADR-0010 in slices, starting with slice 1: `packages/notifications` (Resend adapter) and log redaction (L4). Later: buy AGOVA's own domain and move sending to it.
+2. After ADR-0010's slices, draft ADR-0011 (OAuth sign-in).
+3. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
+4. Decide whether the rest of Phase 2 (organizations, memberships, roles) may start before Phase 0 exits. PD-010 (roles) is needed before the membership schema.
+5. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
