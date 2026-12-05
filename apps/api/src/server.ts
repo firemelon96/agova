@@ -1,0 +1,40 @@
+import { createDbClient } from '@agova/db';
+import { createApp } from './app';
+import { EnvError, parseEnv, type Env } from './env';
+import { createLogger } from './logger';
+
+let env: Env;
+try {
+  env = parseEnv(process.env);
+} catch (err) {
+  // The logger is not configured yet; EnvError messages never contain values.
+  console.error(err instanceof EnvError ? err.message : 'Failed to load API environment');
+  process.exit(1);
+}
+
+const logger = createLogger(env);
+const db = createDbClient(env.DATABASE_URL);
+
+const app = createApp({
+  env,
+  logger,
+  checkDatabase: async () => {
+    await db.$queryRaw`SELECT 1`;
+  },
+});
+
+const server = app.listen(env.API_PORT, env.API_HOST, () => {
+  logger.info({ host: env.API_HOST, port: env.API_PORT }, 'API listening');
+});
+
+function shutdown(signal: string): void {
+  logger.info({ signal }, 'Shutting down');
+  server.close(() => {
+    db.$disconnect()
+      .catch((err: unknown) => logger.error({ err }, 'Error disconnecting database'))
+      .finally(() => process.exit(0));
+  });
+}
+
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

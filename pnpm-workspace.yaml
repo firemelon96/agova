@@ -3,7 +3,9 @@ packages:
   - 'packages/*'
 
 # pnpm 10 blocks dependency install scripts by default. Allow only those that are required:
-# Prisma downloads its engine binaries (used by migrate) in postinstall.
+# Prisma downloads its engine binaries (used by migrate) in postinstall;
+# esbuild (used by tsup, tsx, and Vitest) verifies its platform binary.
 onlyBuiltDependencies:
   - '@prisma/engines'
+  - esbuild
   - prisma

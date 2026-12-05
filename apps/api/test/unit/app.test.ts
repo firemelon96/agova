@@ -1,0 +1,145 @@
+import { Writable } from 'node:stream';
+import {
+  errorResponseSchema,
+  healthResponseSchema,
+  readinessResponseSchema,
+} from '@agova/validation';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../../src/app';
+import { createLogger } from '../../src/logger';
+
+const ALLOWED_ORIGIN = 'http://localhost:3000';
+
+function buildApp(checkDatabase: () => Promise<void> = () => Promise.resolve()) {
+  const lines: string[] = [];
+  const destination = new Writable({
+    write(chunk: Buffer, _encoding, callback) {
+      lines.push(chunk.toString());
+      callback();
+    },
+  });
+  const app = createApp({
+    env: { CORS_ALLOWED_ORIGINS: [ALLOWED_ORIGIN] },
+    logger: createLogger({ LOG_LEVEL: 'info' }, destination),
+    checkDatabase,
+  });
+  return { app, logs: () => lines.join('') };
+}
+
+describe('GET /api/v1/health', () => {
+  it('returns ok with a request ID and security headers', async () => {
+    const { app } = buildApp();
+    const res = await request(app).get('/api/v1/health');
+    expect(res.status).toBe(200);
+    expect(healthResponseSchema.parse(res.body)).toEqual({ status: 'ok' });
+    expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
+  it('echoes a safe caller request ID and replaces an unsafe one', async () => {
+    const { app } = buildApp();
+    const safe = await request(app).get('/api/v1/health').set('x-request-id', 'abc-123');
+    expect(safe.headers['x-request-id']).toBe('abc-123');
+    const unsafe = await request(app)
+      .get('/api/v1/health')
+      .set('x-request-id', 'bad id\twith spaces');
+    expect(unsafe.headers['x-request-id']).not.toBe('bad id\twith spaces');
+  });
+});
+
+describe('GET /api/v1/health/ready', () => {
+  it('returns 200 when the database check succeeds', async () => {
+    const { app } = buildApp();
+    const res = await request(app).get('/api/v1/health/ready');
+    expect(res.status).toBe(200);
+    expect(readinessResponseSchema.parse(res.body)).toEqual({
+      status: 'ok',
+      checks: { database: 'ok' },
+    });
+  });
+
+  it('returns 503 when the database check fails', async () => {
+    const { app } = buildApp(() => Promise.reject(new Error('connection refused')));
+    const res = await request(app).get('/api/v1/health/ready');
+    expect(res.status).toBe(503);
+    expect(readinessResponseSchema.parse(res.body)).toEqual({
+      status: 'unavailable',
+      checks: { database: 'unavailable' },
+    });
+  });
+});
+
+describe('errors', () => {
+  it('returns the standard 404 envelope for unknown routes', async () => {
+    const { app } = buildApp();
+    const res = await request(app).get('/api/v1/does-not-exist');
+    expect(res.status).toBe(404);
+    const body = errorResponseSchema.parse(res.body);
+    expect(body.error.code).toBe('NOT_FOUND');
+    expect(body.error.requestId).toBe(res.headers['x-request-id']);
+  });
+
+  it('returns BAD_REQUEST for malformed JSON without leaking parser details', async () => {
+    const { app } = buildApp();
+    const res = await request(app)
+      .post('/api/v1/health')
+      .set('content-type', 'application/json')
+      .send('{"broken":');
+    expect(res.status).toBe(400);
+    expect(errorResponseSchema.parse(res.body).error).toMatchObject({
+      code: 'BAD_REQUEST',
+      message: 'The request could not be processed',
+    });
+    expect(JSON.stringify(res.body)).not.toMatch(/stack|SyntaxError|at /);
+  });
+
+  it('returns PAYLOAD_TOO_LARGE for bodies over the limit', async () => {
+    const { app } = buildApp();
+    const res = await request(app)
+      .post('/api/v1/health')
+      .set('content-type', 'application/json')
+      .send(JSON.stringify({ data: 'x'.repeat(200 * 1024) }));
+    expect(res.status).toBe(413);
+    expect(errorResponseSchema.parse(res.body).error.code).toBe('PAYLOAD_TOO_LARGE');
+  });
+});
+
+describe('CORS', () => {
+  it('allows a listed origin with credentials', async () => {
+    const { app } = buildApp();
+    const res = await request(app).get('/api/v1/health').set('origin', ALLOWED_ORIGIN);
+    expect(res.headers['access-control-allow-origin']).toBe(ALLOWED_ORIGIN);
+    expect(res.headers['access-control-allow-credentials']).toBe('true');
+  });
+
+  it('does not allow an unlisted origin', async () => {
+    const { app } = buildApp();
+    const res = await request(app).get('/api/v1/health').set('origin', 'https://evil.example');
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
+
+describe('logging', () => {
+  it('writes structured JSON with the request ID and redacts credentials', async () => {
+    const { app, logs } = buildApp();
+    await request(app)
+      .get('/api/v1/health')
+      .set('authorization', 'Bearer secret-token-value')
+      .set('cookie', 'session=secret-cookie-value')
+      .set('x-request-id', 'log-test-1');
+
+    const output = logs();
+    expect(output).not.toContain('secret-token-value');
+    expect(output).not.toContain('secret-cookie-value');
+    expect(output).toContain('[REDACTED]');
+
+    const entry = output
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as { req?: { id?: string } })
+      .find((e) => e.req?.id === 'log-test-1');
+    expect(entry).toBeDefined();
+  });
+});
