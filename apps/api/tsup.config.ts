@@ -1,7 +1,8 @@
 import { defineConfig } from 'tsup';
 
-// Workspace packages (@agova/*) ship TypeScript source, so they are bundled into the API build.
-// Third-party dependencies stay external and are installed from apps/api/package.json.
+// The production build bundles everything (workspace packages and third-party dependencies)
+// into dist/server.js, so the runtime image needs no node_modules. This keeps optional peers of
+// @prisma/client (the Prisma CLI, Studio, TypeScript) out of the image.
 export default defineConfig({
   entry: ['src/server.ts'],
   format: ['esm'],
@@ -10,5 +11,11 @@ export default defineConfig({
   outDir: 'dist',
   clean: true,
   sourcemap: true,
-  noExternal: [/^@agova\//],
+  noExternal: [/.*/],
+  // Optional native binding that pg only loads when explicitly requested; never installed.
+  external: ['pg-native'],
+  // Bundled CommonJS dependencies (express, pg) call require() for Node built-ins.
+  banner: {
+    js: "import { createRequire as __agovaCreateRequire } from 'node:module'; const require = __agovaCreateRequire(import.meta.url);",
+  },
 });

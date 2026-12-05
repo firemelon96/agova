@@ -13,6 +13,10 @@ if (existsSync(rootEnv)) {
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The Docker image sets NEXT_STANDALONE=true; local `next start` keeps the default output.
+  ...(process.env['NEXT_STANDALONE'] === 'true'
+    ? { output: 'standalone' as const, outputFileTracingRoot: resolve(process.cwd(), '../..') }
+    : {}),
   // Workspace packages ship TypeScript source.
   transpilePackages: ['@agova/validation'],
 };

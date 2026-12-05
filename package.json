@@ -17,7 +17,9 @@
     "db:up": "docker compose up -d --wait db",
     "db:stop": "docker compose stop db",
     "db:generate": "turbo run db:generate",
-    "db:migrate": "pnpm --filter @agova/db db:migrate"
+    "db:migrate": "pnpm --filter @agova/db db:migrate",
+    "app:up": "docker compose --profile app up -d --build --wait",
+    "app:stop": "docker compose --profile app stop"
   },
   "devDependencies": {
     "prettier": "3.10.2",

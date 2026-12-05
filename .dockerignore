@@ -1,0 +1,17 @@
+# Keep the build context small and free of secrets and local build output.
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+**/next-env.d.ts
+packages/db/src/generated
+.env
+.env.*
+!.env.example
+.git
+.claude
+.DS_Store
+docs
+*.log
