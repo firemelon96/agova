@@ -21,7 +21,8 @@
     },
     "test:integration": {
       "dependsOn": ["^db:generate", "db:generate"],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["DATABASE_URL"]
     },
     "dev": {
       "dependsOn": ["^db:generate", "db:generate"],
