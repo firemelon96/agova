@@ -18,3 +18,6 @@ packages/db/src/generated/
 
 # Next.js generated types
 next-env.d.ts
+
+# Development email outbox (ADR-0010): messages may contain sign-in links
+.outbox/

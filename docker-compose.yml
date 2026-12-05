@@ -42,6 +42,12 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
       BETTER_AUTH_URL: http://localhost:3000
+      # The image runs with NODE_ENV=production, which requires Resend (ADR-0010). These are not
+      # marked required here, so `pnpm db:up` works without them; the API exits at startup and
+      # names any missing variable.
+      EMAIL_TRANSPORT: resend
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
     ports:
       - '127.0.0.1:4000:4000'
 

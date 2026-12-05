@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run test/unit",
     "test:integration": "vitest run test/integration",
-    "user:create": "tsx --env-file-if-exists=../../.env src/cli/create-user.ts"
+    "user:create": "tsx --env-file-if-exists=../../.env src/cli/create-user.ts",
+    "email:test": "tsx --env-file-if-exists=../../.env src/cli/email-test.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
@@ -28,6 +29,7 @@
     "@agova/auth": "workspace:*",
     "@agova/config": "workspace:*",
     "@agova/db": "workspace:*",
+    "@agova/notifications": "workspace:*",
     "@agova/validation": "workspace:*",
     "@types/cors": "2.8.19",
     "@types/express": "5.0.6",

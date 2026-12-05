@@ -12,7 +12,16 @@ const origin = z
     }
   }, 'Each entry must be an origin such as http://localhost:3000 (no path, no wildcard)');
 
-const envSchema = z.object({
+// "Display Name <address@domain>", as Resend expects for the sender.
+const SENDER = /^[^<>\r\n]+ <[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>$/;
+
+/** Sender used by the development outbox when EMAIL_FROM is not set. */
+export const DEFAULT_OUTBOX_FROM = 'AGOVA <no-reply@agova.localhost>';
+
+// docker compose passes `${VAR:-}` as an empty string; treat that as "not set".
+const emptyAsUnset = (value: unknown) => (value === '' ? undefined : value);
+
+const baseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_HOST: z.string().min(1).default('127.0.0.1'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -27,7 +36,50 @@ const envSchema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32, 'Must be at least 32 characters'),
   // Public origin of the web app; the browser reaches /api/auth through it (ADR-0009).
   BETTER_AUTH_URL: origin,
+  // Email (ADR-0010). Production must send through Resend; elsewhere the default writes
+  // messages to a local outbox folder.
+  EMAIL_TRANSPORT: z.preprocess(emptyAsUnset, z.enum(['resend', 'outbox']).optional()),
+  EMAIL_FROM: z.preprocess(
+    emptyAsUnset,
+    z.string().trim().regex(SENDER, 'Must look like: AGOVA <no-reply@mail.example.com>').optional(),
+  ),
+  RESEND_API_KEY: z.preprocess(
+    emptyAsUnset,
+    z.string().trim().min(10, 'Must be a Resend API key').optional(),
+  ),
 });
+
+const envSchema = baseSchema
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production' && env.EMAIL_TRANSPORT !== 'resend') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMAIL_TRANSPORT'],
+        message: 'Must be "resend" in production',
+      });
+    }
+    if ((env.EMAIL_TRANSPORT ?? 'outbox') === 'resend') {
+      if (!env.RESEND_API_KEY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['RESEND_API_KEY'],
+          message: 'is required when EMAIL_TRANSPORT is "resend"',
+        });
+      }
+      if (!env.EMAIL_FROM) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['EMAIL_FROM'],
+          message: 'is required when EMAIL_TRANSPORT is "resend"',
+        });
+      }
+    }
+  })
+  .transform((env) => ({
+    ...env,
+    EMAIL_TRANSPORT: env.EMAIL_TRANSPORT ?? ('outbox' as const),
+    EMAIL_FROM: env.EMAIL_FROM ?? DEFAULT_OUTBOX_FROM,
+  }));
 
 export type Env = z.infer<typeof envSchema>;
 

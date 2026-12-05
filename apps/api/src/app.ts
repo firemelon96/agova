@@ -8,6 +8,7 @@ import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { Env } from './env';
 import { errorHandler, notFoundHandler } from './errors';
+import { requestLogSerializers } from './redact';
 import { healthRouter, type DatabaseCheck } from './routes/health';
 import { meRouter } from './routes/me';
 
@@ -30,6 +31,9 @@ export function createApp({ env, logger, checkDatabase, auth }: AppDependencies)
   app.use(
     pinoHttp({
       logger,
+      // Never log token-bearing URL parts: query values, reset-password path segments, and the
+      // Referer and Location headers (ADR-0010).
+      serializers: requestLogSerializers,
       genReqId: (req, res) => {
         const incoming = req.headers['x-request-id'];
         const id =

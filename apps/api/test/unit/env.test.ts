@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EnvError, parseEnv } from '../../src/env';
+import { DEFAULT_OUTBOX_FROM, EnvError, parseEnv } from '../../src/env';
 
 const SECRET_URL = 'postgresql://agova:super-secret-password@localhost:5432/agova';
 
@@ -34,6 +34,8 @@ describe('parseEnv', () => {
       LOG_LEVEL: 'info',
       BETTER_AUTH_SECRET: AUTH_SECRET,
       BETTER_AUTH_URL: 'http://localhost:3000',
+      EMAIL_TRANSPORT: 'outbox',
+      EMAIL_FROM: DEFAULT_OUTBOX_FROM,
     });
   });
 
@@ -83,5 +85,64 @@ describe('parseEnv', () => {
       expect(err).toBeInstanceOf(EnvError);
       expect((err as Error).message).not.toContain('super-secret-password');
     }
+  });
+
+  describe('email settings', () => {
+    const RESEND_KEY = 're_example_key_0123456789';
+    const resend = {
+      ...valid,
+      EMAIL_TRANSPORT: 'resend',
+      EMAIL_FROM: 'AGOVA <no-reply@mail.example.com>',
+      RESEND_API_KEY: RESEND_KEY,
+    };
+
+    it('accepts the Resend transport with a key and sender', () => {
+      const env = parseEnv(resend);
+      expect(env.EMAIL_TRANSPORT).toBe('resend');
+      expect(env.EMAIL_FROM).toBe('AGOVA <no-reply@mail.example.com>');
+    });
+
+    it('requires a key and sender for Resend', () => {
+      expect(problemsFor({ ...valid, EMAIL_TRANSPORT: 'resend' })).toEqual([
+        'RESEND_API_KEY: is required when EMAIL_TRANSPORT is "resend"',
+        'EMAIL_FROM: is required when EMAIL_TRANSPORT is "resend"',
+      ]);
+    });
+
+    it('refuses the outbox, or no transport, in production', () => {
+      expect(problemsFor({ ...valid, NODE_ENV: 'production' })).toEqual([
+        'EMAIL_TRANSPORT: Must be "resend" in production',
+      ]);
+      expect(problemsFor({ ...valid, NODE_ENV: 'production', EMAIL_TRANSPORT: 'outbox' })).toEqual([
+        'EMAIL_TRANSPORT: Must be "resend" in production',
+      ]);
+      expect(parseEnv({ ...resend, NODE_ENV: 'production' }).EMAIL_TRANSPORT).toBe('resend');
+    });
+
+    it.each(['no-reply@mail.example.com', 'AGOVA <not-an-address>', 'AGOVA <a@b.c>\nBcc: x@y.z'])(
+      'rejects the sender %j',
+      (from) => {
+        expect(problemsFor({ ...resend, EMAIL_FROM: from })).toEqual([
+          'EMAIL_FROM: Must look like: AGOVA <no-reply@mail.example.com>',
+        ]);
+      },
+    );
+
+    it('treats empty values (as docker compose passes them) as not set', () => {
+      expect(
+        problemsFor({ ...valid, EMAIL_TRANSPORT: 'resend', EMAIL_FROM: '', RESEND_API_KEY: '' }),
+      ).toEqual([
+        'RESEND_API_KEY: is required when EMAIL_TRANSPORT is "resend"',
+        'EMAIL_FROM: is required when EMAIL_TRANSPORT is "resend"',
+      ]);
+      expect(parseEnv({ ...valid, EMAIL_TRANSPORT: '', EMAIL_FROM: '' }).EMAIL_TRANSPORT).toBe(
+        'outbox',
+      );
+    });
+
+    it('never includes the API key in error messages', () => {
+      const problems = problemsFor({ ...resend, EMAIL_TRANSPORT: 'smtp' });
+      expect(problems.join('\n')).not.toContain(RESEND_KEY);
+    });
   });
 });

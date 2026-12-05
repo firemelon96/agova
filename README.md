@@ -76,6 +76,9 @@ One `.env` at the repository root is used for local development; [.env.example](
 | `LOG_LEVEL` | apps/api | pino log level (default `info`) |
 | `BETTER_AUTH_SECRET` | apps/api | Signs auth cookies; at least 32 random characters |
 | `BETTER_AUTH_URL` | apps/api | Public origin of the web app (the browser reaches `/api/auth` through it, ADR-0009) |
+| `EMAIL_TRANSPORT` | apps/api | `outbox` (default outside production: writes messages to `apps/api/.outbox/`) or `resend` (required in production) |
+| `EMAIL_FROM` | apps/api | Sender, e.g. `AGOVA <no-reply@mail.example.com>`, on a domain verified in Resend |
+| `RESEND_API_KEY` | apps/api | Resend API key with sending access only; required when the transport is `resend` |
 | `API_INTERNAL_URL` | apps/web (server only) | Base URL the web server uses to reach the API |
 
 ## Commands
@@ -95,9 +98,10 @@ Run from the repository root.
 | `pnpm db:generate` | Regenerate the Prisma client |
 | `pnpm db:migrate` | Create and apply a migration in development (`prisma migrate dev`) |
 | `pnpm --filter @agova/api user:create` | Create an account (invite-only sign-up); prints a temporary password once |
+| `pnpm --filter @agova/api email:test --to <address>` | Send one test email through the configured transport (checks the Resend key and DNS) |
 | `pnpm app:up` / `pnpm app:stop` | Build and run PostgreSQL, API, and web as containers / stop them |
 
-`pnpm app:up` uses the same ports (3000, 4000) as `pnpm dev`, so run one or the other. The containers are for local verification; production hosting is not decided yet (PD-007).
+`pnpm app:up` uses the same ports (3000, 4000) as `pnpm dev`, so run one or the other. The API container runs in production mode, so it needs `EMAIL_FROM` and `RESEND_API_KEY` in `.env`. The containers are for local verification; production hosting is not decided yet (PD-007).
 
 ## Continuous integration
 
