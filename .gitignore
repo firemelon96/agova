@@ -15,3 +15,6 @@ coverage/
 
 # Generated Prisma client
 packages/db/src/generated/
+
+# Next.js generated types
+next-env.d.ts

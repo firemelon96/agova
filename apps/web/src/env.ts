@@ -1,0 +1,42 @@
+import { z } from 'zod';
+
+// Server-only configuration. Do not import this module from client components; nothing here is
+// exposed to the browser (public values would need a NEXT_PUBLIC_ prefix and their own schema).
+const serverEnvSchema = z.object({
+  API_INTERNAL_URL: z
+    .string()
+    .refine(
+      (value) => /^https?:\/\/[^/]+$/.test(value),
+      'Must be an http(s) base URL with no path',
+    ),
+});
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+export class EnvError extends Error {
+  constructor(public readonly problems: string[]) {
+    super(`Invalid web environment configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
+    this.name = 'EnvError';
+  }
+}
+
+/** Validates the web server environment. Messages name the variable, never the value. */
+export function parseServerEnv(source: Record<string, string | undefined>): ServerEnv {
+  const result = serverEnvSchema.safeParse(source);
+  if (result.success) {
+    return result.data;
+  }
+  throw new EnvError(
+    result.error.issues.map((issue) => {
+      const name = String(issue.path[0] ?? 'environment');
+      return `${name}: ${issue.code === 'invalid_type' ? 'is required' : issue.message}`;
+    }),
+  );
+}
+
+let cached: ServerEnv | undefined;
+
+export function getServerEnv(): ServerEnv {
+  cached ??= parseServerEnv(process.env);
+  return cached;
+}
