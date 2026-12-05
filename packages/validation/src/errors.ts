@@ -3,6 +3,7 @@ import { z } from 'zod';
 /** Stable, machine-readable error codes. Add codes deliberately; clients may depend on them. */
 export const errorCodeSchema = z.enum([
   'BAD_REQUEST',
+  'UNAUTHENTICATED',
   'NOT_FOUND',
   'PAYLOAD_TOO_LARGE',
   'INTERNAL_ERROR',

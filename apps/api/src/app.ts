@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import type { Auth } from '@agova/auth';
+import { toNodeHandler } from 'better-auth/node';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
@@ -7,17 +9,19 @@ import { pinoHttp } from 'pino-http';
 import type { Env } from './env';
 import { errorHandler, notFoundHandler } from './errors';
 import { healthRouter, type DatabaseCheck } from './routes/health';
+import { meRouter } from './routes/me';
 
 export interface AppDependencies {
   env: Pick<Env, 'CORS_ALLOWED_ORIGINS'>;
   logger: Logger;
   checkDatabase: DatabaseCheck;
+  auth: Auth;
 }
 
 // Accept a caller-supplied request ID only if it is short and safe to echo and log.
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
 
-export function createApp({ env, logger, checkDatabase }: AppDependencies): Express {
+export function createApp({ env, logger, checkDatabase, auth }: AppDependencies): Express {
   const app = express();
   const allowedOrigins = new Set(env.CORS_ALLOWED_ORIGINS);
 
@@ -45,9 +49,14 @@ export function createApp({ env, logger, checkDatabase }: AppDependencies): Expr
       credentials: true,
     }),
   );
+
+  // Better Auth must be mounted before express.json(): it reads the raw request body itself.
+  app.all('/api/auth/*splat', toNodeHandler(auth));
+
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api/v1/health', healthRouter(checkDatabase));
+  app.use('/api/v1/me', meRouter(auth));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -1,4 +1,3 @@
-import { Writable } from 'node:stream';
 import {
   errorResponseSchema,
   healthResponseSchema,
@@ -6,25 +5,12 @@ import {
 } from '@agova/validation';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { createApp } from '../../src/app';
-import { createLogger } from '../../src/logger';
+import { buildTestApp, WEB_ORIGIN } from '../helpers';
 
-const ALLOWED_ORIGIN = 'http://localhost:3000';
+const ALLOWED_ORIGIN = WEB_ORIGIN;
 
-function buildApp(checkDatabase: () => Promise<void> = () => Promise.resolve()) {
-  const lines: string[] = [];
-  const destination = new Writable({
-    write(chunk: Buffer, _encoding, callback) {
-      lines.push(chunk.toString());
-      callback();
-    },
-  });
-  const app = createApp({
-    env: { CORS_ALLOWED_ORIGINS: [ALLOWED_ORIGIN] },
-    logger: createLogger({ LOG_LEVEL: 'info' }, destination),
-    checkDatabase,
-  });
-  return { app, logs: () => lines.join('') };
+function buildApp(checkDatabase?: () => Promise<void>) {
+  return buildTestApp({ ...(checkDatabase ? { checkDatabase } : {}) });
 }
 
 describe('GET /api/v1/health', () => {

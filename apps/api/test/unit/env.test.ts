@@ -3,9 +3,13 @@ import { EnvError, parseEnv } from '../../src/env';
 
 const SECRET_URL = 'postgresql://agova:super-secret-password@localhost:5432/agova';
 
+const AUTH_SECRET = 'a-very-long-auth-secret-value-0123456789';
+
 const valid = {
   DATABASE_URL: SECRET_URL,
   CORS_ALLOWED_ORIGINS: 'http://localhost:3000, https://app.example.com',
+  BETTER_AUTH_SECRET: AUTH_SECRET,
+  BETTER_AUTH_URL: 'http://localhost:3000',
 };
 
 function problemsFor(source: Record<string, string | undefined>): string[] {
@@ -28,6 +32,8 @@ describe('parseEnv', () => {
       DATABASE_URL: SECRET_URL,
       CORS_ALLOWED_ORIGINS: ['http://localhost:3000', 'https://app.example.com'],
       LOG_LEVEL: 'info',
+      BETTER_AUTH_SECRET: AUTH_SECRET,
+      BETTER_AUTH_URL: 'http://localhost:3000',
     });
   });
 
@@ -35,6 +41,19 @@ describe('parseEnv', () => {
     const problems = problemsFor({});
     expect(problems).toContain('DATABASE_URL: is required');
     expect(problems).toContain('CORS_ALLOWED_ORIGINS: is required');
+    expect(problems).toContain('BETTER_AUTH_SECRET: is required');
+    expect(problems).toContain('BETTER_AUTH_URL: is required');
+  });
+
+  it('rejects a short auth secret without echoing it', () => {
+    const problems = problemsFor({ ...valid, BETTER_AUTH_SECRET: 'short-secret' });
+    expect(problems).toEqual(['BETTER_AUTH_SECRET: Must be at least 32 characters']);
+    expect(problems.join('\n')).not.toContain('short-secret');
+  });
+
+  it('rejects an auth URL that is not a bare origin', () => {
+    const problems = problemsFor({ ...valid, BETTER_AUTH_URL: 'http://localhost:3000/app' });
+    expect(problems[0]).toMatch(/^BETTER_AUTH_URL:/);
   });
 
   it('rejects a non-PostgreSQL database URL without echoing the value', () => {

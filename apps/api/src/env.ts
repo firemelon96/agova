@@ -24,6 +24,9 @@ const envSchema = z.object({
     .transform((value) => value.split(',').filter((entry) => entry.trim() !== ''))
     .pipe(z.array(origin).min(1, 'At least one origin is required')),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  BETTER_AUTH_SECRET: z.string().min(32, 'Must be at least 32 characters'),
+  // Public origin of the web app; the browser reaches /api/auth through it (ADR-0009).
+  BETTER_AUTH_URL: origin,
 });
 
 export type Env = z.infer<typeof envSchema>;

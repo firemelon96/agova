@@ -1,3 +1,4 @@
+import { createAuth } from '@agova/auth';
 import { createDbClient } from '@agova/db';
 import { createApp } from './app';
 import { EnvError, parseEnv, type Env } from './env';
@@ -14,10 +15,17 @@ try {
 
 const logger = createLogger(env);
 const db = createDbClient(env.DATABASE_URL);
+const auth = createAuth({
+  db,
+  secret: env.BETTER_AUTH_SECRET,
+  baseURL: env.BETTER_AUTH_URL,
+  trustedOrigins: [env.BETTER_AUTH_URL],
+});
 
 const app = createApp({
   env,
   logger,
+  auth,
   checkDatabase: async () => {
     await db.$queryRaw`SELECT 1`;
   },

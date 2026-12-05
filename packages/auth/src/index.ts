@@ -32,6 +32,12 @@ export function createAuth({ db, secret, baseURL, trustedOrigins }: AuthOptions)
       requireEmailVerification: false,
     },
     telemetry: { enabled: false },
+    advanced: {
+      // Better Auth disables its origin and CSRF checks by default when it detects a test
+      // environment (NODE_ENV=test). Keep them on everywhere so tests exercise production
+      // behaviour.
+      disableOriginCheck: false,
+    },
   });
 }
 

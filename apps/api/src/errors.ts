@@ -1,7 +1,7 @@
 import type { ErrorCode, ErrorResponse } from '@agova/validation';
 import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 
-function sendError(res: Response, status: number, code: ErrorCode, message: string): void {
+export function sendError(res: Response, status: number, code: ErrorCode, message: string): void {
   const requestId = res.getHeader('x-request-id');
   const body: ErrorResponse = {
     error: { code, message, ...(typeof requestId === 'string' ? { requestId } : {}) },

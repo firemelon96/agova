@@ -40,6 +40,8 @@ services:
       API_PORT: 4000
       CORS_ALLOWED_ORIGINS: http://localhost:3000
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
+      BETTER_AUTH_URL: http://localhost:3000
     ports:
       - '127.0.0.1:4000:4000'
 
