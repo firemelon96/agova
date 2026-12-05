@@ -4,3 +4,11 @@
 .claude/settings.local.json
 .DS_Store
 ~$*
+
+# Dependencies and build output
+node_modules/
+.turbo/
+dist/
+.next/
+coverage/
+*.tsbuildinfo

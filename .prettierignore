@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+node_modules
+.turbo
+dist
+.next
+coverage
+# Markdown docs are hand-edited and not reformatted for now.
+*.md
