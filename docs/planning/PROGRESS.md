@@ -5,7 +5,8 @@ Update this file only when meaningful project progress occurs.
 ## Current phase
 
 - Phase 0 (product validation and decisions): open. Product decisions below are unresolved.
-- Phase 1 (repository foundation): implemented and verified locally (2026-12-05). The owner approved starting it before Phase 0 exits. Its exit criteria are met locally. `main` was pushed to GitHub on 2026-12-06; the first CI result has not been checked yet (the repository is private and `gh` is not installed locally).
+- Phase 1 (repository foundation): implemented and verified locally (2026-12-05). The owner approved starting it before Phase 0 exits. Exit criteria met; GitHub Actions CI is green on `main` (owner-confirmed, 2026-12-06).
+- Phase 2 (identity and tenancy): ADR-0007 session-verification spike in progress on branch `spike/adr-0007-session-verification` (not pushed, not merged). The owner approved the spike before Phase 0 exits.
 
 ## Confirmed direction
 
@@ -48,6 +49,27 @@ Update this file only when meaningful project progress occurs.
   - GitHub Actions CI (checks, database, docker).
   - README local-setup guide.
 
+## ADR-0007 spike status (branch `spike/adr-0007-session-verification`, 2026-12-06)
+
+Done (4 commits on the branch):
+- `packages/auth` (Better Auth 1.7.29, Prisma adapter, email/password, telemetry off, origin checks forced on).
+- First migration `auth_core` (user, session, account, verification; timestamptz), applied to the local DB only.
+- API: Better Auth mounted at `/api/auth/*splat`; `requireSession` (DB lookup per request); `GET /api/v1/me`; env `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`.
+- Web: `src/proxy.ts` rewrites `/api/auth/*` and `/api/v1/*` to the API at runtime; `/sign-in`, `/account`, sign-out.
+- ADR-0009 (Proposed): same-origin proxy design, cookie/CORS/CSRF posture, local origins, production checklist.
+- Security review completed (security-reviewer agent). H1 confirmed by test; L1 (path traversal) did not reproduce.
+
+Owner decisions on the review (2026-12-06):
+- Fix on the branch before merging: H1 (rate-limit IP spoofing via `X-Forwarded-For`) and M1 (rate limiting off outside production, untested).
+- Sign-up becomes **invite-only** until an email provider exists (M2). Better Auth `disableSignUp` also blocks server-side sign-up, so operator account creation must use `auth.$context` (`internalAdapter.createUser` + `linkAccount` with `providerId: 'credential'`, as Better Auth's own sign-up does).
+- Defer to the ADR-0009 checklist / Phase 2 backlog: M3 (reject the placeholder secret), M4 (Origin/CSRF middleware for `/api/v1` write routes, before the first one), L2 (refreshed session cookie not forwarded by `requireSession`), L3 (web security headers / CSP), L4 (redact query strings from logs before email flows).
+
+Remaining spike work:
+1. H1 + M1: enable rate limiting explicitly (`rateLimit.enabled: true`, memory storage for a single instance) with tests; set `advanced.ipAddress` explicitly. The real H1 fix is at the edge: the reverse proxy must overwrite (not append) `X-Forwarded-For`. Next.js forwards a client-supplied value unchanged and Better Auth 1.7.29 returns no IP for a multi-value chain unless `trustedProxies` is set.
+2. Invite-only: `disableSignUp: true`; operator command to create an account (generated temporary password shown once); remove the sign-up toggle from `/sign-in`; tests.
+3. Update ADR-0009 with the review's checklist additions, the invite-only decision, and the deferred findings.
+4. Owner: accept or revise ADR-0009, then merge the branch.
+
 ## Phase 1 exit check (2026-12-05)
 
 | Criterion | Status | Evidence |
@@ -61,7 +83,7 @@ Update this file only when meaningful project progress occurs.
 | Structured logging with redaction | Met | Unit test plus a manual run |
 | Security baseline | Met | Helmet headers, CORS allowlist, 100 KB body limit, no stack traces in errors |
 | Web uses the shared contract | Met | `/status` validates the readiness response with `@agova/validation` |
-| CI | Partly met | Workflow passes actionlint and the database job was rehearsed locally; pushed 2026-12-06, first GitHub run result not yet checked |
+| CI | Met | GitHub Actions green on `main` (2026-12-06) |
 | Documented local setup | Met | README; `.env.example` contains placeholders only |
 
 ## Technical constraints to remember
@@ -73,7 +95,7 @@ Update this file only when meaningful project progress occurs.
 
 ## Next recommended task
 
-1. Check the first CI runs at https://github.com/firemelon96/agova/actions (commits `e4256f3`, `d337811`) and fix any failure. Untested on GitHub: the new major action versions and the GHA Docker cache.
+1. Finish the ADR-0007 spike's remaining work (see "ADR-0007 spike status" above), then owner review of ADR-0009 and merge.
 2. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
-3. Decide whether Phase 2 (identity and tenancy) may start before Phase 0 exits. If yes, the first task is the ADR-0007 spike: choose and document how the API verifies Better Auth sessions. PD-010 (roles) is needed before the membership schema.
+3. Decide whether the rest of Phase 2 (organizations, memberships, roles) may start before Phase 0 exits. PD-010 (roles) is needed before the membership schema.
 4. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
