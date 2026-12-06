@@ -31,6 +31,14 @@ export function roleLabel(role: OrganizationRole): string {
   return ROLE_LABELS[role];
 }
 
+/**
+ * Whether the owner typed the organization's name to confirm a transfer of ownership. Spaces
+ * around it are ignored; case is not, so the owner reads the name rather than guessing it.
+ */
+export function confirmsOrganizationName(typed: string, organizationName: string): boolean {
+  return typed.trim() === organizationName.trim();
+}
+
 async function getJson(
   url: string,
   cookieHeader: string,

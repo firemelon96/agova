@@ -1,4 +1,4 @@
-import { errorResponseSchema } from '@agova/validation';
+import { errorResponseSchema, type ErrorCode } from '@agova/validation';
 
 export const API_GENERIC_ERROR = 'Something went wrong. Please try again.';
 export const API_NETWORK_ERROR = 'Network error. Please try again.';
@@ -19,16 +19,30 @@ export function apiRequest(
   });
 }
 
+export interface ApiError {
+  /** The API's error code, when the response carried one. */
+  code: ErrorCode | null;
+  message: string;
+}
+
 /**
- * The message to show for a failed API call. The API's messages for refusals and conflicts are
- * written for people; anything else (5xx, an unexpected body) gets a generic message.
+ * The error of a failed API call, for callers that react to a specific code (such as
+ * REAUTH_REQUIRED). The API's messages for refusals and conflicts are written for people;
+ * anything else (5xx, an unexpected body) gets a generic message and no code.
  */
-export async function apiErrorMessage(res: Response): Promise<string> {
-  if (res.status >= 500) return API_GENERIC_ERROR;
+export async function apiError(res: Response): Promise<ApiError> {
+  if (res.status >= 500) return { code: null, message: API_GENERIC_ERROR };
   try {
     const parsed = errorResponseSchema.safeParse(await res.json());
-    return parsed.success ? parsed.data.error.message : API_GENERIC_ERROR;
+    return parsed.success
+      ? { code: parsed.data.error.code, message: parsed.data.error.message }
+      : { code: null, message: API_GENERIC_ERROR };
   } catch {
-    return API_GENERIC_ERROR;
+    return { code: null, message: API_GENERIC_ERROR };
   }
+}
+
+/** The message to show for a failed API call. */
+export async function apiErrorMessage(res: Response): Promise<string> {
+  return (await apiError(res)).message;
 }

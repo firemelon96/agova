@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '../src/lib/api-client';
+import { API_GENERIC_ERROR, apiError, apiErrorMessage, apiRequest } from '../src/lib/api-client';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -48,5 +48,25 @@ describe('apiErrorMessage', () => {
     expect(await apiErrorMessage(new Response('not json', { status: 400 }))).toBe(
       API_GENERIC_ERROR,
     );
+  });
+});
+
+describe('apiError', () => {
+  const error = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  it('returns the code, so callers can react to REAUTH_REQUIRED', async () => {
+    const res = error(403, { error: { code: 'REAUTH_REQUIRED', message: 'Sign in again.' } });
+    expect(await apiError(res)).toEqual({ code: 'REAUTH_REQUIRED', message: 'Sign in again.' });
+  });
+
+  it('returns no code for server errors and unexpected bodies', async () => {
+    expect(await apiError(error(503, { error: { code: 'INTERNAL_ERROR', message: 'x' } }))).toEqual(
+      { code: null, message: API_GENERIC_ERROR },
+    );
+    expect(await apiError(error(403, { error: { code: 'NOT_A_CODE', message: 'x' } }))).toEqual({
+      code: null,
+      message: API_GENERIC_ERROR,
+    });
   });
 });

@@ -18,6 +18,7 @@ import {
 import { API_NETWORK_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { roleLabel } from '@/lib/organizations';
 import { AddMemberDialog } from './add-member-dialog';
+import { TransferOwnershipDialog } from './transfer-ownership-dialog';
 
 interface MembersPanelProps {
   organizationId: string;
@@ -42,7 +43,8 @@ function addedMessage({ member, emailSent }: MemberResponse): string {
 
 /**
  * The member list and its actions (ADR-0012). Which actions a row offers comes from the API
- * (`canChangeRole`, `canRemove`, `canResendInvitation`); the API checks again on every request.
+ * (`canChangeRole`, `canRemove`, `canResendInvitation`, `canTransferOwnership`); the API checks
+ * again on every request.
  */
 export function MembersPanel({
   organizationId,
@@ -56,6 +58,7 @@ export function MembersPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [transferring, setTransferring] = useState<Member | null>(null);
   const base = `/api/v1/organizations/${organizationId}/members` as const;
 
   async function run(member: Member, action: () => Promise<Response>, success: string) {
@@ -139,7 +142,10 @@ export function MembersPanel({
           {members.map((member) => {
             const otherRole = member.role === 'ADMIN' ? 'STAFF' : 'ADMIN';
             const hasActions =
-              member.canChangeRole || member.canResendInvitation || member.canRemove;
+              member.canChangeRole ||
+              member.canResendInvitation ||
+              member.canTransferOwnership ||
+              member.canRemove;
             return (
               <li
                 key={member.membershipId}
@@ -207,6 +213,16 @@ export function MembersPanel({
                             Resend invitation
                           </DropdownMenuItem>
                         )}
+                        {member.canTransferOwnership && (
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              setFeedback(null);
+                              setTransferring(member);
+                            }}
+                          >
+                            Make owner
+                          </DropdownMenuItem>
+                        )}
                         {member.canRemove && (
                           <DropdownMenuItem
                             variant="destructive"
@@ -230,6 +246,22 @@ export function MembersPanel({
           })}
         </ul>
       </CardContent>
+      <TransferOwnershipDialog
+        organizationId={organizationId}
+        organizationName={organizationName}
+        member={transferring}
+        onOpenChange={(open) => !open && setTransferring(null)}
+        onTransferred={(member, emailSent) => {
+          setTransferring(null);
+          setFeedback({
+            tone: 'success',
+            text: emailSent
+              ? `${member.name} is now the owner. You are now an admin.`
+              : `${member.name} is now the owner and you are now an admin, but we could not email you both about it.`,
+          });
+          router.refresh();
+        }}
+      />
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}

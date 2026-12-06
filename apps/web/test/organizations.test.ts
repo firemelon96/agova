@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { getMembers, getOrganization, getOrganizations, roleLabel } from '../src/lib/organizations';
+import {
+  confirmsOrganizationName,
+  getMembers,
+  getOrganization,
+  getOrganizations,
+  roleLabel,
+} from '../src/lib/organizations';
 
 const BASE = 'http://api.test';
 const COOKIE = 'better-auth.session_token=abc.def';
@@ -125,5 +131,18 @@ describe('getMembers', () => {
     [500, 'unavailable'],
   ])('maps status %i to %s', async (status, state) => {
     expect(await getMembers(BASE, COOKIE, ORG_ID, respondWith(url, status, {}))).toEqual({ state });
+  });
+});
+
+describe('confirmsOrganizationName', () => {
+  it('accepts the exact name, ignoring spaces around it', () => {
+    expect(confirmsOrganizationName('Island Tours', 'Island Tours')).toBe(true);
+    expect(confirmsOrganizationName('  Island Tours ', 'Island Tours')).toBe(true);
+  });
+
+  it('refuses anything else, including a different case or an empty value', () => {
+    expect(confirmsOrganizationName('island tours', 'Island Tours')).toBe(false);
+    expect(confirmsOrganizationName('Island', 'Island Tours')).toBe(false);
+    expect(confirmsOrganizationName('', 'Island Tours')).toBe(false);
   });
 });

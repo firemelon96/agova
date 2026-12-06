@@ -13,7 +13,7 @@ interface SignInPageProps {
 }
 
 export default async function SignInPage({ searchParams }: SignInPageProps) {
-  const { reset, invite, verified, error } = await searchParams;
+  const { reset, invite, verified, reauth, error } = await searchParams;
   const providers = await getAuthProviders(getServerEnv().API_INTERNAL_URL);
   return (
     <AuthCard
@@ -34,6 +34,12 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
       )}
       {reset === 'success' && (
         <Notice tone="success">Your password was changed. Sign in with your new password.</Notice>
+      )}
+      {/* Sent here by an action that needs a recent sign-in, such as transferring ownership. */}
+      {reauth === '1' && (
+        <Notice tone="info">
+          For your security, sign in again. Then go back to the organization to continue.
+        </Notice>
       )}
       {/* A failed Google sign-in returns here with ?error=<code> (ADR-0011). */}
       {verified !== '1' && typeof error === 'string' && (

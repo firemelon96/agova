@@ -148,8 +148,10 @@ not built; it can be added if a pilot needs it.
 - [x] Step 3a (2026-12-06): ownership transfer API (owner only, recent sign-in, one
       transaction, demote before promote), emails to both owners, `canTransferOwnership` on
       members.
-- [ ] Step 3b: "Make owner" on the members page, with a typed confirmation and the sign-in-again
-      path.
+- [x] Step 3b (2026-12-06): "Make owner" on the members page for the owner, a dialog that asks
+      for the organization's name, and "Sign out and sign in again" when the sign-in is too old.
+      The sign-in page then says why; it does not return the owner to the page (no redirect
+      parameter, so no open redirect).
 - [ ] Cap the length of user names where users change them (Better Auth `update-user` has no
       limit). Until then member emails shorten people's names to 100 characters; the ADR-0010
       invitation email in `packages/auth` does not yet.
