@@ -6,7 +6,7 @@ Update this file only when meaningful project progress occurs.
 
 - Phase 0 (product validation and decisions): open. Product decisions below are unresolved.
 - Phase 1 (repository foundation): implemented and verified locally (2026-12-05). The owner approved starting it before Phase 0 exits. Exit criteria met; GitHub Actions CI is green on `main` (owner-confirmed, 2026-12-06).
-- Phase 2 (identity and tenancy): ADR-0007 session-verification spike complete; ADR-0009 accepted and the spike merged into `main` (2026-12-06). ADR-0010 (account lifecycle over email) fully implemented in four slices (2026-12-06). UI foundation done (2026-12-06): Electric Blue brand tokens, Inter and Space Grotesk, Tailwind CSS v4 + shadcn/ui, restyled auth and account pages, a development-only `/design-system` preview, and [design-system.md](../design-system.md). Organizations, memberships, and roles not started (need PD-010). The owner approved this work before Phase 0 exits.
+- Phase 2 (identity and tenancy): ADR-0007 session-verification spike complete; ADR-0009 accepted and the spike merged into `main` (2026-12-06). ADR-0010 (account lifecycle over email) fully implemented in four slices (2026-12-06). UI foundation done (2026-12-06): Electric Blue brand tokens, Inter and Space Grotesk, Tailwind CSS v4 + shadcn/ui, restyled auth and account pages, a development-only `/design-system` preview, and [design-system.md](../design-system.md). ADR-0011 (Google sign-in for invited users) accepted (2026-12-06); slice 1 done (existing verified users sign in with Google), slices 2 and 3 open. Organizations, memberships, and roles not started (need PD-010). The owner approved this work before Phase 0 exits.
 
 ## Confirmed direction
 
@@ -102,7 +102,7 @@ Remaining:
 
 ## Next recommended task
 
-1. **ADR-0011** (OAuth sign-in: providers and account linking), which builds on verified emails, or the rest of Phase 2 (item 4) if the owner prefers.
+1. **ADR-0011 slice 2**: invited users accept with Google; Connected accounts card on `/account`. Plan is drafted; the owner answers three questions first (invitation email mentions Google; linking Google ends open invitation/reset links; keep the 24-hour session rule for disconnecting). Then slice 3: setup guide and a real Google sign-in check on `localhost:3000`.
 2. Owner: buy AGOVA's own domain and move email sending to it (ADR-0010 follow-up).
 3. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
 4. Decide whether the rest of Phase 2 (organizations, memberships, roles) may start before Phase 0 exits. PD-010 (roles) is needed before the membership schema.
