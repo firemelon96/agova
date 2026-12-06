@@ -96,6 +96,28 @@ apply if the member still has the role that was checked.
 Admins can tell whether an email already has an account (the member shows as active or invited);
 accepted as a small leak for trusted business admins.
 
+### Transferring ownership (owner decisions, 2026-12-06)
+
+1. **Who can become owner:** any active member of the organization, admin or staff. Someone who
+   has not accepted their invitation cannot, because they have not proven the address is theirs.
+2. **The former owner becomes an admin.** They may then leave like any other admin.
+3. **Recent sign-in:** the owner must have signed in within the last 15 minutes (the session's
+   creation time). Otherwise the API answers `403 REAUTH_REQUIRED` and the owner signs out and in
+   again. A stolen session older than that cannot move ownership.
+4. **No acceptance step:** the transfer takes effect at once, like adding a member. The page asks
+   the owner to type the organization's name to confirm.
+5. **Emails to both:** the new owner is told, and the former owner gets a security notice saying
+   what to do if it was not them. These emails are not rate limited: there is one owner at a time.
+
+`POST /api/v1/organizations/:id/ownership` with `{ membershipId }` demotes the owner and then
+promotes the member in one transaction. Each update applies only if the row still has the role
+that was checked; a concurrent change gets 409, and the one-owner index is the backstop. A failed
+email, or any other error after the transfer is saved, does not undo it or fail the request.
+The recent sign-in check relies on Better Auth setting `session.createdAt` only at sign-in;
+turning on its session cookie cache, session `additionalFields`, or a plugin that creates
+sessions needs this re-checked. An operator command for an owner who has lost their account is
+not built; it can be added if a pilot needs it.
+
 ## Consequences
 
 ### Positive
@@ -123,9 +145,14 @@ accepted as a small leak for trusted business admins.
       invitation), member emails, `addedById` and the rate limit.
 - [x] Step 2b (2026-12-06): the members page on `/o/<id>/members` (list, add, change role,
       remove, resend invitation) and "Leave organization" on the overview.
-- [ ] Step 3: transferring ownership (owner only, recent sign-in, one transaction). The
-      one-owner index cannot be deferred, so demote the old owner before promoting the new one;
-      the service refuses removing or demoting the owner any other way.
+- [x] Step 3a (2026-12-06): ownership transfer API (owner only, recent sign-in, one
+      transaction, demote before promote), emails to both owners, `canTransferOwnership` on
+      members.
+- [ ] Step 3b: "Make owner" on the members page, with a typed confirmation and the sign-in-again
+      path.
+- [ ] Cap the length of user names where users change them (Better Auth `update-user` has no
+      limit). Until then member emails shorten people's names to 100 characters; the ADR-0010
+      invitation email in `packages/auth` does not yet.
 - [ ] When account deletion is built: a member's account cannot be deleted while memberships
       exist (`ON DELETE RESTRICT`); handle it explicitly instead of failing with a 500.
 

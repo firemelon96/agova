@@ -1,6 +1,21 @@
 import { singleLine, type EmailMessage } from '@agova/notifications';
 import type { AssignableRole } from '@agova/validation';
 
+/** Longest name, in characters, that goes into a member email. */
+export const EMAIL_NAME_MAX_LENGTH = 100;
+
+/**
+ * A person's name, ready for an email: on one line, and short enough that a member cannot
+ * use their own name to write a paragraph into someone else's email (people can rename
+ * themselves, and Better Auth does not limit name length).
+ */
+function emailName(value: string): string {
+  const flat = singleLine(value);
+  return flat.length > EMAIL_NAME_MAX_LENGTH
+    ? `${flat.slice(0, EMAIL_NAME_MAX_LENGTH - 1).trimEnd()}…`
+    : flat;
+}
+
 const ROLE_NAMES: Record<AssignableRole, string> = { ADMIN: 'an admin', STAFF: 'staff' };
 
 /** Sent to someone with an AGOVA account when a member adds them to an organization (ADR-0012). */
@@ -19,10 +34,9 @@ export function memberAddedEmail(
     url: string;
   },
 ): EmailMessage {
-  // Names are user-supplied (a member can rename themselves): one line each.
-  name = singleLine(name);
+  name = emailName(name);
   organizationName = singleLine(organizationName);
-  inviterName = singleLine(inviterName);
+  inviterName = emailName(inviterName);
   return {
     to,
     subject: `You were added to ${organizationName} on AGOVA`,
@@ -35,6 +49,63 @@ export function memberAddedEmail(
       url,
       '',
       `If you do not know ${organizationName} or ${inviterName}, you can leave the organization from its page, or ignore this email.`,
+    ].join('\n'),
+  };
+}
+
+/** Sent to the member who has just become the owner (ADR-0012 step 3). */
+export function ownershipReceivedEmail(
+  to: string,
+  name: string,
+  {
+    organizationName,
+    previousOwnerName,
+    url,
+  }: { organizationName: string; previousOwnerName: string; url: string },
+): EmailMessage {
+  name = emailName(name);
+  organizationName = singleLine(organizationName);
+  previousOwnerName = emailName(previousOwnerName);
+  return {
+    to,
+    subject: `You are now the owner of ${organizationName} on AGOVA`,
+    text: [
+      `Hello ${name},`,
+      '',
+      `${previousOwnerName} made you the owner of ${organizationName} on AGOVA. ${previousOwnerName} is now an admin.`,
+      '',
+      'As the owner you manage admins, billing and the organization itself. Sign in to open it:',
+      url,
+    ].join('\n'),
+  };
+}
+
+/**
+ * Sent to the former owner after a transfer, as a security notice: if their session was stolen,
+ * this is how they find out (ADR-0012 step 3).
+ */
+export function ownershipTransferredEmail(
+  to: string,
+  name: string,
+  {
+    organizationName,
+    newOwnerName,
+    url,
+  }: { organizationName: string; newOwnerName: string; url: string },
+): EmailMessage {
+  name = emailName(name);
+  organizationName = singleLine(organizationName);
+  newOwnerName = emailName(newOwnerName);
+  return {
+    to,
+    subject: `You transferred ownership of ${organizationName} on AGOVA`,
+    text: [
+      `Hello ${name},`,
+      '',
+      `Ownership of ${organizationName} on AGOVA moved from you to ${newOwnerName}. You are now an admin.`,
+      url,
+      '',
+      `If you did not do this, someone may be using your account. Reset your password from the sign-in page, which signs you out everywhere, and ask ${newOwnerName} to transfer ownership back.`,
     ].join('\n'),
   };
 }

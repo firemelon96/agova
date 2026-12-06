@@ -105,6 +105,7 @@ describe('getMembers', () => {
     canChangeRole: true,
     canRemove: true,
     canResendInvitation: true,
+    canTransferOwnership: false,
   };
 
   it('returns the members', async () => {

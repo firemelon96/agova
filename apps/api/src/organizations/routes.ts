@@ -5,10 +5,12 @@ import {
   addMemberRequestSchema,
   changeMemberRoleRequestSchema,
   membershipIdSchema,
+  transferOwnershipRequestSchema,
   type MemberResponse,
   type MembersResponse,
   type OrganizationResponse,
   type OrganizationsResponse,
+  type TransferOwnershipResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
 import type { z } from 'zod';
@@ -25,6 +27,7 @@ import {
   type MemberDeps,
 } from './members';
 import { getMembership, requireMembership, requirePermission } from './membership';
+import { transferOwnership } from './ownership';
 import { permissionsFor } from './permissions';
 import { listOrganizations } from './service';
 
@@ -37,15 +40,17 @@ export interface OrganizationsRouterDeps {
 }
 
 const STATUS: Record<MemberError['code'], number> = {
+  BAD_REQUEST: 400,
   NOT_FOUND: 404,
   FORBIDDEN: 403,
   CONFLICT: 409,
   RATE_LIMITED: 429,
+  REAUTH_REQUIRED: 403,
 };
 
 function actorOf(res: Response): Actor {
   const { user } = getSession(res);
-  return { userId: user.id, name: user.name, membership: getMembership(res) };
+  return { userId: user.id, name: user.name, email: user.email, membership: getMembership(res) };
 }
 
 /** Parses the body with a shared schema; on failure answers 400 with the first message. */
@@ -206,6 +211,47 @@ export function organizationsRouter({
         'Member invitation resent',
       );
       res.json({ emailSent });
+    }),
+  );
+
+  router.post(
+    '/:organizationId/ownership',
+    requirePermission('ownership:transfer'),
+    handle(async (req, res) => {
+      const input = parseBody(transferOwnershipRequestSchema, req, res);
+      if (!input) return;
+      const actor = actorOf(res);
+      const { emailSent } = await transferOwnership(
+        {
+          db,
+          sender: emailSender,
+          webOrigin,
+          // The error class only: provider messages can contain addresses.
+          onEmailError: (err) =>
+            req.log.warn(
+              {
+                event: 'organization.ownership_email_failed',
+                errorName: err instanceof Error ? err.name : typeof err,
+              },
+              'Ownership email failed',
+            ),
+        },
+        actor,
+        input.membershipId,
+        getSession(res).session.createdAt,
+      );
+      req.log.info(
+        {
+          event: 'organization.ownership_transferred',
+          organizationId: actor.membership.organization.id,
+          fromMembershipId: actor.membership.id,
+          toMembershipId: input.membershipId,
+          emailSent,
+        },
+        'Ownership transferred',
+      );
+      const body: TransferOwnershipResponse = { emailSent };
+      res.json(body);
     }),
   );
 

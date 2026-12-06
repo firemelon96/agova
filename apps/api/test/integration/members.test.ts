@@ -460,7 +460,7 @@ describe('rate limits', () => {
         organization: { select: { id: true, name: true, timezone: true } },
       },
     });
-    const actor = { userId: limiter.id, name: limiter.name, membership };
+    const actor = { userId: limiter.id, name: limiter.name, email: limiter.email, membership };
     let released = 0;
     // Hold the same advisory lock for 400 ms in another transaction.
     const holder = db.$transaction(async (tx) => {

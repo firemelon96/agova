@@ -9,6 +9,8 @@ export const errorCodeSchema = z.enum([
   'CONFLICT',
   'PAYLOAD_TOO_LARGE',
   'RATE_LIMITED',
+  /** The action needs a recent sign-in (ADR-0012: transferring ownership). */
+  'REAUTH_REQUIRED',
   'INTERNAL_ERROR',
 ]);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;

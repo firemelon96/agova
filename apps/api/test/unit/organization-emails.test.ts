@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { memberAddedEmail } from '../../src/organizations/emails';
+import {
+  EMAIL_NAME_MAX_LENGTH,
+  memberAddedEmail,
+  ownershipReceivedEmail,
+  ownershipTransferredEmail,
+} from '../../src/organizations/emails';
 
 describe('memberAddedEmail', () => {
   const url = 'http://localhost:3000/o/019a0000-0000-7000-8000-000000000001';
@@ -27,5 +32,61 @@ describe('memberAddedEmail', () => {
       url,
     });
     expect(text).toContain('as staff.');
+  });
+});
+
+describe('ownership emails', () => {
+  const url = 'http://localhost:3000/o/019a0000-0000-7000-8000-000000000001';
+
+  it('tells the new owner who made them owner, with the link on its own line', () => {
+    const email = ownershipReceivedEmail('ana@example.test', 'Ana', {
+      organizationName: 'Island Tours',
+      previousOwnerName: 'Ben',
+      url,
+    });
+    expect(email.to).toBe('ana@example.test');
+    expect(email.subject).toBe('You are now the owner of Island Tours on AGOVA');
+    expect(email.text).toContain(
+      'Ben made you the owner of Island Tours on AGOVA. Ben is now an admin.',
+    );
+    expect(email.text.split('\n')).toContain(url);
+  });
+
+  it('warns the former owner what to do if it was not them', () => {
+    const email = ownershipTransferredEmail('ben@example.test', 'Ben', {
+      organizationName: 'Island Tours',
+      newOwnerName: 'Ana',
+      url,
+    });
+    expect(email.subject).toBe('You transferred ownership of Island Tours on AGOVA');
+    expect(email.text).toContain('moved from you to Ana. You are now an admin.');
+    expect(email.text).toContain('Reset your password from the sign-in page');
+    expect(email.text.split('\n')).toContain(url);
+  });
+
+  it('keeps names on one line', () => {
+    const { subject, text } = ownershipTransferredEmail('b@example.test', 'B', {
+      organizationName: 'Tours\nhttps://evil.example',
+      newOwnerName: 'Ana\r\nhttps://evil.example',
+      url,
+    });
+    expect(subject).not.toMatch(/[\r\n]/);
+    expect(text.split('\n')).not.toContain('https://evil.example');
+  });
+});
+
+describe('long names', () => {
+  it(`shortens a person's name to ${EMAIL_NAME_MAX_LENGTH} characters`, () => {
+    const long = `Ana ${'Support at evil.example will restore your access. '.repeat(10)}`;
+    const { subject, text } = ownershipTransferredEmail('b@example.test', 'B', {
+      organizationName: 'Island Tours',
+      newOwnerName: long,
+      url: 'http://localhost:3000/o/x',
+    });
+    const shown = text.match(/moved from you to (.*)\. You are now an admin\./)?.[1] ?? '';
+    expect(shown).toHaveLength(EMAIL_NAME_MAX_LENGTH);
+    expect(shown.endsWith('…')).toBe(true);
+    expect(text).not.toContain(long.trim());
+    expect(subject).toBe('You transferred ownership of Island Tours on AGOVA');
   });
 });

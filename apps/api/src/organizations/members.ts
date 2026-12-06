@@ -9,7 +9,7 @@ import type { PrismaClient } from '@agova/db';
 import { EmailSendError, type EmailSender } from '@agova/notifications';
 import type { AddMemberRequest, AssignableRole, Member, OrganizationRole } from '@agova/validation';
 import { memberAddedEmail } from './emails';
-import { canChangeRole, canManageRole, canRemove } from './permissions';
+import { can, canChangeRole, canManageRole, canRemove } from './permissions';
 import type { MembershipWithOrganization } from './service';
 
 /** Additions and invitation resends one person may make per hour, across organizations (ADR-0012). */
@@ -18,7 +18,8 @@ export const MEMBER_ADDITIONS_PER_HOUR = 20;
 /** Member emails one address may receive per hour, from anyone. Stops inbox flooding. */
 export const MEMBER_EMAILS_PER_ADDRESS_PER_HOUR = 3;
 
-export type MemberErrorCode = 'NOT_FOUND' | 'FORBIDDEN' | 'CONFLICT' | 'RATE_LIMITED';
+export type MemberErrorCode =
+  'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'CONFLICT' | 'RATE_LIMITED' | 'REAUTH_REQUIRED';
 
 export class MemberError extends Error {
   constructor(
@@ -34,6 +35,7 @@ export class MemberError extends Error {
 export interface Actor {
   userId: string;
   name: string;
+  email: string;
   membership: MembershipWithOrganization;
 }
 
@@ -59,7 +61,7 @@ const memberSelect = {
   },
 } as const;
 
-type MemberRow = {
+export type MemberRow = {
   id: string;
   role: OrganizationRole;
   createdAt: Date;
@@ -75,7 +77,7 @@ const ROLE_ORDER: Record<OrganizationRole, number> = { OWNER: 0, ADMIN: 1, STAFF
 const OTHER_ROLE: Record<AssignableRole, AssignableRole> = { ADMIN: 'STAFF', STAFF: 'ADMIN' };
 
 /** Shapes a row for the actor. Password hashes are only read to compute the status. */
-function toMember(row: MemberRow, actor: Actor): Member {
+export function toMember(row: MemberRow, actor: Actor): Member {
   const actorRole = actor.membership.role;
   const isYou = row.user.id === actor.userId;
   const invited = !hasAcceptedInvitation(row.user.accounts);
@@ -92,11 +94,13 @@ function toMember(row: MemberRow, actor: Actor): Member {
       row.role !== 'OWNER' && !isYou && canChangeRole(actorRole, row.role, OTHER_ROLE[row.role]),
     canRemove: canRemove(actorRole, row.role, isYou),
     canResendInvitation: invited && !isYou && canManageRole(actorRole, row.role),
+    // Only to someone who has proven the address is theirs (ADR-0012 step 3).
+    canTransferOwnership: !invited && !isYou && can(actorRole, 'ownership:transfer'),
   };
 }
 
 /** Finds a member of the actor's organization. The organization comes from the membership. */
-async function findMember(
+export async function findMember(
   db: PrismaClient,
   actor: Actor,
   membershipId: string,
@@ -165,7 +169,7 @@ export async function reserveMemberEmail(
   });
 }
 
-function isUniqueViolation(err: unknown): boolean {
+export function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2002';
 }
 

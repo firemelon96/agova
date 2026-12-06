@@ -129,6 +129,8 @@ export const memberSchema = z.object({
   canChangeRole: z.boolean(),
   canRemove: z.boolean(),
   canResendInvitation: z.boolean(),
+  /** Whether the signed-in member (the owner) may make this member the owner. */
+  canTransferOwnership: z.boolean(),
 });
 export type Member = z.infer<typeof memberSchema>;
 
@@ -143,3 +145,18 @@ export const memberResponseSchema = z.object({
   emailSent: z.boolean().optional(),
 });
 export type MemberResponse = z.infer<typeof memberResponseSchema>;
+
+// Ownership transfer (ADR-0012 step 3).
+
+/** POST /api/v1/organizations/:organizationId/ownership */
+export const transferOwnershipRequestSchema = z.object({
+  /** The member who becomes the owner. The current owner becomes an admin. */
+  membershipId: membershipIdSchema,
+});
+export type TransferOwnershipRequest = z.infer<typeof transferOwnershipRequestSchema>;
+
+export const transferOwnershipResponseSchema = z.object({
+  /** False when ownership moved but an email to the new or the former owner failed to send. */
+  emailSent: z.boolean(),
+});
+export type TransferOwnershipResponse = z.infer<typeof transferOwnershipResponseSchema>;
