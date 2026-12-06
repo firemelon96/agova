@@ -6,6 +6,7 @@ import { OrganizationHeader } from '@/components/organization-header';
 import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { todayIn } from '@/lib/departures';
 import { getOrganization, getOrganizations } from '@/lib/organizations';
 import {
   confirmationModeLabel,
@@ -17,6 +18,7 @@ import {
 } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
 import { ServiceForm } from '../service-form';
+import { ScheduleDeparturesForm } from './schedule-departures-form';
 import { ServiceFeesForm } from './service-fees-form';
 import { ServiceStatusActions } from './service-status-actions';
 
@@ -60,6 +62,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
   const { service } = result;
   const { currency } = current.organization;
   const canManage = current.permissions.includes('services:manage');
+  const departuresHref = `/o/${current.organization.id}/departures?serviceId=${service.id}`;
 
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
@@ -105,6 +108,28 @@ export default async function ServicePage({ params }: ServicePageProps) {
               />
             </CardContent>
           </Card>
+          {service.status !== 'ARCHIVED' && (
+            <Card>
+              <CardHeader>
+                <CardTitle>
+                  <h3>Schedule departures</h3>
+                </CardTitle>
+                <CardDescription>
+                  Add dated trips with seats. Times already scheduled are skipped.{' '}
+                  <TextLink href={departuresHref}>See this service’s departures</TextLink>
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ScheduleDeparturesForm
+                  organizationId={current.organization.id}
+                  serviceId={service.id}
+                  defaultCapacity={service.defaultCapacity}
+                  today={todayIn(current.organization.timezone)}
+                  timezone={current.organization.timezone}
+                />
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader>
               <CardTitle>
@@ -122,7 +147,12 @@ export default async function ServicePage({ params }: ServicePageProps) {
           </Card>
         </>
       ) : (
-        <ServiceDetails service={service} currency={currency} />
+        <>
+          <ServiceDetails service={service} currency={currency} />
+          <p className="text-sm">
+            <TextLink href={departuresHref}>See this service’s departures</TextLink>
+          </p>
+        </>
       )}
       <p className="text-sm">
         <TextLink href={`/o/${current.organization.id}/services`}>Back to services</TextLink>

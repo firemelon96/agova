@@ -7,7 +7,7 @@ interface OrganizationHeaderProps {
   organization: { id: string; name: string };
   organizations: OrganizationSummary[];
   permissions: OrganizationAction[];
-  current: 'overview' | 'services' | 'members';
+  current: 'overview' | 'services' | 'departures' | 'members';
 }
 
 /**
@@ -24,6 +24,7 @@ export function OrganizationHeader({
   const sections = [
     { key: 'overview', label: 'Overview', href: base, show: true },
     { key: 'services', label: 'Services', href: `${base}/services`, show: true },
+    { key: 'departures', label: 'Departures', href: `${base}/departures`, show: true },
     {
       key: 'members',
       label: 'Members',

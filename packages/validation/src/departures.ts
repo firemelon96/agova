@@ -95,10 +95,11 @@ export const departureSchema = z.object({
   id: departureIdSchema,
   serviceId: serviceIdSchema,
   serviceName: z.string(),
-  startsAt: z.iso.datetime({ offset: true }),
+  /** UTC, with a Z, so starts compare as strings. */
+  startsAt: z.iso.datetime(),
   /** The start in the organization's timezone. */
-  localDate: z.string(),
-  localTime: z.string(),
+  localDate: localDateSchema,
+  localTime: localTimeSchema,
   capacity: z.int(),
   seatsTaken: z.int(),
   seatsLeft: z.int(),

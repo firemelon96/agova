@@ -155,6 +155,10 @@ Order of work:
         scheduled departure per service and start; capacity changes, cancel (only with no
         seats taken) and delete (only upcoming ones; past departures stay as a record); the
         database keeps seats taken between 0 and the capacity. At most two years ahead.
+  - [x] Part 4 (2026-12-06): departures web pages. A schedule form on the service page (dates,
+        weekdays, start times, optional seats) and `/o/<id>/departures`, listed by local date
+        with seats left and filters by date and service. Owners and admins change seats,
+        cancel and delete upcoming departures; staff see the list only.
   - [ ] Part 5 (bookings) must: add a booking's seats to `seatsTaken` in the same
         transaction that creates it, for every status that holds seats (pending, confirmed),
         since cancel and delete treat `seatsTaken = 0` as "no active bookings"; guard the seat
