@@ -16,6 +16,7 @@ import { requestLogSerializers } from './redact';
 import { authProvidersRouter } from './routes/auth-providers';
 import { healthRouter, type DatabaseCheck } from './routes/health';
 import { meRouter } from './routes/me';
+import { sessionRouter } from './routes/session';
 
 export interface AppDependencies {
   env: Pick<Env, 'CORS_ALLOWED_ORIGINS' | 'BETTER_AUTH_URL'>;
@@ -80,6 +81,7 @@ export function createApp({
 
   app.use('/api/v1/health', healthRouter(checkDatabase));
   app.use('/api/v1/me', meRouter(auth));
+  app.use('/api/v1/session', sessionRouter(auth));
   app.use('/api/v1/auth/providers', authProvidersRouter(auth));
   app.use(
     '/api/v1/organizations',

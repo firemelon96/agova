@@ -12,6 +12,12 @@ import {
 import { isGoogleEmailTrusted } from './providers';
 import { revokeResetLinks } from './reset-links';
 
+/** A session lasts this long after it was last refreshed: 7 days without use signs you out. */
+export const SESSION_EXPIRES_IN_SECONDS = 7 * 24 * 60 * 60;
+
+/** A session in use is refreshed (expiry moved forward, cookie re-sent) at most once a day. */
+export const SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
+
 /** Which account email failed to send. */
 export type AuthEmailKind = 'password-reset' | 'verification';
 
@@ -67,6 +73,14 @@ export function createAuth({
     secret,
     baseURL,
     trustedOrigins,
+    // Sliding sessions (ADR-0009, review L2): the API forwards the refreshed cookie, and the web
+    // app's proxy asks for it on dashboard page loads, so the browser's cookie moves with the
+    // database expiry. Do not enable `cookieCache`: ownership transfer reads `session.createdAt`
+    // from the database (ADR-0012).
+    session: {
+      expiresIn: SESSION_EXPIRES_IN_SECONDS,
+      updateAge: SESSION_UPDATE_AGE_SECONDS,
+    },
     emailAndPassword: {
       enabled: true,
       // Invite-only until an email provider exists: accounts are created by an operator

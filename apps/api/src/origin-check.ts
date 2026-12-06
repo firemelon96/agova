@@ -7,7 +7,8 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  * Refuses cross-site state-changing requests (CSRF), the same way Better Auth guards
  * /api/auth (ADR-0009, review M4).
  *
- * - GET, HEAD and OPTIONS are not checked. They must never change state.
+ * - GET, HEAD and OPTIONS are not checked. They must never change business state. (A GET may
+ *   extend the caller's own session, which Better Auth does once a day: review L2.)
  * - Any other method with an `Origin` header must come from a trusted origin. `Origin: null`
  *   is refused.
  * - Without `Origin`, the request is refused if it carries a cookie or the browser marks it

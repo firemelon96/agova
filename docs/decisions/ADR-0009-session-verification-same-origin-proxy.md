@@ -123,6 +123,8 @@ Trade-offs:
 - [ ] Rate-limit storage is shared (database or secondary storage) if the API runs more than one instance; the default is in-memory.
 - [ ] Web security headers, including a Content Security Policy, are set on the Next.js app (review L3).
 - [ ] TLS terminates at the reverse proxy; HTTP redirects to HTTPS.
+- [ ] No shared cache (CDN or proxy) stores responses that carry `Set-Cookie` or come from `/api/*`; the API already sends `Cache-Control: private, no-store` on signed-in responses (L2 review).
+- [ ] The web app runs on a domain where nobody else controls a sibling subdomain (AGOVA's own registrable domain). Otherwise a planted parent-domain cookie for another account could be refreshed into a 7-day session for the victim (L2 review).
 - [ ] Email verification is enabled once an email provider is chosen.
 
 ### Before specific features (security review backlog)
@@ -134,7 +136,13 @@ Trade-offs:
   - **Rule for server-side callers:** web server code that forwards the user's cookie to an `/api/v1` write route must also send `Origin: <BETTER_AUTH_URL>`.
   - GET and HEAD are not checked, so they must never change state (Express also sends HEAD to GET handlers).
   - The trusted origin is `BETTER_AUTH_URL` only, not `CORS_ALLOWED_ORIGINS`, on purpose: the cookie belongs to the web app, so only it may send cookie-authenticated writes. A future cross-site caller, such as the booking widget, needs its own decision; it is not covered by this check.
-- [ ] **Before relying on long sessions:** `requireSession` should forward the refreshed session cookie that `getSession` can return, so the daily refresh reaches the browser (review L2).
+- [x] **Before relying on long sessions:** the daily session refresh reaches the browser (review L2). Done 2026-12-06; sessions end 7 days after last use (owner decision):
+  - `requireSession` passes on the session cookies Better Auth sets: the refreshed cookie, or the one that deletes an expired session. Only `better-auth.session_*` cookies are passed on.
+  - Pages ask the API who is signed in from the web server, where a cookie cannot reach the browser. So `proxy.ts` calls `GET /api/v1/session` (204, no body) first on signed-in page requests (`/account`, `/o/...`), including link prefetches and client-side navigations, and copies the session cookie onto the response. It gives up after 3 seconds and the page loads as usual.
+  - `session.expiresIn` (7 days) and `updateAge` (1 day) are set explicitly in `packages/auth`. Do not enable `cookieCache` without re-checking this and ADR-0012's recent sign-in check.
+  - Cost: one extra internal request and session lookup per signed-in page request, link prefetches included. Skipping prefetches does not work: a prefetch renders the page on the server, which uses up the day's refresh.
+  - Responses from routes that require a session send `Cache-Control: private, no-store`, because they may carry the session cookie.
+  - If a session is deleted while Better Auth refreshes it (signed out in another tab), the API answers 401.
 - [x] **Before email flows (verification, password reset):** redact query strings from request logs, because those links carry tokens (review L4). Done in ADR-0010 slice 1.
 - [ ] **Soon after merge:** a change-password screen. Invited users currently keep their temporary password (Better Auth's `/change-password` endpoint exists).
 
@@ -148,7 +156,7 @@ Trade-offs:
 | M3: placeholder secret accepted | Fixed 2026-12-06: the API refuses to start with the `.env.example` placeholder, in every environment. |
 | M4: no Origin/CSRF check on `/api/v1` | Fixed 2026-12-06: Origin check on `/api/v1` writes (backlog above). |
 | L1: path traversal through the proxy | Not reproduced (`%2e%2e` returns 404 from Next.js; `..%2f` stays encoded under `/api/v1`). |
-| L2: refreshed session cookie not forwarded | Deferred (backlog above). |
+| L2: refreshed session cookie not forwarded | Fixed 2026-12-06 (backlog above). |
 | L3: no web security headers or CSP | Deferred to the production checklist. |
 | L4: query strings in request logs | Fixed in ADR-0010 slice 1 (token-bearing URL parts redacted). |
 
