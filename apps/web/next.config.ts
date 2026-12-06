@@ -22,7 +22,7 @@ const nextConfig: NextConfig = {
     rules: { '*.css': { loaders: ['@tailwindcss/turbopack'] } },
   },
   // Workspace packages ship TypeScript source.
-  transpilePackages: ['@agova/validation'],
+  transpilePackages: ['@agova/validation', '@agova/booking'],
   // `next dev` prints each request URL. Skip the ones that can carry a single-use token: reset
   // links (page and proxied API path), any `token` query parameter (ADR-0010), and the OAuth
   // callback, whose query carries Google's authorization code and the state (ADR-0011).

@@ -25,6 +25,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@agova/booking": "workspace:*",
     "@agova/config": "workspace:*",
     "@agova/validation": "workspace:*",
     "@tailwindcss/turbopack": "4.3.5",

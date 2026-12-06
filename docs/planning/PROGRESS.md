@@ -38,6 +38,7 @@ Update this file only when meaningful project progress occurs.
 - Booking slice 1, part 4 done (2026-12-06): departures web pages: a schedule form on each service page and a Departures tab listing departures by date with seats left; owners and admins change seats, cancel and delete; staff read.
 - Booking slice 1, part 5 done (2026-12-06): bookings API under `/api/v1/organizations/:id/bookings` (staff bookings confirmed at once, price kept as sold, overrides with a reason, private trips, cancel with a reason, completed and no-show after the start) and `packages/booking` for prices. Seats are taken and given back in the same transaction by a guarded update; concurrency tests cover the last seats.
 - Booking slice 1, part 6 done (2026-12-06): recorded payments under `/api/v1/organizations/:id/bookings/:bookingId/payments` (staff record; owners and admins refund and void, `payments:adjust`). Each booking shows what is due, paid, refunded and its balance; refunds never exceed what was paid.
+- Booking slice 1, part 7 done (2026-12-06): bookings and payments web pages (a Bookings tab with the day's manifest by departure, a new-booking form with the live total, a booking page with payments, refunds, voids, cancelling, attendance and history). Checked in headless Chrome, desktop and mobile, with no CSP violations. Slice 1 is complete (ADR-0004).
 - Stay on ESLint 9 until the eslint-config-next plugins support ESLint 10, even though ESLint 9 is end-of-life (owner decision, 2026-12-05).
 - Keep `apps/web/AGENTS.md`, the agent-rules file Next.js 16.5 generates and maintains during `next dev` (owner decision, 2026-12-06). CLAUDE.md still takes precedence for project rules.
 
@@ -110,7 +111,7 @@ Remaining:
 ## Next recommended task
 
 1. Owner: buy AGOVA's own domain and move email sending to it (ADR-0010 follow-up). Publish a homepage and privacy policy on it; Google sign-in needs both before production (ADR-0011).
-2. Booking slice 1, part 7: the bookings and payments web pages (the day's manifest by departure, a new-booking form with the live total, a booking page with payments, refunds, voids, cancelling and attendance), with a headless-browser check. That completes slice 1 (ADR-0004). Owner, in parallel: interview pilot operators to check the market defaults.
+2. Plan booking slice 2 (ADR-0004): the public booking page for guests, refusing draft services and with a reference lookup that needs the guest's phone or email and is rate-limited. Owner, in parallel: interview pilot operators to check the market defaults, and try slice 1 with a pilot operator.
 3. Before the first guest-facing email (booking confirmation): adopt React Email in `packages/notifications` as its own small slice. Move the existing plain-text emails onto one shared layout and keep a plain-text part for every email. Check the API bundle size and startup, since tsup bundles React into the API. Best after email sending moves to AGOVA's own domain.
 4. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
 5. Later, when needed: a profile page (reopen `/update-user` with it), CSP violation reporting before the pilot (ADR-0009), and handling account deletion for members (ADR-0012).

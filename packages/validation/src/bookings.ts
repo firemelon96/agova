@@ -72,6 +72,24 @@ export const guestPhoneSchema = z
     return digits >= 7 && digits <= 15;
   }, 'Use 7 to 15 digits.');
 
+export const guestNameSchema = oneLine(GUEST_NAME_MAX_LENGTH).min(1, "Enter the guest's name.");
+export const guestEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(GUEST_EMAIL_MAX_LENGTH, `Use at most ${GUEST_EMAIL_MAX_LENGTH} characters.`)
+  .pipe(z.email('Enter a valid email address.'));
+export const sourceNoteSchema = oneLine(SOURCE_NOTE_MAX_LENGTH);
+export const bookingNotesSchema = multiLineText(BOOKING_NOTES_MAX_LENGTH);
+export const overrideReasonSchema = oneLine(BOOKING_REASON_MAX_LENGTH).min(
+  1,
+  'Give a reason for the price.',
+);
+export const cancelReasonSchema = oneLine(BOOKING_REASON_MAX_LENGTH).min(
+  1,
+  'Give a reason for cancelling.',
+);
+
 const partyCount = z
   .int('Enter a whole number.')
   .min(0, 'Use zero or more.')
@@ -93,19 +111,13 @@ export const createBookingRequestSchema = z
     isPrivate: z.boolean().default(false),
     source: bookingSourceSchema,
     /** For example the hotel's or agent's name. */
-    sourceNote: oneLine(SOURCE_NOTE_MAX_LENGTH).default(''),
+    sourceNote: sourceNoteSchema.default(''),
     guest: z.object({
-      name: oneLine(GUEST_NAME_MAX_LENGTH).min(1, "Enter the guest's name."),
+      name: guestNameSchema,
       phone: guestPhoneSchema,
-      email: z
-        .string()
-        .trim()
-        .toLowerCase()
-        .max(GUEST_EMAIL_MAX_LENGTH, `Use at most ${GUEST_EMAIL_MAX_LENGTH} characters.`)
-        .pipe(z.email('Enter a valid email address.'))
-        .optional(),
+      email: guestEmailSchema.optional(),
     }),
-    notes: multiLineText(BOOKING_NOTES_MAX_LENGTH).default(''),
+    notes: bookingNotesSchema.default(''),
     /**
      * A different price, for example an agent's net rate (ADR-0004 rule 1). It replaces the
      * price; fees paid on the day are still added on top (owner decision, 2026-12-06).
@@ -116,7 +128,7 @@ export const createBookingRequestSchema = z
           .int('Enter a whole number of centavos.')
           .min(0, 'Use zero or more.')
           .max(BOOKING_AMOUNT_MAX_MINOR, 'This amount is too large.'),
-        reason: oneLine(BOOKING_REASON_MAX_LENGTH).min(1, 'Give a reason for the price.'),
+        reason: overrideReasonSchema,
       })
       .optional(),
   })
@@ -249,9 +261,7 @@ export const bookingsResponseSchema = z.object({
 export type BookingsResponse = z.infer<typeof bookingsResponseSchema>;
 
 /** POST .../bookings/:bookingId/cancel */
-export const cancelBookingRequestSchema = z.object({
-  reason: oneLine(BOOKING_REASON_MAX_LENGTH).min(1, 'Give a reason for cancelling.'),
-});
+export const cancelBookingRequestSchema = z.object({ reason: cancelReasonSchema });
 export type CancelBookingRequest = z.input<typeof cancelBookingRequestSchema>;
 
 /** POST .../bookings/:bookingId/status: after the departure starts. */

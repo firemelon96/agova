@@ -7,7 +7,7 @@ interface OrganizationHeaderProps {
   organization: { id: string; name: string };
   organizations: OrganizationSummary[];
   permissions: OrganizationAction[];
-  current: 'overview' | 'services' | 'departures' | 'members';
+  current: 'overview' | 'bookings' | 'departures' | 'services' | 'members';
 }
 
 /**
@@ -23,8 +23,14 @@ export function OrganizationHeader({
   const base = `/o/${organization.id}`;
   const sections = [
     { key: 'overview', label: 'Overview', href: base, show: true },
-    { key: 'services', label: 'Services', href: `${base}/services`, show: true },
+    {
+      key: 'bookings',
+      label: 'Bookings',
+      href: `${base}/bookings`,
+      show: permissions.includes('bookings:manage'),
+    },
     { key: 'departures', label: 'Departures', href: `${base}/departures`, show: true },
+    { key: 'services', label: 'Services', href: `${base}/services`, show: true },
     {
       key: 'members',
       label: 'Members',
@@ -45,8 +51,8 @@ export function OrganizationHeader({
         <OrganizationSwitcher current={organization} organizations={organizations} />
       </div>
       {sections.length > 1 && (
-        <nav aria-label="Organization" className="border-b">
-          <ul className="-mb-px flex gap-4 text-sm font-medium">
+        <nav aria-label="Organization" className="overflow-x-auto border-b">
+          <ul className="-mb-px flex gap-4 text-sm font-medium whitespace-nowrap">
             {sections.map((section) => {
               const active = section.key === current;
               return (

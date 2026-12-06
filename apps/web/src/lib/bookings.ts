@@ -1,0 +1,154 @@
+import {
+  bookingResponseSchema,
+  bookingsResponseSchema,
+  type Booking,
+  type BookingDetail,
+  type BookingPaymentSummary,
+  type BookingSource,
+  type BookingStatus,
+  type PaymentMethod,
+} from '@agova/validation';
+import { getJson } from './organizations';
+
+export type BookingsResult =
+  | { state: 'ok'; bookings: Booking[]; truncated: boolean }
+  | { state: 'not-found' }
+  | { state: 'signed-out' }
+  | { state: 'unavailable' };
+
+export type BookingResult =
+  | { state: 'ok'; booking: BookingDetail }
+  | { state: 'not-found' }
+  | { state: 'signed-out' }
+  | { state: 'unavailable' };
+
+/** Bookings whose departure starts on the local dates `from` to `to` (ADR-0004). */
+export async function getBookings(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  query: { from: string; to: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<BookingsResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const params = new URLSearchParams({ from: query.from, to: query.to });
+  const result = await getJson(
+    `${apiBaseUrl}/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings?${params}`,
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  if (result.status === 404) return { state: 'not-found' };
+  const parsed = bookingsResponseSchema.safeParse(result.body);
+  return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
+}
+
+/** One booking with its payments and history. */
+export async function getBooking(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  bookingId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<BookingResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const result = await getJson(
+    `${apiBaseUrl}/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings/${encodeURIComponent(bookingId)}`,
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  if (result.status === 404) return { state: 'not-found' };
+  const parsed = bookingResponseSchema.safeParse(result.body);
+  return parsed.success ? { state: 'ok', booking: parsed.data.booking } : { state: 'unavailable' };
+}
+
+const SOURCE_LABELS: Record<BookingSource, string> = {
+  WALK_IN: 'Walk-in',
+  MESSENGER: 'Messenger',
+  PHONE: 'Phone',
+  HOTEL: 'Hotel',
+  AGENT: 'Agent',
+  OTHER: 'Other',
+};
+export const BOOKING_SOURCES = Object.keys(SOURCE_LABELS) as BookingSource[];
+export function sourceLabel(source: BookingSource): string {
+  return SOURCE_LABELS[source];
+}
+
+const STATUS_LABELS: Record<BookingStatus, string> = {
+  PENDING: 'Pending',
+  CONFIRMED: 'Confirmed',
+  CANCELLED: 'Cancelled',
+  COMPLETED: 'Completed',
+  NO_SHOW: 'No-show',
+  EXPIRED: 'Expired',
+};
+export function bookingStatusLabel(status: BookingStatus): string {
+  return STATUS_LABELS[status];
+}
+
+const METHOD_LABELS: Record<PaymentMethod, string> = {
+  CASH: 'Cash',
+  GCASH: 'GCash',
+  MAYA: 'Maya',
+  BANK_TRANSFER: 'Bank transfer',
+  OTHER: 'Other',
+};
+export const PAYMENT_METHODS = Object.keys(METHOD_LABELS) as PaymentMethod[];
+export function paymentMethodLabel(method: PaymentMethod): string {
+  return METHOD_LABELS[method];
+}
+
+/**
+ * How a booking stands with money, in words, with a badge tone. A booking that owes nothing
+ * because it was cancelled says so ("Nothing owed", or "Refunded" once its money went back),
+ * rather than "Paid".
+ */
+export function paymentLabel(summary: BookingPaymentSummary): {
+  label: string;
+  tone: 'success' | 'warning' | 'danger' | 'info';
+} {
+  switch (summary.status) {
+    case 'UNPAID':
+      return { label: 'Unpaid', tone: 'danger' };
+    case 'PARTIAL':
+      return { label: 'Partly paid', tone: 'warning' };
+    case 'OVERPAID':
+      return { label: summary.amountDue === 0 ? 'Refund due' : 'Overpaid', tone: 'info' };
+    case 'PAID':
+      if (summary.amountDue === 0 && summary.paidAmount === 0) {
+        return { label: 'Nothing owed', tone: 'info' };
+      }
+      if (summary.amountDue === 0) return { label: 'Refunded', tone: 'info' };
+      return { label: 'Paid', tone: 'success' };
+  }
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** "2 adults, 1 child, 1 infant". */
+export function partyLabel(party: { adults: number; children: number; infants: number }): string {
+  return [
+    plural(party.adults, 'adult', 'adults'),
+    ...(party.children > 0 ? [plural(party.children, 'child', 'children')] : []),
+    ...(party.infants > 0 ? [plural(party.infants, 'infant', 'infants')] : []),
+  ].join(', ');
+}
+
+/** A received time in the organization's timezone: "6 Dec 2026, 09:30". */
+export function formatInstant(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(iso));
+}

@@ -760,6 +760,41 @@ describe('idempotency', () => {
     expect(both.map((r) => r.status).sort()).toEqual([200, 201]);
   });
 
+  it('refuses a key reused for a different booking instead of returning the first one', async () => {
+    const departureId = await departure(await service(orgA), { capacity: 9 });
+    const body = booking(departureId, {
+      adults: 2,
+      guest: { name: 'Ana Cruz', phone: '0917 000 0001', email: 'ana@example.test' },
+      priceOverride: { amount: 200000, reason: 'Agent net rate' },
+    });
+    expect((await create(staff, body)).status).toBe(201);
+    expect((await create(staff, body)).status).toBe(200);
+    const changes: object[] = [
+      { departureId: await departure(await service(orgA), { capacity: 9 }) },
+      { adults: 3 },
+      { children: 1 },
+      { infants: 1 },
+      { isPrivate: true },
+      { source: 'PHONE' },
+      { sourceNote: 'Lagoon Hotel' },
+      { notes: 'Vegetarian' },
+      { guest: { ...body.guest, name: 'Ben Reyes' } },
+      { guest: { ...body.guest, phone: '0917 000 0002' } },
+      { guest: { name: body.guest.name, phone: body.guest.phone } },
+      { priceOverride: { amount: 150000, reason: 'Agent net rate' } },
+      { priceOverride: { amount: 200000, reason: 'Promo' } },
+      { priceOverride: undefined },
+    ];
+    for (const change of changes) {
+      const res = await create(staff, { ...body, ...change });
+      expect(res.status, JSON.stringify(change)).toBe(409);
+      expect(errorOf(res).message).toBe(
+        'This idempotency key was already used for another booking.',
+      );
+    }
+    expect(await seats(departureId)).toMatchObject({ seatsTaken: 2 });
+  });
+
   it('keeps keys per organization', async () => {
     const key = randomUUID();
     await created(staff, booking(await departure(await service(orgA)), { idempotencyKey: key }));

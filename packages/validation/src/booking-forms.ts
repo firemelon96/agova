@@ -1,0 +1,176 @@
+import { z } from 'zod';
+import {
+  bookingNotesSchema,
+  bookingSourceSchema,
+  cancelReasonSchema,
+  createBookingRequestSchema,
+  guestEmailSchema,
+  guestNameSchema,
+  guestPhoneSchema,
+  overrideReasonSchema,
+  sourceNoteSchema,
+  type CreateBookingRequest,
+} from './bookings';
+import { departureIdSchema } from './departures';
+import {
+  paymentMethodSchema,
+  recordPaymentRequestSchema,
+  voidPaymentRequestSchema,
+  type RecordPaymentRequest,
+} from './payments';
+import { parseMoneyInput } from './service-forms';
+import { BOOKING_AMOUNT_MAX_MINOR, CAPACITY_MAX, multiLineText, oneLineText } from './services';
+import { PAYMENT_NOTE_MAX_LENGTH, PAYMENT_REFERENCE_MAX_LENGTH } from './payments';
+
+// Form schemas for the booking pages. Counts and amounts are typed as text; these schemas turn
+// the form into the API's request, with each error on the field it belongs to. The API checks
+// everything again and decides.
+
+const AMOUNT_HINT = 'Enter an amount such as 1400 or 1,400.50.';
+
+function count(min: number, minMessage: string) {
+  return z
+    .string()
+    .trim()
+    .regex(/^\d{1,3}$/, 'Enter a whole number.')
+    .transform(Number)
+    .pipe(z.int().min(min, minMessage).max(CAPACITY_MAX, `Use at most ${CAPACITY_MAX}.`));
+}
+
+/** An amount typed in major units, as minor units above zero (empty is refused). */
+function amount(emptyMessage: string) {
+  return z
+    .string()
+    .transform((value, ctx) => {
+      const parsed = parseMoneyInput(value);
+      if (parsed === null || parsed === undefined) {
+        ctx.addIssue({ code: 'custom', message: parsed === null ? emptyMessage : AMOUNT_HINT });
+        return z.NEVER;
+      }
+      return parsed;
+    })
+    .pipe(z.int().min(0).max(BOOKING_AMOUNT_MAX_MINOR, 'This amount is too large.'));
+}
+
+/** The new-booking form. Its output is the body of POST .../bookings. */
+export const bookingFormSchema = z
+  .object({
+    /** Made when the form opens; the same key on a retry returns the booking already made. */
+    idempotencyKey: z.uuid(),
+    departureId: z.string().min(1, 'Pick a departure.').pipe(departureIdSchema),
+    adults: count(1, 'Add at least one adult.'),
+    children: count(0, 'Use zero or more.'),
+    infants: count(0, 'Use zero or more.'),
+    isPrivate: z.boolean(),
+    source: z.string().min(1, 'Pick where the booking came from.').pipe(bookingSourceSchema),
+    sourceNote: sourceNoteSchema,
+    guestName: guestNameSchema,
+    guestPhone: guestPhoneSchema,
+    guestEmail: z
+      .string()
+      .trim()
+      .refine(
+        (value) => value === '' || guestEmailSchema.safeParse(value).success,
+        'Enter a valid email address.',
+      ),
+    notes: bookingNotesSchema,
+    override: z.boolean(),
+    overrideAmount: z.string(),
+    overrideReason: z.string(),
+  })
+  .superRefine((values, ctx) => {
+    if (!values.override) return;
+    const parsed = amount('Enter the price to charge.').safeParse(values.overrideAmount);
+    if (!parsed.success) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['overrideAmount'],
+        message: parsed.error.issues[0]?.message ?? AMOUNT_HINT,
+      });
+    }
+    const reason = overrideReasonSchema.safeParse(values.overrideReason);
+    if (!reason.success) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['overrideReason'],
+        message: reason.error.issues[0]?.message ?? 'Give a reason for the price.',
+      });
+    }
+  })
+  .transform((values): CreateBookingRequest => {
+    const email = values.guestEmail.toLowerCase();
+    return {
+      idempotencyKey: values.idempotencyKey,
+      departureId: values.departureId,
+      adults: values.adults,
+      children: values.children,
+      infants: values.infants,
+      isPrivate: values.isPrivate,
+      source: values.source,
+      sourceNote: values.sourceNote,
+      guest: {
+        name: values.guestName,
+        phone: values.guestPhone,
+        ...(email === '' ? {} : { email }),
+      },
+      notes: values.notes,
+      ...(values.override
+        ? {
+            priceOverride: {
+              amount: parseMoneyInput(values.overrideAmount) ?? 0,
+              reason: values.overrideReason.trim(),
+            },
+          }
+        : {}),
+    };
+  })
+  .pipe(createBookingRequestSchema);
+export type BookingFormValues = z.input<typeof bookingFormSchema>;
+export type BookingFormOutput = z.output<typeof bookingFormSchema>;
+
+/** The form's fields before anything is typed; the key is made when the form opens. */
+export function emptyBookingForm(idempotencyKey: string, departureId = ''): BookingFormValues {
+  return {
+    idempotencyKey,
+    departureId,
+    adults: '1',
+    children: '0',
+    infants: '0',
+    isPrivate: false,
+    source: '',
+    sourceNote: '',
+    guestName: '',
+    guestPhone: '',
+    guestEmail: '',
+    notes: '',
+    override: false,
+    overrideAmount: '',
+    overrideReason: '',
+  };
+}
+
+/** The record-payment and record-refund forms. Output: POST .../payments or .../refunds. */
+export const paymentFormSchema = z
+  .object({
+    idempotencyKey: z.uuid(),
+    amount: amount('Enter the amount.').pipe(z.int().min(1, 'Enter an amount above zero.')),
+    method: z.string().min(1, 'Pick how it was paid.').pipe(paymentMethodSchema),
+    reference: oneLineText(PAYMENT_REFERENCE_MAX_LENGTH),
+    note: multiLineText(PAYMENT_NOTE_MAX_LENGTH),
+  })
+  .transform((values): RecordPaymentRequest => values)
+  .pipe(recordPaymentRequestSchema);
+export type PaymentFormValues = z.input<typeof paymentFormSchema>;
+export type PaymentFormOutput = z.output<typeof paymentFormSchema>;
+
+export function emptyPaymentForm(idempotencyKey: string): PaymentFormValues {
+  return { idempotencyKey, amount: '', method: '', reference: '', note: '' };
+}
+
+/** The cancel-booking dialog. */
+export const cancelBookingFormSchema = z.object({ reason: cancelReasonSchema });
+export type CancelBookingFormValues = z.input<typeof cancelBookingFormSchema>;
+
+/** The void-payment dialog. */
+export const voidPaymentFormSchema = voidPaymentRequestSchema;
+export type VoidPaymentFormValues = z.input<typeof voidPaymentFormSchema>;

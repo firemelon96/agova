@@ -62,7 +62,15 @@ export async function recordPayment(
           idempotencyKey: input.idempotencyKey,
         },
       },
-      select: { bookingId: true, kind: true, amount: true, method: true },
+      select: {
+        bookingId: true,
+        kind: true,
+        amount: true,
+        method: true,
+        reference: true,
+        note: true,
+        receivedAt: true,
+      },
     });
     if (!existing) return null;
     // A reused key with a different payment is a client bug: say so rather than drop the payment.
@@ -70,7 +78,11 @@ export async function recordPayment(
       existing.bookingId !== bookingId ||
       existing.kind !== kind ||
       existing.amount !== input.amount ||
-      existing.method !== input.method
+      existing.method !== input.method ||
+      existing.reference !== input.reference ||
+      existing.note !== input.note ||
+      (input.receivedAt !== undefined &&
+        existing.receivedAt.getTime() !== Date.parse(input.receivedAt))
     ) {
       throw new DomainError(
         'CONFLICT',

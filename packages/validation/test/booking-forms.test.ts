@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import {
+  bookingFormSchema,
+  emptyBookingForm,
+  emptyPaymentForm,
+  paymentFormSchema,
+} from '../src/booking-forms';
+
+const KEY = '019a0000-0000-7000-8000-0000000000aa';
+const DEPARTURE = '019a0000-0000-7000-8000-0000000000bb';
+
+function filled(extra: Record<string, unknown> = {}) {
+  return {
+    ...emptyBookingForm(KEY, DEPARTURE),
+    adults: '2',
+    infants: '1',
+    source: 'HOTEL',
+    sourceNote: 'Hotel Rosario',
+    guestName: ' Maria Santos ',
+    guestPhone: '0917 123 4567',
+    ...extra,
+  };
+}
+
+function errors(result: {
+  success: boolean;
+  error?: { issues: { path: PropertyKey[]; message: string }[] };
+}) {
+  // The first message per field, as the form shows it.
+  const first: Record<string, string> = {};
+  for (const issue of result.error?.issues ?? []) first[issue.path.join('.')] ??= issue.message;
+  return first;
+}
+
+describe('bookingFormSchema', () => {
+  it('turns the form into the API request', () => {
+    expect(bookingFormSchema.parse(filled({ guestEmail: 'Maria@Example.test' }))).toEqual({
+      idempotencyKey: KEY,
+      departureId: DEPARTURE,
+      adults: 2,
+      children: 0,
+      infants: 1,
+      isPrivate: false,
+      source: 'HOTEL',
+      sourceNote: 'Hotel Rosario',
+      guest: { name: 'Maria Santos', phone: '0917 123 4567', email: 'maria@example.test' },
+      notes: '',
+    });
+  });
+
+  it('leaves out an empty email and adds an override only when switched on', () => {
+    const plain = bookingFormSchema.parse(filled({ overrideAmount: '100', overrideReason: 'x' }));
+    expect(plain.guest).not.toHaveProperty('email');
+    expect(plain).not.toHaveProperty('priceOverride');
+    const overridden = bookingFormSchema.parse(
+      filled({ override: true, overrideAmount: '4,000.50', overrideReason: ' Agent rate ' }),
+    );
+    expect(overridden.priceOverride).toEqual({ amount: 400050, reason: 'Agent rate' });
+    expect(
+      bookingFormSchema.parse(
+        filled({ override: true, overrideAmount: '0', overrideReason: 'Free' }),
+      ).priceOverride?.amount,
+    ).toBe(0);
+  });
+
+  it('puts each error on its field', () => {
+    const result = bookingFormSchema.safeParse({
+      ...emptyBookingForm(KEY),
+      adults: '0',
+      children: 'two',
+      guestEmail: 'nope',
+      override: true,
+    });
+    expect(errors(result)).toMatchObject({
+      departureId: 'Pick a departure.',
+      adults: 'Add at least one adult.',
+      children: 'Enter a whole number.',
+      source: 'Pick where the booking came from.',
+      guestName: "Enter the guest's name.",
+      guestPhone: 'Enter a phone number.',
+      guestEmail: 'Enter a valid email address.',
+      overrideAmount: 'Enter the price to charge.',
+      overrideReason: 'Give a reason for the price.',
+    });
+  });
+
+  it('refuses a malformed override amount', () => {
+    const result = bookingFormSchema.safeParse(
+      filled({ override: true, overrideAmount: '1.234', overrideReason: 'x' }),
+    );
+    expect(errors(result)['overrideAmount']).toBe('Enter an amount such as 1400 or 1,400.50.');
+  });
+});
+
+describe('paymentFormSchema', () => {
+  it('turns pesos into centavos', () => {
+    expect(
+      paymentFormSchema.parse({
+        ...emptyPaymentForm(KEY),
+        amount: '1,500.25',
+        method: 'GCASH',
+        reference: ' 1012 345 ',
+      }),
+    ).toEqual({
+      idempotencyKey: KEY,
+      amount: 150025,
+      method: 'GCASH',
+      reference: '1012 345',
+      note: '',
+    });
+  });
+
+  it('refuses empty, zero and malformed amounts and a missing method', () => {
+    expect(errors(paymentFormSchema.safeParse(emptyPaymentForm(KEY)))).toMatchObject({
+      amount: 'Enter the amount.',
+      method: 'Pick how it was paid.',
+    });
+    expect(
+      errors(
+        paymentFormSchema.safeParse({ ...emptyPaymentForm(KEY), amount: '0', method: 'CASH' }),
+      )['amount'],
+    ).toBe('Enter an amount above zero.');
+    expect(
+      errors(
+        paymentFormSchema.safeParse({ ...emptyPaymentForm(KEY), amount: 'abc', method: 'CASH' }),
+      )['amount'],
+    ).toBe('Enter an amount such as 1400 or 1,400.50.');
+  });
+});

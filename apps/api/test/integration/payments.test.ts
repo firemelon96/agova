@@ -321,6 +321,34 @@ describe('idempotency', () => {
     expect((await post(staff, `/${b.id}/payments`, { ...body, amount: 999 })).status).toBe(409);
     expect((await post(staff, `/${b.id}/payments`, { ...body, method: 'CASH' })).status).toBe(409);
   });
+
+  it('refuses a key reused with a different reference, note or received time', async () => {
+    const b = await newBooking();
+    const receivedAt = new Date(Date.now() - 3600_000).toISOString();
+    const body = payment({ reference: 'GC-1', note: 'Deposit', receivedAt });
+    expect((await post(staff, `/${b.id}/payments`, body)).status).toBe(201);
+    expect((await post(staff, `/${b.id}/payments`, body)).status).toBe(200);
+    // The same instant written with an offset is the same payment.
+    const manila = new Date(Date.parse(receivedAt) + 8 * 3600_000)
+      .toISOString()
+      .replace('Z', '+08:00');
+    expect((await post(staff, `/${b.id}/payments`, { ...body, receivedAt: manila })).status).toBe(
+      200,
+    );
+    for (const change of [
+      { reference: 'GC-2' },
+      { reference: '' },
+      { note: 'Balance' },
+      { receivedAt: new Date(Date.now() - 7200_000).toISOString() },
+    ]) {
+      const res = await post(staff, `/${b.id}/payments`, { ...body, ...change });
+      expect(res.status, JSON.stringify(change)).toBe(409);
+    }
+    // Leaving the received time out of a retry means "as recorded".
+    const withoutTime = { ...body, receivedAt: undefined };
+    expect((await post(staff, `/${b.id}/payments`, withoutTime)).status).toBe(200);
+    expect(detail(await post(staff, `/${b.id}/payments`, body)).payments).toHaveLength(1);
+  });
 });
 
 describe('refunds', () => {

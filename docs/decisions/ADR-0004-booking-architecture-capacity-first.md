@@ -141,8 +141,9 @@ Order of work:
 ## Follow-up actions
 
 - [x] Decide the first-release scope and PD-003/PD-004 (market defaults, 2026-12-06).
-- [ ] Plan and build the first booking slice: services, departures, prices and fees, private
-      option, staff bookings, recorded payments, and allocation that cannot oversell.
+- [x] Plan and build the first booking slice: services, departures, prices and fees, private
+      option, staff bookings, recorded payments, and allocation that cannot oversell
+      (completed 2026-12-06).
   - [x] Part 1 (2026-12-06): catalog API. Organization currency (two-decimal ISO 4217 codes
         only, since amounts are hundredths), services with prices and fees, publish and archive,
         at most 200 services per organization.
@@ -191,6 +192,17 @@ Order of work:
         payment carries an idempotency key, and reusing one for a different payment is
         refused. At most 50 payments and refunds per booking; counted payments never total
         more than one booking's maximum.
+  - [x] Part 7 (2026-12-06): bookings and payments web pages. A Bookings tab with the day's
+        manifest at `/o/<id>/bookings`, grouped by departure; a new-booking form whose total is
+        worked out as staff type with the API's own rules (`packages/booking`), including the
+        private option and a price override with a reason; and a booking page with payments,
+        refunds and voids (refunds and voids for owners and admins only), cancelling with a
+        reason, completed and no-show once the departure starts, and the booking's history. A
+        cancelled booking shows "Nothing owed" when nothing was paid and "Refunded" once its
+        money went back. Reusing an idempotency key with a different booking, or with a
+        payment whose reference, note or received time differs, is now refused (409) instead
+        of returning the first one. Known gap: the received time of a payment is not editable
+        in the web form yet (it is the time of saving; the API accepts one up to a year back).
   - [ ] Slice 3 (gateway) must: let `receivedAt` and `method` be empty, or add methods, for
         gateway attempts not yet paid; count pending refunds against what was paid and tie a
         gateway refund to its charge; add a unique `(provider, providerReference)` for

@@ -345,7 +345,7 @@ async function seatRefusal(
  *
  * A request repeating an idempotency key gets the booking that key already made
  * (`replayed: true`), even when both arrive at once: the unique key makes the later one roll
- * back, seats included.
+ * back, seats included. A repeated key with a different request is refused (409).
  */
 export async function createBooking(
   db: PrismaClient,
@@ -361,11 +361,48 @@ export async function createBooking(
           idempotencyKey: input.idempotencyKey,
         },
       },
-      select: { id: true },
+      select: {
+        id: true,
+        departureId: true,
+        adults: true,
+        children: true,
+        infants: true,
+        isPrivate: true,
+        source: true,
+        sourceNote: true,
+        guestName: true,
+        guestPhone: true,
+        guestEmail: true,
+        notes: true,
+        priceAmount: true,
+        overrideReason: true,
+      },
     });
-    return existing
-      ? { booking: await loadDetail(db, organization, existing.id), replayed: true }
-      : null;
+    if (!existing) return null;
+    // A reused key with a different booking is a client bug: say so rather than return a booking
+    // that is not the one asked for.
+    const override = input.priceOverride;
+    if (
+      existing.departureId !== input.departureId ||
+      existing.adults !== input.adults ||
+      existing.children !== input.children ||
+      existing.infants !== input.infants ||
+      existing.isPrivate !== input.isPrivate ||
+      existing.source !== input.source ||
+      existing.sourceNote !== input.sourceNote ||
+      existing.guestName !== input.guest.name ||
+      existing.guestPhone !== input.guest.phone ||
+      existing.guestEmail !== (input.guest.email ?? null) ||
+      existing.notes !== input.notes ||
+      existing.overrideReason !== (override?.reason ?? null) ||
+      (override !== undefined && existing.priceAmount !== override.amount)
+    ) {
+      throw new DomainError(
+        'CONFLICT',
+        'This idempotency key was already used for another booking.',
+      );
+    }
+    return { booking: await loadDetail(db, organization, existing.id), replayed: true };
   };
   const earlier = await replay();
   if (earlier) return earlier;
@@ -377,7 +414,8 @@ export async function createBooking(
       return { booking, replayed: false };
     } catch (err) {
       // The same key may have booked meanwhile: its unique index rolled this attempt back, or its
-      // seats made the departure look full. Either way the answer is the booking it made.
+      // seats made the departure look full. Either way the answer is the booking it made (or a
+      // conflict, if that booking differs from this request).
       const made = await replay();
       if (made) return made;
       // A new reference matched an existing one (about 1 in 10^12): try another.

@@ -1,0 +1,190 @@
+import type { BookingDetail, BookingPaymentSummary } from '@agova/validation';
+import { describe, expect, it } from 'vitest';
+import {
+  formatInstant,
+  getBooking,
+  getBookings,
+  partyLabel,
+  paymentLabel,
+} from '../src/lib/bookings';
+
+const BASE = 'http://api.test';
+const COOKIE = 'better-auth.session_token=abc.def';
+const ORG_ID = '019a0000-0000-7000-8000-000000000001';
+const BOOKING_ID = '019a0000-0000-7000-8000-000000000009';
+
+function respondWith(expectedUrl: string, status: number, body: unknown): typeof fetch {
+  return (input, init) => {
+    expect(String(input as string)).toBe(expectedUrl);
+    expect(new Headers(init?.headers).get('cookie')).toBe(COOKIE);
+    return Promise.resolve(new Response(JSON.stringify(body), { status }));
+  };
+}
+
+const never: typeof fetch = () => Promise.reject(new Error('should not be called'));
+
+function summary(over: Partial<BookingPaymentSummary>): BookingPaymentSummary {
+  return {
+    amountDue: 100000,
+    paidAmount: 0,
+    refundedAmount: 0,
+    balanceAmount: 100000,
+    status: 'UNPAID',
+    ...over,
+  };
+}
+
+const booking: BookingDetail = {
+  id: BOOKING_ID,
+  reference: 'AGV-7K2M9Q',
+  status: 'CONFIRMED',
+  holdExpiresAt: null,
+  departure: {
+    id: '019a0000-0000-7000-8000-000000000004',
+    serviceId: '019a0000-0000-7000-8000-000000000003',
+    serviceName: 'Tour A',
+    startsAt: '2027-03-01T00:00:00.000Z',
+    localDate: '2027-03-01',
+    localTime: '08:00',
+  },
+  adults: 2,
+  children: 0,
+  infants: 0,
+  isPrivate: false,
+  seatsHeld: 2,
+  source: 'WALK_IN',
+  sourceNote: '',
+  guest: { name: 'Ana Cruz', phone: '+63 917 000 0000', email: null },
+  notes: '',
+  currency: 'PHP',
+  price: {
+    serviceName: 'Tour A',
+    lines: [{ kind: 'ADULT', label: 'Adult', quantity: 2, unitAmount: 50000, amount: 100000 }],
+    listPriceAmount: 100000,
+    priceAmount: 100000,
+    includedFeesAmount: 0,
+    payOnDayAmount: 0,
+    totalAmount: 100000,
+    overrideReason: null,
+  },
+  payment: summary({}),
+  createdAt: '2027-02-01T00:00:00.000Z',
+  createdBy: { id: 'u1', name: 'Owner' },
+  history: [
+    {
+      fromStatus: null,
+      toStatus: 'CONFIRMED',
+      reason: null,
+      changedBy: { id: 'u1', name: 'Owner' },
+      at: '2027-02-01T00:00:00.000Z',
+    },
+  ],
+  payments: [],
+};
+
+describe('getBookings', () => {
+  const url = `${BASE}/api/v1/organizations/${ORG_ID}/bookings?from=2027-03-01&to=2027-03-01`;
+  const range = { from: '2027-03-01', to: '2027-03-01' };
+
+  it('is signed-out without a cookie', async () => {
+    expect(await getBookings(BASE, null, ORG_ID, range, never)).toEqual({ state: 'signed-out' });
+  });
+
+  it('returns the bookings', async () => {
+    const { history: _h, payments: _p, ...row } = booking;
+    const body = { bookings: [row], truncated: false };
+    expect(await getBookings(BASE, COOKIE, ORG_ID, range, respondWith(url, 200, body))).toEqual({
+      state: 'ok',
+      ...body,
+    });
+  });
+
+  it.each([
+    [401, 'signed-out'],
+    [404, 'not-found'],
+    [400, 'unavailable'],
+  ])('maps %d to %s', async (status, state) => {
+    expect(
+      await getBookings(BASE, COOKIE, ORG_ID, range, respondWith(url, status, { error: {} })),
+    ).toEqual({ state });
+  });
+
+  it('is unavailable for a body that does not match the contract', async () => {
+    expect(
+      await getBookings(BASE, COOKIE, ORG_ID, range, respondWith(url, 200, { bookings: [{}] })),
+    ).toEqual({ state: 'unavailable' });
+  });
+});
+
+describe('getBooking', () => {
+  const url = `${BASE}/api/v1/organizations/${ORG_ID}/bookings/${BOOKING_ID}`;
+
+  it('is signed-out without a cookie', async () => {
+    expect(await getBooking(BASE, null, ORG_ID, BOOKING_ID, never)).toEqual({
+      state: 'signed-out',
+    });
+  });
+
+  it('returns the booking', async () => {
+    expect(
+      await getBooking(BASE, COOKIE, ORG_ID, BOOKING_ID, respondWith(url, 200, { booking })),
+    ).toEqual({ state: 'ok', booking });
+  });
+
+  it.each([
+    [401, 'signed-out'],
+    [404, 'not-found'],
+    [500, 'unavailable'],
+  ])('maps %d to %s', async (status, state) => {
+    expect(
+      await getBooking(BASE, COOKIE, ORG_ID, BOOKING_ID, respondWith(url, status, {})),
+    ).toEqual({ state });
+  });
+
+  it('is unavailable when the API cannot be reached', async () => {
+    const down: typeof fetch = () => Promise.reject(new TypeError('fetch failed'));
+    expect(await getBooking(BASE, COOKIE, ORG_ID, BOOKING_ID, down)).toEqual({
+      state: 'unavailable',
+    });
+  });
+});
+
+describe('paymentLabel', () => {
+  it.each([
+    [summary({}), 'Unpaid'],
+    [summary({ paidAmount: 30000, balanceAmount: 70000, status: 'PARTIAL' }), 'Partly paid'],
+    [summary({ paidAmount: 100000, balanceAmount: 0, status: 'PAID' }), 'Paid'],
+    [summary({ paidAmount: 120000, balanceAmount: -20000, status: 'OVERPAID' }), 'Overpaid'],
+    // Cancelled: nothing is due any more.
+    [summary({ amountDue: 0, balanceAmount: 0, status: 'PAID' }), 'Nothing owed'],
+    [
+      summary({ amountDue: 0, paidAmount: 30000, balanceAmount: -30000, status: 'OVERPAID' }),
+      'Refund due',
+    ],
+    [
+      summary({
+        amountDue: 0,
+        paidAmount: 30000,
+        refundedAmount: 30000,
+        balanceAmount: 0,
+        status: 'PAID',
+      }),
+      'Refunded',
+    ],
+  ])('labels %o as %s', (s, label) => {
+    expect(paymentLabel(s).label).toBe(label);
+  });
+});
+
+describe('partyLabel', () => {
+  it('names only the groups that are there, in the singular for one', () => {
+    expect(partyLabel({ adults: 1, children: 0, infants: 0 })).toBe('1 adult');
+    expect(partyLabel({ adults: 2, children: 1, infants: 2 })).toBe('2 adults, 1 child, 2 infants');
+  });
+});
+
+describe('formatInstant', () => {
+  it("shows the instant in the organization's timezone", () => {
+    expect(formatInstant('2026-12-06T01:30:00.000Z', 'Asia/Manila')).toBe('6 Dec 2026, 09:30');
+  });
+});
