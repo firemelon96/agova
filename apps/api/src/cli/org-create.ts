@@ -2,7 +2,8 @@
 // organizations in the pilot. An owner without an AGOVA account is invited by email (ADR-0010).
 //
 //   Local:      pnpm --filter @agova/api org:create --name "Island Tours" \
-//                 --owner-email owner@example.com [--owner-name "Owner"] [--timezone Asia/Manila]
+//                 --owner-email owner@example.com [--owner-name "Owner"] [--timezone Asia/Manila] \
+//                 [--currency PHP]
 //   Container:  docker compose exec api node dist/org-create.js --name ... --owner-email ...
 import { createAuth } from '@agova/auth';
 import { createDbClient } from '@agova/db';
@@ -45,7 +46,7 @@ async function main(): Promise<number> {
     const { organization, owner } = result;
     console.log(
       `Created organization "${organization.name}" (id ${organization.id}, ` +
-        `timezone ${organization.timezone}) owned by ${owner.email}.`,
+        `timezone ${organization.timezone}, currency ${organization.currency}) owned by ${owner.email}.`,
     );
     if (result.ownerStatus === 'existing' && args.ownerName !== undefined) {
       console.log('The owner already had an account, so --owner-name was not used.');

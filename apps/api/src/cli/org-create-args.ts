@@ -1,5 +1,7 @@
 import { parseArgs } from 'node:util';
 import {
+  currencySchema,
+  DEFAULT_ORGANIZATION_CURRENCY,
   DEFAULT_ORGANIZATION_TIMEZONE,
   organizationNameSchema,
   personNameSchema,
@@ -9,9 +11,10 @@ import { z } from 'zod';
 
 export const ORG_CREATE_USAGE = [
   'Usage: org-create --name <organization name> --owner-email <email>',
-  '                  [--owner-name <name>] [--timezone <IANA timezone>]',
+  '                  [--owner-name <name>] [--timezone <IANA timezone>] [--currency <code>]',
   '  --owner-name   required when the owner has no AGOVA account yet; they are invited by email',
   `  --timezone     defaults to ${DEFAULT_ORGANIZATION_TIMEZONE}`,
+  `  --currency     ISO 4217 code for all prices; defaults to ${DEFAULT_ORGANIZATION_CURRENCY}`,
 ].join('\n');
 
 export interface OrgCreateArgs {
@@ -19,6 +22,7 @@ export interface OrgCreateArgs {
   ownerEmail: string;
   ownerName?: string;
   timezone: string;
+  currency: string;
 }
 
 export class OrgCreateArgsError extends Error {
@@ -33,6 +37,7 @@ const FLAGS: Record<string, string> = {
   ownerEmail: '--owner-email',
   ownerName: '--owner-name',
   timezone: '--timezone',
+  currency: '--currency',
 };
 
 const schema = z.object({
@@ -40,6 +45,7 @@ const schema = z.object({
   ownerEmail: z.email('Enter a valid email address.').transform((v) => v.toLowerCase()),
   ownerName: personNameSchema.optional(),
   timezone: timezoneSchema.default(DEFAULT_ORGANIZATION_TIMEZONE),
+  currency: currencySchema.default(DEFAULT_ORGANIZATION_CURRENCY),
 });
 
 /** Parses the operator command that creates an organization and its owner (ADR-0012). */
@@ -53,6 +59,7 @@ export function parseOrgCreateArgs(argv: string[]): OrgCreateArgs {
         'owner-email': { type: 'string' },
         'owner-name': { type: 'string' },
         timezone: { type: 'string' },
+        currency: { type: 'string' },
       },
       strict: true,
       allowPositionals: false,
@@ -66,6 +73,7 @@ export function parseOrgCreateArgs(argv: string[]): OrgCreateArgs {
     ownerEmail: values['owner-email'],
     ownerName: values['owner-name'],
     timezone: values['timezone'],
+    currency: values['currency'],
   });
   if (!result.success) {
     const issue = result.error.issues[0];

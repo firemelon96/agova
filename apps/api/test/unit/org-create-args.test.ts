@@ -2,10 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { OrgCreateArgsError, parseOrgCreateArgs } from '../../src/cli/org-create-args';
 
 describe('parseOrgCreateArgs', () => {
-  it('parses the required flags and defaults the timezone to Asia/Manila', () => {
+  it('parses the required flags and defaults the timezone and currency', () => {
     expect(
       parseOrgCreateArgs(['--name', ' Island Tours ', '--owner-email', 'Owner@Example.test']),
-    ).toEqual({ name: 'Island Tours', ownerEmail: 'owner@example.test', timezone: 'Asia/Manila' });
+    ).toEqual({
+      name: 'Island Tours',
+      ownerEmail: 'owner@example.test',
+      timezone: 'Asia/Manila',
+      currency: 'PHP',
+    });
+  });
+
+  it('accepts an ISO 4217 currency in any case and refuses unknown codes', () => {
+    const base = ['--name', 'X', '--owner-email', 'o@example.test'];
+    expect(parseOrgCreateArgs([...base, '--currency', 'usd']).currency).toBe('USD');
+    for (const code of ['ZZZ', 'JPY', 'KWD', 'XAU', 'XTS']) {
+      expect(() => parseOrgCreateArgs([...base, '--currency', code])).toThrow(
+        '--currency: Use an ISO 4217',
+      );
+    }
+    expect(parseOrgCreateArgs([...base, '--currency', 'EUR']).currency).toBe('EUR');
   });
 
   it('accepts --owner-name and a canonical timezone', () => {
@@ -25,6 +41,7 @@ describe('parseOrgCreateArgs', () => {
       ownerEmail: 'o@example.test',
       ownerName: 'Ana',
       timezone: 'UTC',
+      currency: 'PHP',
     });
   });
 

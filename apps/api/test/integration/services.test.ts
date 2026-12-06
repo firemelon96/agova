@@ -1,0 +1,445 @@
+import { randomUUID } from 'node:crypto';
+import { createCredentialUser } from '@agova/auth';
+import {
+  errorResponseSchema,
+  SERVICES_PER_ORGANIZATION_MAX,
+  organizationResponseSchema,
+  serviceResponseSchema,
+  servicesResponseSchema,
+  type Service,
+} from '@agova/validation';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createOrganization } from '../../src/organizations/service';
+import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
+import { integrationDb } from './db';
+
+// Service catalog (ADR-0004, booking slice 1) against real PostgreSQL.
+//   Org A: owner, admin, staff.   Org B: ownerB.   outsider: no organization.
+const db = integrationDb();
+const { app, auth, logs } = buildTestApp({ db });
+const tag = randomUUID();
+const password = `Pw-${randomUUID()}`;
+const userEmails: string[] = [];
+const orgIds: string[] = [];
+
+interface Person {
+  id: string;
+  cookie: string;
+}
+
+async function person(prefix: string): Promise<Person> {
+  const email = `${prefix}-${tag}@example.test`;
+  userEmails.push(email);
+  const { id } = await createCredentialUser(auth, {
+    email,
+    password,
+    name: `${prefix} Person`,
+    emailVerified: true,
+  });
+  const res = await request(app)
+    .post('/api/auth/sign-in/email')
+    .set('x-forwarded-for', nextClientIp())
+    .set('origin', WEB_ORIGIN)
+    .send({ email, password });
+  expect(res.status).toBe(200);
+  const setCookie = res.headers['set-cookie'] as unknown as string[];
+  const cookie = setCookie.find((h) => h.startsWith('better-auth.session_token='));
+  if (!cookie) throw new Error('No session cookie');
+  return { id, cookie: cookie.split(';')[0] ?? '' };
+}
+
+let owner: Person, admin: Person, staff: Person, ownerB: Person, outsider: Person;
+let orgA: string;
+let orgB: string;
+
+beforeAll(async () => {
+  [owner, admin, staff, ownerB, outsider] = (await Promise.all(
+    ['owner', 'admin', 'staff', 'ownerb', 'outsider'].map(person),
+  )) as [Person, Person, Person, Person, Person];
+  orgA = (
+    await createOrganization(db, {
+      name: `A ${tag}`,
+      timezone: 'Asia/Manila',
+      ownerUserId: owner.id,
+    })
+  ).id;
+  orgB = (
+    await createOrganization(db, {
+      name: `B ${tag}`,
+      timezone: 'UTC',
+      currency: 'USD',
+      ownerUserId: ownerB.id,
+    })
+  ).id;
+  orgIds.push(orgA, orgB);
+  await db.membership.createMany({
+    data: [
+      { organizationId: orgA, userId: admin.id, role: 'ADMIN' },
+      { organizationId: orgA, userId: staff.id, role: 'STAFF' },
+    ],
+  });
+});
+
+afterAll(async () => {
+  await db.organization.deleteMany({ where: { id: { in: orgIds } } });
+  await db.user.deleteMany({ where: { email: { in: userEmails } } });
+  await db.$disconnect();
+});
+
+const base = (org: string) => `/api/v1/organizations/${org}/services`;
+
+const islandTour = {
+  name: 'Tour A: Lagoons',
+  description: 'Big Lagoon, Secret Lagoon, Shimizu Island.\nLunch included.',
+  durationMinutes: 480,
+  defaultCapacity: 20,
+  adultPrice: 140000,
+  childPrice: 100000,
+  infantPrice: 0,
+  privatePrice: 900000,
+};
+
+function get(who: Person, path = '', org = orgA) {
+  return request(app)
+    .get(`${base(org)}${path}`)
+    .set('cookie', who.cookie);
+}
+function write(
+  method: 'post' | 'patch' | 'put',
+  who: Person,
+  path: string,
+  body: object = {},
+  org = orgA,
+) {
+  return request(app)
+    [method](`${base(org)}${path}`)
+    .set('origin', WEB_ORIGIN)
+    .set('cookie', who.cookie)
+    .send(body);
+}
+async function create(who: Person, body: object = islandTour, org = orgA): Promise<Service> {
+  const res = await write('post', who, '', body, org);
+  expect(res.status).toBe(201);
+  return serviceResponseSchema.parse(res.body).service;
+}
+function errorOf(res: request.Response) {
+  return errorResponseSchema.parse(res.body).error;
+}
+
+describe('creating services', () => {
+  it('lets the owner and admins create a draft with prices in minor units', async () => {
+    const service = await create(admin);
+    expect(service).toMatchObject({
+      ...islandTour,
+      status: 'DRAFT',
+      confirmationMode: 'INSTANT',
+      fees: [],
+    });
+    const minimal = await create(owner, {
+      name: '  Sunset cruise ',
+      durationMinutes: 120,
+      defaultCapacity: 12,
+      adultPrice: 150000,
+    });
+    expect(minimal).toMatchObject({
+      name: 'Sunset cruise',
+      description: '',
+      childPrice: null,
+      infantPrice: null,
+      privatePrice: null,
+    });
+  });
+
+  it('refuses staff (403) and other organizations (404)', async () => {
+    const asStaff = await write('post', staff, '', islandTour);
+    expect(asStaff.status).toBe(403);
+    expect(errorOf(asStaff).code).toBe('FORBIDDEN');
+    expect((await write('post', ownerB, '', islandTour)).status).toBe(404);
+    expect((await write('post', outsider, '', islandTour)).status).toBe(404);
+    expect(await db.service.count({ where: { organizationId: orgA, name: 'x' } })).toBe(0);
+  });
+
+  it('refuses a cross-site request before checking anything else', async () => {
+    const res = await request(app)
+      .post(base(orgA))
+      .set('origin', 'https://evil.example')
+      .set('cookie', owner.cookie)
+      .send(islandTour);
+    expect(res.status).toBe(403);
+  });
+
+  it.each([
+    [{ ...islandTour, name: ' ' }, 'Enter the service name.'],
+    [{ ...islandTour, name: 'Tour\nA' }, 'one line'],
+    [{ ...islandTour, adultPrice: 1400.5 }, 'whole number of centavos'],
+    [{ ...islandTour, adultPrice: -1 }, 'zero or more'],
+    [{ ...islandTour, childPrice: 100_000_001 }, 'too large'],
+    [{ ...islandTour, defaultCapacity: 0 }, 'at least 1 seat'],
+    [{ ...islandTour, defaultCapacity: 501 }, 'at most 500'],
+    [{ ...islandTour, durationMinutes: 10081 }, 'at most 7 days'],
+    [{ ...islandTour, description: 'a\u0000b' }, 'control and invisible'],
+    [{ ...islandTour, description: 'Price \u202E000,1 PHP' }, 'control and invisible'],
+    [{ ...islandTour, description: 'Isolate \u2066x\u2069' }, 'control and invisible'],
+    [{ ...islandTour, confirmationMode: 'LATER' }, ''],
+  ])('refuses invalid input %#', async (body, message) => {
+    const res = await write('post', owner, '', body);
+    expect(res.status).toBe(400);
+    expect(errorOf(res).message).toContain(message);
+  });
+
+  it('stops at the per-organization limit, even under simultaneous requests', async () => {
+    const orgC = (
+      await createOrganization(db, { name: `C ${tag}`, timezone: 'UTC', ownerUserId: outsider.id })
+    ).id;
+    orgIds.push(orgC);
+    await db.service.createMany({
+      data: Array.from({ length: SERVICES_PER_ORGANIZATION_MAX - 1 }, (_, i) => ({
+        ...islandTour,
+        name: `Filler ${i}`,
+        organizationId: orgC,
+      })),
+    });
+    const results = await Promise.all(
+      [1, 2, 3].map(() => write('post', outsider, '', islandTour, orgC)),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    expect(errorOf(results.find((r) => r.status === 409)!).message).toContain('at most 200');
+    expect(await db.service.count({ where: { organizationId: orgC } })).toBe(
+      SERVICES_PER_ORGANIZATION_MAX,
+    );
+  });
+
+  it('is backed by database checks', async () => {
+    await expect(
+      db.service.create({
+        data: { ...islandTour, organizationId: orgA, adultPrice: -5 },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      db.service.create({ data: { ...islandTour, organizationId: orgA, name: 'a\tb' } }),
+    ).rejects.toThrow();
+    await expect(
+      db.service.create({
+        data: { ...islandTour, organizationId: orgA, description: 'a\u202Eb' },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      db.service.create({
+        data: { ...islandTour, organizationId: orgA, description: 'bell\u0007' },
+      }),
+    ).rejects.toThrow();
+    // Line breaks, tabs and emoji with joiners are fine.
+    await db.service.create({
+      data: { ...islandTour, organizationId: orgA, description: 'a\r\n\tb 👨\u200D👩\u200D👧' },
+    });
+  });
+});
+
+describe('fields the client may not set', () => {
+  it('ignores id, organizationId and status on create and update', async () => {
+    const forcedId = randomUUID();
+    const created = await create(admin, {
+      ...islandTour,
+      id: forcedId,
+      organizationId: orgB,
+      status: 'PUBLISHED',
+    });
+    expect(created.id).not.toBe(forcedId);
+    expect(created.status).toBe('DRAFT');
+    const row = await db.service.findUniqueOrThrow({ where: { id: created.id } });
+    expect(row.organizationId).toBe(orgA);
+
+    const res = await write('patch', admin, `/${created.id}`, {
+      name: 'Renamed',
+      organizationId: orgB,
+      status: 'ARCHIVED',
+    });
+    expect(res.status).toBe(200);
+    const after = await db.service.findUniqueOrThrow({ where: { id: created.id } });
+    expect(after).toMatchObject({ name: 'Renamed', organizationId: orgA, status: 'DRAFT' });
+  });
+});
+
+describe('reading services', () => {
+  it('lets every member list and read services, staff included', async () => {
+    const service = await create(owner, { ...islandTour, name: `Readable ${tag}` });
+    for (const who of [owner, admin, staff]) {
+      const list = await get(who);
+      expect(list.status).toBe(200);
+      const { services } = servicesResponseSchema.parse(list.body);
+      expect(services.map((s) => s.id)).toContain(service.id);
+      const one = await get(who, `/${service.id}`);
+      expect(serviceResponseSchema.parse(one.body).service.id).toBe(service.id);
+    }
+  });
+
+  it('never shows one organization the services of another', async () => {
+    const mine = await create(owner);
+    const theirs = await create(ownerB, islandTour, orgB);
+    const listB = servicesResponseSchema.parse((await get(ownerB, '', orgB)).body).services;
+    expect(listB.map((s) => s.id)).toEqual([theirs.id]);
+    // Org B's service through org A's path, and the reverse: not found.
+    expect((await get(owner, `/${theirs.id}`)).status).toBe(404);
+    expect((await get(ownerB, `/${mine.id}`, orgB)).status).toBe(404);
+    expect((await get(outsider)).status).toBe(404);
+    expect((await get(owner, '/not-a-uuid')).status).toBe(404);
+  });
+});
+
+describe('changing services', () => {
+  it('updates only the fields given', async () => {
+    const service = await create(admin);
+    const res = await write('patch', admin, `/${service.id}`, {
+      adultPrice: 150000,
+      privatePrice: null,
+      confirmationMode: 'ON_REQUEST',
+    });
+    expect(res.status).toBe(200);
+    const updated = serviceResponseSchema.parse(res.body).service;
+    expect(updated).toMatchObject({
+      name: islandTour.name,
+      adultPrice: 150000,
+      childPrice: 100000,
+      privatePrice: null,
+      confirmationMode: 'ON_REQUEST',
+    });
+    expect(Date.parse(updated.updatedAt)).toBeGreaterThanOrEqual(Date.parse(service.updatedAt));
+    expect((await write('patch', admin, `/${service.id}`, {})).status).toBe(400);
+  });
+
+  it('refuses staff and other organizations, and changes nothing', async () => {
+    const service = await create(owner);
+    expect((await write('patch', staff, `/${service.id}`, { adultPrice: 1 })).status).toBe(403);
+    expect((await write('patch', ownerB, `/${service.id}`, { adultPrice: 1 }, orgB)).status).toBe(
+      404,
+    );
+    const row = await db.service.findUniqueOrThrow({ where: { id: service.id } });
+    expect(row.adultPrice).toBe(islandTour.adultPrice);
+  });
+
+  it('publishes, archives and publishes again; repeating a step changes nothing', async () => {
+    const service = await create(owner);
+    const statusAfter = async (action: string) => {
+      const res = await write('post', admin, `/${service.id}/${action}`);
+      expect(res.status).toBe(200);
+      return serviceResponseSchema.parse(res.body).service.status;
+    };
+    expect(await statusAfter('publish')).toBe('PUBLISHED');
+    expect(await statusAfter('publish')).toBe('PUBLISHED');
+    expect(await statusAfter('archive')).toBe('ARCHIVED');
+    expect(await statusAfter('archive')).toBe('ARCHIVED');
+    expect(await statusAfter('publish')).toBe('PUBLISHED');
+    expect((await write('post', staff, `/${service.id}/archive`)).status).toBe(403);
+    expect((await write('post', ownerB, `/${service.id}/archive`, {}, orgB)).status).toBe(404);
+    expect((await write('post', outsider, `/${service.id}/publish`)).status).toBe(404);
+    expect((await write('post', owner, '/not-a-uuid/publish')).status).toBe(404);
+    expect((await write('post', owner, `/${randomUUID()}/archive`)).status).toBe(404);
+    expect(logs()).toContain(
+      `"event":"service.published","organizationId":"${orgA}","serviceId":"${service.id}"`,
+    );
+  });
+});
+
+describe('fees', () => {
+  const fees = [
+    { name: 'Environmental fee', amount: 40000, collection: 'PAY_ON_DAY' },
+    { name: 'Lunch', amount: 25000, collection: 'INCLUDED' },
+  ];
+
+  it('replaces the list in order, and an empty list removes them all', async () => {
+    const service = await create(admin);
+    const res = await write('put', admin, `/${service.id}/fees`, { fees });
+    expect(res.status).toBe(200);
+    expect(
+      serviceResponseSchema.parse(res.body).service.fees.map(({ id: _id, ...fee }) => fee),
+    ).toEqual(fees);
+
+    const reversed = await write('put', admin, `/${service.id}/fees`, {
+      fees: [...fees].reverse(),
+    });
+    expect(serviceResponseSchema.parse(reversed.body).service.fees.map((f) => f.name)).toEqual([
+      'Lunch',
+      'Environmental fee',
+    ]);
+    const asStaff = serviceResponseSchema.parse((await get(staff, `/${service.id}`)).body);
+    expect(asStaff.service.fees).toHaveLength(2);
+
+    const cleared = await write('put', admin, `/${service.id}/fees`, { fees: [] });
+    expect(serviceResponseSchema.parse(cleared.body).service.fees).toEqual([]);
+    expect(await db.serviceFee.count({ where: { serviceId: service.id } })).toBe(0);
+  });
+
+  it('refuses more than ten fees, bad amounts, staff and other organizations', async () => {
+    const service = await create(owner);
+    const fee = fees[0]!;
+    const tooMany = await write('put', owner, `/${service.id}/fees`, {
+      fees: Array.from({ length: 11 }, () => fee),
+    });
+    expect(tooMany.status).toBe(400);
+    expect(errorOf(tooMany).message).toContain('at most 10');
+    expect(
+      (await write('put', owner, `/${service.id}/fees`, { fees: [{ ...fee, amount: 1.5 }] }))
+        .status,
+    ).toBe(400);
+    expect((await write('put', staff, `/${service.id}/fees`, { fees })).status).toBe(403);
+    expect((await write('put', ownerB, `/${service.id}/fees`, { fees }, orgB)).status).toBe(404);
+    expect(await db.serviceFee.count({ where: { serviceId: service.id } })).toBe(0);
+  });
+
+  it('keeps concurrent replacements whole: the result is one list, not a mix', async () => {
+    const service = await create(owner);
+    const lists = Array.from({ length: 5 }, (_, i) => ({
+      fees: Array.from({ length: 3 }, (_, j) => ({
+        name: `List ${i} fee ${j}`,
+        amount: 100,
+        collection: 'PAY_ON_DAY',
+      })),
+    }));
+    const results = await Promise.all(
+      lists.map((body) => write('put', owner, `/${service.id}/fees`, body)),
+    );
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    const stored = await db.serviceFee.findMany({
+      where: { serviceId: service.id },
+      orderBy: { position: 'asc' },
+    });
+    expect(stored).toHaveLength(3);
+    expect(new Set(stored.map((f) => f.name.split(' fee ')[0])).size).toBe(1);
+  });
+
+  it("cannot attach a fee to another organization's service, even in the database", async () => {
+    const theirs = await create(ownerB, islandTour, orgB);
+    await expect(
+      db.serviceFee.create({
+        data: {
+          organizationId: orgA,
+          serviceId: theirs.id,
+          name: 'Sneaky',
+          amount: 1,
+          collection: 'PAY_ON_DAY',
+          position: 0,
+        },
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+describe('organization currency', () => {
+  it('reports the currency, PHP by default', async () => {
+    const a = organizationResponseSchema.parse(
+      (await request(app).get(`/api/v1/organizations/${orgA}`).set('cookie', staff.cookie)).body,
+    );
+    expect(a.organization.currency).toBe('PHP');
+    const b = organizationResponseSchema.parse(
+      (await request(app).get(`/api/v1/organizations/${orgB}`).set('cookie', ownerB.cookie)).body,
+    );
+    expect(b.organization.currency).toBe('USD');
+  });
+
+  it('is checked by the database', async () => {
+    await expect(
+      db.organization.update({ where: { id: orgA }, data: { currency: 'php' } }),
+    ).rejects.toThrow();
+  });
+});

@@ -13,14 +13,13 @@ import {
   type TransferOwnershipResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
-import type { z } from 'zod';
 import { getSession, requireSession } from '../auth/session';
-import { sendError } from '../errors';
+import { servicesRouter } from '../catalog/routes';
+import { handle, parseBody, pathId } from '../http';
 import {
   addMember,
   changeMemberRole,
   listMembers,
-  MemberError,
   removeMember,
   resendMemberInvitation,
   type Actor,
@@ -39,53 +38,14 @@ export interface OrganizationsRouterDeps {
   webOrigin: string;
 }
 
-const STATUS: Record<MemberError['code'], number> = {
-  BAD_REQUEST: 400,
-  NOT_FOUND: 404,
-  FORBIDDEN: 403,
-  CONFLICT: 409,
-  RATE_LIMITED: 429,
-  REAUTH_REQUIRED: 403,
-};
-
 function actorOf(res: Response): Actor {
   const { user } = getSession(res);
   return { userId: user.id, name: user.name, email: user.email, membership: getMembership(res) };
 }
 
-/** Parses the body with a shared schema; on failure answers 400 with the first message. */
-function parseBody<T extends z.ZodType>(schema: T, req: Request, res: Response): z.infer<T> | null {
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    sendError(res, 400, 'BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid request');
-    return null;
-  }
-  return parsed.data;
-}
-
 /** A membership id from the path; a malformed one is simply not found. */
 function membershipIdOf(req: Request, res: Response): string | null {
-  const parsed = membershipIdSchema.safeParse(req.params['membershipId']);
-  if (!parsed.success) {
-    sendError(res, 404, 'NOT_FOUND', 'Member not found');
-    return null;
-  }
-  return parsed.data;
-}
-
-/** Runs a handler and maps MemberError to its status; anything else goes to the error handler. */
-function handle(fn: (req: Request, res: Response) => Promise<void>) {
-  return async (req: Request, res: Response) => {
-    try {
-      await fn(req, res);
-    } catch (err) {
-      if (err instanceof MemberError) {
-        sendError(res, STATUS[err.code], err.code, err.message);
-        return;
-      }
-      throw err;
-    }
-  };
+  return pathId(membershipIdSchema, 'membershipId', 'Member not found', req, res);
 }
 
 export function organizationsRouter({
@@ -106,6 +66,8 @@ export function organizationsRouter({
 
   // Every route under /:organizationId gets the membership check, including ones added later.
   router.use('/:organizationId', requireMembership(db));
+
+  router.use('/:organizationId/services', servicesRouter({ db }));
 
   router.get('/:organizationId', requirePermission('organization:view'), (_req, res) => {
     const { id, organization, role } = getMembership(res);

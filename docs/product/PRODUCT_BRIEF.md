@@ -63,8 +63,8 @@ Out of initial scope unless approved:
 |---|---|---|
 | First pilot segment | Decided (2026-12-06) | Small and mid-sized Palawan tour and activity operators; scale to other segments afterwards. |
 | First booking model | Decided (2026-12-06) | Capacity-based departures (ADR-0004). |
-| Confirmation policy | Decided (2026-12-06) | Instant by default; "on request" per service. |
-| Payment policy | Decided for the first release (2026-12-06) | Staff record offline payments; online deposits with the gateway. |
+| Confirmation policy | Decided (2026-12-06) | Instant for staff and unpaid bookings; paid bookings held 15 minutes until the gateway confirms; "on request" per service. |
+| Payment policy | Decided (2026-12-06) | Deposit per service (1–100%) through the gateway; balance on the day; staff record offline payments. |
 | Gateway | Open | Compare Xendit and PayMongo capabilities and onboarding. |
 | Merchant account model | Recommended | Business-owned gateway account; verify provider terms and capabilities. |
 | Public channel | Recommended | Hosted booking page first; embed widget after validation. |

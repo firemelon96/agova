@@ -26,7 +26,12 @@ export const timezoneSchema = z
 // Line breaks, control and invisible direction characters: names go into email subjects and
 // single lines of email bodies (ADR-0012).
 const UNSAFE_NAME_CHARACTERS = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
-const NO_LINE_BREAKS = 'Use letters, numbers and punctuation only, on one line.';
+export const NO_LINE_BREAKS = 'Use letters, numbers and punctuation only, on one line.';
+
+/** Whether a name is safe to show on one line: no control or invisible direction characters. */
+export function isOneLine(value: string): boolean {
+  return !UNSAFE_NAME_CHARACTERS.test(value);
+}
 
 /**
  * Longest name a person may have, in characters (owner decision, ADR-0012). The database checks
@@ -86,6 +91,8 @@ export const organizationResponseSchema = z.object({
     id: organizationIdSchema,
     name: z.string(),
     timezone: z.string(),
+    /** ISO 4217 code of every amount in the organization (ADR-0004). */
+    currency: z.string(),
   }),
   role: organizationRoleSchema,
   /** The signed-in user's own membership, for leaving the organization. */

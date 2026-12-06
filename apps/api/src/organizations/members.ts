@@ -8,6 +8,7 @@ import {
 import type { PrismaClient } from '@agova/db';
 import { EmailSendError, type EmailSender } from '@agova/notifications';
 import type { AddMemberRequest, AssignableRole, Member, OrganizationRole } from '@agova/validation';
+import { DomainError, type DomainErrorCode } from '../http';
 import { memberAddedEmail } from './emails';
 import { can, canChangeRole, canManageRole, canRemove } from './permissions';
 import type { MembershipWithOrganization } from './service';
@@ -18,15 +19,11 @@ export const MEMBER_ADDITIONS_PER_HOUR = 20;
 /** Member emails one address may receive per hour, from anyone. Stops inbox flooding. */
 export const MEMBER_EMAILS_PER_ADDRESS_PER_HOUR = 3;
 
-export type MemberErrorCode =
-  'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'CONFLICT' | 'RATE_LIMITED' | 'REAUTH_REQUIRED';
+export type MemberErrorCode = DomainErrorCode;
 
-export class MemberError extends Error {
-  constructor(
-    public readonly code: MemberErrorCode,
-    message: string,
-  ) {
-    super(message);
+export class MemberError extends DomainError {
+  constructor(code: MemberErrorCode, message: string) {
+    super(code, message);
     this.name = 'MemberError';
   }
 }

@@ -30,7 +30,9 @@ Update this file only when meaningful project progress occurs.
 - PD-010 organization roles decided (2026-12-06): ADR-0012 accepted.
 - PD-001 pilot segment decided (2026-12-06): small and mid-sized Palawan tour and activity operators (island hopping, dive trips, scheduled transfers); other segments after the pilot (owner decision).
 - PD-002 first booking model decided (2026-12-06): capacity-based departures, priced per person; ADR-0004 accepted. Pilot interview guide drafted ([pilot-interview-guide.md](../product/pilot-interview-guide.md)).
-- First-release booking scope, PD-003 and PD-004 decided from market defaults (2026-12-06, owner decision; ADR-0004): private option, adult/child/infant prices, fees included or paid on the day, staff bookings with source, instant confirmation with "on request" per service, staff-recorded offline payments. Shared boats and vans in the second slice. Interviews will revise.
+- First-release booking scope, PD-003 and PD-004 decided from market defaults (2026-12-06, owner decision; ADR-0004): private option, adult/child/infant prices, fees included or paid on the day, staff bookings with source, instant confirmation with "on request" per service, staff-recorded offline payments. Shared boats and vans after the gateway slice. Interviews will revise.
+- Booking route and online payment decided (2026-12-06, owner decisions; ADR-0004): slice 1 catalog, departures, staff bookings, recorded payments; slice 2 public booking page; slice 3 gateway payments with a deposit per service (1–100%) and 15-minute holds; "on request" bookings approved within 24 hours. PD-003 and PD-004 updated.
+- Booking slice 1, part 1 done (2026-12-06): catalog API under `/api/v1/organizations/:id/services` (every member reads; owners and admins create, edit, publish, archive and replace fees), organization currency (`org:create --currency`, PHP by default), prices in centavos with database checks.
 - Stay on ESLint 9 until the eslint-config-next plugins support ESLint 10, even though ESLint 9 is end-of-life (owner decision, 2026-12-05).
 - Keep `apps/web/AGENTS.md`, the agent-rules file Next.js 16.5 generates and maintains during `next dev` (owner decision, 2026-12-06). CLAUDE.md still takes precedence for project rules.
 
@@ -103,6 +105,7 @@ Remaining:
 ## Next recommended task
 
 1. Owner: buy AGOVA's own domain and move email sending to it (ADR-0010 follow-up). Publish a homepage and privacy policy on it; Google sign-in needs both before production (ADR-0011).
-2. Plan the first booking slice (ADR-0004): services, departures, prices and fees, private option, staff bookings, recorded payments, allocation that cannot oversell. Owner, in parallel: interview pilot operators to check the market defaults.
-3. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
-4. Later, when needed: a profile page (reopen `/update-user` with it), CSP violation reporting before the pilot (ADR-0009), and handling account deletion for members (ADR-0012).
+2. Booking slice 1, part 2: the catalog web pages (services list and form). Then departures (API, web), bookings, payments, and the bookings web (ADR-0004). Owner, in parallel: interview pilot operators to check the market defaults.
+3. Before the first guest-facing email (booking confirmation): adopt React Email in `packages/notifications` as its own small slice. Move the existing plain-text emails onto one shared layout and keep a plain-text part for every email. Check the API bundle size and startup, since tsup bundles React into the API. Best after email sending moves to AGOVA's own domain.
+4. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
+5. Later, when needed: a profile page (reopen `/update-user` with it), CSP violation reporting before the pilot (ADR-0009), and handling account deletion for members (ADR-0012).

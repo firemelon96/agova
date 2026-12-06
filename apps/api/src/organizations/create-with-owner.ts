@@ -27,7 +27,13 @@ export interface OrganizationWithOwner {
  */
 export async function createOrganizationWithOwner(
   { db, auth, sender }: { db: PrismaClient; auth: Auth; sender: EmailSender },
-  input: { name: string; timezone: string; ownerEmail: string; ownerName?: string },
+  input: {
+    name: string;
+    timezone: string;
+    currency?: string;
+    ownerEmail: string;
+    ownerName?: string;
+  },
 ): Promise<OrganizationWithOwner> {
   const email = input.ownerEmail.trim().toLowerCase();
   let owner = await db.user.findUnique({ where: { email }, select: { id: true, email: true } });
@@ -54,6 +60,7 @@ export async function createOrganizationWithOwner(
   const organization = await createOrganization(db, {
     name: input.name,
     timezone: input.timezone,
+    ...(input.currency ? { currency: input.currency } : {}),
     ownerUserId: owner.id,
   });
   return {

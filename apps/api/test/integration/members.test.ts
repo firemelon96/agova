@@ -457,7 +457,7 @@ describe('rate limits', () => {
       select: {
         id: true,
         role: true,
-        organization: { select: { id: true, name: true, timezone: true } },
+        organization: { select: { id: true, name: true, timezone: true, currency: true } },
       },
     });
     const actor = { userId: limiter.id, name: limiter.name, email: limiter.email, membership };

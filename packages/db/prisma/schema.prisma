@@ -102,9 +102,14 @@ model Organization {
   name        String
   /// IANA timezone for local scheduling and display (CLAUDE.md rule 9).
   timezone    String
+  /// ISO 4217 code, two decimals, for every amount in this organization (ADR-0004: one currency
+  /// each). Must not change once services or bookings exist: their amounts would silently mean
+  /// another currency. No endpoint changes it yet; a future settings endpoint must refuse that.
+  currency    String       @default("PHP")
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
   memberships Membership[]
+  services    Service[]
 
   @@map("organization")
 }
@@ -154,4 +159,76 @@ model MemberEmailEvent {
   @@index([actorUserId, createdAt])
   @@index([targetEmail, createdAt])
   @@map("member_email_event")
+}
+
+// Service catalog (ADR-0004, booking slice 1). Amounts are whole minor units (centavos) of the
+// organization's currency, never floating point (SAD §10.3).
+
+enum ServiceStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+
+  @@map("service_status")
+}
+
+/// INSTANT: guest bookings confirm at once (or when paid). ON_REQUEST: the business approves
+/// each guest booking (ADR-0004). Staff bookings are always confirmed when saved.
+enum ConfirmationMode {
+  INSTANT
+  ON_REQUEST
+
+  @@map("confirmation_mode")
+}
+
+model Service {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  organizationId   String           @db.Uuid
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name             String
+  description      String           @default("")
+  status           ServiceStatus    @default(DRAFT)
+  confirmationMode ConfirmationMode @default(INSTANT)
+  durationMinutes  Int
+  /// Seats a new departure gets unless another number is given.
+  defaultCapacity  Int
+  adultPrice       Int
+  /// Null: the service does not take children; likewise infants.
+  childPrice       Int?
+  infantPrice      Int?
+  /// Null: no private option. Otherwise the price for one group that takes every seat.
+  privatePrice     Int?
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
+  fees             ServiceFee[]
+
+  // Target of composite foreign keys, so child rows cannot point at another organization's service.
+  @@unique([id, organizationId])
+  @@index([organizationId, status])
+  @@map("service")
+}
+
+/// INCLUDED: already part of the price, shown for information. PAY_ON_DAY: collected on the day,
+/// on top of the price.
+enum FeeCollection {
+  INCLUDED
+  PAY_ON_DAY
+
+  @@map("fee_collection")
+}
+
+/// A per-person fee such as an environmental fee. Applies to adults and children, not infants
+/// (owner decision, ADR-0004).
+model ServiceFee {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @db.Uuid
+  serviceId      String        @db.Uuid
+  service        Service       @relation(fields: [serviceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  name           String
+  amount         Int
+  collection     FeeCollection
+  position       Int
+
+  @@unique([serviceId, position])
+  @@map("service_fee")
 }

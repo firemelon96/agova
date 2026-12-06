@@ -65,8 +65,8 @@ tour booking platforms do (FareHarbor, Bókun, Checkfront, Rezdy) and to let the
 1. **Private trips are in the first release.** A service can offer a private option that takes
    all of a departure's seats for a price per group; shared seats are priced per person (Bókun's
    "pricing category that fills every seat", Checkfront's one boat per booking).
-2. **Shared boats and vans come in the second booking slice.** The first slice limits seats per
-   departure. The next adds resources: a boat, van or guide used by several services, where a
+2. **Shared boats and vans come after the gateway slice.** The first slice limits seats per
+   departure. A later slice adds resources: a boat, van or guide used by several services, where a
    booking on one service reduces or closes the others at the same time (FareHarbor and
    Checkfront resources). The first schema must leave room for this without rework.
 3. **Prices:** adult, child and infant prices per service. Fees per person (for example an
@@ -75,8 +75,49 @@ tour booking platforms do (FareHarbor, Bókun, Checkfront, Rezdy) and to let the
 4. **Staff-entered bookings are in the first release**, with where each came from (walk-in,
    Messenger, phone, hotel or agent). Agent and reseller logins and commissions come later.
 
-Confirmation (PD-003) and payment (PD-004) were decided the same day; see OPEN_DECISIONS.md.
-The gateway (PD-005) is still open.
+### Guest booking and online payment (owner decisions, 2026-12-06)
+
+The goal: owners and admins publish services, guests book them on a public page and pay through
+the payment gateway, and staff add bookings by hand when they do not come from the page.
+
+1. **Online payment (PD-004):** each service sets a deposit percentage, 1–100 (100 is full
+   payment). The balance is paid on the day and staff record it. Staff record offline payments
+   (GCash, Maya, bank transfer, cash) from the first slice.
+2. **Confirmation (PD-003):** a guest booking that needs payment is `PENDING` and holds its seats
+   for 15 minutes. The gateway's verified notification confirms it; a browser redirect does not
+   (SAD §12.4). An expired hold becomes `EXPIRED` and its seats return, released by a background
+   process. Without online payment, a guest booking is confirmed at once.
+3. **"On request" services:** the guest pays nothing when booking. The booking holds its seats as
+   `PENDING`; the business approves or declines within 24 hours, otherwise it expires. After
+   approval the guest gets a payment link.
+4. **Staff bookings** are `CONFIRMED` when saved; payment status comes from recorded payments.
+
+Order of work:
+
+1. **Slice 1:** catalog, departures, staff bookings, recorded payments.
+2. **Slice 2:** the public booking page (organization slug, public catalog and seats left, guest
+   booking without an account, a secure booking link, rate limits, idempotency keys). Guests pay
+   on the day until slice 3.
+3. **Slice 3:** the payment gateway on each business's own account (PD-005, PD-006 first),
+   verified and idempotent notifications, holds and their expiry, confirmation emails (React
+   Email).
+4. **Then:** shared boats and vans, service images, reports.
+
+### Slice 1 rules (owner decisions, 2026-12-06)
+
+1. Staff may set a different total on a booking (for example an agent's net rate), with a
+   required reason kept with the booking.
+2. Everyone aboard takes a seat, infants included.
+3. Fees apply to adults and children; infants pay none.
+4. Staff can book a departure until it starts.
+5. A departure with active bookings cannot be cancelled; its bookings are cancelled first.
+   Moving a booking to another departure comes later.
+6. One currency per organization, PHP by default, set by the operator (`org:create
+   --currency`). Amounts are stored as whole minor units (centavos).
+7. Payment records serve both recorded and gateway payments from the start (SAD §12.2
+   statuses, provider and provider reference); a recorded payment is `SUCCEEDED` when saved.
+   Bookings carry `PENDING` and `EXPIRED` and a hold expiry from the start, and pending
+   bookings count against seats.
 
 ## Consequences
 
@@ -88,7 +129,7 @@ The gateway (PD-005) is still open.
 ### Negative / trade-offs
 
 - Rentals and appointment businesses wait for a later model.
-- Until the second slice, an operator who uses one boat for several services must keep the
+- Until shared resources exist, an operator who uses one boat for several services must keep the
   departures from overlapping themselves.
 
 ### Risks
@@ -102,6 +143,13 @@ The gateway (PD-005) is still open.
 - [x] Decide the first-release scope and PD-003/PD-004 (market defaults, 2026-12-06).
 - [ ] Plan and build the first booking slice: services, departures, prices and fees, private
       option, staff bookings, recorded payments, and allocation that cannot oversell.
+  - [x] Part 1 (2026-12-06): catalog API. Organization currency (two-decimal ISO 4217 codes
+        only, since amounts are hundredths), services with prices and fees, publish and archive,
+        at most 200 services per organization.
+  - [ ] When bookings reference services and departures: `ON DELETE RESTRICT` from bookings, so
+        deleting a service or organization cannot erase booking history; archive instead.
+  - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
+        exist.
 - [ ] Second slice: shared resources (boats, vans, guides).
 - [ ] Run 5–8 pilot interviews and revise these defaults where the answers differ.
 

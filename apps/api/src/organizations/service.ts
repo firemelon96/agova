@@ -4,6 +4,8 @@ import type { OrganizationRole, OrganizationSummary } from '@agova/validation';
 export interface NewOrganization {
   name: string;
   timezone: string;
+  /** ISO 4217; the database default (PHP) when omitted. */
+  currency?: string;
   ownerUserId: string;
 }
 
@@ -11,6 +13,7 @@ export interface CreatedOrganization {
   id: string;
   name: string;
   timezone: string;
+  currency: string;
 }
 
 /**
@@ -19,15 +22,16 @@ export interface CreatedOrganization {
  */
 export async function createOrganization(
   db: PrismaClient,
-  { name, timezone, ownerUserId }: NewOrganization,
+  { name, timezone, currency, ownerUserId }: NewOrganization,
 ): Promise<CreatedOrganization> {
   return db.organization.create({
     data: {
       name,
       timezone,
+      ...(currency ? { currency } : {}),
       memberships: { create: { userId: ownerUserId, role: 'OWNER' } },
     },
-    select: { id: true, name: true, timezone: true },
+    select: { id: true, name: true, timezone: true, currency: true },
   });
 }
 
@@ -61,7 +65,7 @@ export async function findMembership(
     select: {
       id: true,
       role: true,
-      organization: { select: { id: true, name: true, timezone: true } },
+      organization: { select: { id: true, name: true, timezone: true, currency: true } },
     },
   });
 }

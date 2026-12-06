@@ -126,7 +126,7 @@ describe('GET /api/v1/organizations/:organizationId', () => {
     const res = await detail(bob, orgB);
     expect(res.status).toBe(200);
     expect(organizationResponseSchema.parse(res.body)).toMatchObject({
-      organization: { id: orgB, name: `B ${tag}`, timezone: 'UTC' },
+      organization: { id: orgB, name: `B ${tag}`, timezone: 'UTC', currency: 'PHP' },
       role: 'STAFF',
     });
     expect(organizationResponseSchema.parse((await detail(alice, orgA)).body).role).toBe('OWNER');
