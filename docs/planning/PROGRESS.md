@@ -28,13 +28,13 @@ Update this file only when meaningful project progress occurs.
 - Email provider: Resend, sending from `mail.palawanwebsolution.com`, a temporary subdomain the owner has configured; AGOVA's own domain will replace it (owner decision, 2026-12-06).
 - ADR-0010 (account lifecycle) accepted (2026-12-06). Owner decisions: email invitations instead of temporary passwords, and invite-only sign-up for the pilot (2026-12-06).
 - PD-010 organization roles decided (2026-12-06): ADR-0012 accepted.
+- PD-001 pilot segment decided (2026-12-06): small and mid-sized Palawan tour and activity operators (island hopping, dive trips, scheduled transfers); other segments after the pilot (owner decision).
+- PD-002 first booking model decided (2026-12-06): capacity-based departures, priced per person; ADR-0004 accepted. Pilot interview guide drafted ([pilot-interview-guide.md](../product/pilot-interview-guide.md)).
 - Stay on ESLint 9 until the eslint-config-next plugins support ESLint 10, even though ESLint 9 is end-of-life (owner decision, 2026-12-05).
 - Keep `apps/web/AGENTS.md`, the agent-rules file Next.js 16.5 generates and maintains during `next dev` (owner decision, 2026-12-06). CLAUDE.md still takes precedence for project rules.
 
 ## Open decisions
 
-- First pilot customer segment (PD-001).
-- First booking model (PD-002).
 - Booking confirmation policy (PD-003).
 - Payment policy and first gateway (PD-004, PD-005).
 - Hosting/deployment choice (PD-007).
@@ -103,6 +103,6 @@ Remaining:
 ## Next recommended task
 
 1. Owner: buy AGOVA's own domain and move email sending to it (ADR-0010 follow-up). Publish a homepage and privacy policy on it; Google sign-in needs both before production (ADR-0011).
-2. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
+2. Owner: interview 5–8 pilot operators with the guide and write the summary; it settles ADR-0004's open questions and informs PD-003/PD-004. Then plan the booking schema.
 3. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
 4. Later, when needed: a profile page (reopen `/update-user` with it), CSP violation reporting before the pilot (ADR-0009), and handling account deletion for members (ADR-0012).

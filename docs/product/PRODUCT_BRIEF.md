@@ -10,8 +10,8 @@ AGOVA is a multi-tenant booking and scheduling SaaS for service businesses. It h
 
 - Initial validation geography: Palawan, Philippines.
 - Expansion ambition: broader Philippines, then international markets.
-- Initial customer segment: **To confirm**.
-- Initial booking model: **To confirm**.
+- Initial customer segment: small and mid-sized Palawan tour and activity operators (island hopping, dive trips, scheduled transfers), decided 2026-12-06 (PD-001). Other segments come after the pilot, based on evidence.
+- Initial booking model: capacity-based departures, priced per person, decided 2026-12-06 (PD-002, ADR-0004). Details come from the [pilot interviews](pilot-interview-guide.md).
 
 ## Users
 
@@ -61,8 +61,8 @@ Out of initial scope unless approved:
 
 | Decision | Status | Notes |
 |---|---|---|
-| First pilot segment | Open | Interview real Palawan businesses. |
-| First booking model | Open | Capacity-based tours are a hypothesis, not a decision. |
+| First pilot segment | Decided (2026-12-06) | Small and mid-sized Palawan tour and activity operators; scale to other segments afterwards. |
+| First booking model | Decided (2026-12-06) | Capacity-based departures (ADR-0004). |
 | Confirmation policy | Open | Immediate, pending payment, or manual approval. |
 | Payment policy | Open | Full payment, deposit, pay-later/offline, or configurable combination. |
 | Gateway | Open | Compare Xendit and PayMongo capabilities and onboarding. |

@@ -4,8 +4,8 @@ These are intentionally unresolved. Claude must not turn them into requirements 
 
 | ID | Decision | Recommendation / hypothesis | Required before |
 |---|---|---|---|
-| PD-001 | First pilot segment | Palawan tour/activity operators are a promising hypothesis | MVP backlog approval |
-| PD-002 | First booking model | Capacity-based tours/activities may be the best first validation model | Booking schema/design |
+| PD-001 | First pilot segment | **Decided 2026-12-06:** small and mid-sized Palawan tour and activity operators (island hopping, dive trips, scheduled transfers); other segments after the pilot | MVP backlog approval |
+| PD-002 | First booking model | **Decided 2026-12-06:** capacity-based departures, priced per person ([ADR-0004](../decisions/ADR-0004-booking-architecture-capacity-first.md)); charters, shared boats and fees settled by the [pilot interviews](../product/pilot-interview-guide.md) | Booking schema/design |
 | PD-003 | Booking confirmation | Decide immediate confirmation vs payment-pending vs manual approval | Booking state machine |
 | PD-004 | Payment policy | Decide full payment, deposit, pay-later/offline, or a limited combination | Payment implementation |
 | PD-005 | First gateway | Compare Xendit and PayMongo merchant onboarding, methods, webhooks, refunds | Payment implementation |
