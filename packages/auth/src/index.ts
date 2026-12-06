@@ -2,10 +2,15 @@ import type { PrismaClient } from '@agova/db';
 import type { EmailSender } from '@agova/notifications';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
-import { passwordResetEmail, RESET_PASSWORD_TOKEN_TTL_SECONDS } from './emails';
+import {
+  EMAIL_VERIFICATION_TTL_SECONDS,
+  passwordResetEmail,
+  RESET_PASSWORD_TOKEN_TTL_SECONDS,
+  verificationEmail,
+} from './emails';
 
 /** Which account email failed to send. */
-export type AuthEmailKind = 'password-reset';
+export type AuthEmailKind = 'password-reset' | 'verification';
 
 export interface AuthOptions {
   db: PrismaClient;
@@ -50,8 +55,9 @@ export function createAuth({
       // Invite-only until an email provider exists: accounts are created by an operator
       // (createCredentialUser). This also blocks Better Auth's server-side sign-up endpoint.
       disableSignUp: true,
-      // Email verification is ADR-0010 slice 4.
-      requireEmailVerification: false,
+      // An unverified account cannot sign in; signing in with the correct password emails a
+      // verification link (ADR-0010).
+      requireEmailVerification: true,
       // Password reset (ADR-0010). Single-use links, valid for 1 hour.
       resetPasswordTokenExpiresIn: RESET_PASSWORD_TOKEN_TTL_SECONDS,
       // A reset signs the user out on every device.
@@ -71,6 +77,21 @@ export function createAuth({
         return Promise.resolve();
       },
     },
+    emailVerification: {
+      sendOnSignIn: true,
+      expiresIn: EMAIL_VERIFICATION_TTL_SECONDS,
+      autoSignInAfterVerification: false,
+      sendVerificationEmail: ({ user, url }) => {
+        // Not awaited, like password reset (ADR-0010).
+        void emailSender
+          .send(verificationEmail(user.email, url))
+          .catch((error: unknown) => onEmailError(error, 'verification'));
+        return Promise.resolve();
+      },
+    },
+    // Anyone could call this endpoint to email any unverified address and use up the email
+    // quota. Signing in with the correct password re-sends the link instead (ADR-0010).
+    disabledPaths: ['/send-verification-email'],
     telemetry: { enabled: false },
     rateLimit: {
       // Better Auth enables rate limiting only when NODE_ENV=production by default. Keep it on
@@ -110,6 +131,8 @@ export {
   type NewCredentialUser,
 } from './create-user';
 export {
+  EMAIL_VERIFICATION_TTL_SECONDS,
+  verificationEmail,
   INVITATION_TTL_SECONDS,
   invitationEmail,
   passwordResetEmail,

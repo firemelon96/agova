@@ -24,7 +24,7 @@ function sessionCookieFrom(setCookie: string[] | string | undefined): string {
 
 beforeAll(async () => {
   // Public sign-up is disabled (invite-only); create the account the way the operator does.
-  await createCredentialUser(auth, { email, password, name: 'Spike User' });
+  await createCredentialUser(auth, { email, password, name: 'Spike User', emailVerified: true });
   const res = await request(app)
     .post('/api/auth/sign-in/email')
     .set('x-forwarded-for', nextClientIp())

@@ -12,7 +12,12 @@ export function SignInForm() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const payload = { email: form.get('email'), password: form.get('password') };
+    const payload = {
+      email: form.get('email'),
+      password: form.get('password'),
+      // Where the verification link returns an unverified user (ADR-0010).
+      callbackURL: '/sign-in?verified=1',
+    };
 
     setPending(true);
     setError(null);

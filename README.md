@@ -63,7 +63,7 @@ pnpm --filter @agova/api user:create --resend --email person@example.com
 # In the container stack: docker compose exec api node dist/create-user.js --email ... --name ...
 ```
 
-After setting a password, the user signs in at http://localhost:3000/sign-in. Users can change their password on `/account`, and reset a forgotten one from the sign-in page. Locally, invitation and reset emails go to `apps/api/.outbox/` unless `EMAIL_TRANSPORT=resend`.
+After setting a password, the user signs in at http://localhost:3000/sign-in. Users can change their password on `/account`, and reset a forgotten one from the sign-in page. An account whose email is not verified cannot sign in; signing in with the correct password emails a verification link (invited users are verified when they set their password). Locally, all these emails go to `apps/api/.outbox/` unless `EMAIL_TRANSPORT=resend`.
 
 ### Environment variables
 

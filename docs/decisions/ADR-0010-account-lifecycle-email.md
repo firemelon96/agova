@@ -116,6 +116,11 @@ The rest of this section is the accepted design.
 
 - `requireEmailVerification: true`, `sendOnSignIn: true`, `expiresIn: 3600`, `autoSignInAfterVerification: false`.
 - Existing unverified accounts get a verification link the next time they try to sign in. Today only test accounts exist.
+- Better Auth sends the link only after a sign-in with the **correct** password. The email says so, and tells the reader to reset their password if it was not them.
+- The sign-in form sends `callbackURL: /sign-in?verified=1`, so the link returns the user to sign-in with a confirmation, or with an error for an expired or invalid link.
+- **`/send-verification-email` is disabled** (`disabledPaths`, owner decision 2026-12-06, slice 4). Otherwise anyone could email any unverified address, for example invitees who have not accepted, and use up the quota. Signing in with the correct password re-sends the link.
+- **The verification link is a signed token (JWT) valid for 1 hour, not a stored single-use token.** Reusing it only verifies the same email again; it never signs anyone in (`autoSignInAfterVerification: false`).
+- Invitations and resets already set `emailVerified`, so in practice this step applies to accounts created before slice 3 and to accounts seeded with `createCredentialUser` (which now defaults to unverified).
 
 ### Invitations (owner decision: option B)
 
@@ -188,7 +193,7 @@ The rest of this section is the accepted design.
 - [ ] Buy AGOVA's own domain; set up `mail.<agova-domain>` in Resend (SPF, DKIM, DMARC); switch `EMAIL_FROM`; send test emails to Gmail and Outlook; then remove the temporary domain from Resend.
 - [ ] Create a Resend API key with sending access only and store it outside the repository.
 - [ ] Review the Philippine Data Privacy Act obligations for Resend as a processor: Resend's data processing agreement and AGOVA's privacy notice.
-- [ ] Implement in slices:
+- [x] Implement in slices (all done 2026-12-06):
   1. `packages/notifications` and the log redaction (L4).
   2. Password reset and the change-password screen.
   3. Email invitations replacing temporary passwords.

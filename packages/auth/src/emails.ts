@@ -26,6 +26,28 @@ export function invitationEmail(to: string, name: string, url: string): EmailMes
   };
 }
 
+/** Lifetime of email-verification links, in seconds (ADR-0010). */
+export const EMAIL_VERIFICATION_TTL_SECONDS = 60 * 60;
+
+/**
+ * The email-verification email. Better Auth sends it only after a sign-in with the correct
+ * password, so it doubles as a warning if the user did not sign in.
+ */
+export function verificationEmail(to: string, url: string): EmailMessage {
+  return {
+    to,
+    subject: 'Verify your AGOVA email',
+    text: [
+      'Confirm that this is your email address to finish signing in to AGOVA:',
+      url,
+      '',
+      'The link expires in 1 hour. After verifying, sign in again.',
+      '',
+      'We sent this because someone signed in with your password. If that was not you, reset your password from the sign-in page.',
+    ].join('\n'),
+  };
+}
+
 /** The password-reset email. Plain text: the link is the only thing a reader needs. */
 export function passwordResetEmail(to: string, url: string): EmailMessage {
   return {

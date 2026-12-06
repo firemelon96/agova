@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   authErrorMessage,
+  EMAIL_NOT_VERIFIED,
   GENERIC_ERROR,
   INVALID_LINK,
   RATE_LIMITED,
@@ -19,6 +20,14 @@ describe('authErrorMessage', () => {
     expect(await authErrorMessage(json(400, { code: 'INVALID_TOKEN', message: 'x' }))).toBe(
       INVALID_LINK,
     );
+  });
+
+  it('explains an unverified email', async () => {
+    expect(
+      await authErrorMessage(
+        json(403, { code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified' }),
+      ),
+    ).toBe(EMAIL_NOT_VERIFIED);
   });
 
   it("uses Better Auth's message otherwise", async () => {

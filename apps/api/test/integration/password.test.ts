@@ -28,7 +28,7 @@ async function newUser(prefix: string) {
   const email = `${prefix}-${tag}@example.test`;
   createdEmails.push(email);
   const password = newPassword();
-  await createCredentialUser(auth, { email, name: prefix, password });
+  await createCredentialUser(auth, { email, name: prefix, password, emailVerified: true });
   return { email, password };
 }
 

@@ -47,7 +47,12 @@ describe('createCredentialUser', () => {
   it('creates an account that can sign in and reach /api/v1/me', async () => {
     const email = newEmail('invited');
     const password = `Pw-${randomUUID()}`;
-    const created = await createCredentialUser(auth, { email, name: 'Invited', password });
+    const created = await createCredentialUser(auth, {
+      email,
+      name: 'Invited',
+      password,
+      emailVerified: true,
+    });
     expect(created.email).toBe(email);
 
     const account = await db.account.findFirstOrThrow({ where: { userId: created.id } });

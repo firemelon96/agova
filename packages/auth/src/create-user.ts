@@ -4,6 +4,8 @@ export interface NewCredentialUser {
   email: string;
   name: string;
   password: string;
+  /** Defaults to false: the user must verify by email before signing in (ADR-0010). */
+  emailVerified?: boolean;
 }
 
 export interface CreatedUser {
@@ -40,7 +42,7 @@ export class InvalidPasswordLengthError extends Error {
  */
 export async function createCredentialUser(
   auth: Auth,
-  { email, name, password }: NewCredentialUser,
+  { email, name, password, emailVerified = false }: NewCredentialUser,
 ): Promise<CreatedUser> {
   const ctx = await auth.$context;
   const { minPasswordLength, maxPasswordLength } = ctx.password.config;
@@ -55,7 +57,7 @@ export async function createCredentialUser(
 
   const hash = await ctx.password.hash(password);
   const user = await ctx.internalAdapter.createUser(
-    { email: normalizedEmail, name: name.trim(), emailVerified: false },
+    { email: normalizedEmail, name: name.trim(), emailVerified },
     { method: 'email-password' },
   );
   try {

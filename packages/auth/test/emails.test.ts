@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { invitationEmail, passwordResetEmail } from '../src/emails';
+import { invitationEmail, passwordResetEmail, verificationEmail } from '../src/emails';
 
 describe('passwordResetEmail', () => {
   const url = 'http://localhost:3000/api/auth/reset-password/abc?callbackURL=%2Freset-password';
@@ -38,5 +38,19 @@ describe('invitationEmail', () => {
     expect(text).toContain('expires in 72 hours');
     expect(text).toContain('works only once');
     expect(text).toContain('If you were not expecting this invitation');
+  });
+});
+
+describe('verificationEmail', () => {
+  const url =
+    'http://localhost:3000/api/auth/verify-email?token=abc&callbackURL=%2Fsign-in%3Fverified%3D1';
+
+  it('contains the link on its own line, the expiry, and the password warning', () => {
+    const email = verificationEmail('person@example.test', url);
+    expect(email.to).toBe('person@example.test');
+    expect(email.subject).toBe('Verify your AGOVA email');
+    expect(email.text.split('\n')).toContain(url);
+    expect(email.text).toContain('expires in 1 hour');
+    expect(email.text).toContain('If that was not you, reset your password');
   });
 });
