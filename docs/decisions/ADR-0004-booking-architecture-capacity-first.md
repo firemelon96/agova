@@ -210,7 +210,7 @@ Order of work:
         the provider to `payment_provider`.
   - [ ] Before any user account can be deleted: keep who recorded, voided or created money and
         booking records (today `SET NULL`; no path deletes a user yet).
-- [ ] Plan and build slice 2, the public booking page (planned 2026-12-07). It must refuse draft
+- [x] Plan and build slice 2, the public booking page (planned and completed 2026-12-07). It must refuse draft
       services on the public path, and look a booking up by its reference only together with the
       guest's phone or email, rate-limited, with the same answer for an unknown reference and a
       wrong contact. Owner decisions (2026-12-07):
@@ -269,6 +269,18 @@ Order of work:
         count guests. Guests see no AGOVA account link. Staff see the public address on the
         organization overview and online bookings as "Online"; the staff form does not offer
         it. Checked in headless Chrome, desktop and mobile, with no CSP violations.
+  - [x] Part 5 (2026-12-07): slice closed. Known gaps, accepted for the pilot:
+        - seat hoarding: an online booking costs nothing, so someone can book seats they never
+          use; rate limits slow it and staff cancel by hand. Slice 3 holds and deposits fix it;
+        - no emails: the business is not told of a new online booking (staff see it in the
+          manifest as "Online") and the guest gets no confirmation, only the link page and
+          "Find my booking". Confirmation emails come with slice 3 (React Email);
+        - the rate limits live in the API's memory: one instance only, reset on restart
+          (ADR-0009 checklist);
+        - a leaked booking link cannot be revoked alone (see part 3); it is view only;
+        - "on request" services and private trips are not bookable online until slice 3;
+        - no embedded widget: the API refuses cross-site writes, so a widget needs its own
+          design.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).
