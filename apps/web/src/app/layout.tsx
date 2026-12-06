@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { Inter, Space_Grotesk } from 'next/font/google';
 import type { ReactNode } from 'react';
+import { ClientSetup } from '@/components/client-setup';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import './globals.css';
@@ -18,10 +20,14 @@ export const metadata: Metadata = {
   description: 'Booking and business management for service businesses. Business in Motion.',
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Every page renders per request, so Next.js can put the Content Security Policy's nonce on
+  // its scripts. A page prerendered at build time would have none and fail to run (review L3).
+  await connection();
   return (
     <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`}>
       <body className="flex min-h-dvh flex-col">
+        <ClientSetup />
         <SiteHeader />
         <div className="flex flex-1 flex-col">{children}</div>
         <SiteFooter />

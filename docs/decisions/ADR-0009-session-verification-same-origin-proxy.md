@@ -121,7 +121,14 @@ Trade-offs:
 - [ ] The edge reverse proxy **overwrites** `X-Forwarded-For` with the connecting client's address (for example nginx `proxy_set_header X-Forwarded-For $remote_addr;`), never appends to a client-supplied value (review H1). If the chosen proxy can only append, set `advanced.ipAddress.trustedProxies` to the proxy addresses instead, and test that a forged value does not get its own bucket.
 - [ ] Only the edge proxy can reach the web app, and only the web app can reach the API (private network or `127.0.0.1`). Otherwise, clients bypass the edge and choose their own `X-Forwarded-For`.
 - [ ] Rate-limit storage is shared (database or secondary storage) if the API runs more than one instance; the default is in-memory.
-- [ ] Web security headers, including a Content Security Policy, are set on the Next.js app (review L3).
+- [x] Web security headers, including a Content Security Policy, are set on the Next.js app (review L3). Done 2026-12-06 (owner decisions on the plan):
+  - `proxy.ts` sends a Content Security Policy with a fresh nonce on every page: scripts only from this origin and only with the nonce (`'strict-dynamic'`), `'unsafe-eval'` only under `next dev`; `default-src`, `connect-src`, `font-src`, `base-uri` and `form-action` `'self'`; images also from `data:` and `blob:`; `object-src` and `frame-ancestors` `'none'`. Enforced, not report-only.
+  - Styles allow `'unsafe-inline'`: Radix dialogs lock scrolling with an injected `<style>` tag that has no nonce. Inline styles cannot run code.
+  - Every page renders per request (`connection()` in the root layout), because a page prerendered at build time has no nonce for its scripts.
+  - Zod runs `jitless` in the browser: its eval probe is otherwise reported as a violation.
+  - `next.config` adds `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` (`no-referrer` on the reset page), `X-Frame-Options: DENY`, a `Permissions-Policy` turning off camera, microphone, geolocation and payment, `Cross-Origin-Opener-Policy: same-origin`, and in production `Strict-Transport-Security: max-age=31536000` (no `includeSubDomains` or preload until AGOVA's own domain is settled).
+  - `upgrade-insecure-requests` is not sent: every source is this origin, and HTTPS comes from HSTS and the edge redirect.
+  - **Rule for new code:** no inline `<script>`, no third-party scripts, frames, fonts or API calls from the browser without changing the policy in `apps/web/src/lib/content-security-policy.ts` in the same change. Payment provider pages, Sentry and analytics will each need an entry.
 - [ ] TLS terminates at the reverse proxy; HTTP redirects to HTTPS.
 - [ ] No shared cache (CDN or proxy) stores responses that carry `Set-Cookie` or come from `/api/*`; the API already sends `Cache-Control: private, no-store` on signed-in responses (L2 review).
 - [ ] The web app runs on a domain where nobody else controls a sibling subdomain (AGOVA's own registrable domain). Otherwise a planted parent-domain cookie for another account could be refreshed into a 7-day session for the victim (L2 review).
@@ -157,7 +164,7 @@ Trade-offs:
 | M4: no Origin/CSRF check on `/api/v1` | Fixed 2026-12-06: Origin check on `/api/v1` writes (backlog above). |
 | L1: path traversal through the proxy | Not reproduced (`%2e%2e` returns 404 from Next.js; `..%2f` stays encoded under `/api/v1`). |
 | L2: refreshed session cookie not forwarded | Fixed 2026-12-06 (backlog above). |
-| L3: no web security headers or CSP | Deferred to the production checklist. |
+| L3: no web security headers or CSP | Fixed 2026-12-06 (production checklist above). |
 | L4: query strings in request logs | Fixed in ADR-0010 slice 1 (token-bearing URL parts redacted). |
 
 ## Consequences

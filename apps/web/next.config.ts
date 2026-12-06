@@ -29,9 +29,31 @@ const nextConfig: NextConfig = {
   logging: {
     incomingRequests: { ignore: [/\/reset-password/, /[?&]token=/, /\/api\/auth\/callback\//] },
   },
-  // The reset page's URL carries a single-use token: never send it as a referrer (ADR-0010).
+  // Security headers on every response (ADR-0009, review L3). The Content Security Policy needs
+  // a fresh nonce per request, so proxy.ts sets it.
   headers() {
     return Promise.resolve([
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=(), payment=()',
+          },
+          // Google sign-in is a full-page redirect, not a popup, so this does not affect it.
+          { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+          // HTTPS only, for a year. Browsers ignore it on plain http. No includeSubDomains or
+          // preload until AGOVA's own domain is settled (owner decision).
+          ...(process.env.NODE_ENV === 'production'
+            ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000' }]
+            : []),
+        ],
+      },
+      // The reset page's URL carries a single-use token: never send it as a referrer (ADR-0010).
+      // Listed after the general rule, so it wins.
       {
         source: '/reset-password',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
