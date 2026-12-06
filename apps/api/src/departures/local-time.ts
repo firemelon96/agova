@@ -122,3 +122,9 @@ export function weekdayOf(date: string): number {
   const day = new Date(`${date}T00:00:00Z`).getUTCDay();
   return day === 0 ? 7 : day;
 }
+
+/** The instants from the start of local date `from` up to the start of the day after `to`. */
+export function localRange(from: string, to: string, timeZone: string): { gte: Date; lt: Date } {
+  const dayAfter = new Date(Date.parse(`${to}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+  return { gte: startOfLocalDay(from, timeZone), lt: startOfLocalDay(dayAfter, timeZone) };
+}

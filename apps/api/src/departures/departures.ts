@@ -14,7 +14,7 @@ import {
   datesBetween,
   fromLocal,
   LocalTimeError,
-  startOfLocalDay,
+  localRange,
   toLocal,
   weekdayOf,
 } from './local-time';
@@ -67,10 +67,6 @@ function toDeparture(row: DepartureRow, timezone: string): Departure {
 }
 
 const NOT_FOUND = 'Departure not found';
-
-function nextDay(date: string): string {
-  return new Date(Date.parse(`${date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
-}
 
 /**
  * Creates the departures a schedule describes. Starts in the past and starts the service already
@@ -174,10 +170,7 @@ export async function listDepartures(
   const rows = await db.departure.findMany({
     where: {
       organizationId: organization.id,
-      startsAt: {
-        gte: startOfLocalDay(query.from, organization.timezone),
-        lt: startOfLocalDay(nextDay(query.to), organization.timezone),
-      },
+      startsAt: localRange(query.from, query.to, organization.timezone),
       ...(query.serviceId ? { serviceId: query.serviceId } : {}),
       ...(query.status ? { status: query.status } : {}),
     },
@@ -282,23 +275,35 @@ export async function cancelDeparture(
 }
 
 /**
- * Deletes an upcoming departure that holds no seats, for removing mistakes. Past ones stay as a
- * record. Once bookings exist, their
- * foreign key keeps any departure that ever had one (ADR-0004 follow-up).
+ * Deletes an upcoming departure that never had a booking, for removing mistakes. Past ones stay
+ * as a record, and so does any departure that ever had a booking: the bookings' foreign key keeps
+ * it (ADR-0004 follow-up).
  */
 export async function deleteDeparture(
   db: PrismaClient,
   organization: OrganizationContext,
   departureId: string,
 ): Promise<void> {
-  const { count } = await db.departure.deleteMany({
-    where: {
-      id: departureId,
-      organizationId: organization.id,
-      seatsTaken: 0,
-      startsAt: { gt: new Date() },
-    },
-  });
+  let count: number;
+  try {
+    ({ count } = await db.departure.deleteMany({
+      where: {
+        id: departureId,
+        organizationId: organization.id,
+        seatsTaken: 0,
+        startsAt: { gt: new Date() },
+      },
+    }));
+  } catch (err) {
+    // Its bookings, even cancelled ones, keep it (ON DELETE RESTRICT).
+    if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2003') {
+      throw new DomainError(
+        'CONFLICT',
+        'This departure has had bookings and is kept as a record. Cancel it instead.',
+      );
+    }
+    throw err;
+  }
   if (count === 0) {
     const row = await load(db, organization, departureId);
     if (row.startsAt <= new Date()) {

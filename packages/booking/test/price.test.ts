@@ -1,0 +1,167 @@
+import { BOOKING_AMOUNT_MAX_MINOR, bookingPriceSchema } from '@agova/validation';
+import { describe, expect, it } from 'vitest';
+import { priceBooking, seatsFor, type PricedService } from '../src';
+
+const tour: PricedService = {
+  name: 'Tour A',
+  adultPrice: 140000,
+  childPrice: 100000,
+  infantPrice: 0,
+  privatePrice: 900000,
+  fees: [
+    { name: 'Environmental fee', amount: 20000, collection: 'PAY_ON_DAY' },
+    { name: 'Boat fee', amount: 5000, collection: 'INCLUDED' },
+  ],
+};
+
+function priced(result: ReturnType<typeof priceBooking>) {
+  if (!result.ok) throw new Error(result.message);
+  return bookingPriceSchema.parse(result.price);
+}
+
+describe('priceBooking', () => {
+  it('prices adults, children and infants, with fees for adults and children only', () => {
+    const price = priced(
+      priceBooking(tour, { adults: 2, children: 1, infants: 1, isPrivate: false }),
+    );
+    expect(price.lines).toEqual([
+      { kind: 'ADULT', label: 'Adult', quantity: 2, unitAmount: 140000, amount: 280000 },
+      { kind: 'CHILD', label: 'Child', quantity: 1, unitAmount: 100000, amount: 100000 },
+      { kind: 'INFANT', label: 'Infant', quantity: 1, unitAmount: 0, amount: 0 },
+      {
+        kind: 'FEE',
+        label: 'Environmental fee',
+        quantity: 3,
+        unitAmount: 20000,
+        amount: 60000,
+        collection: 'PAY_ON_DAY',
+      },
+      {
+        kind: 'FEE',
+        label: 'Boat fee',
+        quantity: 3,
+        unitAmount: 5000,
+        amount: 15000,
+        collection: 'INCLUDED',
+      },
+    ]);
+    expect(price).toMatchObject({
+      serviceName: 'Tour A',
+      listPriceAmount: 380000,
+      priceAmount: 380000,
+      includedFeesAmount: 15000,
+      payOnDayAmount: 60000,
+      totalAmount: 440000,
+      overrideReason: null,
+    });
+  });
+
+  it('leaves out child and infant lines when there are none', () => {
+    const price = priced(
+      priceBooking(tour, { adults: 1, children: 0, infants: 0, isPrivate: false }),
+    );
+    expect(price.lines.map((l) => l.kind)).toEqual(['ADULT', 'FEE', 'FEE']);
+  });
+
+  it('prices a private trip per group, fees still per adult and child', () => {
+    const price = priced(
+      priceBooking(tour, { adults: 4, children: 2, infants: 1, isPrivate: true }),
+    );
+    expect(price.lines[0]).toEqual({
+      kind: 'PRIVATE',
+      label: 'Private trip',
+      quantity: 1,
+      unitAmount: 900000,
+      amount: 900000,
+    });
+    expect(price).toMatchObject({
+      listPriceAmount: 900000,
+      payOnDayAmount: 120000,
+      totalAmount: 1020000,
+    });
+  });
+
+  it('replaces the price with an override and still adds fees paid on the day', () => {
+    const price = priced(
+      priceBooking(
+        tour,
+        { adults: 4, children: 0, infants: 0, isPrivate: false },
+        { amount: 400000, reason: 'Hotel net rate' },
+      ),
+    );
+    expect(price).toMatchObject({
+      listPriceAmount: 560000,
+      priceAmount: 400000,
+      payOnDayAmount: 80000,
+      totalAmount: 480000,
+      overrideReason: 'Hotel net rate',
+    });
+  });
+
+  it('accepts an override of zero', () => {
+    const price = priced(
+      priceBooking(
+        tour,
+        { adults: 1, children: 0, infants: 0, isPrivate: false },
+        { amount: 0, reason: 'Complimentary' },
+      ),
+    );
+    expect(price.totalAmount).toBe(20000);
+  });
+
+  it.each([
+    [
+      { ...tour, childPrice: null },
+      { adults: 1, children: 1, infants: 0, isPrivate: false },
+      'NO_CHILDREN',
+    ],
+    [
+      { ...tour, infantPrice: null },
+      { adults: 1, children: 0, infants: 1, isPrivate: false },
+      'NO_INFANTS',
+    ],
+    [
+      { ...tour, privatePrice: null },
+      { adults: 1, children: 0, infants: 0, isPrivate: true },
+      'NO_PRIVATE',
+    ],
+  ] as const)('refuses what the service does not offer (%#)', (service, party, refusal) => {
+    const result = priceBooking(service, party);
+    expect(result).toMatchObject({ ok: false, refusal });
+  });
+
+  it('refuses children and infants on a private trip of a service that does not take them', () => {
+    expect(
+      priceBooking(
+        { ...tour, childPrice: null },
+        { adults: 1, children: 1, infants: 0, isPrivate: true },
+      ),
+    ).toMatchObject({ ok: false, refusal: 'NO_CHILDREN' });
+    expect(
+      priceBooking(
+        { ...tour, infantPrice: null },
+        { adults: 1, children: 0, infants: 1, isPrivate: true },
+      ),
+    ).toMatchObject({ ok: false, refusal: 'NO_INFANTS' });
+  });
+
+  it('refuses totals over the booking maximum', () => {
+    const result = priceBooking(
+      { ...tour, adultPrice: 100_000_000, fees: [] },
+      { adults: 11, children: 0, infants: 0, isPrivate: false },
+    );
+    expect(result).toMatchObject({ ok: false, refusal: 'TOO_LARGE' });
+    const atMax = priceBooking(
+      { ...tour, adultPrice: 100_000_000, fees: [] },
+      { adults: 10, children: 0, infants: 0, isPrivate: false },
+    );
+    expect(atMax.ok && atMax.price.totalAmount).toBe(BOOKING_AMOUNT_MAX_MINOR);
+  });
+});
+
+describe('seatsFor', () => {
+  it('counts everyone aboard, infants included, or every seat when private', () => {
+    expect(seatsFor({ adults: 2, children: 1, infants: 1, isPrivate: false }, 20)).toBe(4);
+    expect(seatsFor({ adults: 2, children: 1, infants: 1, isPrivate: true }, 20)).toBe(20);
+  });
+});

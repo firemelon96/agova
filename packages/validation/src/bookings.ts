@@ -1,0 +1,269 @@
+import { z } from 'zod';
+import {
+  DEPARTURE_RANGE_MAX_DAYS,
+  daysInRange,
+  departureIdSchema,
+  localDateSchema,
+  localTimeSchema,
+} from './departures';
+import { isOneLine, NO_LINE_BREAKS } from './organizations';
+import {
+  CAPACITY_MAX,
+  feeCollectionSchema,
+  isSafeText,
+  serviceIdSchema,
+  UNSAFE_TEXT_MESSAGE,
+} from './services';
+
+// Bookings (ADR-0004, booking slice 1). Staff enter them in this slice; guests book in slice 2.
+// Amounts are whole minor units of the organization's currency. The database checks the same
+// limits.
+
+/** Largest amount one booking may total, in minor units (10,000,000.00). */
+export const BOOKING_AMOUNT_MAX_MINOR = 1_000_000_000;
+/** Most bookings one list response returns; `truncated` says when there were more. */
+export const BOOKINGS_LIST_MAX = 1000;
+export const GUEST_NAME_MAX_LENGTH = 100;
+export const GUEST_PHONE_MAX_LENGTH = 30;
+export const GUEST_EMAIL_MAX_LENGTH = 254;
+export const SOURCE_NOTE_MAX_LENGTH = 120;
+export const BOOKING_NOTES_MAX_LENGTH = 1000;
+export const BOOKING_REASON_MAX_LENGTH = 200;
+
+export const bookingIdSchema = z.uuid();
+
+/**
+ * SAD §5.1. PENDING (guest bookings awaiting payment or approval) and EXPIRED arrive with guest
+ * booking; staff bookings are CONFIRMED when saved. Every status but CANCELLED and EXPIRED keeps
+ * its seats.
+ */
+export const bookingStatusSchema = z.enum([
+  'PENDING',
+  'CONFIRMED',
+  'CANCELLED',
+  'COMPLETED',
+  'NO_SHOW',
+  'EXPIRED',
+]);
+export type BookingStatus = z.infer<typeof bookingStatusSchema>;
+
+/** Where a staff-entered booking came from (ADR-0004). */
+export const bookingSourceSchema = z.enum([
+  'WALK_IN',
+  'MESSENGER',
+  'PHONE',
+  'HOTEL',
+  'AGENT',
+  'OTHER',
+]);
+export type BookingSource = z.infer<typeof bookingSourceSchema>;
+
+function oneLine(max: number) {
+  return z
+    .string()
+    .trim()
+    .max(max, `Use at most ${max} characters.`)
+    .refine(isOneLine, NO_LINE_BREAKS);
+}
+
+const PHONE = /^\+?\d[\d ()-]*$/;
+
+export const guestPhoneSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a phone number.')
+  .max(GUEST_PHONE_MAX_LENGTH, `Use at most ${GUEST_PHONE_MAX_LENGTH} characters.`)
+  .regex(PHONE, 'Use digits, spaces, +, ( ) and - only.')
+  .refine((value) => {
+    const digits = value.replace(/\D/g, '').length;
+    return digits >= 7 && digits <= 15;
+  }, 'Use 7 to 15 digits.');
+
+const partyCount = z
+  .int('Enter a whole number.')
+  .min(0, 'Use zero or more.')
+  .max(CAPACITY_MAX, `Use at most ${CAPACITY_MAX}.`);
+
+/** POST /api/v1/organizations/:organizationId/bookings: a staff-entered booking. */
+export const createBookingRequestSchema = z
+  .object({
+    /**
+     * A new UUID for each booking the client means to make, reused when it retries: the same key
+     * returns the booking already made instead of booking the seats twice.
+     */
+    idempotencyKey: z.uuid('Send a new UUID as the idempotency key.'),
+    departureId: departureIdSchema,
+    adults: partyCount.min(1, 'Add at least one adult.'),
+    children: partyCount.default(0),
+    infants: partyCount.default(0),
+    /** Takes every seat of the departure, at the service's private price. */
+    isPrivate: z.boolean().default(false),
+    source: bookingSourceSchema,
+    /** For example the hotel's or agent's name. */
+    sourceNote: oneLine(SOURCE_NOTE_MAX_LENGTH).default(''),
+    guest: z.object({
+      name: oneLine(GUEST_NAME_MAX_LENGTH).min(1, "Enter the guest's name."),
+      phone: guestPhoneSchema,
+      email: z
+        .string()
+        .trim()
+        .toLowerCase()
+        .max(GUEST_EMAIL_MAX_LENGTH, `Use at most ${GUEST_EMAIL_MAX_LENGTH} characters.`)
+        .pipe(z.email('Enter a valid email address.'))
+        .optional(),
+    }),
+    notes: z
+      .string()
+      .trim()
+      .max(BOOKING_NOTES_MAX_LENGTH, `Use at most ${BOOKING_NOTES_MAX_LENGTH} characters.`)
+      .refine(isSafeText, UNSAFE_TEXT_MESSAGE)
+      .default(''),
+    /**
+     * A different price, for example an agent's net rate (ADR-0004 rule 1). It replaces the
+     * price; fees paid on the day are still added on top (owner decision, 2026-12-06).
+     */
+    priceOverride: z
+      .object({
+        amount: z
+          .int('Enter a whole number of centavos.')
+          .min(0, 'Use zero or more.')
+          .max(BOOKING_AMOUNT_MAX_MINOR, 'This amount is too large.'),
+        reason: oneLine(BOOKING_REASON_MAX_LENGTH).min(1, 'Give a reason for the price.'),
+      })
+      .optional(),
+  })
+  .superRefine(({ adults, children, infants }, ctx) => {
+    if (adults + children + infants > CAPACITY_MAX) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['adults'],
+        message: `Use at most ${CAPACITY_MAX} people.`,
+      });
+    }
+  });
+export type CreateBookingRequest = z.input<typeof createBookingRequestSchema>;
+
+export const bookingPriceLineSchema = z.object({
+  kind: z.enum(['ADULT', 'CHILD', 'INFANT', 'PRIVATE', 'FEE']),
+  label: z.string(),
+  quantity: z.int(),
+  unitAmount: z.int(),
+  amount: z.int(),
+  /** Fees only. */
+  collection: feeCollectionSchema.optional(),
+});
+export type BookingPriceLine = z.infer<typeof bookingPriceLineSchema>;
+
+/** The price a booking was sold at, kept so later price changes do not rewrite it. */
+export const bookingPriceSchema = z.object({
+  /** The service's name when booked. */
+  serviceName: z.string(),
+  lines: z.array(bookingPriceLineSchema),
+  /** The price from the service's prices: per person, or the private price. */
+  listPriceAmount: z.int(),
+  /** What the booking charges: the list price, or the override. */
+  priceAmount: z.int(),
+  /** Fees already inside the price, for information. */
+  includedFeesAmount: z.int(),
+  /** Fees collected on the day, added to the price. */
+  payOnDayAmount: z.int(),
+  /** priceAmount + payOnDayAmount. */
+  totalAmount: z.int(),
+  /** Set when staff changed the price. */
+  overrideReason: z.string().nullable(),
+});
+export type BookingPrice = z.infer<typeof bookingPriceSchema>;
+
+const personRefSchema = z.object({ id: z.string(), name: z.string() }).nullable();
+
+export const bookingSchema = z.object({
+  id: bookingIdSchema,
+  /** Short code to quote on the phone or at the pier. */
+  reference: z.string(),
+  status: bookingStatusSchema,
+  holdExpiresAt: z.iso.datetime().nullable(),
+  departure: z.object({
+    id: departureIdSchema,
+    serviceId: serviceIdSchema,
+    serviceName: z.string(),
+    startsAt: z.iso.datetime(),
+    localDate: localDateSchema,
+    localTime: localTimeSchema,
+  }),
+  adults: z.int(),
+  children: z.int(),
+  infants: z.int(),
+  isPrivate: z.boolean(),
+  /** People aboard, or every seat for a private booking. */
+  seatsHeld: z.int(),
+  source: bookingSourceSchema,
+  sourceNote: z.string(),
+  guest: z.object({ name: z.string(), phone: z.string(), email: z.string().nullable() }),
+  notes: z.string(),
+  currency: z.string(),
+  price: bookingPriceSchema,
+  createdAt: z.iso.datetime(),
+  createdBy: personRefSchema,
+});
+export type Booking = z.infer<typeof bookingSchema>;
+
+export const bookingStatusChangeSchema = z.object({
+  fromStatus: bookingStatusSchema.nullable(),
+  toStatus: bookingStatusSchema,
+  reason: z.string().nullable(),
+  changedBy: personRefSchema,
+  at: z.iso.datetime(),
+});
+export type BookingStatusChange = z.infer<typeof bookingStatusChangeSchema>;
+
+export const bookingDetailSchema = bookingSchema.extend({
+  history: z.array(bookingStatusChangeSchema),
+});
+export type BookingDetail = z.infer<typeof bookingDetailSchema>;
+
+export const bookingResponseSchema = z.object({ booking: bookingDetailSchema });
+export type BookingResponse = z.infer<typeof bookingResponseSchema>;
+
+/**
+ * GET .../bookings?from=&to=[&serviceId=][&departureId=][&status=]: bookings whose departure
+ * starts on the local dates `from` to `to`, both included.
+ */
+export const listBookingsQuerySchema = z
+  .object({
+    from: localDateSchema,
+    to: localDateSchema,
+    serviceId: serviceIdSchema.optional(),
+    departureId: departureIdSchema.optional(),
+    status: bookingStatusSchema.optional(),
+  })
+  .superRefine(({ from, to }, ctx) => {
+    const days = daysInRange(from, to);
+    if (days < 1)
+      ctx.addIssue({ code: 'custom', path: ['to'], message: 'End on or after the start date.' });
+    else if (days > DEPARTURE_RANGE_MAX_DAYS)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: `Use at most ${DEPARTURE_RANGE_MAX_DAYS} days.`,
+      });
+  });
+export type ListBookingsQuery = z.input<typeof listBookingsQuerySchema>;
+
+export const bookingsResponseSchema = z.object({
+  bookings: z.array(bookingSchema),
+  /** True when more than BOOKINGS_LIST_MAX matched; narrow the range. */
+  truncated: z.boolean(),
+});
+export type BookingsResponse = z.infer<typeof bookingsResponseSchema>;
+
+/** POST .../bookings/:bookingId/cancel */
+export const cancelBookingRequestSchema = z.object({
+  reason: oneLine(BOOKING_REASON_MAX_LENGTH).min(1, 'Give a reason for cancelling.'),
+});
+export type CancelBookingRequest = z.input<typeof cancelBookingRequestSchema>;
+
+/** POST .../bookings/:bookingId/status: after the departure starts. */
+export const setBookingStatusRequestSchema = z.object({
+  status: z.enum(['COMPLETED', 'NO_SHOW']),
+});
+export type SetBookingStatusRequest = z.input<typeof setBookingStatusRequestSchema>;

@@ -1,0 +1,564 @@
+import { randomInt } from 'node:crypto';
+import { ATTENDANCE_STATUSES, CANCELLABLE_STATUSES, priceBooking, seatsFor } from '@agova/booking';
+import type { PrismaClient } from '@agova/db';
+import {
+  BOOKINGS_LIST_MAX,
+  bookingPriceSchema,
+  type Booking,
+  type BookingDetail,
+  type BookingStatus,
+  type createBookingRequestSchema,
+  type listBookingsQuerySchema,
+} from '@agova/validation';
+import type { z } from 'zod';
+import { localRange, toLocal } from '../departures/local-time';
+import { DomainError } from '../http';
+
+// Bookings (ADR-0004, booking slice 1, part 5). Every query is scoped by the organization of the
+// caller's membership (SAD §10.2). Seats are taken and given back here only, in the same
+// transaction as the booking change, by one guarded update of the departure row: the
+// departure's `seatsTaken` is always the sum of `seatsHeld` over its seat-holding bookings.
+
+export interface BookingOrganization {
+  id: string;
+  timezone: string;
+  currency: string;
+}
+
+const NOT_FOUND = 'Booking not found';
+const lineList = bookingPriceSchema.shape.lines;
+
+const SELECT = {
+  id: true,
+  reference: true,
+  status: true,
+  holdExpiresAt: true,
+  adults: true,
+  children: true,
+  infants: true,
+  isPrivate: true,
+  seatsHeld: true,
+  source: true,
+  sourceNote: true,
+  guestName: true,
+  guestPhone: true,
+  guestEmail: true,
+  notes: true,
+  currency: true,
+  priceLines: true,
+  serviceName: true,
+  listPriceAmount: true,
+  priceAmount: true,
+  includedFeesAmount: true,
+  payOnDayAmount: true,
+  totalAmount: true,
+  overrideReason: true,
+  createdAt: true,
+  createdBy: { select: { id: true, name: true } },
+  departure: {
+    select: { id: true, serviceId: true, startsAt: true, service: { select: { name: true } } },
+  },
+} as const;
+
+const DETAIL_SELECT = {
+  ...SELECT,
+  statusChanges: {
+    select: {
+      fromStatus: true,
+      toStatus: true,
+      reason: true,
+      createdAt: true,
+      changedBy: { select: { id: true, name: true } },
+    },
+    orderBy: { createdAt: 'asc' },
+  },
+} as const;
+
+interface BookingRow {
+  id: string;
+  reference: string;
+  status: BookingStatus;
+  holdExpiresAt: Date | null;
+  adults: number;
+  children: number;
+  infants: number;
+  isPrivate: boolean;
+  seatsHeld: number;
+  source: Booking['source'];
+  sourceNote: string;
+  guestName: string;
+  guestPhone: string;
+  guestEmail: string | null;
+  notes: string;
+  currency: string;
+  priceLines: unknown;
+  serviceName: string;
+  listPriceAmount: number;
+  priceAmount: number;
+  includedFeesAmount: number;
+  payOnDayAmount: number;
+  totalAmount: number;
+  overrideReason: string | null;
+  createdAt: Date;
+  createdBy: { id: string; name: string } | null;
+  departure: { id: string; serviceId: string; startsAt: Date; service: { name: string } };
+}
+
+interface DetailRow extends BookingRow {
+  statusChanges: {
+    fromStatus: BookingStatus | null;
+    toStatus: BookingStatus;
+    reason: string | null;
+    createdAt: Date;
+    changedBy: { id: string; name: string } | null;
+  }[];
+}
+
+function toBooking(row: BookingRow, timezone: string): Booking {
+  const local = toLocal(row.departure.startsAt, timezone);
+  return {
+    id: row.id,
+    reference: row.reference,
+    status: row.status,
+    holdExpiresAt: row.holdExpiresAt?.toISOString() ?? null,
+    departure: {
+      id: row.departure.id,
+      serviceId: row.departure.serviceId,
+      serviceName: row.departure.service.name,
+      startsAt: row.departure.startsAt.toISOString(),
+      localDate: local.date,
+      localTime: local.time,
+    },
+    adults: row.adults,
+    children: row.children,
+    infants: row.infants,
+    isPrivate: row.isPrivate,
+    seatsHeld: row.seatsHeld,
+    source: row.source,
+    sourceNote: row.sourceNote,
+    guest: { name: row.guestName, phone: row.guestPhone, email: row.guestEmail },
+    notes: row.notes,
+    currency: row.currency,
+    price: {
+      serviceName: row.serviceName,
+      // Written by this module from the same schema; parsed so a bad row fails loudly.
+      lines: lineList.parse(row.priceLines),
+      listPriceAmount: row.listPriceAmount,
+      priceAmount: row.priceAmount,
+      includedFeesAmount: row.includedFeesAmount,
+      payOnDayAmount: row.payOnDayAmount,
+      totalAmount: row.totalAmount,
+      overrideReason: row.overrideReason,
+    },
+    createdAt: row.createdAt.toISOString(),
+    createdBy: row.createdBy,
+  };
+}
+
+function toDetail(row: DetailRow, timezone: string): BookingDetail {
+  return {
+    ...toBooking(row, timezone),
+    history: row.statusChanges.map((change) => ({
+      fromStatus: change.fromStatus,
+      toStatus: change.toStatus,
+      reason: change.reason,
+      changedBy: change.changedBy,
+      at: change.createdAt.toISOString(),
+    })),
+  };
+}
+
+type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
+
+async function loadDetail(
+  db: PrismaClient | Tx,
+  organization: BookingOrganization,
+  bookingId: string,
+): Promise<BookingDetail> {
+  const row = await db.booking.findFirst({
+    where: { id: bookingId, organizationId: organization.id },
+    select: DETAIL_SELECT,
+  });
+  if (!row) throw new DomainError('NOT_FOUND', NOT_FOUND);
+  return toDetail(row, organization.timezone);
+}
+
+// 32 characters without 0, 1, I and O, which are easy to misread; 32^8 references.
+const REFERENCE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function newReference(): string {
+  let reference = '';
+  for (let i = 0; i < 8; i++) reference += REFERENCE_ALPHABET[randomInt(32)];
+  return reference;
+}
+
+/** Whether `err` is a unique violation naming `field`. */
+function isUniqueViolation(err: unknown, field: string): boolean {
+  if (typeof err !== 'object' || err === null || !('code' in err) || err.code !== 'P2002') {
+    return false;
+  }
+  return JSON.stringify((err as { meta?: unknown }).meta ?? {}).includes(field);
+}
+
+/** Why a guarded seat update changed nothing, from the departure as it is now. */
+async function seatRefusal(
+  tx: Tx,
+  departureId: string,
+  isPrivate: boolean,
+  people: number,
+): Promise<DomainError> {
+  const departure = await tx.departure.findUnique({
+    where: { id: departureId },
+    select: { status: true, startsAt: true, isPrivate: true, capacity: true, seatsTaken: true },
+  });
+  // Deleted meanwhile (possible only while it had no bookings).
+  if (!departure) return new DomainError('NOT_FOUND', 'Departure not found');
+  if (departure.status === 'CANCELLED') {
+    return new DomainError('CONFLICT', 'This departure is cancelled.');
+  }
+  if (departure.startsAt <= new Date()) {
+    return new DomainError('CONFLICT', 'This departure has started. Bookings close at the start.');
+  }
+  if (departure.isPrivate) {
+    return new DomainError('CONFLICT', 'A private booking holds this departure.');
+  }
+  if (isPrivate) {
+    if (departure.seatsTaken > 0) {
+      return new DomainError(
+        'CONFLICT',
+        'This departure already has bookings. A private trip needs every seat free.',
+      );
+    }
+    return new DomainError(
+      'CONFLICT',
+      `This departure has ${departure.capacity} seats, fewer than the group of ${people}.`,
+    );
+  }
+  const left = departure.capacity - departure.seatsTaken;
+  return new DomainError(
+    'CONFLICT',
+    left === 0
+      ? 'This departure is full.'
+      : `Only ${left} ${left === 1 ? 'seat is' : 'seats are'} left.`,
+  );
+}
+
+/**
+ * Creates a staff booking (ADR-0004): CONFIRMED when saved, priced from the service as it is
+ * now, and kept at that price. Seats are taken by one guarded update of the departure in the
+ * same transaction, so concurrent bookings can never oversell it.
+ *
+ * A request repeating an idempotency key gets the booking that key already made
+ * (`replayed: true`), even when both arrive at once: the unique key makes the later one roll
+ * back, seats included.
+ */
+export async function createBooking(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  actorId: string,
+  input: z.output<typeof createBookingRequestSchema>,
+): Promise<{ booking: BookingDetail; replayed: boolean }> {
+  const replay = async () => {
+    const existing = await db.booking.findUnique({
+      where: {
+        organizationId_idempotencyKey: {
+          organizationId: organization.id,
+          idempotencyKey: input.idempotencyKey,
+        },
+      },
+      select: { id: true },
+    });
+    return existing
+      ? { booking: await loadDetail(db, organization, existing.id), replayed: true }
+      : null;
+  };
+  const earlier = await replay();
+  if (earlier) return earlier;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const booking = await db.$transaction((tx) =>
+        insertBooking(tx, organization, actorId, input),
+      );
+      return { booking, replayed: false };
+    } catch (err) {
+      // The same key may have booked meanwhile: its unique index rolled this attempt back, or its
+      // seats made the departure look full. Either way the answer is the booking it made.
+      const made = await replay();
+      if (made) return made;
+      // A new reference matched an existing one (about 1 in 10^12): try another.
+      if (attempt < 3 && isUniqueViolation(err, 'reference')) continue;
+      throw err;
+    }
+  }
+}
+
+async function insertBooking(
+  tx: Tx,
+  organization: BookingOrganization,
+  actorId: string,
+  input: z.output<typeof createBookingRequestSchema>,
+): Promise<BookingDetail> {
+  const departure = await tx.departure.findFirst({
+    where: { id: input.departureId, organizationId: organization.id },
+    select: { id: true, serviceId: true },
+  });
+  if (!departure) throw new DomainError('NOT_FOUND', 'Departure not found');
+
+  // Share-lock the service: archiving, price edits and fee changes wait for this booking, so it
+  // is priced from one consistent version of the service.
+  await tx.$queryRaw`SELECT id FROM service WHERE id = ${departure.serviceId}::uuid FOR SHARE`;
+  const service = await tx.service.findUniqueOrThrow({
+    where: { id: departure.serviceId },
+    select: {
+      name: true,
+      status: true,
+      adultPrice: true,
+      childPrice: true,
+      infantPrice: true,
+      privatePrice: true,
+      fees: {
+        select: { name: true, amount: true, collection: true },
+        orderBy: { position: 'asc' },
+      },
+    },
+  });
+  if (service.status === 'ARCHIVED') {
+    throw new DomainError('CONFLICT', 'This service is archived. Publish it again to book it.');
+  }
+
+  const party = {
+    adults: input.adults,
+    children: input.children,
+    infants: input.infants,
+    isPrivate: input.isPrivate,
+  };
+  const priced = priceBooking(service, party, input.priceOverride);
+  if (!priced.ok) throw new DomainError('BAD_REQUEST', priced.message);
+  const { price } = priced;
+  const people = party.adults + party.children + party.infants;
+
+  // The guarded seat update: scheduled, not started, in this organization, and room for the
+  // party. A private booking needs an empty departure and takes every seat.
+  const taken = input.isPrivate
+    ? await tx.$queryRaw<{ capacity: number }[]>`
+        UPDATE departure
+        SET "seatsTaken" = capacity, "isPrivate" = true, "updatedAt" = now()
+        WHERE id = ${departure.id}::uuid AND "organizationId" = ${organization.id}::uuid
+          AND status = 'SCHEDULED' AND "startsAt" > now() AND NOT "isPrivate"
+          AND "seatsTaken" = 0 AND capacity >= ${people}
+        RETURNING capacity`
+    : await tx.$queryRaw<{ capacity: number }[]>`
+        UPDATE departure
+        SET "seatsTaken" = "seatsTaken" + ${people}, "updatedAt" = now()
+        WHERE id = ${departure.id}::uuid AND "organizationId" = ${organization.id}::uuid
+          AND status = 'SCHEDULED' AND "startsAt" > now() AND NOT "isPrivate"
+          AND "seatsTaken" + ${people} <= capacity
+        RETURNING capacity`;
+  const capacity = taken[0]?.capacity;
+  if (capacity === undefined) {
+    throw await seatRefusal(tx, departure.id, input.isPrivate, people);
+  }
+
+  const booking = await tx.booking.create({
+    data: {
+      organizationId: organization.id,
+      departureId: departure.id,
+      idempotencyKey: input.idempotencyKey,
+      reference: newReference(),
+      status: 'CONFIRMED',
+      adults: party.adults,
+      children: party.children,
+      infants: party.infants,
+      isPrivate: party.isPrivate,
+      seatsHeld: seatsFor(party, capacity),
+      source: input.source,
+      sourceNote: input.sourceNote,
+      guestName: input.guest.name,
+      guestPhone: input.guest.phone,
+      guestEmail: input.guest.email ?? null,
+      notes: input.notes,
+      currency: organization.currency,
+      priceLines: price.lines,
+      serviceName: price.serviceName,
+      listPriceAmount: price.listPriceAmount,
+      priceAmount: price.priceAmount,
+      includedFeesAmount: price.includedFeesAmount,
+      payOnDayAmount: price.payOnDayAmount,
+      totalAmount: price.totalAmount,
+      overrideReason: price.overrideReason,
+      createdById: actorId,
+      // The organization comes from the booking (composite foreign key).
+      statusChanges: {
+        create: {
+          fromStatus: null,
+          toStatus: 'CONFIRMED',
+          changedById: actorId,
+        },
+      },
+    },
+    select: { id: true },
+  });
+  return loadDetail(tx, organization, booking.id);
+}
+
+/** Bookings whose departure starts on the local dates `from` to `to`, earliest first. */
+export async function listBookings(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  query: z.output<typeof listBookingsQuerySchema>,
+): Promise<{ bookings: Booking[]; truncated: boolean }> {
+  const rows = await db.booking.findMany({
+    where: {
+      organizationId: organization.id,
+      departure: {
+        startsAt: localRange(query.from, query.to, organization.timezone),
+        ...(query.serviceId ? { serviceId: query.serviceId } : {}),
+      },
+      ...(query.departureId ? { departureId: query.departureId } : {}),
+      ...(query.status ? { status: query.status } : {}),
+    },
+    select: SELECT,
+    orderBy: [{ departure: { startsAt: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }],
+    take: BOOKINGS_LIST_MAX + 1,
+  });
+  return {
+    bookings: rows.slice(0, BOOKINGS_LIST_MAX).map((row) => toBooking(row, organization.timezone)),
+    truncated: rows.length > BOOKINGS_LIST_MAX,
+  };
+}
+
+export function getBooking(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  bookingId: string,
+): Promise<BookingDetail> {
+  return loadDetail(db, organization, bookingId);
+}
+
+interface LockedBooking {
+  status: BookingStatus;
+  departureId: string;
+  seatsHeld: number;
+  isPrivate: boolean;
+  startsAt: Date;
+}
+
+/** Locks the booking row for the rest of the transaction; null when not in this organization. */
+async function lockBooking(
+  tx: Tx,
+  organization: BookingOrganization,
+  bookingId: string,
+): Promise<LockedBooking | null> {
+  const [row] = await tx.$queryRaw<LockedBooking[]>`
+    SELECT b.status::text AS status, b."departureId", b."seatsHeld", b."isPrivate", d."startsAt"
+    FROM booking b JOIN departure d ON d.id = b."departureId"
+    WHERE b.id = ${bookingId}::uuid AND b."organizationId" = ${organization.id}::uuid
+    FOR UPDATE OF b`;
+  return row ?? null;
+}
+
+const STATUS_LABEL: Record<BookingStatus, string> = {
+  PENDING: 'pending',
+  CONFIRMED: 'confirmed',
+  CANCELLED: 'cancelled',
+  COMPLETED: 'completed',
+  NO_SHOW: 'no-show',
+  EXPIRED: 'expired',
+};
+
+function isOneOf<T extends string>(value: string, list: readonly T[]): value is T {
+  return (list as readonly string[]).includes(value);
+}
+
+/**
+ * Cancels a pending or confirmed booking and gives its seats back to the departure, in one
+ * transaction. Cancelling a cancelled booking changes nothing.
+ */
+export async function cancelBooking(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  actorId: string,
+  bookingId: string,
+  reason: string,
+): Promise<{ booking: BookingDetail; changed: boolean }> {
+  return db.$transaction(async (tx) => {
+    const locked = await lockBooking(tx, organization, bookingId);
+    if (!locked) throw new DomainError('NOT_FOUND', NOT_FOUND);
+    if (locked.status === 'CANCELLED') {
+      return { booking: await loadDetail(tx, organization, bookingId), changed: false };
+    }
+    if (!isOneOf(locked.status, CANCELLABLE_STATUSES)) {
+      throw new DomainError(
+        'CONFLICT',
+        `This booking is ${STATUS_LABEL[locked.status]} and cannot be cancelled.`,
+      );
+    }
+    await tx.booking.update({
+      where: { id: bookingId },
+      data: {
+        status: 'CANCELLED',
+        holdExpiresAt: null,
+        statusChanges: {
+          create: {
+            fromStatus: locked.status,
+            toStatus: 'CANCELLED',
+            reason,
+            changedById: actorId,
+          },
+        },
+      },
+    });
+    // Give back exactly the seats it held; a private booking frees the whole departure.
+    const released = await tx.$executeRaw`
+      UPDATE departure
+      SET "seatsTaken" = "seatsTaken" - ${locked.seatsHeld},
+          "isPrivate" = "isPrivate" AND NOT ${locked.isPrivate},
+          "updatedAt" = now()
+      WHERE id = ${locked.departureId}::uuid AND "organizationId" = ${organization.id}::uuid`;
+    if (released !== 1) throw new Error('Departure of a booking was not found');
+    return { booking: await loadDetail(tx, organization, bookingId), changed: true };
+  });
+}
+
+/**
+ * Marks a booking COMPLETED or NO_SHOW once its departure has started; either can be corrected
+ * to the other. The booking keeps its seats: the trip ran.
+ */
+export async function setBookingStatus(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  actorId: string,
+  bookingId: string,
+  status: 'COMPLETED' | 'NO_SHOW',
+): Promise<{ booking: BookingDetail; changed: boolean }> {
+  return db.$transaction(async (tx) => {
+    const locked = await lockBooking(tx, organization, bookingId);
+    if (!locked) throw new DomainError('NOT_FOUND', NOT_FOUND);
+    if (locked.status === status) {
+      return { booking: await loadDetail(tx, organization, bookingId), changed: false };
+    }
+    if (!isOneOf(locked.status, ATTENDANCE_STATUSES)) {
+      throw new DomainError(
+        'CONFLICT',
+        `This booking is ${STATUS_LABEL[locked.status]}. Only confirmed bookings can be marked.`,
+      );
+    }
+    if (locked.startsAt > new Date()) {
+      throw new DomainError('CONFLICT', 'This departure has not started yet.');
+    }
+    await tx.booking.update({
+      where: { id: bookingId },
+      data: {
+        status,
+        statusChanges: {
+          create: {
+            fromStatus: locked.status,
+            toStatus: status,
+            changedById: actorId,
+          },
+        },
+      },
+    });
+    return { booking: await loadDetail(tx, organization, bookingId), changed: true };
+  });
+}

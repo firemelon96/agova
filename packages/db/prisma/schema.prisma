@@ -19,19 +19,21 @@ datasource db {
 }
 
 model User {
-  id                String             @id
+  id                String                @id
   name              String
   email             String
-  emailVerified     Boolean            @default(false)
+  emailVerified     Boolean               @default(false)
   image             String?
-  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
+  createdAt         DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @db.Timestamptz(3)
   sessions          Session[]
   accounts          Account[]
-  memberships       Membership[]       @relation("MembershipUser")
+  memberships       Membership[]          @relation("MembershipUser")
   /// Memberships this user added (ADR-0012 step 2: rate limit and audit).
-  membershipsAdded  Membership[]       @relation("MembershipAddedBy")
+  membershipsAdded  Membership[]          @relation("MembershipAddedBy")
   memberEmailEvents MemberEmailEvent[]
+  bookingsCreated   Booking[]             @relation("BookingCreatedBy")
+  bookingChanges    BookingStatusChange[] @relation("BookingStatusChangedBy")
 
   @@unique([email])
   @@map("user")
@@ -259,10 +261,105 @@ model Departure {
   status         DepartureStatus @default(SCHEDULED)
   createdAt      DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+  bookings       Booking[]
 
   @@unique([id, organizationId])
   // One scheduled departure per service and start; a cancelled one frees the slot.
   @@unique([serviceId, startsAt], map: "departure_one_per_start", where: { status: "SCHEDULED" })
   @@index([organizationId, startsAt])
   @@map("departure")
+}
+
+/// A reservation of seats on a departure (ADR-0004, booking slice 1, part 5).
+model Booking {
+  id                 String                @id @default(uuid(7)) @db.Uuid
+  organizationId     String                @db.Uuid
+  departureId        String                @db.Uuid
+  /// RESTRICT on purpose: a departure that ever had a booking is kept, and so are its service and
+  /// organization (ADR-0004 follow-up).
+  departure          Departure             @relation(fields: [departureId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  /// Sent by the client with each new booking: a retried or repeated request returns the booking
+  /// it already made instead of booking the seats twice.
+  idempotencyKey     String                @db.Uuid
+  /// Short code staff and guests quote: 8 characters without 0, 1, I or O.
+  reference          String
+  status             BookingStatus
+  /// When a PENDING booking's hold ends (guest bookings, slice 3).
+  holdExpiresAt      DateTime?             @db.Timestamptz(3)
+  adults             Int
+  children           Int                   @default(0)
+  infants            Int                   @default(0)
+  isPrivate          Boolean               @default(false)
+  /// Seats taken from the departure: everyone aboard, or every seat when private.
+  seatsHeld          Int
+  source             BookingSource
+  sourceNote         String                @default("")
+  guestName          String
+  guestPhone         String
+  guestEmail         String?
+  notes              String                @default("")
+  /// The organization's currency when booked.
+  currency           String
+  /// The price lines as sold (BookingPrice in @agova/validation, checked with Zod when read).
+  priceLines         Json
+  /// The service's name when booked.
+  serviceName        String
+  listPriceAmount    Int
+  priceAmount        Int
+  includedFeesAmount Int
+  payOnDayAmount     Int
+  totalAmount        Int
+  /// Required whenever staff changed the price (ADR-0004 rule 1).
+  overrideReason     String?
+  createdById        String?
+  createdBy          User?                 @relation("BookingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt          DateTime              @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @db.Timestamptz(3)
+  statusChanges      BookingStatusChange[]
+
+  @@unique([reference])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([id, organizationId])
+  @@index([departureId, organizationId])
+  @@map("booking")
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+  EXPIRED
+
+  @@map("booking_status")
+}
+
+enum BookingSource {
+  WALK_IN
+  MESSENGER
+  PHONE
+  HOTEL
+  AGENT
+  OTHER
+
+  @@map("booking_source")
+}
+
+/// Every status a booking has had, with who changed it and why (SAD §10.1).
+model BookingStatusChange {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @db.Uuid
+  bookingId      String         @db.Uuid
+  booking        Booking        @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// Null when the booking was created.
+  fromStatus     BookingStatus?
+  toStatus       BookingStatus
+  reason         String?
+  changedById    String?
+  changedBy      User?          @relation("BookingStatusChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([bookingId, organizationId])
+  @@map("booking_status_change")
 }

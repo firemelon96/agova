@@ -24,6 +24,45 @@ function httpStatusOf(err: unknown): number | undefined {
   return undefined;
 }
 
+function stringsOnly(value: unknown): string | string[] | undefined {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value) && value.every((v) => typeof v === 'string')) return value;
+  return undefined;
+}
+
+/**
+ * What to log of an error. Prisma's messages can quote the data of the request or the failing
+ * row (a guest's name, phone or notes), so for its errors only the kind, the code, the model and
+ * the constraint are kept, with the stack frames but not the message.
+ */
+export function loggableError(err: unknown): unknown {
+  if (typeof err !== 'object' || err === null || !('clientVersion' in err)) return err;
+  const { name, code, meta, stack } = err as Record<string, unknown>;
+  const details =
+    typeof meta === 'object' && meta !== null ? (meta as Record<string, unknown>) : {};
+  const constraint = details['constraint'];
+  const kept: Record<string, unknown> = {
+    type: typeof name === 'string' ? name : 'PrismaError',
+  };
+  if (typeof code === 'string') kept['code'] = code;
+  for (const key of ['modelName', 'target', 'field_name']) {
+    const value = stringsOnly(details[key]);
+    if (value !== undefined) kept[key] = value;
+  }
+  const fields =
+    typeof constraint === 'object' && constraint !== null
+      ? stringsOnly((constraint as Record<string, unknown>)['fields'])
+      : stringsOnly(constraint);
+  if (fields !== undefined) kept['constraint'] = fields;
+  if (typeof stack === 'string') {
+    kept['stack'] = stack
+      .split('\n')
+      .filter((frame) => frame.startsWith('    at '))
+      .join('\n');
+  }
+  return kept;
+}
+
 /**
  * Final error handler: logs the error and returns the standard envelope. Stack traces and
  * internal messages are never sent to the client.
@@ -32,12 +71,12 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   const status = httpStatusOf(err) ?? 500;
 
   if (status >= 500) {
-    req.log.error({ err }, 'Unhandled error');
+    req.log.error({ err: loggableError(err) }, 'Unhandled error');
     sendError(res, 500, 'INTERNAL_ERROR', 'An unexpected error occurred');
     return;
   }
 
-  req.log.warn({ err }, 'Request error');
+  req.log.warn({ err: loggableError(err) }, 'Request error');
   if (status === 413) {
     sendError(res, 413, 'PAYLOAD_TOO_LARGE', 'Request body is too large');
     return;

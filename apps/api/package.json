@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@agova/auth": "workspace:*",
+    "@agova/booking": "workspace:*",
     "@agova/config": "workspace:*",
     "@agova/db": "workspace:*",
     "@agova/notifications": "workspace:*",

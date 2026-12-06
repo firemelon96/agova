@@ -14,6 +14,7 @@ import {
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
 import { getSession, requireSession } from '../auth/session';
+import { bookingsRouter } from '../bookings/routes';
 import { servicesRouter } from '../catalog/routes';
 import { departuresRouter } from '../departures/routes';
 import { handle, parseBody, pathId } from '../http';
@@ -70,6 +71,7 @@ export function organizationsRouter({
 
   router.use('/:organizationId/services', servicesRouter({ db }));
   router.use('/:organizationId/departures', departuresRouter({ db }));
+  router.use('/:organizationId/bookings', bookingsRouter({ db }));
 
   router.get('/:organizationId', requirePermission('organization:view'), (_req, res) => {
     const { id, organization, role } = getMembership(res);

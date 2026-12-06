@@ -10,3 +10,4 @@ export * from './services';
 export * from './service-forms';
 export * from './departures';
 export * from './departure-forms';
+export * from './bookings';

@@ -55,6 +55,12 @@ export const SERVICES_PER_ORGANIZATION_MAX = 200;
 // stored. Zero-width joiners stay allowed: emoji and some scripts need them.
 const UNSAFE_TEXT = /(?![\n\r\t])[\p{Cc}\u2028\u2029\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
 
+/** Whether multi-line text is free of control and invisible formatting characters. */
+export function isSafeText(value: string): boolean {
+  return !UNSAFE_TEXT.test(value);
+}
+export const UNSAFE_TEXT_MESSAGE = 'Remove control and invisible formatting characters.';
+
 export const serviceStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']);
 export type ServiceStatus = z.infer<typeof serviceStatusSchema>;
 
@@ -79,10 +85,7 @@ export const serviceDescriptionSchema = z
   .string()
   .trim()
   .max(SERVICE_DESCRIPTION_MAX_LENGTH, `Use at most ${SERVICE_DESCRIPTION_MAX_LENGTH} characters.`)
-  .refine(
-    (value) => !UNSAFE_TEXT.test(value),
-    'Remove control and invisible formatting characters.',
-  );
+  .refine(isSafeText, UNSAFE_TEXT_MESSAGE);
 
 const serviceFields = {
   name: serviceNameSchema,

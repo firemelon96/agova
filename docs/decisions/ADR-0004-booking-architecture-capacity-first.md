@@ -159,13 +159,30 @@ Order of work:
         weekdays, start times, optional seats) and `/o/<id>/departures`, listed by local date
         with seats left and filters by date and service. Owners and admins change seats,
         cancel and delete upcoming departures; staff see the list only.
-  - [ ] Part 5 (bookings) must: add a booking's seats to `seatsTaken` in the same
-        transaction that creates it, for every status that holds seats (pending, confirmed),
-        since cancel and delete treat `seatsTaken = 0` as "no active bookings"; guard the seat
-        update with `status = 'SCHEDULED'`, `startsAt > now()`, the organization id and
-        `seatsTaken + n <= capacity`; reference the departure by `(departureId,
-        organizationId)` with `ON DELETE RESTRICT`, deciding on purpose that a service or
-        organization with bookings can then no longer be deleted.
+  - [x] Part 5 (2026-12-06): bookings API and `packages/booking` (price calculation). Staff
+        bookings are `CONFIRMED` when saved and keep the price they were sold at; a booking's
+        seats are taken by one guarded update of the departure (scheduled, not started, same
+        organization, room for the party) in the same transaction, and given back the same way
+        when it is cancelled. Pending, confirmed, completed and no-show bookings hold seats;
+        cancelled and expired ones do not. Bookings reference their departure by
+        `(departureId, organizationId)` with `ON DELETE RESTRICT`: a departure that ever had a
+        booking, its service and its organization can no longer be deleted (cancel instead).
+        Further owner decisions and defaults:
+        - an override replaces the price; fees paid on the day are still added on top (owner
+          decision, 2026-12-06);
+        - pending or confirmed bookings can be cancelled at any time, with a reason;
+        - once a departure starts, confirmed bookings can be marked completed or no-show, and
+          one corrected to the other; they keep their seats;
+        - staff can book draft services; archived services take no new bookings;
+        - a service without a child or infant price takes no children or infants, private trips
+          included;
+        - every new booking carries an idempotency key, so a retried request returns the
+          booking it already made instead of taking the seats twice;
+        - error logs keep only the kind, code and constraint of database errors, never their
+          message, which can quote guests' details.
+  - [ ] Slice 2 (guest booking) must: refuse draft services on the public path; look a booking
+        up by its reference only together with the guest's phone or email, rate-limited, with
+        the same answer for an unknown reference and a wrong contact.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).
