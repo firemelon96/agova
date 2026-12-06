@@ -125,7 +125,7 @@ describe('GET /api/v1/organizations/:organizationId', () => {
   it('returns the organization and the member’s role', async () => {
     const res = await detail(bob, orgB);
     expect(res.status).toBe(200);
-    expect(organizationResponseSchema.parse(res.body)).toEqual({
+    expect(organizationResponseSchema.parse(res.body)).toMatchObject({
       organization: { id: orgB, name: `B ${tag}`, timezone: 'UTC' },
       role: 'STAFF',
     });
@@ -161,9 +161,9 @@ describe('GET /api/v1/organizations/:organizationId', () => {
     expect(outsider.status).toBe(404);
     expect(errorResponseSchema.parse(outsider.body).error.message).toBe('Organization not found');
 
-    // A member gets past the membership check and reaches routing (no such route yet).
+    // A member gets past the membership check and reaches routing (no such route).
     const member = await request(app)
-      .get(`/api/v1/organizations/${orgA}/members`)
+      .get(`/api/v1/organizations/${orgA}/no-such-route`)
       .set('cookie', alice.cookie);
     expect(member.status).toBe(404);
     expect(errorResponseSchema.parse(member.body).error.message).toBe('Route not found');

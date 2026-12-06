@@ -1,4 +1,4 @@
-import type { EmailMessage } from '@agova/notifications';
+import { singleLine, type EmailMessage } from '@agova/notifications';
 
 /** Lifetime of password-reset links, in seconds (ADR-0010). */
 export const RESET_PASSWORD_TOKEN_TTL_SECONDS = 60 * 60;
@@ -9,20 +9,43 @@ export const INVITATION_TTL_SECONDS = 72 * 60 * 60;
 /**
  * The invitation email. The link sets the user's first password through the reset flow. When
  * Google sign-in is enabled, it also says the invitee may sign in with Google instead (ADR-0011).
+ * When a member invites someone to their organization, it names the organization and the inviter
+ * (ADR-0012).
  */
+export interface InvitationOrganization {
+  /** The organization the invitee joins (ADR-0012). */
+  name: string;
+  /** The member who invited them. */
+  inviterName: string;
+}
+
 export function invitationEmail(
   to: string,
   name: string,
   url: string,
-  { googleSignInURL }: { googleSignInURL?: string | undefined } = {},
+  {
+    googleSignInURL,
+    organization,
+  }: {
+    googleSignInURL?: string | undefined;
+    organization?: InvitationOrganization | undefined;
+  } = {},
 ): EmailMessage {
+  // Names are user-supplied: keep each on one line (no injected lines or links).
+  name = singleLine(name);
+  const org = organization && {
+    name: singleLine(organization.name),
+    inviterName: singleLine(organization.inviterName),
+  };
   return {
     to,
-    subject: "You're invited to AGOVA",
+    subject: org ? `Join ${org.name} on AGOVA` : "You're invited to AGOVA",
     text: [
       `Hello ${name},`,
       '',
-      `You have been invited to AGOVA with this email address (${to}).`,
+      org
+        ? `${org.inviterName} invited you to join ${org.name} on AGOVA with this email address (${to}).`
+        : `You have been invited to AGOVA with this email address (${to}).`,
       '',
       'To set your password and sign in, open this link:',
       url,

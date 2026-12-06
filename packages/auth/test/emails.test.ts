@@ -60,6 +60,22 @@ describe('invitationEmail', () => {
   });
 });
 
+describe('invitationEmail from an organization (ADR-0012)', () => {
+  const url = 'http://localhost:3000/api/auth/reset-password/abc?callbackURL=%2Freset-password';
+
+  it('names the organization and the inviter', () => {
+    const { subject, text } = invitationEmail('ana@example.test', 'Ana', url, {
+      organization: { name: 'Island Tours', inviterName: 'Ben' },
+    });
+    expect(subject).toBe('Join Island Tours on AGOVA');
+    expect(text).toContain(
+      'Ben invited you to join Island Tours on AGOVA with this email address (ana@example.test).',
+    );
+    expect(text.split('\n')).toContain(url);
+    expect(text).toContain('expires in 72 hours');
+  });
+});
+
 describe('verificationEmail', () => {
   const url =
     'http://localhost:3000/api/auth/verify-email?token=abc&callbackURL=%2Fsign-in%3Fverified%3D1';

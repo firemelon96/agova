@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import {
   DEFAULT_ORGANIZATION_TIMEZONE,
   organizationNameSchema,
+  personNameSchema,
   timezoneSchema,
 } from '@agova/validation';
 import { z } from 'zod';
@@ -37,12 +38,7 @@ const FLAGS: Record<string, string> = {
 const schema = z.object({
   name: organizationNameSchema,
   ownerEmail: z.email('Enter a valid email address.').transform((v) => v.toLowerCase()),
-  ownerName: z
-    .string()
-    .trim()
-    .min(1, 'Cannot be empty.')
-    .max(200, 'Use at most 200 characters.')
-    .optional(),
+  ownerName: personNameSchema.optional(),
   timezone: timezoneSchema.default(DEFAULT_ORGANIZATION_TIMEZONE),
 });
 

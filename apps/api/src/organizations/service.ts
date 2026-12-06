@@ -45,6 +45,7 @@ export async function listOrganizations(
 }
 
 export interface MembershipWithOrganization {
+  id: string;
   role: OrganizationRole;
   organization: CreatedOrganization;
 }
@@ -58,6 +59,7 @@ export async function findMembership(
   return db.membership.findUnique({
     where: { organizationId_userId: { organizationId, userId } },
     select: {
+      id: true,
       role: true,
       organization: { select: { id: true, name: true, timezone: true } },
     },

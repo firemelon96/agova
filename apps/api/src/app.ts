@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Auth } from '@agova/auth';
 import type { PrismaClient } from '@agova/db';
+import type { EmailSender } from '@agova/notifications';
 import { toNodeHandler } from 'better-auth/node';
 import cors from 'cors';
 import express, { type Express } from 'express';
@@ -22,12 +23,21 @@ export interface AppDependencies {
   checkDatabase: DatabaseCheck;
   auth: Auth;
   db: PrismaClient;
+  /** Sends organization emails (ADR-0012); account emails go through Better Auth. */
+  emailSender: EmailSender;
 }
 
 // Accept a caller-supplied request ID only if it is short and safe to echo and log.
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
 
-export function createApp({ env, logger, checkDatabase, auth, db }: AppDependencies): Express {
+export function createApp({
+  env,
+  logger,
+  checkDatabase,
+  auth,
+  db,
+  emailSender,
+}: AppDependencies): Express {
   const app = express();
   const allowedOrigins = new Set(env.CORS_ALLOWED_ORIGINS);
 
@@ -71,7 +81,10 @@ export function createApp({ env, logger, checkDatabase, auth, db }: AppDependenc
   app.use('/api/v1/health', healthRouter(checkDatabase));
   app.use('/api/v1/me', meRouter(auth));
   app.use('/api/v1/auth/providers', authProvidersRouter(auth));
-  app.use('/api/v1/organizations', organizationsRouter(auth, db));
+  app.use(
+    '/api/v1/organizations',
+    organizationsRouter({ auth, db, emailSender, webOrigin: env.BETTER_AUTH_URL }),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);

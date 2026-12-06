@@ -19,16 +19,19 @@ datasource db {
 }
 
 model User {
-  id            String       @id
-  name          String
-  email         String
-  emailVerified Boolean      @default(false)
-  image         String?
-  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
-  sessions      Session[]
-  accounts      Account[]
-  memberships   Membership[]
+  id                String             @id
+  name              String
+  email             String
+  emailVerified     Boolean            @default(false)
+  image             String?
+  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
+  sessions          Session[]
+  accounts          Account[]
+  memberships       Membership[]       @relation("MembershipUser")
+  /// Memberships this user added (ADR-0012 step 2: rate limit and audit).
+  membershipsAdded  Membership[]       @relation("MembershipAddedBy")
+  memberEmailEvents MemberEmailEvent[]
 
   @@unique([email])
   @@map("user")
@@ -112,8 +115,11 @@ model Membership {
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   userId         String
   // A user who still belongs to an organization cannot be deleted.
-  user           User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user           User             @relation("MembershipUser", fields: [userId], references: [id], onDelete: Restrict)
   role           OrganizationRole
+  /// Who added this member; null for owners created by the operator command.
+  addedById      String?
+  addedBy        User?            @relation("MembershipAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
   createdAt      DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
 
@@ -121,5 +127,31 @@ model Membership {
   // Exactly one owner per organization (ADR-0012): the database refuses a second one.
   @@unique([organizationId], map: "membership_one_owner", where: { role: "OWNER" })
   @@index([userId])
+  // Rate limit: additions by one person in the last hour.
+  @@index([addedById, createdAt])
   @@map("membership")
+}
+
+/// Emails a member caused by adding or re-inviting someone (ADR-0012 step 2). Kept after the
+/// member is removed, so the hourly limits cannot be reset by removing and re-adding people.
+enum MemberEmailKind {
+  ADDED
+  INVITATION_RESENT
+
+  @@map("member_email_kind")
+}
+
+model MemberEmailEvent {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  actorUserId    String
+  actor          User            @relation(fields: [actorUserId], references: [id], onDelete: Cascade)
+  organizationId String          @db.Uuid
+  /// The person emailed. Not a foreign key: kept even if that account is deleted.
+  targetEmail    String
+  kind           MemberEmailKind
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@index([actorUserId, createdAt])
+  @@index([targetEmail, createdAt])
+  @@map("member_email_event")
 }

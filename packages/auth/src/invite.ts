@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { EmailSender } from '@agova/notifications';
 import { UserAlreadyExistsError } from './create-user';
-import { INVITATION_TTL_SECONDS, invitationEmail } from './emails';
+import { INVITATION_TTL_SECONDS, invitationEmail, type InvitationOrganization } from './emails';
 import type { Auth } from './index';
 import { enabledProviders } from './providers';
 import { RESET_IDENTIFIER_PREFIX } from './reset-links';
@@ -46,6 +46,7 @@ async function sendInvitation(
   ctx: AuthContext,
   sender: EmailSender,
   user: { id: string; email: string; name: string },
+  organization: InvitationOrganization | undefined,
   beforeSend?: () => Promise<void>,
 ): Promise<InvitedUser> {
   const token = randomBytes(24).toString('base64url');
@@ -64,6 +65,7 @@ async function sendInvitation(
       googleSignInURL: enabledProviders(auth).google
         ? new URL('/sign-in', ctx.baseURL).toString()
         : undefined,
+      organization,
     }),
   );
   return { id: user.id, email: user.email, name: user.name, expiresAt };
@@ -78,6 +80,7 @@ export async function inviteUser(
   auth: Auth,
   sender: EmailSender,
   { email, name }: { email: string; name: string },
+  organization?: InvitationOrganization,
 ): Promise<InvitedUser> {
   const ctx = await auth.$context;
   const normalizedEmail = email.trim().toLowerCase();
@@ -88,7 +91,7 @@ export async function inviteUser(
     { email: normalizedEmail, name: name.trim(), emailVerified: false },
     { method: 'email-password' },
   );
-  return sendInvitation(auth, ctx, sender, user);
+  return sendInvitation(auth, ctx, sender, user, organization);
 }
 
 /**
@@ -99,19 +102,20 @@ export async function resendInvitation(
   auth: Auth,
   sender: EmailSender,
   email: string,
+  organization?: InvitationOrganization,
 ): Promise<InvitedUser> {
   const ctx = await auth.$context;
   const found = await ctx.internalAdapter.findUserByEmail(email.trim().toLowerCase(), {
     includeAccounts: true,
   });
   if (!found) throw new UserNotFoundError();
-  if (hasAccepted(found.accounts)) throw new InvitationAlreadyAcceptedError();
+  if (hasAcceptedInvitation(found.accounts)) throw new InvitationAlreadyAcceptedError();
 
   await deleteResetLinks(ctx, found.user.id);
-  return sendInvitation(auth, ctx, sender, found.user, async () => {
+  return sendInvitation(auth, ctx, sender, found.user, organization, async () => {
     // Accepting with Google while this ran ends the links; a link created after that must not
     // survive (ADR-0011). Checked again after the token is stored, before the email is sent.
-    if (hasAccepted(await ctx.internalAdapter.findAccounts(found.user.id))) {
+    if (hasAcceptedInvitation(await ctx.internalAdapter.findAccounts(found.user.id))) {
       await deleteResetLinks(ctx, found.user.id);
       throw new InvitationAlreadyAcceptedError();
     }
@@ -119,7 +123,9 @@ export async function resendInvitation(
 }
 
 /** A user has accepted once they have a password or any provider account. */
-function hasAccepted(accounts: { providerId: string; password?: string | null }[]): boolean {
+export function hasAcceptedInvitation(
+  accounts: { providerId: string; password?: string | null }[],
+): boolean {
   return accounts.some((a) => a.providerId !== 'credential' || Boolean(a.password));
 }
 

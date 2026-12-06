@@ -103,7 +103,9 @@ Benefits: business owners can skip choosing a password.
 Trade-offs: relaxes a Better Auth default. That default guards against someone signing up
 with another person's email and a password, then having the owner's provider login join
 that account. In AGOVA nobody can sign up: only the operator creates users, so an
-unverified user has no password anyone else controls. Google must stay off the trusted list,
+unverified user has no password anyone else controls. (Since ADR-0012, organization owners and
+admins can also invite people. Their invitations create the account without a password in the
+same way, so the invariant still holds: no unverified user has a password someone else chose.) Google must stay off the trusted list,
 so the Google-verified email check still applies.
 
 #### Option I2: They must set a password first

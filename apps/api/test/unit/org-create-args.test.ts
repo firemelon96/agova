@@ -36,7 +36,7 @@ describe('parseOrgCreateArgs', () => {
     [['--name', 'X', '--owner-email', 'nope'], '--owner-email: Enter a valid email address.'],
     [
       ['--name', 'X', '--owner-email', 'o@example.test', '--owner-name', ' '],
-      '--owner-name: Cannot be empty.',
+      '--owner-name: Enter their name.',
     ],
     [
       ['--name', 'X', '--owner-email', 'o@example.test', '--timezone', 'Mars/Base'],

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { can, type OrganizationAction } from '../../src/organizations/permissions';
+import {
+  can,
+  canChangeRole,
+  canManageRole,
+  canRemove,
+  permissionsFor,
+  type OrganizationAction,
+} from '../../src/organizations/permissions';
 
 // ADR-0012: the full matrix, so a change to any role is a deliberate test change.
 const MATRIX: Record<OrganizationAction, [owner: boolean, admin: boolean, staff: boolean]> = {
@@ -22,5 +29,43 @@ describe('can', () => {
     expect(can('OWNER', a)).toBe(owner);
     expect(can('ADMIN', a)).toBe(admin);
     expect(can('STAFF', a)).toBe(staff);
+  });
+});
+
+describe('member management rules', () => {
+  const roles = ['OWNER', 'ADMIN', 'STAFF'] as const;
+
+  it('canManageRole: owners manage admins and staff, admins manage staff, nobody manages the owner', () => {
+    const table = roles.map((actor) => roles.map((target) => canManageRole(actor, target)));
+    expect(table).toEqual([
+      [false, true, true],
+      [false, false, true],
+      [false, false, false],
+    ]);
+  });
+
+  it('canChangeRole: only the owner moves members between admin and staff', () => {
+    expect(canChangeRole('OWNER', 'STAFF', 'ADMIN')).toBe(true);
+    expect(canChangeRole('OWNER', 'ADMIN', 'STAFF')).toBe(true);
+    expect(canChangeRole('ADMIN', 'STAFF', 'ADMIN')).toBe(false);
+    expect(canChangeRole('ADMIN', 'ADMIN', 'STAFF')).toBe(false);
+    expect(canChangeRole('OWNER', 'OWNER', 'ADMIN')).toBe(false);
+  });
+
+  it('canRemove: anyone but the owner may leave', () => {
+    expect(canRemove('OWNER', 'OWNER', true)).toBe(false);
+    expect(canRemove('ADMIN', 'ADMIN', true)).toBe(true);
+    expect(canRemove('STAFF', 'STAFF', true)).toBe(true);
+    expect(canRemove('ADMIN', 'ADMIN', false)).toBe(false);
+    expect(canRemove('ADMIN', 'STAFF', false)).toBe(true);
+  });
+
+  it('permissionsFor lists exactly what can() allows', () => {
+    for (const role of roles) {
+      const listed = permissionsFor(role);
+      for (const action of Object.keys(MATRIX) as OrganizationAction[]) {
+        expect(listed.includes(action)).toBe(can(role, action));
+      }
+    }
   });
 });

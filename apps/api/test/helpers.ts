@@ -50,12 +50,13 @@ export function buildTestApp({
   });
   const emails = createMemorySender();
   const emailErrors: { error: unknown; kind: string }[] = [];
+  const sender = emailSender ?? emails;
   const auth = createAuth({
     db,
     secret: TEST_SECRET,
     baseURL: WEB_ORIGIN,
     trustedOrigins: [WEB_ORIGIN],
-    emailSender: emailSender ?? emails,
+    emailSender: sender,
     onEmailError: (error, kind) => emailErrors.push({ error, kind }),
     google,
   });
@@ -64,6 +65,7 @@ export function buildTestApp({
     logger: createLogger({ LOG_LEVEL: 'info' }, destination),
     auth,
     db,
+    emailSender: sender,
     checkDatabase: checkDatabase ?? (() => Promise.resolve()),
   });
   return { app, auth, emails, emailErrors, logs: () => lines.join('') };

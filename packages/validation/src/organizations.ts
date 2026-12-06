@@ -23,11 +23,25 @@ export const timezoneSchema = z
   .trim()
   .refine(isCanonicalTimezone, 'Use an IANA timezone such as Asia/Manila');
 
+// Line breaks, control and invisible direction characters: names go into email subjects and
+// single lines of email bodies (ADR-0012).
+const UNSAFE_NAME_CHARACTERS = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+const NO_LINE_BREAKS = 'Use letters, numbers and punctuation only, on one line.';
+
+/** A person's name as entered by a member: one line, 1–200 characters. */
+export const personNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter their name.')
+  .max(200, 'Use at most 200 characters.')
+  .refine((value) => !UNSAFE_NAME_CHARACTERS.test(value), NO_LINE_BREAKS);
+
 export const organizationNameSchema = z
   .string()
   .trim()
   .min(1, 'Enter the organization name.')
-  .max(200, 'Use at most 200 characters.');
+  .max(200, 'Use at most 200 characters.')
+  .refine((value) => !UNSAFE_NAME_CHARACTERS.test(value), NO_LINE_BREAKS);
 
 export const organizationIdSchema = z.uuid();
 
@@ -44,6 +58,22 @@ export const organizationsResponseSchema = z.object({
 });
 export type OrganizationsResponse = z.infer<typeof organizationsResponseSchema>;
 
+/** Actions a role may take in its organization (ADR-0012). The API decides; clients only display. */
+export const organizationActionSchema = z.enum([
+  'organization:view',
+  'bookings:manage',
+  'customers:manage',
+  'services:manage',
+  'settings:manage',
+  'members:view',
+  'staff:manage',
+  'admins:manage',
+  'ownership:transfer',
+  'billing:manage',
+  'organization:delete',
+]);
+export type OrganizationAction = z.infer<typeof organizationActionSchema>;
+
 /** GET /api/v1/organizations/:organizationId */
 export const organizationResponseSchema = z.object({
   organization: z.object({
@@ -52,5 +82,64 @@ export const organizationResponseSchema = z.object({
     timezone: z.string(),
   }),
   role: organizationRoleSchema,
+  /** The signed-in user's own membership, for leaving the organization. */
+  membershipId: z.uuid(),
+  /** What the signed-in member may do here, for showing navigation and buttons. */
+  permissions: z.array(organizationActionSchema),
 });
 export type OrganizationResponse = z.infer<typeof organizationResponseSchema>;
+
+// Members (ADR-0012 step 2).
+
+/** Roles that can be given to a member. OWNER changes only through an ownership transfer. */
+export const assignableRoleSchema = z.enum(['ADMIN', 'STAFF']);
+export type AssignableRole = z.infer<typeof assignableRoleSchema>;
+
+export const membershipIdSchema = z.uuid();
+
+/** POST /api/v1/organizations/:organizationId/members */
+export const addMemberRequestSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, 'Enter an email address.')
+    .pipe(z.email('Enter a valid email address.'))
+    .transform((value) => value.toLowerCase()),
+  /** Used only when the person has no AGOVA account yet. */
+  name: personNameSchema,
+  role: assignableRoleSchema,
+});
+export type AddMemberRequest = z.infer<typeof addMemberRequestSchema>;
+
+/** PATCH /api/v1/organizations/:organizationId/members/:membershipId */
+export const changeMemberRoleRequestSchema = z.object({ role: assignableRoleSchema });
+export type ChangeMemberRoleRequest = z.infer<typeof changeMemberRoleRequestSchema>;
+
+export const memberSchema = z.object({
+  membershipId: membershipIdSchema,
+  userId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  role: organizationRoleSchema,
+  /** "invited": has not set a password or connected Google yet. */
+  status: z.enum(['active', 'invited']),
+  joinedAt: z.iso.datetime({ offset: true }),
+  isYou: z.boolean(),
+  /** Whether the signed-in member may change this member's role, remove them, or resend. */
+  canChangeRole: z.boolean(),
+  canRemove: z.boolean(),
+  canResendInvitation: z.boolean(),
+});
+export type Member = z.infer<typeof memberSchema>;
+
+/** GET /api/v1/organizations/:organizationId/members, owner first, then by name. */
+export const membersResponseSchema = z.object({ members: z.array(memberSchema) });
+export type MembersResponse = z.infer<typeof membersResponseSchema>;
+
+/** POST .../members (201), PATCH .../members/:membershipId (200). */
+export const memberResponseSchema = z.object({
+  member: memberSchema,
+  /** False when the member was added but their email failed to send. */
+  emailSent: z.boolean().optional(),
+});
+export type MemberResponse = z.infer<typeof memberResponseSchema>;

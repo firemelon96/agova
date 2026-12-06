@@ -16,12 +16,13 @@ try {
 
 const logger = createLogger(env);
 const db = createDbClient(env.DATABASE_URL);
+const emailSender = createEmailSender(env);
 const auth = createAuth({
   db,
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
   trustedOrigins: [env.BETTER_AUTH_URL],
-  emailSender: createEmailSender(env),
+  emailSender,
   // EmailSendError messages carry only the provider status, never the link or recipient.
   onEmailError: (err, kind) => {
     logger.error(
@@ -38,6 +39,7 @@ const app = createApp({
   logger,
   auth,
   db,
+  emailSender,
   checkDatabase: async () => {
     await db.$queryRaw`SELECT 1`;
   },

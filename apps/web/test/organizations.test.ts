@@ -53,6 +53,8 @@ describe('getOrganization', () => {
     const body = {
       organization: { id: ORG_ID, name: 'Island Tours', timezone: 'Asia/Manila' },
       role: 'STAFF',
+      membershipId: '019a0000-0000-7000-8000-000000000002',
+      permissions: ['organization:view'],
     };
     expect(await getOrganization(BASE, COOKIE, ORG_ID, respondWith(url, 200, body))).toEqual({
       state: 'ok',

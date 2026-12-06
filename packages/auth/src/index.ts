@@ -139,9 +139,12 @@ export function createAuth({
         allowDifferentEmails: false,
         // An invited user (email not verified yet, no password) may accept the invitation by
         // signing in with Google; a Google-verified matching email then marks theirs verified.
-        // Safe only because nobody can sign up: the operator creates every user (ADR-0011). If
-        // password sign-up, `user.changeEmail`, or a user-creating plugin (admin, magic link,
-        // email OTP) is ever enabled, set this back to true in the same change.
+        // Safe only because no unverified user has a password someone else chose: nobody can sign
+        // up, and accounts are created without a password by the operator (ADR-0011) or by an
+        // organization owner or admin inviting someone (ADR-0012). The invitee sets the password
+        // through the emailed link. If password sign-up, `user.changeEmail`, a way to create a
+        // user with a password, or a user-creating plugin (admin, magic link, email OTP) is ever
+        // enabled, set this back to true in the same change.
         requireLocalEmailVerified: false,
       },
     },
@@ -231,9 +234,11 @@ export {
   INVITATION_TTL_SECONDS,
   invitationEmail,
   passwordResetEmail,
+  type InvitationOrganization,
   RESET_PASSWORD_TOKEN_TTL_SECONDS,
 } from './emails';
 export {
+  hasAcceptedInvitation,
   INVITATION_CALLBACK_PATH,
   InvitationAlreadyAcceptedError,
   inviteUser,

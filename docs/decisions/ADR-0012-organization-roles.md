@@ -72,6 +72,30 @@ ADR-0010's. Better Auth stays responsible for identity only.
   once on the router. Handlers scope queries by the loaded membership's organization id, never by
   `req.params` or the request body, and look up child records by id and organization id.
 
+### Managing members (owner decisions, 2026-12-06)
+
+1. **Existing accounts are added at once.** When an owner or admin adds someone who already has
+   an AGOVA account, the membership starts immediately and the person gets an email naming the
+   organization, who added them, and their role. There is no pending state.
+2. **At most 20 additions per person per hour**, across organizations. Further additions get
+   `429 RATE_LIMITED`. After the security review, the limit counts rows in
+   `member_email_event`, which outlive memberships, so removing and re-adding people does not
+   reset it. Invitation resends count too, one address gets at most 3 member emails per hour
+   from anyone, and a per-person advisory lock makes the count and the insert atomic.
+3. **Owners and admins may invite people who have no account**, with ADR-0010's invitation
+   email, which then names the organization and the inviter. This extends ADR-0010, where only
+   the operator created accounts. Public sign-up stays disabled.
+
+Rules: owners add, remove and re-role admins and staff; admins add and remove staff only; only
+the owner changes roles; members other than the owner may leave; nobody removes or demotes the
+owner. A failed email does not undo an addition; the API says so and an invitation can be resent.
+Names that go into emails (people, organizations, inviters) must be on one line: the API refuses
+control characters in names it accepts, and the email templates flatten any that come from
+elsewhere, such as a name a user changed on their own profile. Role changes and removals only
+apply if the member still has the role that was checked.
+Admins can tell whether an email already has an account (the member shows as active or invited);
+accepted as a small leak for trusted business admins.
+
 ## Consequences
 
 ### Positive
@@ -95,8 +119,9 @@ ADR-0010's. Better Auth stays responsible for identity only.
       organization API, `/account` list, `/o/<id>` page with an organization switcher,
       cross-tenant denial tests (SAD §13.3).
 - [x] Before the first `/api/v1` write route: the Origin check (ADR-0009, review M4).
-- [ ] Step 2: managing members (add, change role, remove, leave). Decide first whether an
-      existing AGOVA user is added at once or must accept.
+- [x] Step 2a (2026-12-06): member API (list, add, change role, remove or leave, resend
+      invitation), member emails, `addedById` and the rate limit.
+- [ ] Step 2b: the members page on `/o/<id>/members` and "Leave organization".
 - [ ] Step 3: transferring ownership (owner only, recent sign-in, one transaction). The
       one-owner index cannot be deferred, so demote the old owner before promoting the new one;
       the service refuses removing or demoting the owner any other way.
