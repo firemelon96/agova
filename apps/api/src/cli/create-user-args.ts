@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { PERSON_NAME_MAX_LENGTH, personNameSchema } from '@agova/validation';
 import { z } from 'zod';
 
 export const CREATE_USER_USAGE = [
@@ -7,7 +8,12 @@ export const CREATE_USER_USAGE = [
 ].join('\n');
 
 const email = z.email('--email must be a valid email address');
-const name = z.string().trim().min(1, '--name is required').max(200, '--name is too long');
+const name = z
+  .string()
+  .trim()
+  .min(1, '--name is required')
+  .max(PERSON_NAME_MAX_LENGTH, '--name is too long')
+  .refine((value) => personNameSchema.safeParse(value).success, '--name must be on one line');
 
 export type CreateUserArgs =
   { mode: 'invite'; email: string; name: string } | { mode: 'resend'; email: string };

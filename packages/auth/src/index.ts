@@ -1,7 +1,13 @@
 import type { PrismaClient } from '@agova/db';
 import type { EmailSender } from '@agova/notifications';
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@agova/validation';
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  PERSON_NAME_MAX_LENGTH,
+  personNameSchema,
+} from '@agova/validation';
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import {
   EMAIL_VERIFICATION_TTL_SECONDS,
@@ -48,6 +54,22 @@ export interface AuthOptions {
   onEmailError: (error: unknown, kind: AuthEmailKind) => void;
   /** Enables "Continue with Google" when set (ADR-0011). */
   google?: GoogleClient | undefined;
+}
+
+/**
+ * Checks a user's name before Better Auth saves it, on every route that creates or updates a user
+ * (ADR-0012): trimmed, 1–100 characters, one line. The database checks the same rules.
+ */
+function withValidName<T extends { name?: unknown }>(user: T): { data: T } {
+  if (user.name === undefined) return { data: user };
+  const parsed = personNameSchema.safeParse(user.name);
+  if (!parsed.success) {
+    throw APIError.from('BAD_REQUEST', {
+      code: 'INVALID_NAME',
+      message: `Names must be 1–${PERSON_NAME_MAX_LENGTH} characters, on one line.`,
+    });
+  }
+  return { data: { ...user, name: parsed.data } };
 }
 
 /** Removes the provider ID token from an account write: AGOVA never needs it (ADR-0011). */
@@ -163,6 +185,10 @@ export function createAuth({
       },
     },
     databaseHooks: {
+      user: {
+        create: { before: (user) => Promise.resolve(withValidName(user)) },
+        update: { before: (user) => Promise.resolve(withValidName(user)) },
+      },
       account: {
         create: {
           before: (account) => Promise.resolve(withoutIdToken(account)),
@@ -195,7 +221,11 @@ export function createAuth({
     // quota. Signing in with the correct password re-sends the link instead (ADR-0010).
     // AGOVA never calls Google APIs, so the routes that hand provider tokens to the browser are
     // closed too: encryption at rest is then the only place those tokens exist (ADR-0011).
+    // No page lets users change their profile yet, so `/update-user` (name and image) is closed
+    // too (owner decision, ADR-0012). Reopen it with the profile page; names stay checked by the
+    // user hooks above and the database.
     disabledPaths: [
+      '/update-user',
       '/send-verification-email',
       '/get-access-token',
       '/refresh-token',

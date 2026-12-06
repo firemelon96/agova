@@ -39,6 +39,10 @@ describe('parseOrgCreateArgs', () => {
       '--owner-name: Enter their name.',
     ],
     [
+      ['--name', 'X', '--owner-email', 'o@example.test', '--owner-name', 'A'.repeat(101)],
+      '--owner-name: Use at most 100 characters.',
+    ],
+    [
       ['--name', 'X', '--owner-email', 'o@example.test', '--timezone', 'Mars/Base'],
       '--timezone: Use an IANA',
     ],

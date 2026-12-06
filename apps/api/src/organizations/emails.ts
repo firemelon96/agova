@@ -1,8 +1,11 @@
 import { singleLine, type EmailMessage } from '@agova/notifications';
-import type { AssignableRole } from '@agova/validation';
+import { PERSON_NAME_MAX_LENGTH, type AssignableRole } from '@agova/validation';
 
-/** Longest name, in characters, that goes into a member email. */
-export const EMAIL_NAME_MAX_LENGTH = 100;
+/**
+ * Longest name, in characters, that goes into a member email: the same as the limit on names, so
+ * this only shortens names saved before the limit or written around it.
+ */
+export const EMAIL_NAME_MAX_LENGTH = PERSON_NAME_MAX_LENGTH;
 
 /**
  * A person's name, ready for an email: on one line, and short enough that a member cannot

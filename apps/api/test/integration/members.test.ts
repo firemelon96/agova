@@ -500,17 +500,19 @@ describe('names in emails', () => {
     expect(res.status).toBe(400);
   });
 
-  it('flattens an inviter name with line breaks (members can rename themselves)', async () => {
+  it('flattens an inviter name with invisible direction characters', async () => {
+    // The database refuses line breaks in names (user_name_check), but not every character the
+    // emails flatten, such as a right-to-left override saved before the hooks existed.
     await db.user.update({
       where: { id: admin.id },
-      data: { name: 'Admin\nhttps://evil.example' },
+      data: { name: 'Admin\u202Eevil' },
     });
     try {
       const email = newEmail('flat');
       expect((await add(admin, { email, name: 'Flat', role: 'STAFF' })).status).toBe(201);
       const text = emails.sent.at(-1)?.text ?? '';
-      expect(text).toContain('Admin https://evil.example invited you to join');
-      expect(text.split('\n')).not.toContain('https://evil.example');
+      expect(text).toContain('Admin evil invited you to join');
+      expect(text).not.toContain('\u202E');
     } finally {
       await db.user.update({ where: { id: admin.id }, data: { name: admin.name } });
     }

@@ -28,12 +28,18 @@ export const timezoneSchema = z
 const UNSAFE_NAME_CHARACTERS = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
 const NO_LINE_BREAKS = 'Use letters, numbers and punctuation only, on one line.';
 
-/** A person's name as entered by a member: one line, 1–200 characters. */
+/**
+ * Longest name a person may have, in characters (owner decision, ADR-0012). The database checks
+ * the same limit on `user.name`.
+ */
+export const PERSON_NAME_MAX_LENGTH = 100;
+
+/** A person's name: one line, 1–100 characters. */
 export const personNameSchema = z
   .string()
   .trim()
   .min(1, 'Enter their name.')
-  .max(200, 'Use at most 200 characters.')
+  .max(PERSON_NAME_MAX_LENGTH, `Use at most ${PERSON_NAME_MAX_LENGTH} characters.`)
   .refine((value) => !UNSAFE_NAME_CHARACTERS.test(value), NO_LINE_BREAKS);
 
 export const organizationNameSchema = z

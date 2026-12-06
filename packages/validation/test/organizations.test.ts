@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PERSON_NAME_MAX_LENGTH,
+  personNameSchema,
   isCanonicalTimezone,
   organizationNameSchema,
   organizationsResponseSchema,
@@ -35,5 +37,20 @@ describe('organizationsResponseSchema', () => {
       organizations: [{ id: '019a0000-0000-7000-8000-000000000001', name: 'A', role: 'VIEWER' }],
     };
     expect(organizationsResponseSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('personNameSchema', () => {
+  it(`accepts up to ${PERSON_NAME_MAX_LENGTH} characters, trimmed`, () => {
+    expect(personNameSchema.parse(`  ${'A'.repeat(PERSON_NAME_MAX_LENGTH)} `)).toHaveLength(
+      PERSON_NAME_MAX_LENGTH,
+    );
+  });
+
+  it('refuses longer, blank and multi-line names', () => {
+    expect(personNameSchema.safeParse('A'.repeat(PERSON_NAME_MAX_LENGTH + 1)).success).toBe(false);
+    expect(personNameSchema.safeParse('   ').success).toBe(false);
+    expect(personNameSchema.safeParse('Ana\nhttps://evil.example').success).toBe(false);
+    expect(personNameSchema.safeParse('Ana\u202Eevil').success).toBe(false);
   });
 });

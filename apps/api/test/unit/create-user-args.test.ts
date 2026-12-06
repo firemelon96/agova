@@ -22,6 +22,8 @@ describe('parseCreateUserArgs', () => {
     [['--email', 'a@example.test'], '--name is required'],
     [['--email', 'not-an-email', '--name', 'Ana'], '--email must be a valid email address'],
     [['--email', 'a@example.test', '--name', '   '], '--name is required'],
+    [['--email', 'a@example.test', '--name', 'A'.repeat(101)], '--name is too long'],
+    [['--email', 'a@example.test', '--name', 'Ana\nBen'], '--name must be on one line'],
     [['--resend'], '--email is required'],
     [['--resend', '--email', 'nope'], '--email must be a valid email address'],
     [['--resend', '--email', 'a@example.test', '--name', 'Ana'], '--name cannot be used'],

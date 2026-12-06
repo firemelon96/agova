@@ -152,9 +152,11 @@ not built; it can be added if a pilot needs it.
       for the organization's name, and "Sign out and sign in again" when the sign-in is too old.
       The sign-in page then says why; it does not return the owner to the page (no redirect
       parameter, so no open redirect).
-- [ ] Cap the length of user names where users change them (Better Auth `update-user` has no
-      limit). Until then member emails shorten people's names to 100 characters; the ADR-0010
-      invitation email in `packages/auth` does not yet.
+- [x] Cap the length of user names (2026-12-06, owner decisions): 1–100 characters on one line
+      (`PERSON_NAME_MAX_LENGTH`), checked by the shared schema, Better Auth's user create and
+      update hooks, and a database check (`user_name_check`). Better Auth's `/update-user` is
+      closed until a profile page exists; reopen it with that page. Member emails still shorten
+      names, now to the same limit.
 - [ ] When account deletion is built: a member's account cannot be deleted while memberships
       exist (`ON DELETE RESTRICT`); handle it explicitly instead of failing with a 500.
 
