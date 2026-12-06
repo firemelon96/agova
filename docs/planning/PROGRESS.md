@@ -30,13 +30,13 @@ Update this file only when meaningful project progress occurs.
 - PD-010 organization roles decided (2026-12-06): ADR-0012 accepted.
 - PD-001 pilot segment decided (2026-12-06): small and mid-sized Palawan tour and activity operators (island hopping, dive trips, scheduled transfers); other segments after the pilot (owner decision).
 - PD-002 first booking model decided (2026-12-06): capacity-based departures, priced per person; ADR-0004 accepted. Pilot interview guide drafted ([pilot-interview-guide.md](../product/pilot-interview-guide.md)).
+- First-release booking scope, PD-003 and PD-004 decided from market defaults (2026-12-06, owner decision; ADR-0004): private option, adult/child/infant prices, fees included or paid on the day, staff bookings with source, instant confirmation with "on request" per service, staff-recorded offline payments. Shared boats and vans in the second slice. Interviews will revise.
 - Stay on ESLint 9 until the eslint-config-next plugins support ESLint 10, even though ESLint 9 is end-of-life (owner decision, 2026-12-05).
 - Keep `apps/web/AGENTS.md`, the agent-rules file Next.js 16.5 generates and maintains during `next dev` (owner decision, 2026-12-06). CLAUDE.md still takes precedence for project rules.
 
 ## Open decisions
 
-- Booking confirmation policy (PD-003).
-- Payment policy and first gateway (PD-004, PD-005).
+- First payment gateway (PD-005).
 - Hosting/deployment choice (PD-007).
 - SaaS pricing and pilot success criteria (PD-008, PD-011).
 
@@ -103,6 +103,6 @@ Remaining:
 ## Next recommended task
 
 1. Owner: buy AGOVA's own domain and move email sending to it (ADR-0010 follow-up). Publish a homepage and privacy policy on it; Google sign-in needs both before production (ADR-0011).
-2. Owner: interview 5–8 pilot operators with the guide and write the summary; it settles ADR-0004's open questions and informs PD-003/PD-004. Then plan the booking schema.
+2. Plan the first booking slice (ADR-0004): services, departures, prices and fees, private option, staff bookings, recorded payments, allocation that cannot oversell. Owner, in parallel: interview pilot operators to check the market defaults.
 3. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
 4. Later, when needed: a profile page (reopen `/update-user` with it), CSP violation reporting before the pilot (ADR-0009), and handling account deletion for members (ADR-0012).

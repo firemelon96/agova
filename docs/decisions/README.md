@@ -24,4 +24,4 @@ Do not mark an ADR Accepted unless the product owner has approved it.
 | [ADR-0011](ADR-0011-oauth-sign-in.md) | OAuth sign-in with Google, for invited users only | Accepted | 2026-12-06 |
 | [ADR-0012](ADR-0012-organization-roles.md) | Organization roles and membership rules for the pilot | Accepted | 2026-12-06 |
 
-ADR-0005 (payments), ADR-0006 (frontend channels), and ADR-0008 (deployment) are listed in SAD §22 and not yet drafted. They depend on open decisions PD-003 to PD-009.
+ADR-0005 (payments), ADR-0006 (frontend channels), and ADR-0008 (deployment) are listed in SAD §22 and not yet drafted. They depend on open decisions PD-005 to PD-009.

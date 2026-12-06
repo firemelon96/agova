@@ -56,45 +56,59 @@ Architecture, from the approved SAD:
   lock) on the departure and the affected row count is checked; a concurrency test proves the
   last seat cannot be sold twice (SAD §11.2).
 
-Not decided here, and to be settled by the pilot interviews
-([pilot-interview-guide.md](../product/pilot-interview-guide.md)) before the booking schema is
-designed:
+### First-release scope: market defaults (owner decision, 2026-12-06)
 
-1. Whether private charters are in the first release, and if so whether a charter takes the
-   whole departure or is its own kind of booking.
-2. Whether capacity belongs to the departure only or to a shared resource (a boat or van used by
-   several tours).
-3. Price structure: adult and child rates, and fees collected on top (environmental, permit,
-   terminal).
-4. How much of the booking volume staff enter by hand (walk-ins, agents, hotels) compared with
-   guests on the public page.
+Instead of waiting for the pilot interviews, the product owner chose to follow what established
+tour booking platforms do (FareHarbor, Bókun, Checkfront, Rezdy) and to let the interviews
+([pilot-interview-guide.md](../product/pilot-interview-guide.md)) revise these defaults:
 
-Confirmation and payment rules stay with PD-003 to PD-005.
+1. **Private trips are in the first release.** A service can offer a private option that takes
+   all of a departure's seats for a price per group; shared seats are priced per person (Bókun's
+   "pricing category that fills every seat", Checkfront's one boat per booking).
+2. **Shared boats and vans come in the second booking slice.** The first slice limits seats per
+   departure. The next adds resources: a boat, van or guide used by several services, where a
+   booking on one service reduces or closes the others at the same time (FareHarbor and
+   Checkfront resources). The first schema must leave room for this without rework.
+3. **Prices:** adult, child and infant prices per service. Fees per person (for example an
+   environmental fee), each marked *included in the price* or *paid on the day*, so the guest
+   sees the full cost before booking. Optional extras (lunch, gear) come later.
+4. **Staff-entered bookings are in the first release**, with where each came from (walk-in,
+   Messenger, phone, hotel or agent). Agent and reseller logins and commissions come later.
+
+Confirmation (PD-003) and payment (PD-004) were decided the same day; see OPEN_DECISIONS.md.
+The gateway (PD-005) is still open.
 
 ## Consequences
 
 ### Positive
 
-- The booking schema can be designed once the interview answers are in.
+- The booking schema can be designed now.
 - Allocation stays simple to reason about and to test.
 
 ### Negative / trade-offs
 
-- Rentals, private charters sold as units, and appointment businesses wait for a later model.
+- Rentals and appointment businesses wait for a later model.
+- Until the second slice, an operator who uses one boat for several services must keep the
+  departures from overlapping themselves.
 
 ### Risks
 
-- If interviews show most revenue comes from private charters or agent sales, the scope of the
-  first release changes. The open questions above exist to catch that before the schema.
+- The defaults come from platforms built mostly for other markets. If the Palawan interviews show
+  a different practice (for example most sales through agents), the scope changes; the
+  interviews should run before the pilot starts.
 
 ## Follow-up actions
 
-- [ ] Run 5–8 pilot interviews with the guide and record the answers to the four open questions.
-- [ ] Decide PD-003 (confirmation) from the same interviews.
-- [ ] Plan the booking schema and allocation slice.
+- [x] Decide the first-release scope and PD-003/PD-004 (market defaults, 2026-12-06).
+- [ ] Plan and build the first booking slice: services, departures, prices and fees, private
+      option, staff bookings, recorded payments, and allocation that cannot oversell.
+- [ ] Second slice: shared resources (boats, vans, guides).
+- [ ] Run 5–8 pilot interviews and revise these defaults where the answers differ.
 
 ## References
 
 - SAD §3.3, §5.1, §11, §18, §22
+- FareHarbor resources, Bókun private tours and deposits, Checkfront public and private boat
+  tours, Rezdy price options (vendor documentation, consulted 2026-12-06)
 - PRODUCT_BRIEF.md, OPEN_DECISIONS.md (PD-001, PD-002, PD-003)
 - ADR-0001, ADR-0002
