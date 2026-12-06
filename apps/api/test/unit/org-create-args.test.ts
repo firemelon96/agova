@@ -45,6 +45,18 @@ describe('parseOrgCreateArgs', () => {
     });
   });
 
+  it('accepts --slug in any case and refuses a reserved or malformed one', () => {
+    const base = ['--name', 'X', '--owner-email', 'o@example.test'];
+    expect(parseOrgCreateArgs([...base, '--slug', ' Island-Tours ']).slug).toBe('island-tours');
+    expect(parseOrgCreateArgs(base)).not.toHaveProperty('slug');
+    expect(() => parseOrgCreateArgs([...base, '--slug', 'admin'])).toThrow(
+      '--slug: This address is reserved.',
+    );
+    expect(() => parseOrgCreateArgs([...base, '--slug', 'island--tours'])).toThrow(
+      '--slug: Use lowercase letters',
+    );
+  });
+
   it.each([
     [[], '--name: Required.'],
     [['--name', 'X'], '--owner-email: Required.'],

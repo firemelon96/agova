@@ -112,7 +112,8 @@ Run from the repository root.
 | `pnpm db:generate` | Regenerate the Prisma client |
 | `pnpm db:migrate` | Create and apply a migration in development (`prisma migrate dev`) |
 | `pnpm --filter @agova/api user:create` | Invite a user by email (invite-only sign-up); `--resend` sends a new link |
-| `pnpm --filter @agova/api org:create --name <name> --owner-email <email>` | Create an organization and its owner (ADR-0012); `--owner-name` invites an owner who has no account, `--timezone` defaults to `Asia/Manila` |
+| `pnpm --filter @agova/api org:create --name <name> --owner-email <email>` | Create an organization and its owner (ADR-0012); `--owner-name` invites an owner who has no account, `--timezone` defaults to `Asia/Manila`, `--slug` gives it a public booking page at `/b/<slug>` |
+| `pnpm --filter @agova/api org:set-slug --organization <id> --slug <address>` | Set the organization's public booking page address (ADR-0004); `--clear` removes the page |
 | `pnpm --filter @agova/api email:test --to <address>` | Send one test email through the configured transport (checks the Resend key and DNS) |
 | `pnpm app:up` / `pnpm app:stop` | Build and run PostgreSQL, API, and web as containers / stop them |
 

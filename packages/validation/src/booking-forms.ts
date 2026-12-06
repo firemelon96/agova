@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   bookingNotesSchema,
-  bookingSourceSchema,
+  staffBookingSourceSchema,
   cancelReasonSchema,
   createBookingRequestSchema,
   guestEmailSchema,
@@ -62,7 +62,7 @@ export const bookingFormSchema = z
     children: count(0, 'Use zero or more.'),
     infants: count(0, 'Use zero or more.'),
     isPrivate: z.boolean(),
-    source: z.string().min(1, 'Pick where the booking came from.').pipe(bookingSourceSchema),
+    source: z.string().min(1, 'Pick where the booking came from.').pipe(staffBookingSourceSchema),
     sourceNote: sourceNoteSchema,
     guestName: guestNameSchema,
     guestPhone: guestPhoneSchema,

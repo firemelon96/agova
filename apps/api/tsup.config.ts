@@ -10,6 +10,7 @@ export default defineConfig({
     'create-user': 'src/cli/create-user.ts',
     'email-test': 'src/cli/email-test.ts',
     'org-create': 'src/cli/org-create.ts',
+    'org-set-slug': 'src/cli/org-set-slug.ts',
   },
   format: ['esm'],
   platform: 'node',

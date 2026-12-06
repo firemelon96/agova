@@ -110,6 +110,10 @@ model Organization {
   /// each). Must not change once services or bookings exist: their amounts would silently mean
   /// another currency. No endpoint changes it yet; a future settings endpoint must refuse that.
   currency    String       @default("PHP")
+  /// The public booking page's address, /b/<slug> (ADR-0004 slice 2). Null: no public page. Set
+  /// by the operator (org:create --slug, org:set-slug). Lowercase letters, digits and single
+  /// hyphens, 3-40 characters (database check); reserved words are refused by the shared schema.
+  slug        String?      @unique
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
   memberships Membership[]
@@ -345,6 +349,8 @@ enum BookingSource {
   HOTEL
   AGENT
   OTHER
+  /// Made by a guest on the public booking page (ADR-0004 slice 2); never chosen by staff.
+  ONLINE
 
   @@map("booking_source")
 }

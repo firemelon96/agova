@@ -210,9 +210,21 @@ Order of work:
         the provider to `payment_provider`.
   - [ ] Before any user account can be deleted: keep who recorded, voided or created money and
         booking records (today `SET NULL`; no path deletes a user yet).
-  - [ ] Slice 2 (guest booking) must: refuse draft services on the public path; look a booking
-        up by its reference only together with the guest's phone or email, rate-limited, with
-        the same answer for an unknown reference and a wrong contact.
+- [ ] Plan and build slice 2, the public booking page (planned 2026-12-07). It must refuse draft
+      services on the public path, and look a booking up by its reference only together with the
+      guest's phone or email, rate-limited, with the same answer for an unknown reference and a
+      wrong contact. Owner decisions (2026-12-07):
+      - "On request" services are listed but not bookable online until slice 3 (holds and
+        expiry); online bookings are for instant services, `CONFIRMED` at once, paid on the day;
+      - the operator gives each organization its public address (slug); without one there is no
+        public page;
+      - the guest's booking link is view only: guests ask the business to cancel;
+      - online booking closes when the departure starts, as for staff.
+  - [x] Part 1 (2026-12-07): `organization.slug` (3–40 lowercase letters, digits and single
+        hyphens, unique, checked by the database; reserved words such as `admin` and `sign-in`
+        refused by the shared schema), set by `org:create --slug` and `org:set-slug` (`--clear`
+        removes the page). A taken address is refused before anyone is invited. A new booking
+        source, `ONLINE`, which staff cannot choose.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).

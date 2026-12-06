@@ -12,7 +12,11 @@ import {
   createOrganizationWithOwner,
   OwnerNotFoundError,
 } from '../../src/organizations/create-with-owner';
-import { createOrganization } from '../../src/organizations/service';
+import {
+  createOrganization,
+  setOrganizationSlug,
+  SlugTakenError,
+} from '../../src/organizations/service';
 import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
 
@@ -283,5 +287,90 @@ describe('createOrganizationWithOwner (org:create)', () => {
         where: { organizationId: result.organization.id, role: 'OWNER' },
       }),
     ).toBe(1);
+  });
+});
+
+describe('public booking page address (slug, ADR-0004 slice 2)', () => {
+  // Unique per run; hex digits are valid slug characters.
+  const slugA = `a-${tag.slice(0, 8)}`;
+  const slugB = `b-${tag.slice(0, 8)}`;
+
+  it('sets, changes and clears an address; an organization starts without one', async () => {
+    expect(
+      (await db.organization.findUniqueOrThrow({ where: { id: orgA }, select: { slug: true } }))
+        .slug,
+    ).toBeNull();
+    expect(await setOrganizationSlug(db, orgA, slugA)).toEqual({
+      id: orgA,
+      name: `A ${tag}`,
+      slug: slugA,
+    });
+    expect((await setOrganizationSlug(db, orgA, `${slugA}-x`))?.slug).toBe(`${slugA}-x`);
+    expect((await setOrganizationSlug(db, orgA, null))?.slug).toBeNull();
+  });
+
+  it('returns null for an unknown organization', async () => {
+    expect(await setOrganizationSlug(db, randomUUID(), slugB)).toBeNull();
+  });
+
+  it("refuses another organization's address and leaves both unchanged", async () => {
+    await setOrganizationSlug(db, orgA, slugA);
+    await expect(setOrganizationSlug(db, orgB, slugA)).rejects.toBeInstanceOf(SlugTakenError);
+    const rows = await db.organization.findMany({
+      where: { id: { in: [orgA, orgB] } },
+      select: { id: true, slug: true },
+    });
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.slug]))).toEqual({
+      [orgA]: slugA,
+      [orgB]: null,
+    });
+    await expect(
+      createOrganization(db, {
+        name: `Dup ${tag}`,
+        timezone: 'UTC',
+        slug: slugA,
+        ownerUserId: carol.id,
+      }),
+    ).rejects.toBeInstanceOf(SlugTakenError);
+    expect(await db.organization.count({ where: { name: `Dup ${tag}` } })).toBe(0);
+  });
+
+  it.each(['Upper', 'ab', '-abc', 'abc-', 'ab--cd', 'ab_cd', 'a'.repeat(41)])(
+    'the database refuses the malformed address %j',
+    async (slug) => {
+      await expect(
+        db.organization.update({ where: { id: orgB }, data: { slug } }),
+      ).rejects.toThrow();
+    },
+  );
+
+  it('org:create with a taken address invites nobody and creates nothing', async () => {
+    await setOrganizationSlug(db, orgA, slugA);
+    const email = newEmail('slug-taken');
+    const before = emails.sent.length;
+    await expect(
+      createOrganizationWithOwner(
+        { db, auth, sender: emails },
+        {
+          name: `Taken ${tag}`,
+          timezone: 'UTC',
+          slug: slugA,
+          ownerEmail: email,
+          ownerName: 'Owner',
+        },
+      ),
+    ).rejects.toBeInstanceOf(SlugTakenError);
+    expect(emails.sent.length).toBe(before);
+    expect(await db.user.count({ where: { email } })).toBe(0);
+    expect(await db.organization.count({ where: { name: `Taken ${tag}` } })).toBe(0);
+  });
+
+  it('org:create gives the new organization its address', async () => {
+    const result = await createOrganizationWithOwner(
+      { db, auth, sender: emails },
+      { name: `With slug ${tag}`, timezone: 'UTC', slug: slugB, ownerEmail: userEmails[0]! },
+    );
+    orgIds.push(result.organization.id);
+    expect(result.organization.slug).toBe(slugB);
   });
 });

@@ -4,6 +4,7 @@ import {
   personNameSchema,
   isCanonicalTimezone,
   organizationNameSchema,
+  organizationSlugSchema,
   organizationsResponseSchema,
   timezoneSchema,
 } from '../src/organizations';
@@ -52,5 +53,35 @@ describe('personNameSchema', () => {
     expect(personNameSchema.safeParse('   ').success).toBe(false);
     expect(personNameSchema.safeParse('Ana\nhttps://evil.example').success).toBe(false);
     expect(personNameSchema.safeParse('Ana\u202Eevil').success).toBe(false);
+  });
+});
+
+describe('organizationSlugSchema', () => {
+  it.each([
+    ['island-tours', 'island-tours'],
+    [' Island-Tours ', 'island-tours'],
+    ['abc', 'abc'],
+    ['el-nido-2', 'el-nido-2'],
+    ['a'.repeat(40), 'a'.repeat(40)],
+  ])('accepts %j', (input, slug) => {
+    expect(organizationSlugSchema.parse(input)).toBe(slug);
+  });
+
+  it.each([
+    'ab',
+    'a'.repeat(41),
+    '-abc',
+    'abc-',
+    'ab--cd',
+    'ab_cd',
+    'ab cd',
+    'ab.cd',
+    'pal\u00e1wan',
+    'admin',
+    'Sign-In',
+    'b',
+    'api',
+  ])('refuses %j', (slug) => {
+    expect(organizationSlugSchema.safeParse(slug).success).toBe(false);
   });
 });

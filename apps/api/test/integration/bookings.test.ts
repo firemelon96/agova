@@ -398,6 +398,8 @@ describe('creating bookings', () => {
         'Enter a valid email address.',
       ],
       [booking(departureId, { source: 'WEBSITE' }), ''],
+      // Only the public booking page makes ONLINE bookings (ADR-0004 slice 2).
+      [booking(departureId, { source: 'ONLINE' }), ''],
       [
         booking(departureId, { notes: 'x‮y' }),
         'Remove control and invisible formatting characters.',

@@ -7,6 +7,7 @@ import {
   type BookingSource,
   type BookingStatus,
   type PaymentMethod,
+  type StaffBookingSource,
 } from '@agova/validation';
 import { getJson } from './organizations';
 
@@ -72,8 +73,12 @@ const SOURCE_LABELS: Record<BookingSource, string> = {
   HOTEL: 'Hotel',
   AGENT: 'Agent',
   OTHER: 'Other',
+  ONLINE: 'Online',
 };
-export const BOOKING_SOURCES = Object.keys(SOURCE_LABELS) as BookingSource[];
+/** What staff can pick in the booking form: every source except the public page's. */
+export const BOOKING_SOURCES = Object.keys(SOURCE_LABELS).filter(
+  (s) => s !== 'ONLINE',
+) as StaffBookingSource[];
 export function sourceLabel(source: BookingSource): string {
   return SOURCE_LABELS[source];
 }

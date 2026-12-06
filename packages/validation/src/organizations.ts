@@ -56,6 +56,66 @@ export const organizationNameSchema = z
 
 export const organizationIdSchema = z.uuid();
 
+export const ORGANIZATION_SLUG_MIN_LENGTH = 3;
+export const ORGANIZATION_SLUG_MAX_LENGTH = 40;
+
+/**
+ * Words that cannot be a public page's address: they name AGOVA's own pages and roles, or could
+ * pass for AGOVA itself on a page a business controls.
+ */
+export const RESERVED_ORGANIZATION_SLUGS: ReadonlySet<string> = new Set([
+  'about',
+  'account',
+  'admin',
+  'agova',
+  'api',
+  'app',
+  'auth',
+  'b',
+  'billing',
+  'book',
+  'booking',
+  'bookings',
+  'dashboard',
+  'design-system',
+  'docs',
+  'find',
+  'forgot-password',
+  'help',
+  'login',
+  'new',
+  'o',
+  'privacy',
+  'reset-password',
+  'root',
+  'security',
+  'settings',
+  'sign-in',
+  'sign-out',
+  'sign-up',
+  'status',
+  'support',
+  'system',
+  'terms',
+  'www',
+]);
+
+/**
+ * The public booking page's address, /b/<slug> (ADR-0004 slice 2): lowercase letters and digits
+ * in groups joined by single hyphens. The database checks the same shape.
+ */
+export const organizationSlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(ORGANIZATION_SLUG_MIN_LENGTH, `Use at least ${ORGANIZATION_SLUG_MIN_LENGTH} characters.`)
+  .max(ORGANIZATION_SLUG_MAX_LENGTH, `Use at most ${ORGANIZATION_SLUG_MAX_LENGTH} characters.`)
+  .regex(
+    /^[a-z0-9]+(-[a-z0-9]+)*$/,
+    'Use lowercase letters, digits and single hyphens, without a hyphen at either end.',
+  )
+  .refine((value) => !RESERVED_ORGANIZATION_SLUGS.has(value), 'This address is reserved.');
+
 export const organizationSummarySchema = z.object({
   id: organizationIdSchema,
   name: z.string(),

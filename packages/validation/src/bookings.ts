@@ -47,7 +47,7 @@ export const bookingStatusSchema = z.enum([
 export type BookingStatus = z.infer<typeof bookingStatusSchema>;
 
 /** Where a staff-entered booking came from (ADR-0004). */
-export const bookingSourceSchema = z.enum([
+export const staffBookingSourceSchema = z.enum([
   'WALK_IN',
   'MESSENGER',
   'PHONE',
@@ -55,6 +55,10 @@ export const bookingSourceSchema = z.enum([
   'AGENT',
   'OTHER',
 ]);
+export type StaffBookingSource = z.infer<typeof staffBookingSourceSchema>;
+
+/** Where any booking came from: a staff source, or ONLINE for the public page (slice 2). */
+export const bookingSourceSchema = z.enum([...staffBookingSourceSchema.options, 'ONLINE']);
 export type BookingSource = z.infer<typeof bookingSourceSchema>;
 
 const oneLine = oneLineText;
@@ -109,7 +113,7 @@ export const createBookingRequestSchema = z
     infants: partyCount.default(0),
     /** Takes every seat of the departure, at the service's private price. */
     isPrivate: z.boolean().default(false),
-    source: bookingSourceSchema,
+    source: staffBookingSourceSchema,
     /** For example the hotel's or agent's name. */
     sourceNote: sourceNoteSchema.default(''),
     guest: z.object({

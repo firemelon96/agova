@@ -1,7 +1,7 @@
 import { inviteUser, type Auth } from '@agova/auth';
 import type { PrismaClient } from '@agova/db';
 import { EmailSendError, type EmailSender } from '@agova/notifications';
-import { createOrganization, type CreatedOrganization } from './service';
+import { createOrganization, SlugTakenError, type CreatedOrganization } from './service';
 
 export class OwnerNotFoundError extends Error {
   constructor(email: string) {
@@ -11,7 +11,7 @@ export class OwnerNotFoundError extends Error {
 }
 
 export interface OrganizationWithOwner {
-  organization: CreatedOrganization;
+  organization: CreatedOrganization & { slug: string | null };
   owner: { id: string; email: string };
   /** How the owner was set up: an existing account, or a new account invited by email. */
   ownerStatus: 'existing' | 'invited' | 'invitation-failed';
@@ -31,11 +31,20 @@ export async function createOrganizationWithOwner(
     name: string;
     timezone: string;
     currency?: string;
+    slug?: string;
     ownerEmail: string;
     ownerName?: string;
   },
 ): Promise<OrganizationWithOwner> {
   const email = input.ownerEmail.trim().toLowerCase();
+  // Before anyone is invited: a taken address would otherwise fail after the email went out.
+  // createOrganization still refuses one taken in the meantime.
+  if (
+    input.slug &&
+    (await db.organization.findUnique({ where: { slug: input.slug }, select: { id: true } }))
+  ) {
+    throw new SlugTakenError(input.slug);
+  }
   let owner = await db.user.findUnique({ where: { email }, select: { id: true, email: true } });
   let ownerStatus: OrganizationWithOwner['ownerStatus'] = 'existing';
   let invitationExpiresAt: Date | undefined;
@@ -61,6 +70,7 @@ export async function createOrganizationWithOwner(
     name: input.name,
     timezone: input.timezone,
     ...(input.currency ? { currency: input.currency } : {}),
+    ...(input.slug ? { slug: input.slug } : {}),
     ownerUserId: owner.id,
   });
   return {

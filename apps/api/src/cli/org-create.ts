@@ -3,7 +3,7 @@
 //
 //   Local:      pnpm --filter @agova/api org:create --name "Island Tours" \
 //                 --owner-email owner@example.com [--owner-name "Owner"] [--timezone Asia/Manila] \
-//                 [--currency PHP]
+//                 [--currency PHP] [--slug island-tours]
 //   Container:  docker compose exec api node dist/org-create.js --name ... --owner-email ...
 import { createAuth } from '@agova/auth';
 import { createDbClient } from '@agova/db';
@@ -13,6 +13,7 @@ import {
   createOrganizationWithOwner,
   OwnerNotFoundError,
 } from '../organizations/create-with-owner';
+import { SlugTakenError } from '../organizations/service';
 import { OrgCreateArgsError, parseOrgCreateArgs, type OrgCreateArgs } from './org-create-args';
 
 async function main(): Promise<number> {
@@ -48,6 +49,7 @@ async function main(): Promise<number> {
       `Created organization "${organization.name}" (id ${organization.id}, ` +
         `timezone ${organization.timezone}, currency ${organization.currency}) owned by ${owner.email}.`,
     );
+    if (organization.slug) console.log(`Public booking page: /b/${organization.slug}`);
     if (result.ownerStatus === 'existing' && args.ownerName !== undefined) {
       console.log('The owner already had an account, so --owner-name was not used.');
     }
@@ -70,7 +72,7 @@ async function main(): Promise<number> {
     }
     return 0;
   } catch (err) {
-    if (err instanceof OwnerNotFoundError) {
+    if (err instanceof OwnerNotFoundError || err instanceof SlugTakenError) {
       console.error(err.message);
       return 1;
     }
