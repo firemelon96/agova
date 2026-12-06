@@ -1,6 +1,19 @@
 import { z } from 'zod';
+import {
+  bookingNotesSchema,
+  bookingPriceSchema,
+  bookingStatusSchema,
+  guestEmailSchema,
+  guestNameSchema,
+  guestPhoneSchema,
+} from './bookings';
 import { daysInRange, departureIdSchema, localDateSchema, localTimeSchema } from './departures';
-import { confirmationModeSchema, feeCollectionSchema, serviceIdSchema } from './services';
+import {
+  CAPACITY_MAX,
+  confirmationModeSchema,
+  feeCollectionSchema,
+  serviceIdSchema,
+} from './services';
 
 // The public booking page (ADR-0004 slice 2): what anyone with the link may read, without an
 // account. Only what a guest needs: no statuses, seat counts taken, staff or timestamps.
@@ -82,3 +95,94 @@ export const publicDeparturesResponseSchema = z.object({
   truncated: z.boolean(),
 });
 export type PublicDeparturesResponse = z.infer<typeof publicDeparturesResponseSchema>;
+
+const partyCount = z
+  .int('Enter a whole number.')
+  .min(0, 'Use zero or more.')
+  .max(CAPACITY_MAX, `Use at most ${CAPACITY_MAX}.`);
+
+/**
+ * POST /api/v1/public/organizations/:slug/bookings: a guest's booking (ADR-0004 slice 2). Strict:
+ * a guest cannot send a source, a price or anything else staff may set.
+ */
+export const guestBookingRequestSchema = z.strictObject({
+  /** A new UUID per booking the guest means to make, reused on a retry. */
+  idempotencyKey: z.uuid('Send a new UUID as the idempotency key.'),
+  departureId: departureIdSchema,
+  adults: partyCount.min(1, 'Add at least one adult.'),
+  children: partyCount.default(0),
+  infants: partyCount.default(0),
+  /** Refused when true until slice 3: guests contact the business for private trips. */
+  isPrivate: z.boolean().default(false),
+  guest: z.strictObject({
+    name: guestNameSchema,
+    phone: guestPhoneSchema,
+    email: guestEmailSchema.optional(),
+  }),
+  notes: bookingNotesSchema.default(''),
+});
+export type GuestBookingRequest = z.input<typeof guestBookingRequestSchema>;
+
+/** A booking reference: 8 characters without 0, 1, I or O; case and spaces are forgiven. */
+export const bookingReferenceSchema = z
+  .string()
+  .transform((value) => value.replace(/[\s-]/g, '').toUpperCase())
+  .pipe(z.string().regex(/^[2-9A-HJ-NP-Z]{8}$/, 'Enter the 8-character booking reference.'));
+
+/**
+ * What the guest's booking link shows: no payments, history, notes, source or staff. The phone
+ * and email are masked, since anyone holding the link sees the page.
+ */
+export const guestBookingSchema = z.object({
+  reference: z.string(),
+  status: bookingStatusSchema,
+  businessName: z.string(),
+  serviceName: z.string(),
+  startsAt: z.iso.datetime(),
+  localDate: localDateSchema,
+  localTime: localTimeSchema,
+  adults: z.int(),
+  children: z.int(),
+  infants: z.int(),
+  isPrivate: z.boolean(),
+  guest: z.object({
+    name: z.string(),
+    /** For example "•••• 4567". */
+    phone: z.string(),
+    /** For example "a•••@example.com". */
+    email: z.string().nullable(),
+  }),
+  currency: z.string(),
+  price: z.object({
+    /** Empty when staff set a different price: the lines would not add up to it. */
+    lines: bookingPriceSchema.shape.lines,
+    payOnDayAmount: z.int(),
+    totalAmount: z.int(),
+  }),
+  /** What is still to pay: 0 once paid, cancelled or expired. */
+  toPayAmount: z.int(),
+});
+export type GuestBooking = z.infer<typeof guestBookingSchema>;
+
+/** POST .../bookings (201, or 200 for a retry) and GET .../bookings/:reference?t= */
+export const guestBookingResponseSchema = z.object({
+  booking: guestBookingSchema,
+  /** Signs the booking link: /b/<slug>/bookings/<reference>?t=<token>. */
+  token: z.string(),
+});
+export type GuestBookingResponse = z.infer<typeof guestBookingResponseSchema>;
+
+/** POST /api/v1/public/organizations/:slug/bookings/lookup */
+export const bookingLookupRequestSchema = z.strictObject({
+  reference: bookingReferenceSchema,
+  /** The phone number or email address given when booking. */
+  contact: z
+    .string()
+    .trim()
+    .min(1, 'Enter the phone number or email you booked with.')
+    .max(254, 'Use at most 254 characters.'),
+});
+export type BookingLookupRequest = z.input<typeof bookingLookupRequestSchema>;
+
+export const bookingLookupResponseSchema = z.object({ reference: z.string(), token: z.string() });
+export type BookingLookupResponse = z.infer<typeof bookingLookupResponseSchema>;

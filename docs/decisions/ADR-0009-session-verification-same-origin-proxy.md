@@ -116,7 +116,7 @@ Trade-offs:
 ### Production checklist
 
 - [ ] `BETTER_AUTH_URL` is the https public origin of the web app; `trustedOrigins` contains only that origin (no localhost).
-- [ ] `BETTER_AUTH_SECRET` is at least 32 random characters, stored in the deployment's secret store, and has a rotation procedure.
+- [ ] `BETTER_AUTH_SECRET` is at least 32 random characters, stored in the deployment's secret store, and has a rotation procedure. Rotating it also invalidates every guest booking link: their key is derived from it (ADR-0004 slice 2); guests find their booking again by reference and phone or email.
 - [x] `BETTER_AUTH_SECRET` is rejected at startup if it equals the `.env.example` placeholder (review M3). Done 2026-12-06, in every environment (`apps/api/src/env.ts`).
 - [ ] The edge reverse proxy **overwrites** `X-Forwarded-For` with the connecting client's address (for example nginx `proxy_set_header X-Forwarded-For $remote_addr;`), never appends to a client-supplied value (review H1). If the chosen proxy can only append, set `advanced.ipAddress.trustedProxies` to the proxy addresses instead, and test that a forged value does not get its own bucket.
 - [ ] Only the edge proxy can reach the web app, and only the web app can reach the API (private network or `127.0.0.1`). Otherwise, clients bypass the edge and choose their own `X-Forwarded-For`.

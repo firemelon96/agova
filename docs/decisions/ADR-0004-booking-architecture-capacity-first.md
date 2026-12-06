@@ -220,6 +220,9 @@ Order of work:
         public page;
       - the guest's booking link is view only: guests ask the business to cancel;
       - online booking closes when the departure starts, as for staff.
+      - private trips are not bookable online until slice 3: one unpaid request would take every
+        seat of a departure; the page shows the private price and asks guests to contact the
+        business, and staff book private trips as before.
   - [x] Part 1 (2026-12-07): `organization.slug` (3–40 lowercase letters, digits and single
         hyphens, unique, checked by the database; reserved words such as `admin` and `sign-in`
         refused by the shared schema), set by `org:create --slug` and `org:set-slug` (`--clear`
@@ -236,6 +239,24 @@ Order of work:
         /64; requests without a usable `X-Forwarded-For` share one bucket, and the key table drops
         its oldest entry when full. Part 4 must forward the guest's `X-Forwarded-For` from the
         web app's server-side reads, or they share that bucket.
+  - [x] Part 3 (2026-12-07): guest booking API at `/api/v1/public/organizations/:slug/bookings`,
+        through the same transaction and guarded seat update as staff bookings. Guest bookings
+        are `CONFIRMED`, source `ONLINE`, with no creator, at the listed price; the request is
+        strict (no source, price or override), and private trips are refused. Draft and archived services are refused as
+        unknown departures and "on request" services with a message to contact the business,
+        checked under the service's share lock. Same idempotency rules as staff bookings. The
+        booking link is `/b/<slug>/bookings/<reference>?t=<token>`: an HMAC of the organization
+        and booking ids under a key derived from `BETTER_AUTH_SECRET` (no new setting; rotating
+        that secret ends all links), so a retried booking gets the same link. The link shows the
+        guest's view only: masked phone and email, no notes, source, payments, history or staff,
+        and no price lines or reason when staff overrode the price; plus what is left to pay. A
+        wrong or missing token is the same 404 as an unknown reference. Lookup by reference and
+        phone (any formatting; last 10 digits) or email (any case) returns the link, with one
+        answer for every miss. Limits: 10 booking attempts per client per 10 minutes; 10 lookups
+        per client, and 5 misses per reference, per 15 minutes (only misses count per reference,
+        so a stranger cannot lock the guest out). Known gaps: a leaked link cannot be revoked
+        alone (only by rotating the secret; a per-booking token version would fix it); the API
+        refuses cross-site writes, so a future embedded widget needs its own design.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).

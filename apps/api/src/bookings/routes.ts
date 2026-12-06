@@ -63,7 +63,12 @@ export function bookingsRouter({ db }: { db: PrismaClient }): Router {
     handle(async (req, res) => {
       const input = parseBody(createBookingRequestSchema, req, res);
       if (!input) return;
-      const { booking, replayed } = await createBooking(db, org(res), actor(res), input);
+      const { booking, replayed } = await createBooking(
+        db,
+        org(res),
+        { kind: 'STAFF', actorId: actor(res) },
+        input,
+      );
       const body: BookingResponse = { booking };
       if (replayed) {
         // The same request again: the booking it already made, and no new seats.

@@ -30,6 +30,19 @@ describe('FixedWindowLimiter', () => {
     expect(limiter.hit('a')).toBeNull(); // forgotten, so counted afresh
   });
 
+  it('blockedFor reads without counting', () => {
+    let now = 0;
+    const limiter = new FixedWindowLimiter({ max: 2, windowMs: 10_000 }, () => now);
+    expect(limiter.blockedFor('a')).toBeNull();
+    limiter.hit('a');
+    expect(limiter.blockedFor('a')).toBeNull();
+    limiter.hit('a');
+    expect(limiter.blockedFor('a')).toBe(10);
+    expect(limiter.blockedFor('a')).toBe(10);
+    now = 10_000;
+    expect(limiter.blockedFor('a')).toBeNull();
+  });
+
   it('keeps a separate count per key', () => {
     const limiter = new FixedWindowLimiter({ max: 1, windowMs: 1000 }, () => 0);
     expect(limiter.hit('a')).toBeNull();

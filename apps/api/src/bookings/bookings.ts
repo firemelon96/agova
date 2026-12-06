@@ -12,6 +12,7 @@ import {
   bookingPriceSchema,
   type Booking,
   type BookingDetail,
+  type BookingSource,
   type BookingStatus,
   type Payment,
   type createBookingRequestSchema,
@@ -31,6 +32,23 @@ export interface BookingOrganization {
   timezone: string;
   currency: string;
 }
+
+/**
+ * Who makes a booking: staff, as themselves, or a guest on the public booking page (ADR-0004
+ * slice 2). Guests book only published services that confirm at once, never set a price, and
+ * their bookings carry no creator.
+ */
+export type BookingChannel = { kind: 'STAFF'; actorId: string } | { kind: 'GUEST' };
+
+/** A new booking: the staff request, or a guest's mapped to it (source ONLINE, no override). */
+export type NewBookingInput = Omit<z.output<typeof createBookingRequestSchema>, 'source'> & {
+  source: BookingSource;
+};
+
+export const ON_REQUEST_MESSAGE =
+  'This trip is booked on request. Please contact the business to book it.';
+export const GUEST_PRIVATE_MESSAGE =
+  'Private trips are booked with the business. Please contact them to book one.';
 
 const NOT_FOUND = 'Booking not found';
 const lineList = bookingPriceSchema.shape.lines;
@@ -350,9 +368,20 @@ async function seatRefusal(
 export async function createBooking(
   db: PrismaClient,
   organization: BookingOrganization,
-  actorId: string,
-  input: z.output<typeof createBookingRequestSchema>,
+  channel: BookingChannel,
+  input: NewBookingInput,
 ): Promise<{ booking: BookingDetail; replayed: boolean }> {
+  if (channel.kind === 'GUEST' && (input.source !== 'ONLINE' || input.priceOverride)) {
+    throw new DomainError('BAD_REQUEST', 'Guests book online, at the listed price.');
+  }
+  // One unpaid request would take every seat of a departure: private trips wait for deposits and
+  // holds in slice 3 (owner decision, 2026-12-07).
+  if (channel.kind === 'GUEST' && input.isPrivate) {
+    throw new DomainError('CONFLICT', GUEST_PRIVATE_MESSAGE);
+  }
+  if (channel.kind === 'STAFF' && input.source === 'ONLINE') {
+    throw new DomainError('BAD_REQUEST', 'Only the public booking page makes online bookings.');
+  }
   const replay = async () => {
     const existing = await db.booking.findUnique({
       where: {
@@ -409,7 +438,7 @@ export async function createBooking(
   for (let attempt = 1; ; attempt++) {
     try {
       const booking = await db.$transaction((tx) =>
-        insertBooking(tx, organization, actorId, input),
+        insertBooking(tx, organization, channel, input),
       );
       return { booking, replayed: false };
     } catch (err) {
@@ -428,9 +457,10 @@ export async function createBooking(
 async function insertBooking(
   tx: Tx,
   organization: BookingOrganization,
-  actorId: string,
-  input: z.output<typeof createBookingRequestSchema>,
+  channel: BookingChannel,
+  input: NewBookingInput,
 ): Promise<BookingDetail> {
+  const actorId = channel.kind === 'STAFF' ? channel.actorId : null;
   const departure = await tx.departure.findFirst({
     where: { id: input.departureId, organizationId: organization.id },
     select: { id: true, serviceId: true },
@@ -445,6 +475,7 @@ async function insertBooking(
     select: {
       name: true,
       status: true,
+      confirmationMode: true,
       adultPrice: true,
       childPrice: true,
       infantPrice: true,
@@ -455,7 +486,15 @@ async function insertBooking(
       },
     },
   });
-  if (service.status === 'ARCHIVED') {
+  if (channel.kind === 'GUEST') {
+    // Checked under the share lock, so a service unpublished meanwhile is refused. A draft or
+    // archived service is not on the public page: its departures do not exist for guests.
+    if (service.status !== 'PUBLISHED') throw new DomainError('NOT_FOUND', 'Departure not found');
+    // On-request bookings wait for the business's approval: slice 3 (owner decision, 2026-12-07).
+    if (service.confirmationMode !== 'INSTANT') {
+      throw new DomainError('CONFLICT', ON_REQUEST_MESSAGE);
+    }
+  } else if (service.status === 'ARCHIVED') {
     throw new DomainError('CONFLICT', 'This service is archived. Publish it again to book it.');
   }
 

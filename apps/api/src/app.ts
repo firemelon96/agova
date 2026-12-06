@@ -20,7 +20,7 @@ import { meRouter } from './routes/me';
 import { sessionRouter } from './routes/session';
 
 export interface AppDependencies {
-  env: Pick<Env, 'CORS_ALLOWED_ORIGINS' | 'BETTER_AUTH_URL'>;
+  env: Pick<Env, 'CORS_ALLOWED_ORIGINS' | 'BETTER_AUTH_URL' | 'BETTER_AUTH_SECRET'>;
   logger: Logger;
   checkDatabase: DatabaseCheck;
   auth: Auth;
@@ -88,7 +88,7 @@ export function createApp({
   app.use('/api/v1/session', sessionRouter(auth));
   app.use('/api/v1/auth/providers', authProvidersRouter(auth));
   // The public booking page (ADR-0004 slice 2): no session, rate-limited per client IP.
-  app.use('/api/v1/public', publicRouter({ db }));
+  app.use('/api/v1/public', publicRouter({ db, authSecret: env.BETTER_AUTH_SECRET }));
   app.use(
     '/api/v1/organizations',
     organizationsRouter({ auth, db, emailSender, webOrigin: env.BETTER_AUTH_URL }),

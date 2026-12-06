@@ -47,6 +47,14 @@ export class FixedWindowLimiter {
     return Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
   }
 
+  /** The seconds until `key` may hit again, or null when it may now; counts nothing. */
+  blockedFor(key: string): number | null {
+    const now = this.now();
+    const bucket = this.buckets.get(key);
+    if (!bucket || bucket.resetAt <= now || bucket.count < this.rule.max) return null;
+    return Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+  }
+
   /** Drops ended windows, at most once per window length. */
   private sweep(now: number): void {
     this.nextSweep = now + this.rule.windowMs;

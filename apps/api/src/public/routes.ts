@@ -1,32 +1,78 @@
 import type { PrismaClient } from '@agova/db';
 import {
+  bookingLookupRequestSchema,
+  bookingReferenceSchema,
+  guestBookingRequestSchema,
   publicDeparturesQuerySchema,
+  type BookingLookupResponse,
+  type GuestBookingResponse,
   type PublicCatalogResponse,
   type PublicDeparturesResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
 import { sendError } from '../errors';
-import { handle } from '../http';
+import { createBooking } from '../bookings/bookings';
+import { handle, parseBody } from '../http';
+import {
+  bookingLinkKey,
+  bookingToken,
+  findGuestBooking,
+  lookUpBooking,
+  toGuestBooking,
+} from './bookings';
 import {
   findPublicOrganization,
   getPublicCatalog,
   listPublicDepartures,
   type PublicOrganizationContext,
 } from './catalog';
-import { FixedWindowLimiter, limitByIp } from './rate-limit';
+import {
+  clientKey,
+  FixedWindowLimiter,
+  limitByIp,
+  RATE_LIMITED_MESSAGE,
+  refuseIfLimited,
+} from './rate-limit';
 
-/** Public reads per client IP (ADR-0004 slice 2). */
+/** Public reads per client (ADR-0004 slice 2). */
 export const PUBLIC_READS_PER_MINUTE = 120;
+/** Guest bookings per client per 10 minutes. */
+export const GUEST_BOOKINGS_PER_10_MINUTES = 10;
+/** Lookups per client, and per booking reference, per 15 minutes. */
+export const LOOKUPS_PER_CLIENT_PER_15_MINUTES = 10;
+export const LOOKUPS_PER_REFERENCE_PER_15_MINUTES = 5;
 
 const NOT_FOUND = 'Booking page not found';
+const BOOKING_NOT_FOUND = 'Booking not found';
+export const LOOKUP_NOT_FOUND = 'We could not find a booking with these details.';
 
 /**
  * The public booking page's API (ADR-0004 slice 2), mounted at /api/v1/public. No session: anyone
  * with the link may read. Each router has its own rate-limit state.
  */
-export function publicRouter({ db }: { db: PrismaClient }): Router {
+export function publicRouter({
+  db,
+  authSecret,
+}: {
+  db: PrismaClient;
+  /** BETTER_AUTH_SECRET: booking links are signed with a key derived from it. */
+  authSecret: string;
+}): Router {
   const router = Router();
+  const linkKey = bookingLinkKey(authSecret);
   const reads = new FixedWindowLimiter({ max: PUBLIC_READS_PER_MINUTE, windowMs: 60_000 });
+  const bookings = new FixedWindowLimiter({
+    max: GUEST_BOOKINGS_PER_10_MINUTES,
+    windowMs: 10 * 60_000,
+  });
+  const lookupsByClient = new FixedWindowLimiter({
+    max: LOOKUPS_PER_CLIENT_PER_15_MINUTES,
+    windowMs: 15 * 60_000,
+  });
+  const lookupsByReference = new FixedWindowLimiter({
+    max: LOOKUPS_PER_REFERENCE_PER_15_MINUTES,
+    windowMs: 15 * 60_000,
+  });
 
   router.use((_req, res, next) => {
     // Seats change with every booking: never let a browser or proxy keep an old answer.
@@ -69,6 +115,97 @@ export function publicRouter({ db }: { db: PrismaClient }): Router {
         organization,
         query.data,
       );
+      res.json(body);
+    }),
+  );
+
+  router.post(
+    '/organizations/:slug/bookings',
+    handle(async (req, res) => {
+      // Counted before anything else, invalid requests included.
+      if (refuseIfLimited(bookings, clientKey(req), req, res)) return;
+      const organization = await organizationOf(req, res);
+      if (!organization) return;
+      const input = parseBody(guestBookingRequestSchema, req, res);
+      if (!input) return;
+      const { booking, replayed } = await createBooking(
+        db,
+        organization,
+        { kind: 'GUEST' },
+        { ...input, source: 'ONLINE', sourceNote: '' },
+      );
+      const body: GuestBookingResponse = {
+        booking: toGuestBooking(booking, organization),
+        token: bookingToken(linkKey, organization.id, booking.id),
+      };
+      if (replayed) {
+        res.status(200).json(body);
+        return;
+      }
+      // Ids and counts only, never the guest's details.
+      req.log.info(
+        {
+          event: 'booking.created',
+          channel: 'ONLINE',
+          organizationId: organization.id,
+          bookingId: booking.id,
+          departureId: booking.departure.id,
+          seatsHeld: booking.seatsHeld,
+          isPrivate: booking.isPrivate,
+        },
+        'Guest booking created',
+      );
+      res.status(201).json(body);
+    }),
+  );
+
+  router.post(
+    '/organizations/:slug/bookings/lookup',
+    handle(async (req, res) => {
+      if (refuseIfLimited(lookupsByClient, clientKey(req), req, res)) return;
+      const organization = await organizationOf(req, res);
+      if (!organization) return;
+      const input = parseBody(bookingLookupRequestSchema, req, res);
+      if (!input) return;
+      // Per reference, only misses count: guessing a booking's contact is capped, but a stranger
+      // cannot lock its guest out by using up the limit (the right contact still gets through
+      // until the misses reach it).
+      const referenceKey = `${organization.id}:${input.reference}`;
+      const blocked = lookupsByReference.blockedFor(referenceKey);
+      if (blocked !== null) {
+        res.setHeader('Retry-After', String(blocked));
+        req.log.warn('Public request rate-limited');
+        sendError(res, 429, 'RATE_LIMITED', RATE_LIMITED_MESSAGE);
+        return;
+      }
+      const found = await lookUpBooking(db, linkKey, organization, input.reference, input.contact);
+      if (!found) {
+        lookupsByReference.hit(referenceKey);
+        sendError(res, 404, 'NOT_FOUND', LOOKUP_NOT_FOUND);
+        return;
+      }
+      const body: BookingLookupResponse = found;
+      res.json(body);
+    }),
+  );
+
+  router.get(
+    '/organizations/:slug/bookings/:reference',
+    handle(async (req, res) => {
+      const organization = await organizationOf(req, res);
+      if (!organization) return;
+      const reference = bookingReferenceSchema.safeParse(req.params['reference']);
+      const token = req.query['t'];
+      if (!reference.success || typeof token !== 'string') {
+        sendError(res, 404, 'NOT_FOUND', BOOKING_NOT_FOUND);
+        return;
+      }
+      const booking = await findGuestBooking(db, linkKey, organization, reference.data, token);
+      if (!booking) {
+        sendError(res, 404, 'NOT_FOUND', BOOKING_NOT_FOUND);
+        return;
+      }
+      const body: GuestBookingResponse = { booking, token };
       res.json(body);
     }),
   );
