@@ -6,8 +6,16 @@ export const RESET_PASSWORD_TOKEN_TTL_SECONDS = 60 * 60;
 /** Lifetime of invitation links, in seconds (ADR-0010: 72 hours, owner decision). */
 export const INVITATION_TTL_SECONDS = 72 * 60 * 60;
 
-/** The invitation email. The link sets the user's first password through the reset flow. */
-export function invitationEmail(to: string, name: string, url: string): EmailMessage {
+/**
+ * The invitation email. The link sets the user's first password through the reset flow. When
+ * Google sign-in is enabled, it also says the invitee may sign in with Google instead (ADR-0011).
+ */
+export function invitationEmail(
+  to: string,
+  name: string,
+  url: string,
+  { googleSignInURL }: { googleSignInURL?: string | undefined } = {},
+): EmailMessage {
   return {
     to,
     subject: "You're invited to AGOVA",
@@ -20,8 +28,17 @@ export function invitationEmail(to: string, name: string, url: string): EmailMes
       url,
       '',
       'The link expires in 72 hours and works only once.',
+      ...(googleSignInURL
+        ? [
+            '',
+            `If ${to} is a Google account, you can skip the password: choose "Continue with Google" on the sign-in page instead.`,
+            googleSignInURL,
+          ]
+        : []),
       '',
-      'If you were not expecting this invitation, ignore this email. No account access is possible without the link.',
+      googleSignInURL
+        ? 'If you were not expecting this invitation, ignore this email.'
+        : 'If you were not expecting this invitation, ignore this email. No account access is possible without the link.',
     ].join('\n'),
   };
 }

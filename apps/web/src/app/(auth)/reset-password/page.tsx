@@ -1,7 +1,10 @@
 import { AuthCard } from '@/components/auth-card';
+import { GoogleSignInButton } from '@/components/google-button';
 import { Notice } from '@/components/notice';
 import { TextLink } from '@/components/text-link';
 import { INVALID_LINK } from '@/lib/auth-errors';
+import { getAuthProviders } from '@/lib/auth-providers';
+import { getServerEnv } from '../../../env';
 import { ResetPasswordForm } from './reset-password-form';
 
 // next.config.ts also sends Referrer-Policy: no-referrer for this page, because its URL
@@ -33,15 +36,30 @@ export default async function ResetPasswordPage({ searchParams }: ResetPasswordP
     );
   }
 
+  // An invitee may accept with Google instead of choosing a password (ADR-0011).
+  const offerGoogle = isInvite && (await getAuthProviders(getServerEnv().API_INTERNAL_URL)).google;
+
   return (
     <AuthCard
       title={isInvite ? 'Set your password' : 'Choose a new password'}
       description={
         isInvite
-          ? 'Welcome to AGOVA. Choose a password to finish setting up your account.'
+          ? offerGoogle
+            ? 'Welcome to AGOVA. Continue with Google, or choose a password, to finish setting up your account.'
+            : 'Welcome to AGOVA. Choose a password to finish setting up your account.'
           : undefined
       }
     >
+      {offerGoogle && (
+        <>
+          <GoogleSignInButton />
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            or set a password
+            <span className="h-px flex-1 bg-border" />
+          </div>
+        </>
+      )}
       <ResetPasswordForm token={token} isInvite={isInvite} />
     </AuthCard>
   );

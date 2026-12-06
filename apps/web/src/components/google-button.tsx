@@ -4,7 +4,12 @@ import { LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
-import { GOOGLE_FAILED, postAuth } from '@/lib/auth-errors';
+import {
+  authErrorMessage,
+  GOOGLE_CONNECT_FAILED,
+  GOOGLE_FAILED,
+  postAuth,
+} from '@/lib/auth-errors';
 
 /** Google's "G" mark, as its sign-in branding guidelines require. */
 function GoogleMark() {
@@ -30,8 +35,15 @@ function GoogleMark() {
   );
 }
 
-/** Starts Google sign-in (ADR-0011): the API returns Google's URL and the browser goes there. */
-export function GoogleSignInButton() {
+interface GoogleRedirectButtonProps {
+  path: 'sign-in/social' | 'link-social';
+  body: Record<string, string>;
+  label: string;
+  failedMessage: string;
+}
+
+/** Asks the API for Google's URL and sends the browser there (ADR-0011). */
+function GoogleRedirectButton({ path, body, label, failedMessage }: GoogleRedirectButtonProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,25 +51,21 @@ export function GoogleSignInButton() {
     setPending(true);
     setError(null);
     try {
-      const res = await postAuth('sign-in/social', {
-        provider: 'google',
-        callbackURL: '/account',
-        errorCallbackURL: '/sign-in',
-      });
-      const body: unknown = res.ok ? await res.json() : null;
+      const res = await postAuth(path, { provider: 'google', ...body });
+      const json: unknown = res.ok ? await res.json() : null;
       const url =
-        typeof body === 'object' && body !== null && 'url' in body && typeof body.url === 'string'
-          ? new URL(body.url)
+        typeof json === 'object' && json !== null && 'url' in json && typeof json.url === 'string'
+          ? new URL(json.url)
           : null;
       if (url?.protocol !== 'https:') {
-        setError(GOOGLE_FAILED);
+        setError(res.ok ? failedMessage : await authErrorMessage(res));
         setPending(false);
         return;
       }
       // Keep the button disabled while the browser leaves for Google.
       window.location.assign(url.toString());
     } catch {
-      setError(GOOGLE_FAILED);
+      setError(failedMessage);
       setPending(false);
     }
   }
@@ -72,9 +80,33 @@ export function GoogleSignInButton() {
         disabled={pending}
       >
         {pending ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : <GoogleMark />}
-        Continue with Google
+        {label}
       </Button>
       {error && <Notice tone="error">{error}</Notice>}
     </div>
+  );
+}
+
+/** Signs in an existing user, or accepts an invitation, with Google. */
+export function GoogleSignInButton() {
+  return (
+    <GoogleRedirectButton
+      path="sign-in/social"
+      body={{ callbackURL: '/account', errorCallbackURL: '/sign-in' }}
+      label="Continue with Google"
+      failedMessage={GOOGLE_FAILED}
+    />
+  );
+}
+
+/** Connects Google to the signed-in user (same email only). */
+export function GoogleConnectButton() {
+  return (
+    <GoogleRedirectButton
+      path="link-social"
+      body={{ callbackURL: '/account?connected=google', errorCallbackURL: '/account' }}
+      label="Connect Google"
+      failedMessage={GOOGLE_CONNECT_FAILED}
+    />
   );
 }

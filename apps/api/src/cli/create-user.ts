@@ -43,6 +43,8 @@ async function main(): Promise<number> {
       baseURL: env.BETTER_AUTH_URL,
       trustedOrigins: [env.BETTER_AUTH_URL],
       emailSender: sender,
+      // Only so the invitation email can mention Google sign-in (ADR-0011).
+      google: env.google,
       onEmailError: () => console.error('An account email failed to send.'),
     });
     let invited: InvitedUser;

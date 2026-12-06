@@ -67,7 +67,10 @@ After setting a password, the user signs in at http://localhost:3000/sign-in. Us
 
 ### Signing in with Google (optional)
 
-Google sign-in (ADR-0011) lets an existing user whose email is verified sign in with the Google account that has the same email. It never creates accounts.
+Google sign-in (ADR-0011) lets an invited or existing user sign in with the Google account that has the same email, if Google has verified that email. Only Gmail addresses and Google Workspace accounts are trusted; for other addresses, the user signs in with a password. It never creates accounts.
+
+- An invited user can accept by choosing "Continue with Google" instead of setting a password; the invitation email and page say so. Connecting Google ends any open invitation or reset link for that user, and `--resend` then refuses.
+- On `/account`, users connect or disconnect Google. Disconnecting needs a password as well and a sign-in within the last 24 hours. A Google-only user can add a password from the same page (an emailed link, like a reset).
 
 1. In Google Cloud, create an OAuth client of type "Web application". Add the authorized redirect URI `http://localhost:3000/api/auth/callback/google` (for another origin: `<BETTER_AUTH_URL>/api/auth/callback/google`).
 2. While the consent screen is in Testing mode, add the Google accounts that may sign in as test users.

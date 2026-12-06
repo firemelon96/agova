@@ -1,18 +1,24 @@
 import { randomUUID } from 'node:crypto';
-import { createCredentialUser, inviteUser } from '@agova/auth';
+import {
+  createCredentialUser,
+  InvitationAlreadyAcceptedError,
+  inviteUser,
+  resendInvitation,
+} from '@agova/auth';
+import { meResponseSchema } from '@agova/validation';
 import request from 'supertest';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
 
-// Google sign-in (ADR-0011 slice 1) against real PostgreSQL. Only the call to Google's token
+// Google sign-in and Connected accounts (ADR-0011 slices 1 and 2) against real PostgreSQL. Only the call to Google's token
 // endpoint is faked: Better Auth reads the user from the ID token in that response.
 const db = integrationDb();
 const GOOGLE = {
   clientId: 'test-client.apps.googleusercontent.com',
   clientSecret: 'test-google-client-secret',
 };
-const { app, auth, logs } = buildTestApp({ db, google: GOOGLE });
+const { app, auth, emails, logs } = buildTestApp({ db, google: GOOGLE });
 const TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const tag = randomUUID();
 const createdEmails: string[] = [];
@@ -23,6 +29,11 @@ interface GoogleIdentity {
   email: string;
   emailVerified?: boolean;
   name?: string;
+  /**
+   * Google Workspace domain. Test addresses are on example.test, so by default the token says
+   * they are Workspace accounts, which AGOVA trusts; `null` leaves the claim out.
+   */
+  hd?: string | null;
 }
 
 /** What the faked Google token endpoint returns next, and how often it was called. */
@@ -52,6 +63,7 @@ beforeEach(() => {
       sub: identity.sub,
       email: identity.email,
       email_verified: identity.emailVerified ?? true,
+      ...(identity.hd === null ? {} : { hd: identity.hd ?? 'example.test' }),
       name: identity.name ?? 'Google User',
       iat: Math.floor(Date.now() / 1000),
       exp: Math.floor(Date.now() / 1000) + 3600,
@@ -91,12 +103,14 @@ function email(prefix: string): string {
 async function verifiedUser(prefix: string) {
   const address = email(prefix);
   const password = `Pw-${randomUUID()}`;
-  return createCredentialUser(auth, {
+  secrets.push(password);
+  const created = await createCredentialUser(auth, {
     email: address,
     name: prefix,
     password,
     emailVerified: true,
   });
+  return { ...created, password };
 }
 
 function cookieHeader(setCookie: unknown): string {
@@ -140,6 +154,77 @@ async function signInWithGoogle(who: GoogleIdentity) {
 
 function me(cookies: string) {
   return request(app).get('/api/v1/me').set('cookie', cookies);
+}
+
+/** The signed-in user's sign-in methods, as the account page sees them. */
+async function methodsOf(cookies: string) {
+  const res = await me(cookies);
+  expect(res.status).toBe(200);
+  return meResponseSchema.parse(res.body).signInMethods;
+}
+
+async function signInWithPassword(address: string, password: string): Promise<string> {
+  const res = await request(app)
+    .post('/api/auth/sign-in/email')
+    .set('origin', WEB_ORIGIN)
+    .set('x-forwarded-for', nextClientIp())
+    .send({ email: address, password });
+  expect(res.status).toBe(200);
+  return cookieHeader(res.headers['set-cookie']);
+}
+
+/** The reset or invitation link in the latest email to `to`. */
+function resetLinkTo(to: string): URL {
+  const message = [...emails.sent].reverse().find((m) => m.to === to);
+  const match = /https?:\/\/\S+\/api\/auth\/reset-password\/\S+/.exec(message?.text ?? '');
+  if (!match) throw new Error(`No reset link in an email to ${to}`);
+  const link = new URL(match[0]);
+  secrets.push(link.pathname.split('/').pop() ?? '');
+  return link;
+}
+
+/** Opens a reset or invitation link like a browser; returns where it lands. */
+async function openLink(link: URL): Promise<URL> {
+  const res = await request(app).get(`${link.pathname}${link.search}`);
+  expect(res.status).toBe(302);
+  return new URL(String(res.headers['location']), WEB_ORIGIN);
+}
+
+/** Starts connecting Google from the account page, like the web app does. */
+async function startLink(sessionCookies: string) {
+  const res = await request(app)
+    .post('/api/auth/link-social')
+    .set('origin', WEB_ORIGIN)
+    .set('cookie', sessionCookies)
+    .set('x-forwarded-for', nextClientIp())
+    .send({
+      provider: 'google',
+      callbackURL: '/account?connected=google',
+      errorCallbackURL: '/account',
+    });
+  expect(res.status).toBe(200);
+  const url = new URL((res.body as { url: string }).url);
+  const state = url.searchParams.get('state') ?? '';
+  secrets.push(state);
+  const stateCookies = cookieHeader(res.headers['set-cookie']);
+  return { url, state, cookies: [sessionCookies, stateCookies].filter(Boolean).join('; ') };
+}
+
+/** A full connect round trip as the given Google identity. */
+async function connectGoogle(sessionCookies: string, who: GoogleIdentity) {
+  identity = who;
+  const { state, cookies } = await startLink(sessionCookies);
+  const code = `4/test-${randomUUID()}`;
+  secrets.push(code);
+  return callback({ code, state }, cookies);
+}
+
+function unlink(cookies: string, accountId: string) {
+  return request(app)
+    .post('/api/auth/unlink-account')
+    .set('origin', WEB_ORIGIN)
+    .set('cookie', cookies)
+    .send({ accountId });
 }
 
 describe('starting Google sign-in', () => {
@@ -241,19 +326,25 @@ describe('Google callback', () => {
     expect(await db.account.count({ where: { userId: user.id, providerId: 'google' } })).toBe(0);
   });
 
-  it('refuses to link to an AGOVA user whose email is not verified yet', async () => {
-    const address = email('google-invited');
-    const invited = await inviteUser(
-      auth,
-      { send: () => Promise.resolve({ id: 'x' }) },
-      {
-        email: address,
-        name: 'Invited',
-      },
-    );
-    const result = await signInWithGoogle({ sub: `g-${randomUUID()}`, email: address });
+  it('refuses a non-Gmail address outside Google Workspace, even if Google verified it', async () => {
+    const user = await verifiedUser('google-consumer-address');
+    const result = await signInWithGoogle({
+      sub: `g-${randomUUID()}`,
+      email: user.email,
+      hd: null,
+    });
     expect(result.location.searchParams.get('error')).toBe('account_not_linked');
-    expect(await db.account.count({ where: { userId: invited.id, providerId: 'google' } })).toBe(0);
+    expect(await db.account.count({ where: { userId: user.id, providerId: 'google' } })).toBe(0);
+  });
+
+  it('trusts a Gmail address without a Workspace domain', async () => {
+    const address = `google-gmail-${tag}@gmail.com`;
+    createdEmails.push(address);
+    const invited = await inviteUser(auth, emails, { email: address, name: 'Gmail User' });
+    const result = await signInWithGoogle({ sub: `g-${randomUUID()}`, email: address, hd: null });
+    expect(result.location.pathname).toBe('/account');
+    const stored = await db.user.findUniqueOrThrow({ where: { id: invited.id } });
+    expect(stored.emailVerified).toBe(true);
   });
 
   it('rejects a tampered state without calling Google', async () => {
@@ -292,6 +383,293 @@ describe('Google callback', () => {
     expect(result.location.pathname).toBe('/sign-in');
     expect(result.location.searchParams.get('error')).toBe('access_denied');
     expect(tokenCalls).toBe(0);
+  });
+});
+
+describe('invited users', () => {
+  it('mentions Google in the invitation email', async () => {
+    const address = email('google-invite-email');
+    await inviteUser(auth, emails, { email: address, name: 'Invited' });
+    const message = [...emails.sent].reverse().find((m) => m.to === address);
+    expect(message?.text).toContain('"Continue with Google"');
+    expect(message?.text.split('\n')).toContain(`${WEB_ORIGIN}/sign-in`);
+  });
+
+  it('accept with Google: links, verifies the email, keeps the name, and ends the link', async () => {
+    const address = email('google-invited');
+    const invited = await inviteUser(auth, emails, { email: address, name: 'Invited' });
+    const invitation = resetLinkTo(address);
+
+    const result = await signInWithGoogle({
+      sub: `g-${randomUUID()}`,
+      email: address,
+      name: 'Name At Google',
+    });
+    expect(`${result.location.pathname}${result.location.search}`).toBe('/account');
+    expect((await methodsOf(result.cookies)).map((m) => m.provider)).toEqual(['google']);
+
+    const stored = await db.user.findUniqueOrThrow({ where: { id: invited.id } });
+    expect(stored.emailVerified).toBe(true);
+    expect(stored.name).toBe('Invited');
+
+    // The invitation can no longer set a password, and cannot be resent.
+    expect((await openLink(invitation)).searchParams.get('error')).toBe('INVALID_TOKEN');
+    expect(await db.verification.count({ where: { value: invited.id } })).toBe(0);
+    await expect(resendInvitation(auth, emails, address)).rejects.toThrow(
+      InvitationAlreadyAcceptedError,
+    );
+  });
+
+  it('refuses an invitee whose Google email is not verified, and keeps the invitation', async () => {
+    const address = email('google-invited-unverified');
+    const invited = await inviteUser(auth, emails, { email: address, name: 'Invited' });
+    const invitation = resetLinkTo(address);
+    const result = await signInWithGoogle({
+      sub: `g-${randomUUID()}`,
+      email: address,
+      emailVerified: false,
+    });
+    expect(result.location.searchParams.get('error')).toBe('account_not_linked');
+    expect(result.cookies).not.toContain('session_token');
+    const stored = await db.user.findUniqueOrThrow({ where: { id: invited.id } });
+    expect(stored.emailVerified).toBe(false);
+    expect((await openLink(invitation)).searchParams.get('token')).toBeTruthy();
+  });
+
+  // Documents the reach of requireLocalEmailVerified: false. Only the operator creates such a
+  // user, and only Google-verified ownership of the same email links.
+  it('links an unverified user who has a password, and verifies their email', async () => {
+    const address = email('google-unverified-with-password');
+    const created = await createCredentialUser(auth, {
+      email: address,
+      name: 'Unverified',
+      password: `Pw-${randomUUID()}`,
+      emailVerified: false,
+    });
+    const result = await signInWithGoogle({ sub: `g-${randomUUID()}`, email: address });
+    expect(result.location.pathname).toBe('/account');
+    const stored = await db.user.findUniqueOrThrow({ where: { id: created.id } });
+    expect(stored.emailVerified).toBe(true);
+  });
+
+  it('ends an outstanding password-reset link when Google is linked', async () => {
+    const user = await verifiedUser('google-reset-link');
+    const requested = await request(app)
+      .post('/api/auth/request-password-reset')
+      .set('origin', WEB_ORIGIN)
+      .set('x-forwarded-for', nextClientIp())
+      .send({ email: user.email, redirectTo: '/reset-password' });
+    expect(requested.status).toBe(200);
+    await vi.waitFor(() => resetLinkTo(user.email));
+    const resetLink = resetLinkTo(user.email);
+
+    await signInWithGoogle({ sub: `g-${randomUUID()}`, email: user.email });
+    expect((await openLink(resetLink)).searchParams.get('error')).toBe('INVALID_TOKEN');
+  });
+
+  it('lets a Google-only user add a password through the emailed link', async () => {
+    const address = email('google-add-password');
+    await inviteUser(auth, emails, { email: address, name: 'Google Only' });
+    const { cookies } = await signInWithGoogle({ sub: `g-${randomUUID()}`, email: address });
+
+    const requested = await request(app)
+      .post('/api/auth/request-password-reset')
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', cookies)
+      .set('x-forwarded-for', nextClientIp())
+      .send({ email: address, redirectTo: '/reset-password' });
+    expect(requested.status).toBe(200);
+    await vi.waitFor(() => resetLinkTo(address));
+    const target = await openLink(resetLinkTo(address));
+    const password = `Pw-${randomUUID()}`;
+    secrets.push(password);
+    const reset = await request(app)
+      .post('/api/auth/reset-password')
+      .set('origin', WEB_ORIGIN)
+      .set('x-forwarded-for', nextClientIp())
+      .send({ token: target.searchParams.get('token'), newPassword: password });
+    expect(reset.status).toBe(200);
+
+    const fresh = await signInWithPassword(address, password);
+    expect((await methodsOf(fresh)).map((m) => m.provider)).toEqual(['google', 'password']);
+  });
+});
+
+describe('Connected accounts', () => {
+  it('connects Google with the same email, without keeping the ID token', async () => {
+    const user = await verifiedUser('google-connect');
+    const session = await signInWithPassword(user.email, user.password);
+    expect((await methodsOf(session)).map((m) => m.provider)).toEqual(['password']);
+
+    const result = await connectGoogle(session, { sub: `g-${randomUUID()}`, email: user.email });
+    expect(`${result.location.pathname}${result.location.search}`).toBe(
+      '/account?connected=google',
+    );
+    expect((await methodsOf(session)).map((m) => m.provider)).toEqual(['google', 'password']);
+    const account = await db.account.findFirstOrThrow({
+      where: { userId: user.id, providerId: 'google' },
+    });
+    expect(account.idToken).toBeNull();
+    expect(secrets).not.toContain(account.accessToken);
+  });
+
+  it('ends an outstanding password-reset link when Google is connected', async () => {
+    const user = await verifiedUser('google-connect-reset-link');
+    const session = await signInWithPassword(user.email, user.password);
+    const requested = await request(app)
+      .post('/api/auth/request-password-reset')
+      .set('origin', WEB_ORIGIN)
+      .set('x-forwarded-for', nextClientIp())
+      .send({ email: user.email, redirectTo: '/reset-password' });
+    expect(requested.status).toBe(200);
+    await vi.waitFor(() => resetLinkTo(user.email));
+    const resetLink = resetLinkTo(user.email);
+
+    await connectGoogle(session, { sub: `g-${randomUUID()}`, email: user.email });
+    expect((await openLink(resetLink)).searchParams.get('error')).toBe('INVALID_TOKEN');
+  });
+
+  it('refuses a Google account with a different email', async () => {
+    const user = await verifiedUser('google-connect-other-email');
+    const session = await signInWithPassword(user.email, user.password);
+    const result = await connectGoogle(session, {
+      sub: `g-${randomUUID()}`,
+      email: email('someone-else'),
+    });
+    expect(result.location.pathname).toBe('/account');
+    expect(result.location.searchParams.get('error')).toBe('email_does_not_match');
+    expect(await db.account.count({ where: { userId: user.id, providerId: 'google' } })).toBe(0);
+  });
+
+  it('refuses a Google account already connected to another user', async () => {
+    const owner = await verifiedUser('google-connect-owner');
+    const sub = `g-${randomUUID()}`;
+    await signInWithGoogle({ sub, email: owner.email });
+
+    const other = await verifiedUser('google-connect-taker');
+    const session = await signInWithPassword(other.email, other.password);
+    const result = await connectGoogle(session, { sub, email: other.email });
+    expect(result.location.searchParams.get('error')).toBe(
+      'account_already_linked_to_different_user',
+    );
+    expect(await db.account.count({ where: { userId: other.id, providerId: 'google' } })).toBe(0);
+  });
+
+  it('refuses a Google email that Google has not verified', async () => {
+    const user = await verifiedUser('google-connect-unverified');
+    const session = await signInWithPassword(user.email, user.password);
+    const result = await connectGoogle(session, {
+      sub: `g-${randomUUID()}`,
+      email: user.email,
+      emailVerified: false,
+    });
+    expect(result.location.searchParams.get('error')).toBe('unable_to_link_account');
+    expect(await db.account.count({ where: { userId: user.id, providerId: 'google' } })).toBe(0);
+  });
+
+  it('refuses to connect a non-Gmail address outside Google Workspace', async () => {
+    const user = await verifiedUser('google-connect-consumer');
+    const session = await signInWithPassword(user.email, user.password);
+    const result = await connectGoogle(session, {
+      sub: `g-${randomUUID()}`,
+      email: user.email,
+      hd: null,
+    });
+    expect(result.location.searchParams.get('error')).toBe('unable_to_link_account');
+    expect(await db.account.count({ where: { userId: user.id, providerId: 'google' } })).toBe(0);
+  });
+
+  it('requires a session, a same-site request, and the redirect flow', async () => {
+    const anonymous = await request(app)
+      .post('/api/auth/link-social')
+      .set('origin', WEB_ORIGIN)
+      .send({ provider: 'google', callbackURL: '/account' });
+    expect(anonymous.status).toBe(401);
+
+    const user = await verifiedUser('google-connect-guards');
+    const session = await signInWithPassword(user.email, user.password);
+    const crossSite = await request(app)
+      .post('/api/auth/link-social')
+      .set('origin', 'https://evil.example')
+      .set('cookie', session)
+      .send({ provider: 'google', callbackURL: '/account' });
+    expect(crossSite.status).toBe(403);
+
+    const token = unsignedJwt({
+      sub: `g-${randomUUID()}`,
+      email: user.email,
+      aud: GOOGLE.clientId,
+    });
+    const idToken = await request(app)
+      .post('/api/auth/link-social')
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', session)
+      .send({ provider: 'google', idToken: { token } });
+    expect(idToken.status).toBe(404);
+    expect((idToken.body as { code?: string }).code).toBe('ID_TOKEN_NOT_SUPPORTED');
+    expect(await db.account.count({ where: { userId: user.id, providerId: 'google' } })).toBe(0);
+  });
+
+  it('disconnects Google when a password remains', async () => {
+    const user = await verifiedUser('google-disconnect');
+    const session = await signInWithPassword(user.email, user.password);
+    await connectGoogle(session, { sub: `g-${randomUUID()}`, email: user.email });
+    const google = (await methodsOf(session)).find((m) => m.provider === 'google');
+    expect(google).toBeDefined();
+    const sub = (await db.account.findFirstOrThrow({ where: { id: google?.id } })).accountId;
+
+    const viaGoogle = await signInWithGoogle({ sub, email: user.email });
+    expect((await me(viaGoogle.cookies)).status).toBe(200);
+
+    const res = await unlink(session, google?.id ?? '');
+    expect(res.status).toBe(200);
+    expect((await methodsOf(session)).map((m) => m.provider)).toEqual(['password']);
+    // Other sessions, such as one started through Google, end; this one stays.
+    expect((await me(viaGoogle.cookies)).status).toBe(401);
+  });
+
+  it('refuses to remove the last sign-in method', async () => {
+    const address = email('google-only-unlink');
+    await inviteUser(auth, emails, { email: address, name: 'Only Google' });
+    const { cookies } = await signInWithGoogle({ sub: `g-${randomUUID()}`, email: address });
+    const [only] = await methodsOf(cookies);
+
+    const res = await unlink(cookies, only?.id ?? '');
+    expect(res.status).toBe(400);
+    expect((res.body as { code?: string }).code).toBe('FAILED_TO_UNLINK_LAST_ACCOUNT');
+    expect((await methodsOf(cookies)).map((m) => m.provider)).toEqual(['google']);
+  });
+
+  it('refuses to disconnect with a session older than 24 hours', async () => {
+    const user = await verifiedUser('google-disconnect-stale');
+    const session = await signInWithPassword(user.email, user.password);
+    await connectGoogle(session, { sub: `g-${randomUUID()}`, email: user.email });
+    const google = (await methodsOf(session)).find((m) => m.provider === 'google');
+    await db.session.updateMany({
+      where: { userId: user.id },
+      data: { createdAt: new Date(Date.now() - 25 * 3_600_000) },
+    });
+
+    const res = await unlink(session, google?.id ?? '');
+    expect(res.status).toBe(403);
+    expect((res.body as { code?: string }).code).toBe('SESSION_NOT_FRESH');
+    expect(await db.account.count({ where: { userId: user.id, providerId: 'google' } })).toBe(1);
+  });
+
+  it("cannot disconnect another user's Google account", async () => {
+    const victim = await verifiedUser('google-unlink-victim');
+    const victimSession = await signInWithPassword(victim.email, victim.password);
+    await connectGoogle(victimSession, { sub: `g-${randomUUID()}`, email: victim.email });
+    const victimGoogle = (await methodsOf(victimSession)).find((m) => m.provider === 'google');
+
+    const attacker = await verifiedUser('google-unlink-attacker');
+    const session = await signInWithPassword(attacker.email, attacker.password);
+    await connectGoogle(session, { sub: `g-${randomUUID()}`, email: attacker.email });
+
+    const res = await unlink(session, victimGoogle?.id ?? '');
+    expect(res.status).toBe(400);
+    expect((res.body as { code?: string }).code).toBe('ACCOUNT_NOT_FOUND');
+    expect(await db.account.count({ where: { userId: victim.id, providerId: 'google' } })).toBe(1);
   });
 });
 

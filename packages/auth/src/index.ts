@@ -8,6 +8,8 @@ import {
   RESET_PASSWORD_TOKEN_TTL_SECONDS,
   verificationEmail,
 } from './emails';
+import { isGoogleEmailTrusted } from './providers';
+import { revokeResetLinks } from './reset-links';
 
 /** Which account email failed to send. */
 export type AuthEmailKind = 'password-reset' | 'verification';
@@ -116,6 +118,9 @@ export function createAuth({
             disableIdTokenSignIn: true,
             // Shared computers are common at front desks: always let the user pick an account.
             prompt: 'select_account',
+            // Linking relies on emailVerified, so count it only where Google is authoritative
+            // for the address: Gmail and Google Workspace (ADR-0011).
+            mapProfileToUser: (profile) => ({ emailVerified: isGoogleEmailTrusted(profile) }),
           },
         }
       : {},
@@ -128,14 +133,38 @@ export function createAuth({
         // would skip that check and could take over the account with a matching email.
         trustedProviders: [],
         allowDifferentEmails: false,
-        // An AGOVA user's email must be verified before a provider can link to it.
-        requireLocalEmailVerified: true,
+        // An invited user (email not verified yet, no password) may accept the invitation by
+        // signing in with Google; a Google-verified matching email then marks theirs verified.
+        // Safe only because nobody can sign up: the operator creates every user (ADR-0011). If
+        // password sign-up, `user.changeEmail`, or a user-creating plugin (admin, magic link,
+        // email OTP) is ever enabled, set this back to true in the same change.
+        requireLocalEmailVerified: false,
       },
     },
     databaseHooks: {
       account: {
-        create: { before: (account) => Promise.resolve(withoutIdToken(account)) },
+        create: {
+          before: (account) => Promise.resolve(withoutIdToken(account)),
+          // Connecting Google proves control of the inbox another way, so outstanding
+          // invitation and password-reset links stop working (ADR-0011).
+          after: async (account) => {
+            if (account.providerId !== 'credential') {
+              await revokeResetLinks(db, account.userId);
+            }
+          },
+        },
         update: { before: (account) => Promise.resolve(withoutIdToken(account)) },
+        delete: {
+          // Disconnecting Google ends the user's other sessions, which may have been started
+          // through that Google account (ADR-0011). The session that disconnected it stays.
+          after: async (account, context) => {
+            if (account.providerId === 'credential') return;
+            const current = context?.context.session?.session.token;
+            await db.session.deleteMany({
+              where: { userId: account.userId, ...(current ? { token: { not: current } } : {}) },
+            });
+          },
+        },
       },
     },
     // Errors that happen before Better Auth knows where to send the user (such as an invalid
@@ -182,10 +211,8 @@ export function createAuth({
 
 export type Auth = ReturnType<typeof createAuth>;
 
-/** Sign-in methods the web app may offer, from the auth configuration itself (ADR-0011). */
-export function enabledProviders(auth: Auth): { google: boolean } {
-  return { google: Boolean(auth.options.socialProviders.google) };
-}
+export { enabledProviders, isGoogleEmailTrusted, type GoogleEmailClaims } from './providers';
+export { listSignInMethods, type SignInMethod } from './sign-in-methods';
 
 export {
   createCredentialUser,

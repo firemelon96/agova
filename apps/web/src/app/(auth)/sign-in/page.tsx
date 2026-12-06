@@ -1,5 +1,5 @@
 import { AuthCard } from '@/components/auth-card';
-import { GoogleSignInButton } from '@/components/google-sign-in-button';
+import { GoogleSignInButton } from '@/components/google-button';
 import { Notice } from '@/components/notice';
 import { oauthErrorMessage } from '@/lib/auth-errors';
 import { getAuthProviders } from '@/lib/auth-providers';

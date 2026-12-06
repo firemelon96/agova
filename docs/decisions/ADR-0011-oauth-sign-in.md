@@ -137,6 +137,12 @@ Trade-offs: no way to disconnect Google.
    email. Ask your administrator for an invitation."
 3. **Linking rules:**
    - Automatic linking on sign-in stays on, for Google-verified emails only.
+   - Google's verification counts only where Google is authoritative for the address: Gmail
+     addresses and Google Workspace accounts (the `hd` claim). Other addresses are checked by
+     Google only when the Google account is created, so a recycled mailbox or a re-registered
+     domain could still carry `email_verified`. Those users sign in with a password or accept
+     through the invitation link. (Owner decision, 2026-12-06, after the slice 2 security
+     review.)
    - `trustedProviders` stays empty.
    - `requireLocalEmailVerified: false`, so an invited user can accept by signing in with
      Google. That marks their email verified.
@@ -197,8 +203,9 @@ Trade-offs: no way to disconnect Google.
 
 ### Risks
 
-- **Account takeover through linking.** Limited to Google-verified emails, with no trusted
-  providers. **If password sign-up is ever enabled, `requireLocalEmailVerified` must return
+- **Account takeover through linking.** Limited to Google-verified Gmail and Google Workspace
+  emails, with no trusted providers. A Workspace administrator of the user's domain still
+  controls that user's Google account; that is the domain's own trust boundary. **If password sign-up is ever enabled, `requireLocalEmailVerified` must return
   to `true` in the same change.**
 - **A typo in an invitation email** sends access to whoever owns that address. This is the
   same risk as the password invitation (ADR-0010). The operator must check the address.
@@ -234,9 +241,36 @@ Trade-offs: no way to disconnect Google.
       state is bound to a cookie in the starting browser, and return URLs are still checked.
     - Better Auth's own console logger prints the state value when a state is invalid or
       already used. Such a state cannot be used again. No codes or tokens are logged.
-- [ ] Slice 2: invited users accept with Google, and Connected accounts on `/account`.
-  - Tests: connect, disconnect, refusal to remove the last method, mismatched email
-    refused.
+- [x] Slice 2: invited users accept with Google, and Connected accounts on `/account`
+      (2026-12-06).
+  - Owner answers (2026-12-06):
+    - The invitation email mentions Google when it is enabled.
+    - Connecting Google ends the user's open invitation and password-reset links (an
+      `account.create.after` hook). `resendInvitation` refuses once any sign-in method exists.
+    - Disconnecting Google keeps Better Auth's 24-hour fresh-session rule.
+  - `requireLocalEmailVerified: false`; Google stays untrusted, so Google's own verification
+    is still required.
+  - `GET /api/v1/me` returns `signInMethods` (account id and `password` or `google`). The
+    account page shows Connected accounts, and "Add a password" for Google-only users (the
+    reset email flow) instead of "Change password". The invitation page offers Google.
+  - Tests: accepting an invitation with Google (email verified, name kept, link ended, resend
+    refused); a reset link ended by linking; a Google-only user adding a password; connect;
+    different email, Google account owned by another user, and unverified Google email
+    refused; `link-social` needs a session, the same site, and the redirect flow; disconnect;
+    refusal to remove the last method, with a stale session, or another user's account.
+  - Added after the security review:
+    - Disconnecting Google signs the user out of their other sessions, which may have been
+      started through that Google account (an `account.delete.after` hook).
+    - `resendInvitation` checks again after storing the new link, so a link created while the
+      user accepts with Google does not survive.
+    - Unlink errors with Better Auth's internal wording show a generic message.
+    - Only Gmail and Google Workspace accounts are trusted (decision 3), through
+      `mapProfileToUser`. Tests: a verified non-Gmail address without `hd` is refused on sign-in
+      and on connect; a Gmail address without `hd` is accepted.
+    - Tests added: an invitee with an unverified Google email is refused and keeps the
+      invitation; an unverified user who has a password is linked and verified (the reach of
+      `requireLocalEmailVerified: false`); connecting through `/link-social` also ends reset
+      links.
 - [ ] Slice 3: README setup guide and this ADR's closing notes; a manual check with the
       owner's Google client.
 - [ ] Before production: AGOVA domain verified with Google, privacy policy and homepage

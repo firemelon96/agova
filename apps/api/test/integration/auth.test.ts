@@ -77,7 +77,9 @@ describe('GET /api/v1/me', () => {
   it('returns the user with a valid session', async () => {
     const res = await request(app).get('/api/v1/me').set('cookie', sessionCookie);
     expect(res.status).toBe(200);
-    expect(meResponseSchema.parse(res.body).user.email).toBe(email);
+    const body = meResponseSchema.parse(res.body);
+    expect(body.user.email).toBe(email);
+    expect(body.signInMethods.map((m) => m.provider)).toEqual(['password']);
   });
 });
 

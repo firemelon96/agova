@@ -3,12 +3,11 @@ import type { EmailSender } from '@agova/notifications';
 import { UserAlreadyExistsError } from './create-user';
 import { INVITATION_TTL_SECONDS, invitationEmail } from './emails';
 import type { Auth } from './index';
+import { enabledProviders } from './providers';
+import { RESET_IDENTIFIER_PREFIX } from './reset-links';
 
 /** Where Better Auth sends the invitee after validating the link (the web app's reset page). */
 export const INVITATION_CALLBACK_PATH = '/reset-password?invite=1';
-
-/** Better Auth's identifier prefix for password-reset tokens (`api/routes/password` in 1.7.29). */
-const RESET_IDENTIFIER_PREFIX = 'reset-password:';
 
 export class UserNotFoundError extends Error {
   constructor() {
@@ -19,7 +18,9 @@ export class UserNotFoundError extends Error {
 
 export class InvitationAlreadyAcceptedError extends Error {
   constructor() {
-    super('This user has already set a password; they can use "Forgot your password?" instead');
+    super(
+      'This user has already accepted the invitation (password or Google); they can use "Forgot your password?" instead',
+    );
     this.name = 'InvitationAlreadyAcceptedError';
   }
 }
@@ -41,9 +42,11 @@ type AuthContext = Awaited<Auth['$context']>;
  * Better Auth's password routes on every upgrade; the invite integration tests follow the link.
  */
 async function sendInvitation(
+  auth: Auth,
   ctx: AuthContext,
   sender: EmailSender,
   user: { id: string; email: string; name: string },
+  beforeSend?: () => Promise<void>,
 ): Promise<InvitedUser> {
   const token = randomBytes(24).toString('base64url');
   const expiresAt = new Date(Date.now() + INVITATION_TTL_SECONDS * 1000);
@@ -52,10 +55,17 @@ async function sendInvitation(
     value: user.id,
     expiresAt,
   });
+  await beforeSend?.();
   const url = `${ctx.baseURL}/reset-password/${token}?callbackURL=${encodeURIComponent(
     INVITATION_CALLBACK_PATH,
   )}`;
-  await sender.send(invitationEmail(user.email, user.name, url));
+  await sender.send(
+    invitationEmail(user.email, user.name, url, {
+      googleSignInURL: enabledProviders(auth).google
+        ? new URL('/sign-in', ctx.baseURL).toString()
+        : undefined,
+    }),
+  );
   return { id: user.id, email: user.email, name: user.name, expiresAt };
 }
 
@@ -78,12 +88,12 @@ export async function inviteUser(
     { email: normalizedEmail, name: name.trim(), emailVerified: false },
     { method: 'email-password' },
   );
-  return sendInvitation(ctx, sender, user);
+  return sendInvitation(auth, ctx, sender, user);
 }
 
 /**
- * Sends a new invitation link to a user who has not set a password yet. Outstanding reset and
- * invitation links for the user stop working.
+ * Sends a new invitation link to a user who has not accepted yet: no password and no Google
+ * account. Outstanding reset and invitation links for the user stop working.
  */
 export async function resendInvitation(
   auth: Auth,
@@ -95,15 +105,30 @@ export async function resendInvitation(
     includeAccounts: true,
   });
   if (!found) throw new UserNotFoundError();
-  const credential = found.accounts.find((account) => account.providerId === 'credential');
-  if (credential?.password) throw new InvitationAlreadyAcceptedError();
+  if (hasAccepted(found.accounts)) throw new InvitationAlreadyAcceptedError();
 
+  await deleteResetLinks(ctx, found.user.id);
+  return sendInvitation(auth, ctx, sender, found.user, async () => {
+    // Accepting with Google while this ran ends the links; a link created after that must not
+    // survive (ADR-0011). Checked again after the token is stored, before the email is sent.
+    if (hasAccepted(await ctx.internalAdapter.findAccounts(found.user.id))) {
+      await deleteResetLinks(ctx, found.user.id);
+      throw new InvitationAlreadyAcceptedError();
+    }
+  });
+}
+
+/** A user has accepted once they have a password or any provider account. */
+function hasAccepted(accounts: { providerId: string; password?: string | null }[]): boolean {
+  return accounts.some((a) => a.providerId !== 'credential' || Boolean(a.password));
+}
+
+async function deleteResetLinks(ctx: AuthContext, userId: string): Promise<void> {
   await ctx.adapter.deleteMany({
     model: 'verification',
     where: [
-      { field: 'value', value: found.user.id },
+      { field: 'value', value: userId },
       { field: 'identifier', operator: 'starts_with', value: RESET_IDENTIFIER_PREFIX },
     ],
   });
-  return sendInvitation(ctx, sender, found.user);
 }

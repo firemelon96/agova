@@ -2,20 +2,44 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { GOOGLE_CONNECTED, linkErrorMessage } from '@/lib/auth-errors';
+import { getAuthProviders } from '@/lib/auth-providers';
 import { getServerEnv } from '../../env';
 import { getCurrentUser } from '../../lib/current-user';
+import { AddPasswordCard } from './add-password-card';
 import { ChangePasswordForm } from './change-password-form';
+import { ConnectedAccounts } from './connected-accounts';
 import { SignOutButton } from './sign-out-button';
 
 export const metadata = { title: 'Account · AGOVA' };
 
-export default async function AccountPage() {
+interface AccountPageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function AccountPage({ searchParams }: AccountPageProps) {
+  const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const cookieHeader = (await headers()).get('cookie');
-  const current = await getCurrentUser(getServerEnv().API_INTERNAL_URL, cookieHeader);
+  const [current, providers, { connected, error }] = await Promise.all([
+    getCurrentUser(apiBaseUrl, cookieHeader),
+    getAuthProviders(apiBaseUrl),
+    searchParams,
+  ]);
 
   if (current.state === 'signed-out') {
     redirect('/sign-in');
   }
+
+  const methods = current.state === 'signed-in' ? current.signInMethods : [];
+  const googleAccountId = methods.find((m) => m.provider === 'google')?.id ?? null;
+  const hasPassword = methods.some((m) => m.provider === 'password');
+  // Connecting Google returns here with ?connected=google or ?error=<code> (ADR-0011).
+  const notice =
+    typeof error === 'string'
+      ? { tone: 'error' as const, text: linkErrorMessage(error) }
+      : connected === 'google' && googleAccountId
+        ? { tone: 'success' as const, text: GOOGLE_CONNECTED }
+        : null;
 
   return (
     <main className="mx-auto grid w-full max-w-2xl gap-6 px-4 py-10 sm:px-6">
@@ -51,7 +75,14 @@ export default async function AccountPage() {
               <SignOutButton />
             </CardContent>
           </Card>
-          <ChangePasswordForm />
+          {(providers.google || googleAccountId) && (
+            <ConnectedAccounts
+              googleAccountId={googleAccountId}
+              hasPassword={hasPassword}
+              notice={notice}
+            />
+          )}
+          {hasPassword ? <ChangePasswordForm /> : <AddPasswordCard email={current.user.email} />}
         </>
       )}
     </main>

@@ -39,6 +39,25 @@ describe('invitationEmail', () => {
     expect(text).toContain('works only once');
     expect(text).toContain('If you were not expecting this invitation');
   });
+
+  it('does not mention Google when Google sign-in is off', () => {
+    const { text } = invitationEmail('person@example.test', 'Ana', url);
+    expect(text).not.toContain('Google');
+    expect(text).toContain('No account access is possible without the link.');
+  });
+
+  it('offers Google sign-in, with the sign-in page on its own line, when it is on', () => {
+    const signIn = 'http://localhost:3000/sign-in';
+    const { text } = invitationEmail('person@example.test', 'Ana', url, {
+      googleSignInURL: signIn,
+    });
+    expect(text).toContain('If person@example.test is a Google account');
+    expect(text).toContain('"Continue with Google"');
+    expect(text.split('\n')).toContain(signIn);
+    expect(text.split('\n')).toContain(url);
+    // With Google on, the link is no longer the only way in.
+    expect(text).not.toContain('No account access is possible without the link');
+  });
 });
 
 describe('verificationEmail', () => {

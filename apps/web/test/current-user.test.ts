@@ -18,11 +18,16 @@ describe('getCurrentUser', () => {
     expect(await getCurrentUser(BASE, null, neverCalled)).toEqual({ state: 'signed-out' });
   });
 
-  it('returns the user when the API accepts the session', async () => {
+  it('returns the user and their sign-in methods when the API accepts the session', async () => {
     const user = { id: 'u1', email: 'a@example.test', name: 'A' };
-    expect(await getCurrentUser(BASE, COOKIE, respondWith(200, { user }))).toEqual({
+    const signInMethods = [
+      { id: 'acc-g', provider: 'google' },
+      { id: 'acc-p', provider: 'password' },
+    ];
+    expect(await getCurrentUser(BASE, COOKIE, respondWith(200, { user, signInMethods }))).toEqual({
       state: 'signed-in',
       user,
+      signInMethods,
     });
   });
 
@@ -36,6 +41,11 @@ describe('getCurrentUser', () => {
   it('is unavailable on server errors, contract mismatches, and network failures', async () => {
     expect((await getCurrentUser(BASE, COOKIE, respondWith(500, {}))).state).toBe('unavailable');
     expect((await getCurrentUser(BASE, COOKIE, respondWith(200, { user: {} }))).state).toBe(
+      'unavailable',
+    );
+    const user = { id: 'u1', email: 'a@example.test', name: 'A' };
+    const unknownMethod = { user, signInMethods: [{ id: 'x', provider: 'facebook' }] };
+    expect((await getCurrentUser(BASE, COOKIE, respondWith(200, unknownMethod))).state).toBe(
       'unavailable',
     );
     const failing: typeof fetch = () => Promise.reject(new TypeError('fetch failed'));
