@@ -1,5 +1,7 @@
 import {
   authProvidersResponseSchema,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
   errorResponseSchema,
   healthResponseSchema,
   readinessResponseSchema,
@@ -145,5 +147,13 @@ describe('GET /api/v1/auth/providers', () => {
     const res = await request(app).get('/api/v1/auth/providers');
     expect(res.body).toEqual({ google: true });
     expect(JSON.stringify(res.body)).not.toContain('apps.googleusercontent.com');
+  });
+});
+
+describe('password limits', () => {
+  it('match the limits the web forms check', () => {
+    const { auth } = buildTestApp();
+    expect(auth.options.emailAndPassword.minPasswordLength).toBe(PASSWORD_MIN_LENGTH);
+    expect(auth.options.emailAndPassword.maxPasswordLength).toBe(PASSWORD_MAX_LENGTH);
   });
 });

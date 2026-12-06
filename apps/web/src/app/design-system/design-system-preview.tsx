@@ -14,7 +14,12 @@ import {
   TriangleAlert,
   User,
 } from 'lucide-react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { signInFormSchema, type SignInForm } from '@agova/validation';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useForm } from 'react-hook-form';
+import { FormField } from '@/components/form-field';
+import { Notice } from '@/components/notice';
 import { Wordmark } from '@/components/wordmark';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -102,6 +107,60 @@ const statusBadge = {
   Cancelled: 'danger',
   Paid: 'success',
 } as const;
+
+/** A live React Hook Form + Zod form. It sends nothing. */
+function ValidatedFormDemo() {
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  const form = useForm<SignInForm>({
+    resolver: zodResolver(signInFormSchema),
+    defaultValues: { email: '', password: '' },
+  });
+  return (
+    // method="post": a submit before hydration must not put values in the URL.
+    <form
+      method="post"
+      noValidate
+      onSubmit={(event) => void form.handleSubmit((values) => setSubmitted(values.email))(event)}
+      className="grid gap-4 sm:max-w-sm"
+      aria-labelledby="ds-validated-title"
+    >
+      <h3 id="ds-validated-title" className="text-sm font-medium">
+        Validated form (React Hook Form + Zod)
+      </h3>
+      <FormField
+        control={form.control}
+        name="email"
+        label="Email"
+        type="email"
+        autoComplete="off"
+        required
+      />
+      <FormField
+        control={form.control}
+        name="password"
+        label="Password"
+        type="password"
+        autoComplete="off"
+        required
+        hint="Submit empty to see the errors."
+      />
+      {submitted && <Notice tone="success">Valid. Nothing was sent ({submitted}).</Notice>}
+      <div className="flex gap-2">
+        <Button type="submit">Check</Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            form.reset();
+            setSubmitted(null);
+          }}
+        >
+          Reset
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -299,6 +358,11 @@ export function DesignSystemPreview() {
               <Label htmlFor="ds-disabled">Disabled</Label>
               <Input id="ds-disabled" disabled defaultValue="Not editable" />
             </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent>
+            <ValidatedFormDemo />
           </CardContent>
         </Card>
       </Section>

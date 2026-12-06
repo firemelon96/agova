@@ -1,20 +1,27 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import {
+  forgotPasswordFormSchema,
+  type ForgotPasswordForm as ForgotValues,
+} from '@agova/validation';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
 import { Notice } from '@/components/notice';
 import { SubmitButton } from '@/components/submit-button';
 import { authErrorMessage, postAuth } from '@/lib/auth-errors';
 
 export function ForgotPasswordForm() {
-  const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useForm<ForgotValues>({
+    resolver: zodResolver(forgotPasswordFormSchema),
+    defaultValues: { email: '' },
+  });
+  const pending = form.formState.isSubmitting;
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const email = new FormData(event.currentTarget).get('email');
-    setPending(true);
+  async function onSubmit({ email }: ForgotValues) {
     setError(null);
     try {
       // The emailed link returns the user to /reset-password (ADR-0010).
@@ -29,8 +36,6 @@ export function ForgotPasswordForm() {
       setSent(true);
     } catch {
       setError('Network error. Please try again.');
-    } finally {
-      setPending(false);
     }
   }
 
@@ -45,8 +50,21 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} aria-busy={pending} className="grid gap-4">
-      <FormField name="email" label="Email" type="email" autoComplete="email" required />
+    <form
+      method="post"
+      noValidate
+      onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
+      aria-busy={pending}
+      className="grid gap-4"
+    >
+      <FormField
+        control={form.control}
+        name="email"
+        label="Email"
+        type="email"
+        autoComplete="email"
+        required
+      />
       {error && <Notice tone="error">{error}</Notice>}
       <SubmitButton pending={pending}>Send reset link</SubmitButton>
     </form>

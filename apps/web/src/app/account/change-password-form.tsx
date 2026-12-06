@@ -1,38 +1,38 @@
 'use client';
 
+import {
+  changePasswordFormSchema,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  type ChangePasswordForm as ChangeValues,
+} from '@agova/validation';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { authErrorMessage, postAuth } from '@/lib/auth-errors';
 
-const MIN_LENGTH = 8;
-
 export function ChangePasswordForm() {
   const router = useRouter();
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
+  const form = useForm<ChangeValues>({
+    resolver: zodResolver(changePasswordFormSchema),
+    defaultValues: { currentPassword: '', newPassword: '', confirm: '' },
+  });
+  const pending = form.formState.isSubmitting;
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    const newPassword = form.get('newPassword');
-    if (newPassword !== form.get('confirm')) {
-      setError('The new passwords do not match.');
-      return;
-    }
-
-    setPending(true);
+  async function onSubmit({ currentPassword, newPassword }: ChangeValues) {
     setError(null);
     setChanged(false);
     try {
       // Better Auth issues a new session cookie for this device and ends all others.
       const res = await postAuth('change-password', {
-        currentPassword: form.get('currentPassword'),
+        currentPassword,
         newPassword,
         revokeOtherSessions: true,
       });
@@ -40,13 +40,11 @@ export function ChangePasswordForm() {
         setError(await authErrorMessage(res));
         return;
       }
-      formElement.reset();
+      form.reset();
       setChanged(true);
       router.refresh();
     } catch {
       setError('Network error. Please try again.');
-    } finally {
-      setPending(false);
     }
   }
 
@@ -60,12 +58,15 @@ export function ChangePasswordForm() {
       </CardHeader>
       <CardContent>
         <form
-          onSubmit={(e) => void onSubmit(e)}
+          method="post"
+          noValidate
+          onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
           aria-busy={pending}
           aria-labelledby="change-password"
           className="grid gap-4 sm:max-w-sm"
         >
           <FormField
+            control={form.control}
             name="currentPassword"
             label="Current password"
             type="password"
@@ -73,22 +74,22 @@ export function ChangePasswordForm() {
             required
           />
           <FormField
+            control={form.control}
             name="newPassword"
             label="New password"
             type="password"
             autoComplete="new-password"
-            minLength={MIN_LENGTH}
-            maxLength={128}
+            maxLength={PASSWORD_MAX_LENGTH}
             required
-            hint={`At least ${MIN_LENGTH} characters.`}
+            hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
           />
           <FormField
+            control={form.control}
             name="confirm"
             label="Confirm new password"
             type="password"
             autoComplete="new-password"
-            minLength={MIN_LENGTH}
-            maxLength={128}
+            maxLength={PASSWORD_MAX_LENGTH}
             required
           />
           {error && <Notice tone="error">{error}</Notice>}

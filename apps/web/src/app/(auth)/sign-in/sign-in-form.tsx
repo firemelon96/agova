@@ -1,7 +1,10 @@
 'use client';
 
+import { signInFormSchema, type SignInForm as SignInValues } from '@agova/validation';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
 import { Notice } from '@/components/notice';
 import { SubmitButton } from '@/components/submit-button';
@@ -10,23 +13,21 @@ import { authErrorMessage, postAuth } from '@/lib/auth-errors';
 
 export function SignInForm() {
   const router = useRouter();
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useForm<SignInValues>({
+    resolver: zodResolver(signInFormSchema),
+    defaultValues: { email: '', password: '' },
+  });
+  const pending = form.formState.isSubmitting;
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const payload = {
-      email: form.get('email'),
-      password: form.get('password'),
-      // Where the verification link returns an unverified user (ADR-0010).
-      callbackURL: '/sign-in?verified=1',
-    };
-
-    setPending(true);
+  async function onSubmit(values: SignInValues) {
     setError(null);
     try {
-      const res = await postAuth('sign-in/email', payload);
+      const res = await postAuth('sign-in/email', {
+        ...values,
+        // Where the verification link returns an unverified user (ADR-0010).
+        callbackURL: '/sign-in?verified=1',
+      });
       if (!res.ok) {
         setError(await authErrorMessage(res));
         return;
@@ -35,20 +36,32 @@ export function SignInForm() {
       router.refresh();
     } catch {
       setError('Network error. Please try again.');
-    } finally {
-      setPending(false);
     }
   }
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} aria-busy={pending} className="grid gap-4">
-      <FormField name="email" label="Email" type="email" autoComplete="email" required />
+    // method="post": a submit before the page is interactive must not put the password in the URL.
+    <form
+      method="post"
+      noValidate
+      onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
+      aria-busy={pending}
+      className="grid gap-4"
+    >
       <FormField
+        control={form.control}
+        name="email"
+        label="Email"
+        type="email"
+        autoComplete="email"
+        required
+      />
+      <FormField
+        control={form.control}
         name="password"
         label="Password"
         type="password"
         autoComplete="current-password"
-        minLength={8}
         required
         labelAction={
           <TextLink href="/forgot-password" className="text-xs">

@@ -1,9 +1,20 @@
-import type { ComponentProps, ReactNode } from 'react';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+'use client';
 
-interface FormFieldProps extends Omit<ComponentProps<typeof Input>, 'id' | 'name'> {
-  name: string;
+import type { ComponentProps, ReactNode } from 'react';
+import { Controller, type Control, type FieldValues, type Path } from 'react-hook-form';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+
+type InputProps = Omit<
+  ComponentProps<typeof Input>,
+  'id' | 'name' | 'value' | 'defaultValue' | 'onChange' | 'onBlur' | 'ref'
+>;
+
+interface FormFieldProps<TValues extends FieldValues> extends InputProps {
+  /** The form's `control`, from `useForm`. */
+  control: Control<TValues>;
+  /** The field in the form's Zod schema. Also the input's id and name. */
+  name: Path<TValues>;
   label: string;
   /** Shown under the input and linked to it for screen readers. */
   hint?: ReactNode;
@@ -11,21 +22,49 @@ interface FormFieldProps extends Omit<ComponentProps<typeof Input>, 'id' | 'name
   labelAction?: ReactNode;
 }
 
-/** A labelled input. The input's id and name are both `name`. */
-export function FormField({ name, label, hint, labelAction, ...inputProps }: FormFieldProps) {
-  const hintId = hint ? `${name}-hint` : undefined;
+/**
+ * A labelled text input bound to React Hook Form (docs/design-system.md, Forms). The error from
+ * the form's Zod schema appears under the input, is announced (role="alert"), and marks the input
+ * invalid for assistive technology.
+ */
+export function FormField<TValues extends FieldValues>({
+  control,
+  name,
+  label,
+  hint,
+  labelAction,
+  ...inputProps
+}: FormFieldProps<TValues>) {
   return (
-    <div className="grid gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={name}>{label}</Label>
-        {labelAction}
-      </div>
-      <Input id={name} name={name} aria-describedby={hintId} {...inputProps} />
-      {hint && (
-        <p id={hintId} className="text-xs text-muted-foreground">
-          {hint}
-        </p>
-      )}
-    </div>
+    <Controller
+      control={control}
+      name={name}
+      render={({ field, fieldState }) => {
+        const hintId = hint ? `${name}-hint` : undefined;
+        const errorId = fieldState.error ? `${name}-error` : undefined;
+        const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
+        return (
+          <Field data-invalid={fieldState.invalid} className="gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <FieldLabel htmlFor={name}>{label}</FieldLabel>
+              {labelAction}
+            </div>
+            <Input
+              {...inputProps}
+              {...field}
+              id={name}
+              aria-invalid={fieldState.invalid}
+              aria-describedby={describedBy}
+            />
+            {hint && (
+              <FieldDescription id={hintId} className="text-xs">
+                {hint}
+              </FieldDescription>
+            )}
+            <FieldError id={errorId} errors={[fieldState.error]} />
+          </Field>
+        );
+      }}
+    />
   );
 }

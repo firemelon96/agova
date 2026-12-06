@@ -138,7 +138,7 @@ lint must pass, and new text colours must meet AA in both themes.
 | ------------- | ------------------------------------------------------------------------------------------------------------- |
 | Button        | `default` (primary), `secondary` (neutral), `outline`, `ghost`, `destructive`, `link`. One primary per view.   |
 | Card          | White (light) or `#101B2D` (dark), 1px border, 12px radius, `shadow-xs`.                                      |
-| Input         | Use [`FormField`](../apps/web/src/components/form-field.tsx): label, input and linked hint. Mark errors with `aria-invalid`. |
+| Input         | Use [`FormField`](../apps/web/src/components/form-field.tsx) inside a form (see Forms below): label, input, hint and error. |
 | Badge         | Status uses `success`, `warning`, `info`, `danger`; `default` only for neutral emphasis.                      |
 | Alert         | Use [`Notice`](../apps/web/src/components/notice.tsx) for form results: errors `role="alert"`, others `role="status"`. |
 | Table         | Wrap in a card with `py-0` and an `overflow-x-auto` box; status in badges; row hover is built in.             |
@@ -148,6 +148,40 @@ lint must pass, and new text colours must meet AA in both themes.
 App-level pieces: [`AuthCard`](../apps/web/src/components/auth-card.tsx),
 [`SubmitButton`](../apps/web/src/components/submit-button.tsx),
 [`TextLink`](../apps/web/src/components/text-link.tsx), the site header and footer.
+
+## Forms
+
+Forms use [React Hook Form](https://react-hook-form.com/) with Zod, the pattern shadcn/ui
+recommends. The pieces:
+
+- **Schema:** each form's rules are a Zod schema in `packages/validation` (for example
+  [`auth-forms.ts`](../packages/validation/src/auth-forms.ts)), so the same rules and limits
+  can be shared with the API. Password limits come from `PASSWORD_MIN_LENGTH` and
+  `PASSWORD_MAX_LENGTH`, which the auth configuration uses too.
+- **Form:** `useForm({ resolver: zodResolver(schema), defaultValues })`. Give every field a
+  default (`''` for text) so inputs stay controlled.
+- **Fields:** [`FormField`](../apps/web/src/components/form-field.tsx) with `control` and a
+  `name` from the schema. It is built on shadcn's [`Field`](../apps/web/src/components/ui/field.tsx).
+- **The `<form>` element:** `method="post"`, `noValidate`, and
+  `onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}`.
+  - `method="post"`: a submit before the page is interactive would otherwise be a GET with
+    the values, passwords included, in the URL.
+  - `noValidate`: messages come from the schema, not the browser. Keep `required`,
+    `autoComplete` and `type` on inputs for assistive technology and password managers.
+- **Busy state:** use `form.formState.isSubmitting` for the submit button and `aria-busy`.
+- **Server errors** (wrong password, expired link, rate limits) go in a
+  [`Notice`](../apps/web/src/components/notice.tsx) above the submit button, not on a field.
+  The API stays the authority: the schema only gives quicker feedback.
+
+Behaviour users get:
+
+- Errors appear after the first submit, then update as the user types.
+- On a failed submit, focus moves to the first invalid field.
+- Each error is announced (`role="alert"`), the input gets `aria-invalid`, and
+  `aria-describedby` links the input to its hint and its error.
+- A mismatch between two fields (such as a password confirmation) shows on the second field.
+
+Sign-in checks only that a password is present, so the page never reveals the length rule.
 
 ## Themes
 
@@ -163,7 +197,8 @@ App-level pieces: [`AuthCard`](../apps/web/src/components/auth-card.tsx),
 
 - Text meets WCAG AA (4.5:1); focus rings and input borders meet 3:1. The token test enforces
   both.
-- Every input has a visible label. Hints are linked with `aria-describedby`.
+- Every input has a visible label. Hints and errors are linked with `aria-describedby`; errors
+  are announced and set `aria-invalid` (see Forms).
 - Focus is always visible (`focus-visible` ring); never remove outlines without a replacement.
 - Keep the visual order and the tab order the same.
 - Check new screens at 390px wide and with the keyboard alone.

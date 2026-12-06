@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@agova/db';
 import type { EmailSender } from '@agova/notifications';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@agova/validation';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import {
@@ -71,6 +72,9 @@ export function createAuth({
       // Invite-only until an email provider exists: accounts are created by an operator
       // (createCredentialUser). This also blocks Better Auth's server-side sign-up endpoint.
       disableSignUp: true,
+      // The same limits the web forms check (packages/validation), so their messages match.
+      minPasswordLength: PASSWORD_MIN_LENGTH,
+      maxPasswordLength: PASSWORD_MAX_LENGTH,
       // An unverified account cannot sign in; signing in with the correct password emails a
       // verification link (ADR-0010).
       requireEmailVerification: true,

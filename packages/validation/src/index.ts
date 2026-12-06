@@ -2,5 +2,6 @@
 // its clients. Schemas describe shape and boundary validation only; business rules belong in
 // the API and domain packages.
 export * from './auth';
+export * from './auth-forms';
 export * from './errors';
 export * from './health';
