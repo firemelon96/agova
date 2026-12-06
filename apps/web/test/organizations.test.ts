@@ -57,7 +57,13 @@ describe('getOrganization', () => {
 
   it('returns the organization and role', async () => {
     const body = {
-      organization: { id: ORG_ID, name: 'Island Tours', timezone: 'Asia/Manila', currency: 'PHP' },
+      organization: {
+        id: ORG_ID,
+        name: 'Island Tours',
+        timezone: 'Asia/Manila',
+        currency: 'PHP',
+        slug: 'island-tours',
+      },
       role: 'STAFF',
       membershipId: '019a0000-0000-7000-8000-000000000002',
       permissions: ['organization:view'],

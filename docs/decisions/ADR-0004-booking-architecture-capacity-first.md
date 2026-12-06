@@ -257,6 +257,18 @@ Order of work:
         so a stranger cannot lock the guest out). Known gaps: a leaked link cannot be revoked
         alone (only by rotating the secret; a per-booking token version would fix it); the API
         refuses cross-site writes, so a future embedded widget needs its own design.
+  - [x] Part 4 (2026-12-07): public web pages at `/b/<slug>`: the business's trips with prices,
+        fees (included or paid on the day) and the private price ("contact the business");
+        "on request" trips marked, without a booking button; a trip's departures a week at a
+        time with seats left (full ones marked); the guest form with the live total from
+        `packages/booking` and "nothing to pay now"; the booking link page (reference, status,
+        trip, party, masked contact, price, what to pay on the day, how to find it again and to
+        contact the business to change or cancel); and "Find my booking". The link page sends
+        `Referrer-Policy: no-referrer` and is not indexed; `next dev` does not print link URLs.
+        The web server forwards the guest's `X-Forwarded-For` on its reads, so the API's limits
+        count guests. Guests see no AGOVA account link. Staff see the public address on the
+        organization overview and online bookings as "Online"; the staff form does not offer
+        it. Checked in headless Chrome, desktop and mobile, with no CSP violations.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).

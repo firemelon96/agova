@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   bookingFormSchema,
   emptyBookingForm,
+  emptyGuestBookingForm,
   emptyPaymentForm,
+  guestBookingFormSchema,
   paymentFormSchema,
 } from '../src/booking-forms';
 
@@ -125,5 +127,42 @@ describe('paymentFormSchema', () => {
         paymentFormSchema.safeParse({ ...emptyPaymentForm(KEY), amount: 'abc', method: 'CASH' }),
       )['amount'],
     ).toBe('Enter an amount such as 1400 or 1,400.50.');
+  });
+});
+
+describe('guestBookingFormSchema', () => {
+  const guest = (extra: Record<string, unknown> = {}) => ({
+    ...emptyGuestBookingForm(KEY, DEPARTURE),
+    adults: '2',
+    children: '1',
+    guestName: ' Juan Dela Cruz ',
+    guestPhone: '0917 123 4567',
+    ...extra,
+  });
+
+  it('turns the form into the public booking request, with no source or price', () => {
+    expect(guestBookingFormSchema.parse(guest({ guestEmail: 'Juan@Example.test' }))).toEqual({
+      idempotencyKey: KEY,
+      departureId: DEPARTURE,
+      adults: 2,
+      children: 1,
+      infants: 0,
+      isPrivate: false,
+      guest: { name: 'Juan Dela Cruz', phone: '0917 123 4567', email: 'juan@example.test' },
+      notes: '',
+    });
+    expect(guestBookingFormSchema.parse(guest()).guest).not.toHaveProperty('email');
+  });
+
+  it('puts each error on its field, in words for the guest', () => {
+    const result = guestBookingFormSchema.safeParse(
+      guest({ adults: '0', guestName: ' ', guestPhone: 'call me', guestEmail: 'nope' }),
+    );
+    expect(errors(result)).toEqual({
+      adults: 'Add at least one adult.',
+      guestName: 'Enter your name.',
+      guestPhone: 'Use digits, spaces, +, ( ) and - only.',
+      guestEmail: 'Enter a valid email address.',
+    });
   });
 });

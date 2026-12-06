@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { buttonVariants } from '@/components/ui/button';
+import { SiteNav } from '@/components/site-nav';
 import { Wordmark } from '@/components/wordmark';
 
 export function SiteHeader() {
@@ -13,11 +13,7 @@ export function SiteHeader() {
         >
           <Wordmark />
         </Link>
-        <nav aria-label="Main">
-          <Link href="/account" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-            Account
-          </Link>
-        </nav>
+        <SiteNav />
       </div>
     </header>
   );

@@ -58,7 +58,7 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
                 <h2>Overview</h2>
               </CardTitle>
               <CardDescription>
-                Bookings will appear here in a later release.{' '}
+                <TextLink href={`/o/${current.organization.id}/bookings`}>See bookings</TextLink> ·{' '}
                 <TextLink href={`/o/${current.organization.id}/services`}>See services</TextLink>
               </CardDescription>
             </CardHeader>
@@ -82,6 +82,20 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
                   <dt className="text-xs font-medium text-muted-foreground">Currency</dt>
                   <dd data-testid="organization-currency" className="font-medium">
                     {current.organization.currency}
+                  </dd>
+                </div>
+                <div className="grid gap-1 sm:col-span-2">
+                  <dt className="text-xs font-medium text-muted-foreground">Public booking page</dt>
+                  <dd data-testid="organization-public-page" className="font-medium break-all">
+                    {current.organization.slug ? (
+                      <TextLink href={`/b/${current.organization.slug}`}>
+                        /b/{current.organization.slug}
+                      </TextLink>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        Not set up yet. Ask AGOVA to give your business its address.
+                      </span>
+                    )}
                   </dd>
                 </div>
               </dl>

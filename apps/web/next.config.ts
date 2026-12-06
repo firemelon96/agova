@@ -24,10 +24,19 @@ const nextConfig: NextConfig = {
   // Workspace packages ship TypeScript source.
   transpilePackages: ['@agova/validation', '@agova/booking'],
   // `next dev` prints each request URL. Skip the ones that can carry a single-use token: reset
-  // links (page and proxied API path), any `token` query parameter (ADR-0010), and the OAuth
-  // callback, whose query carries Google's authorization code and the state (ADR-0011).
+  // links (page and proxied API path), any `token` query parameter (ADR-0010), the OAuth
+  // callback, whose query carries Google's authorization code and the state (ADR-0011), and
+  // guest booking links (ADR-0004 slice 2).
   logging: {
-    incomingRequests: { ignore: [/\/reset-password/, /[?&]token=/, /\/api\/auth\/callback\//] },
+    incomingRequests: {
+      ignore: [
+        /\/reset-password/,
+        /[?&]token=/,
+        /\/api\/auth\/callback\//,
+        // Guest booking links and their API reads carry the link token (ADR-0004 slice 2).
+        /\/bookings\/[^/?]+\?(.*&)?t=/,
+      ],
+    },
   },
   // Security headers on every page (ADR-0009, review L3). The Content Security Policy needs a
   // fresh nonce per request, so proxy.ts sets it. /api/* is left to the API's own headers
@@ -57,6 +66,11 @@ const nextConfig: NextConfig = {
       // Listed after the general rule, so it wins.
       {
         source: '/reset-password',
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
+      // A guest's booking link carries its token (ADR-0004 slice 2): never send it on.
+      {
+        source: '/b/:slug/bookings/:reference',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       },
     ]);

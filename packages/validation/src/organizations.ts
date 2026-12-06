@@ -155,6 +155,8 @@ export const organizationResponseSchema = z.object({
     timezone: z.string(),
     /** ISO 4217 code of every amount in the organization (ADR-0004). */
     currency: z.string(),
+    /** The public booking page is /b/<slug>; null when it has none (ADR-0004 slice 2). */
+    slug: z.string().nullable(),
   }),
   role: organizationRoleSchema,
   /** The signed-in user's own membership, for leaving the organization. */

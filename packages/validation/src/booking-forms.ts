@@ -18,6 +18,7 @@ import {
   voidPaymentRequestSchema,
   type RecordPaymentRequest,
 } from './payments';
+import { guestBookingRequestSchema, type GuestBookingRequest } from './public';
 import { parseMoneyInput } from './service-forms';
 import { BOOKING_AMOUNT_MAX_MINOR, CAPACITY_MAX, multiLineText, oneLineText } from './services';
 import { PAYMENT_NOTE_MAX_LENGTH, PAYMENT_REFERENCE_MAX_LENGTH } from './payments';
@@ -146,6 +147,67 @@ export function emptyBookingForm(idempotencyKey: string, departureId = ''): Book
     override: false,
     overrideAmount: '',
     overrideReason: '',
+  };
+}
+
+/**
+ * The guest's booking form on the public page (ADR-0004 slice 2). Output: the body of
+ * POST /api/v1/public/organizations/:slug/bookings. No private trips online until slice 3.
+ */
+export const guestBookingFormSchema = z
+  .object({
+    /** Made when the form opens; the same key on a retry returns the booking already made. */
+    idempotencyKey: z.uuid(),
+    departureId: departureIdSchema,
+    adults: count(1, 'Add at least one adult.'),
+    children: count(0, 'Use zero or more.'),
+    infants: count(0, 'Use zero or more.'),
+    // Guests read "your", not "the guest's"; the shared schema checks the rest.
+    guestName: z.string().trim().min(1, 'Enter your name.').pipe(guestNameSchema),
+    guestPhone: guestPhoneSchema,
+    guestEmail: z
+      .string()
+      .trim()
+      .refine(
+        (value) => value === '' || guestEmailSchema.safeParse(value).success,
+        'Enter a valid email address.',
+      ),
+    notes: bookingNotesSchema,
+  })
+  .transform((values): GuestBookingRequest => {
+    const email = values.guestEmail.toLowerCase();
+    return {
+      idempotencyKey: values.idempotencyKey,
+      departureId: values.departureId,
+      adults: values.adults,
+      children: values.children,
+      infants: values.infants,
+      guest: {
+        name: values.guestName,
+        phone: values.guestPhone,
+        ...(email === '' ? {} : { email }),
+      },
+      notes: values.notes,
+    };
+  })
+  .pipe(guestBookingRequestSchema);
+export type GuestBookingFormValues = z.input<typeof guestBookingFormSchema>;
+export type GuestBookingFormOutput = z.output<typeof guestBookingFormSchema>;
+
+export function emptyGuestBookingForm(
+  idempotencyKey: string,
+  departureId: string,
+): GuestBookingFormValues {
+  return {
+    idempotencyKey,
+    departureId,
+    adults: '1',
+    children: '0',
+    infants: '0',
+    guestName: '',
+    guestPhone: '',
+    guestEmail: '',
+    notes: '',
   };
 }
 

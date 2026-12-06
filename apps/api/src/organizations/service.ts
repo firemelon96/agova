@@ -34,6 +34,8 @@ export interface CreatedOrganization {
   name: string;
   timezone: string;
   currency: string;
+  /** The public booking page's address (ADR-0004 slice 2), or null when it has none. */
+  slug: string | null;
 }
 
 /**
@@ -43,7 +45,7 @@ export interface CreatedOrganization {
 export async function createOrganization(
   db: PrismaClient,
   { name, timezone, currency, slug, ownerUserId }: NewOrganization,
-): Promise<CreatedOrganization & { slug: string | null }> {
+): Promise<CreatedOrganization> {
   try {
     return await db.organization.create({
       data: {
@@ -117,7 +119,9 @@ export async function findMembership(
     select: {
       id: true,
       role: true,
-      organization: { select: { id: true, name: true, timezone: true, currency: true } },
+      organization: {
+        select: { id: true, name: true, timezone: true, currency: true, slug: true },
+      },
     },
   });
 }

@@ -1,0 +1,200 @@
+'use client';
+
+import { priceBooking } from '@agova/booking';
+import {
+  emptyGuestBookingForm,
+  guestBookingFormSchema,
+  guestBookingResponseSchema,
+  type GuestBookingFormOutput,
+  type GuestBookingFormValues,
+  type PublicDeparture,
+  type PublicService,
+} from '@agova/validation';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { FormField } from '@/components/form-field';
+import { FormTextarea } from '@/components/form-textarea';
+import { Notice } from '@/components/notice';
+import { Button } from '@/components/ui/button';
+import { FieldLegend, FieldSet } from '@/components/ui/field';
+import {
+  API_GENERIC_ERROR,
+  API_NETWORK_ERROR,
+  apiErrorMessage,
+  apiRequest,
+} from '@/lib/api-client';
+import { bookingLinkPath } from '@/lib/booking-link';
+import { formatMoney } from '@/lib/services';
+
+interface GuestBookingFormProps {
+  slug: string;
+  currency: string;
+  service: PublicService;
+  departure: PublicDeparture;
+}
+
+function count(value: string | undefined): number {
+  return value !== undefined && /^\d{1,3}$/.test(value.trim()) ? Number(value) : 0;
+}
+
+/**
+ * The guest's booking form (ADR-0004 slice 2). The total is worked out as the guest types, with
+ * the API's own rules (packages/booking); the API's price is the one saved. Paid on the day.
+ */
+export function GuestBookingForm({ slug, currency, service, departure }: GuestBookingFormProps) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  // One key per booking this form makes: a retry after a lost response returns the same booking.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const form = useForm<GuestBookingFormValues, unknown, GuestBookingFormOutput>({
+    resolver: zodResolver(guestBookingFormSchema),
+    defaultValues: emptyGuestBookingForm(idempotencyKey, departure.id),
+  });
+  const pending = form.formState.isSubmitting;
+  const values = useWatch({ control: form.control });
+  const party = {
+    adults: count(values.adults),
+    children: count(values.children),
+    infants: count(values.infants),
+    isPrivate: false,
+  };
+  const quote = priceBooking(service, party);
+  const people = party.adults + party.children + party.infants;
+  const seatsWarning =
+    people > departure.seatsLeft
+      ? `Only ${departure.seatsLeft} ${departure.seatsLeft === 1 ? 'seat is' : 'seats are'} left.`
+      : null;
+
+  async function onSubmit(request: GuestBookingFormOutput) {
+    setError(null);
+    try {
+      const res = await apiRequest(
+        `/api/v1/public/organizations/${encodeURIComponent(slug)}/bookings`,
+        'POST',
+        request,
+      );
+      if (!res.ok) {
+        setError(await apiErrorMessage(res));
+        return;
+      }
+      const parsed = guestBookingResponseSchema.safeParse(await res.json());
+      if (!parsed.success) {
+        setError(API_GENERIC_ERROR);
+        return;
+      }
+      router.push(bookingLinkPath(slug, parsed.data.booking.reference, parsed.data.token));
+    } catch {
+      setError(API_NETWORK_ERROR);
+    }
+  }
+
+  return (
+    <form
+      method="post"
+      noValidate
+      onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
+      aria-busy={pending}
+      aria-label="Book this trip"
+      className="grid gap-6"
+    >
+      <FieldSet>
+        <FieldLegend variant="label">Who is coming</FieldLegend>
+        <div className="grid grid-cols-3 gap-3">
+          <FormField control={form.control} name="adults" label="Adults" inputMode="numeric" />
+          {service.childPrice !== null && (
+            <FormField
+              control={form.control}
+              name="children"
+              label="Children"
+              inputMode="numeric"
+            />
+          )}
+          {service.infantPrice !== null && (
+            <FormField control={form.control} name="infants" label="Infants" inputMode="numeric" />
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">Everyone aboard takes a seat, infants too.</p>
+      </FieldSet>
+
+      <FieldSet>
+        <FieldLegend variant="label">Your details</FieldLegend>
+        <FormField
+          control={form.control}
+          name="guestName"
+          label="Name"
+          autoComplete="name"
+          required
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            control={form.control}
+            name="guestPhone"
+            label="Mobile number"
+            type="tel"
+            autoComplete="tel"
+            required
+            hint="The business may call or message you about your trip."
+          />
+          <FormField
+            control={form.control}
+            name="guestEmail"
+            label="Email"
+            type="email"
+            autoComplete="email"
+            hint="Optional."
+          />
+        </div>
+        <FormTextarea
+          control={form.control}
+          name="notes"
+          label="Notes for the business"
+          hint="Optional, such as your hotel or dietary needs."
+          rows={3}
+        />
+      </FieldSet>
+
+      <section aria-labelledby="total-heading" className="grid gap-2 rounded-lg border p-4">
+        <h3 id="total-heading" className="text-sm font-semibold">
+          Total
+        </h3>
+        {!quote.ok ? (
+          <p className="text-sm text-destructive-text">{quote.message}</p>
+        ) : (
+          <>
+            <ul className="grid gap-1 text-sm" data-testid="price-lines">
+              {quote.price.lines.map((l, i) => (
+                <li key={i} className="flex justify-between gap-3">
+                  <span>
+                    {l.label} × {l.quantity}
+                    {l.collection === 'INCLUDED' ? ' (included)' : ''}
+                    {l.collection === 'PAY_ON_DAY' ? ' (paid on the day)' : ''}
+                  </span>
+                  <span className="tabular-nums">{formatMoney(l.amount, currency)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="flex justify-between gap-3 border-t pt-2 font-semibold">
+              <span>Total</span>
+              <span className="tabular-nums" data-testid="total">
+                {formatMoney(quote.price.totalAmount, currency)}
+              </span>
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Nothing to pay now: you pay the business on the day.
+            </p>
+          </>
+        )}
+        {seatsWarning && <p className="text-sm text-warning-text">{seatsWarning}</p>}
+      </section>
+
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="flex justify-end">
+        <Button type="submit" disabled={pending}>
+          {pending ? 'Please wait…' : 'Book now'}
+        </Button>
+      </div>
+    </form>
+  );
+}

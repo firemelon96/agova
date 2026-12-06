@@ -11,7 +11,7 @@ export class OwnerNotFoundError extends Error {
 }
 
 export interface OrganizationWithOwner {
-  organization: CreatedOrganization & { slug: string | null };
+  organization: CreatedOrganization;
   owner: { id: string; email: string };
   /** How the owner was set up: an existing account, or a new account invited by email. */
   ownerStatus: 'existing' | 'invited' | 'invitation-failed';
