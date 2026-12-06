@@ -58,7 +58,8 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
                 <h2>Overview</h2>
               </CardTitle>
               <CardDescription>
-                Bookings and services will appear here in later releases.
+                Bookings will appear here in a later release.{' '}
+                <TextLink href={`/o/${current.organization.id}/services`}>See services</TextLink>
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -75,6 +76,12 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
                   <dt className="text-xs font-medium text-muted-foreground">Timezone</dt>
                   <dd data-testid="organization-timezone" className="font-medium">
                     {current.organization.timezone}
+                  </dd>
+                </div>
+                <div className="grid gap-1">
+                  <dt className="text-xs font-medium text-muted-foreground">Currency</dt>
+                  <dd data-testid="organization-currency" className="font-medium">
+                    {current.organization.currency}
                   </dd>
                 </div>
               </dl>

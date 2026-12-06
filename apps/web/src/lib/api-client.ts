@@ -9,7 +9,7 @@ export const API_NETWORK_ERROR = 'Network error. Please try again.';
  */
 export function apiRequest(
   path: `/api/v1/${string}`,
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   body?: unknown,
 ): Promise<Response> {
   return fetch(path, {

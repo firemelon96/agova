@@ -10,9 +10,9 @@ type InputProps = Omit<
   'id' | 'name' | 'value' | 'defaultValue' | 'onChange' | 'onBlur' | 'ref'
 >;
 
-interface FormFieldProps<TValues extends FieldValues> extends InputProps {
+interface FormFieldProps<TValues extends FieldValues, TTransformed = TValues> extends InputProps {
   /** The form's `control`, from `useForm`. */
-  control: Control<TValues>;
+  control: Control<TValues, unknown, TTransformed>;
   /** The field in the form's Zod schema. Also the input's id and name. */
   name: Path<TValues>;
   label: string;
@@ -27,14 +27,14 @@ interface FormFieldProps<TValues extends FieldValues> extends InputProps {
  * the form's Zod schema appears under the input, is announced (role="alert"), and marks the input
  * invalid for assistive technology.
  */
-export function FormField<TValues extends FieldValues>({
+export function FormField<TValues extends FieldValues, TTransformed = TValues>({
   control,
   name,
   label,
   hint,
   labelAction,
   ...inputProps
-}: FormFieldProps<TValues>) {
+}: FormFieldProps<TValues, TTransformed>) {
   return (
     <Controller
       control={control}

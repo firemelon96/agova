@@ -68,14 +68,14 @@ export type FeeCollection = z.infer<typeof feeCollectionSchema>;
 
 export const serviceIdSchema = z.uuid();
 
-const serviceNameSchema = z
+export const serviceNameSchema = z
   .string()
   .trim()
   .min(1, 'Enter the service name.')
   .max(SERVICE_NAME_MAX_LENGTH, `Use at most ${SERVICE_NAME_MAX_LENGTH} characters.`)
   .refine(isOneLine, NO_LINE_BREAKS);
 
-const descriptionSchema = z
+export const serviceDescriptionSchema = z
   .string()
   .trim()
   .max(SERVICE_DESCRIPTION_MAX_LENGTH, `Use at most ${SERVICE_DESCRIPTION_MAX_LENGTH} characters.`)
@@ -86,7 +86,7 @@ const descriptionSchema = z
 
 const serviceFields = {
   name: serviceNameSchema,
-  description: descriptionSchema,
+  description: serviceDescriptionSchema,
   confirmationMode: confirmationModeSchema,
   durationMinutes: z
     .int('Enter whole minutes.')
@@ -123,13 +123,15 @@ export const updateServiceRequestSchema = z
   .refine((value) => Object.keys(value).length > 0, 'Change at least one field.');
 export type UpdateServiceRequest = z.input<typeof updateServiceRequestSchema>;
 
+export const feeNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter the fee name.')
+  .max(FEE_NAME_MAX_LENGTH, `Use at most ${FEE_NAME_MAX_LENGTH} characters.`)
+  .refine(isOneLine, NO_LINE_BREAKS);
+
 export const serviceFeeInputSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Enter the fee name.')
-    .max(FEE_NAME_MAX_LENGTH, `Use at most ${FEE_NAME_MAX_LENGTH} characters.`)
-    .refine(isOneLine, NO_LINE_BREAKS),
+  name: feeNameSchema,
   /** Per person; applies to adults and children, not infants (ADR-0004). */
   amount: moneySchema,
   collection: feeCollectionSchema,

@@ -146,6 +146,9 @@ Order of work:
   - [x] Part 1 (2026-12-06): catalog API. Organization currency (two-decimal ISO 4217 codes
         only, since amounts are hundredths), services with prices and fees, publish and archive,
         at most 200 services per organization.
+  - [x] Part 2 (2026-12-06): catalog web pages at `/o/<id>/services`: list, create, edit,
+        fees, publish and archive for owners and admins; a read-only view for staff. Amounts
+        are typed in pesos and sent as centavos.
   - [ ] When bookings reference services and departures: `ON DELETE RESTRICT` from bookings, so
         deleting a service or organization cannot erase booking history; archive instead.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings

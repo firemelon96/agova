@@ -1,0 +1,114 @@
+import {
+  serviceResponseSchema,
+  servicesResponseSchema,
+  type ConfirmationMode,
+  type FeeCollection,
+  type Service,
+  type ServiceStatus,
+} from '@agova/validation';
+import { getJson } from './organizations';
+
+export type ServicesResult =
+  | { state: 'ok'; services: Service[] }
+  | { state: 'not-found' }
+  | { state: 'signed-out' }
+  | { state: 'unavailable' };
+
+export type ServiceResult =
+  | { state: 'ok'; service: Service }
+  | { state: 'not-found' }
+  | { state: 'signed-out' }
+  | { state: 'unavailable' };
+
+function servicesUrl(apiBaseUrl: string, organizationId: string, serviceId?: string): string {
+  const base = `${apiBaseUrl}/api/v1/organizations/${encodeURIComponent(organizationId)}/services`;
+  return serviceId ? `${base}/${encodeURIComponent(serviceId)}` : base;
+}
+
+/** The organization's services (ADR-0004). Every member may read them; the API decides. */
+export async function getServices(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ServicesResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const result = await getJson(servicesUrl(apiBaseUrl, organizationId), cookieHeader, fetchImpl);
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  if (result.status === 404) return { state: 'not-found' };
+  const parsed = servicesResponseSchema.safeParse(result.body);
+  return parsed.success
+    ? { state: 'ok', services: parsed.data.services }
+    : { state: 'unavailable' };
+}
+
+/** One service. Another organization's service, or none: not-found. */
+export async function getService(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  serviceId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ServiceResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const result = await getJson(
+    servicesUrl(apiBaseUrl, organizationId, serviceId),
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  if (result.status === 404) return { state: 'not-found' };
+  const parsed = serviceResponseSchema.safeParse(result.body);
+  return parsed.success ? { state: 'ok', service: parsed.data.service } : { state: 'unavailable' };
+}
+
+/**
+ * An amount in minor units, for display: 140050 PHP is "₱1,400.50". A currency code this runtime
+ * does not know is shown as plain text ("ABC 1,400.50") instead of failing the page.
+ */
+export function formatMoney(minor: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat('en-PH', { style: 'currency', currency }).format(minor / 100);
+  } catch {
+    const amount = new Intl.NumberFormat('en-PH', { minimumFractionDigits: 2 }).format(minor / 100);
+    return `${currency} ${amount}`;
+  }
+}
+
+/** 510 minutes is "8 h 30 min"; 2 880 minutes is "48 h". */
+export function formatDuration(minutes: number): string {
+  const hours = Math.trunc(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+const STATUS_LABELS: Record<ServiceStatus, string> = {
+  DRAFT: 'Draft',
+  PUBLISHED: 'Published',
+  ARCHIVED: 'Archived',
+};
+
+export function serviceStatusLabel(status: ServiceStatus): string {
+  return STATUS_LABELS[status];
+}
+
+const CONFIRMATION_LABELS: Record<ConfirmationMode, string> = {
+  INSTANT: 'Instant',
+  ON_REQUEST: 'On request',
+};
+
+export function confirmationModeLabel(mode: ConfirmationMode): string {
+  return CONFIRMATION_LABELS[mode];
+}
+
+const FEE_COLLECTION_LABELS: Record<FeeCollection, string> = {
+  INCLUDED: 'Included in the price',
+  PAY_ON_DAY: 'Paid on the day',
+};
+
+export function feeCollectionLabel(collection: FeeCollection): string {
+  return FEE_COLLECTION_LABELS[collection];
+}

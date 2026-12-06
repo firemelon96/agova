@@ -39,7 +39,11 @@ export function confirmsOrganizationName(typed: string, organizationName: string
   return typed.trim() === organizationName.trim();
 }
 
-async function getJson(
+/**
+ * GETs JSON from the API with the browser's cookie. Null when the API cannot be reached; the body
+ * only for 2xx answers.
+ */
+export async function getJson(
   url: string,
   cookieHeader: string,
   fetchImpl: typeof fetch,
