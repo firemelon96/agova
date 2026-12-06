@@ -12,6 +12,7 @@ import type { Env } from './env';
 import { errorHandler, notFoundHandler } from './errors';
 import { organizationsRouter } from './organizations/routes';
 import { requireTrustedOrigin } from './origin-check';
+import { publicRouter } from './public/routes';
 import { requestLogSerializers } from './redact';
 import { authProvidersRouter } from './routes/auth-providers';
 import { healthRouter, type DatabaseCheck } from './routes/health';
@@ -86,6 +87,8 @@ export function createApp({
   app.use('/api/v1/me', meRouter(auth));
   app.use('/api/v1/session', sessionRouter(auth));
   app.use('/api/v1/auth/providers', authProvidersRouter(auth));
+  // The public booking page (ADR-0004 slice 2): no session, rate-limited per client IP.
+  app.use('/api/v1/public', publicRouter({ db }));
   app.use(
     '/api/v1/organizations',
     organizationsRouter({ auth, db, emailSender, webOrigin: env.BETTER_AUTH_URL }),

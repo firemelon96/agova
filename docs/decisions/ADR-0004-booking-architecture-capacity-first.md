@@ -225,6 +225,17 @@ Order of work:
         refused by the shared schema), set by `org:create --slug` and `org:set-slug` (`--clear`
         removes the page). A taken address is refused before anyone is invited. A new booking
         source, `ONLINE`, which staff cannot choose.
+  - [x] Part 2 (2026-12-07): public read API at `/api/v1/public/organizations/:slug`, without a
+        session: the business (name, timezone, currency) and its published services with prices
+        and fees, "on request" ones marked; and `/departures` by local date (at most 31 days):
+        scheduled, not started, not held by a private group, of published services, with seats
+        left (full ones listed) and whether a private trip is still possible. The capacity is not
+        sent, so seats sold cannot be worked out. Drafts, archived services and other
+        organizations never show; an unknown or removed address is 404. Answers are `no-store`.
+        120 reads a minute per client (in-memory, single instance): an IPv4 address or an IPv6
+        /64; requests without a usable `X-Forwarded-For` share one bucket, and the key table drops
+        its oldest entry when full. Part 4 must forward the guest's `X-Forwarded-For` from the
+        web app's server-side reads, or they share that bucket.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).

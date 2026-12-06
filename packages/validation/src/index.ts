@@ -13,3 +13,4 @@ export * from './departure-forms';
 export * from './bookings';
 export * from './payments';
 export * from './booking-forms';
+export * from './public';
