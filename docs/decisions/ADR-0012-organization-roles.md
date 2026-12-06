@@ -53,6 +53,25 @@ The product owner chose the recommended answers for all six PD-010 questions (20
 
 The API enforces every rule on the server (SAD §10.2). The UI only hides what a role cannot do.
 
+### Implementation (owner decision, 2026-12-06)
+
+Organizations and memberships are AGOVA's own Prisma models and `/api/v1` routes, not Better
+Auth's organization plugin. The plugin's defaults (several owners, users creating their own
+organizations) contradict the decisions above, its routes would sit under `/api/auth` outside
+the Zod contract and the `/api/v1` Origin check, and it has its own invitation system next to
+ADR-0010's. Better Auth stays responsible for identity only.
+
+- The current organization is in the address (`/o/<organization id>`), not in the session. The
+  API checks membership on every request.
+- A request for an organization the user does not belong to gets 404, the same as an unknown
+  one.
+- The database allows at most one `OWNER` per organization (partial unique index
+  `membership_one_owner`, Prisma's `partialIndexes` preview feature).
+- Role permissions live in one file, `apps/api/src/organizations/permissions.ts`.
+- Every route under `/api/v1/organizations/:organizationId` passes the membership check, mounted
+  once on the router. Handlers scope queries by the loaded membership's organization id, never by
+  `req.params` or the request body, and look up child records by id and organization id.
+
 ## Consequences
 
 ### Positive
@@ -72,9 +91,17 @@ The API enforces every rule on the server (SAD §10.2). The UI only hides what a
 
 ## Follow-up actions
 
-- [ ] Plan the organizations and memberships slice: schema, operator command, invitations,
-      organization switching, cross-tenant denial tests (SAD §13.3).
-- [ ] Before the first `/api/v1` write route: the Origin check (ADR-0009, review M4).
+- [x] Step 1 (2026-12-06): schema and migration, `org:create` operator command, read-only
+      organization API, `/account` list, `/o/<id>` page with an organization switcher,
+      cross-tenant denial tests (SAD §13.3).
+- [x] Before the first `/api/v1` write route: the Origin check (ADR-0009, review M4).
+- [ ] Step 2: managing members (add, change role, remove, leave). Decide first whether an
+      existing AGOVA user is added at once or must accept.
+- [ ] Step 3: transferring ownership (owner only, recent sign-in, one transaction). The
+      one-owner index cannot be deferred, so demote the old owner before promoting the new one;
+      the service refuses removing or demoting the owner any other way.
+- [ ] When account deletion is built: a member's account cannot be deleted while memberships
+      exist (`ON DELETE RESTRICT`); handle it explicitly instead of failing with a 500.
 
 ## References
 

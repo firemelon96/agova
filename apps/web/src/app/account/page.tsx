@@ -4,11 +4,13 @@ import { Notice } from '@/components/notice';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { GOOGLE_CONNECTED, linkErrorMessage } from '@/lib/auth-errors';
 import { getAuthProviders } from '@/lib/auth-providers';
+import { getOrganizations } from '@/lib/organizations';
 import { getServerEnv } from '../../env';
 import { getCurrentUser } from '../../lib/current-user';
 import { AddPasswordCard } from './add-password-card';
 import { ChangePasswordForm } from './change-password-form';
 import { ConnectedAccounts } from './connected-accounts';
+import { OrganizationsCard } from './organizations-card';
 import { SignOutButton } from './sign-out-button';
 
 export const metadata = { title: 'Account · AGOVA' };
@@ -22,9 +24,10 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
   // needs the server environment.
   const cookieHeader = (await headers()).get('cookie');
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
-  const [current, providers, { connected, error }] = await Promise.all([
+  const [current, providers, organizations, { connected, error }] = await Promise.all([
     getCurrentUser(apiBaseUrl, cookieHeader),
     getAuthProviders(apiBaseUrl),
+    getOrganizations(apiBaseUrl, cookieHeader),
     searchParams,
   ]);
 
@@ -77,6 +80,9 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
               <SignOutButton />
             </CardContent>
           </Card>
+          <OrganizationsCard
+            organizations={organizations.state === 'ok' ? organizations.organizations : null}
+          />
           {(providers.google || googleAccountId) && (
             <ConnectedAccounts
               googleAccountId={googleAccountId}

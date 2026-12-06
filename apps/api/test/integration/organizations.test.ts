@@ -1,0 +1,287 @@
+import { randomUUID } from 'node:crypto';
+import { createCredentialUser } from '@agova/auth';
+import { EmailSendError } from '@agova/notifications';
+import {
+  errorResponseSchema,
+  organizationResponseSchema,
+  organizationsResponseSchema,
+} from '@agova/validation';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  createOrganizationWithOwner,
+  OwnerNotFoundError,
+} from '../../src/organizations/create-with-owner';
+import { createOrganization } from '../../src/organizations/service';
+import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
+import { integrationDb } from './db';
+
+// Organizations and memberships (ADR-0012) against real PostgreSQL. Two organizations and three
+// users with different memberships (testing rules: tenant isolation):
+//   Alice: OWNER of A.   Bob: ADMIN of A and STAFF of B.   Carol: OWNER of B.
+const db = integrationDb();
+const { app, auth, emails } = buildTestApp({ db });
+const tag = randomUUID();
+const password = `Pw-${randomUUID()}`;
+const userEmails: string[] = [];
+const orgIds: string[] = [];
+
+function newEmail(prefix: string): string {
+  const email = `${prefix}-${tag}@example.test`;
+  userEmails.push(email);
+  return email;
+}
+
+interface Person {
+  id: string;
+  cookie: string;
+}
+
+async function person(prefix: string): Promise<Person> {
+  const email = newEmail(prefix);
+  const { id } = await createCredentialUser(auth, {
+    email,
+    password,
+    name: prefix,
+    emailVerified: true,
+  });
+  const res = await request(app)
+    .post('/api/auth/sign-in/email')
+    .set('x-forwarded-for', nextClientIp())
+    .set('origin', WEB_ORIGIN)
+    .send({ email, password });
+  expect(res.status).toBe(200);
+  const setCookie = res.headers['set-cookie'] as unknown as string[];
+  const cookie = setCookie.find((h) => h.startsWith('better-auth.session_token='));
+  if (!cookie) throw new Error('No session cookie');
+  return { id, cookie: cookie.split(';')[0] ?? '' };
+}
+
+let alice: Person;
+let bob: Person;
+let carol: Person;
+let orgA: string;
+let orgB: string;
+
+beforeAll(async () => {
+  [alice, bob, carol] = [await person('alice'), await person('bob'), await person('carol')];
+  orgA = (
+    await createOrganization(db, {
+      name: `A ${tag}`,
+      timezone: 'Asia/Manila',
+      ownerUserId: alice.id,
+    })
+  ).id;
+  orgB = (
+    await createOrganization(db, { name: `B ${tag}`, timezone: 'UTC', ownerUserId: carol.id })
+  ).id;
+  orgIds.push(orgA, orgB);
+  await db.membership.createMany({
+    data: [
+      { organizationId: orgA, userId: bob.id, role: 'ADMIN' },
+      { organizationId: orgB, userId: bob.id, role: 'STAFF' },
+    ],
+  });
+});
+
+afterAll(async () => {
+  // Memberships go with their organizations (cascade); then the users can be deleted.
+  await db.organization.deleteMany({ where: { id: { in: orgIds } } });
+  await db.user.deleteMany({ where: { email: { in: userEmails } } });
+  await db.$disconnect();
+});
+
+function list(who: Person) {
+  return request(app).get('/api/v1/organizations').set('cookie', who.cookie);
+}
+
+function detail(who: Person, id: string) {
+  return request(app).get(`/api/v1/organizations/${id}`).set('cookie', who.cookie);
+}
+
+describe('GET /api/v1/organizations', () => {
+  it('lists only the signed-in user’s organizations, with their role', async () => {
+    const forAlice = organizationsResponseSchema.parse((await list(alice)).body);
+    expect(forAlice.organizations).toEqual([{ id: orgA, name: `A ${tag}`, role: 'OWNER' }]);
+
+    const forBob = organizationsResponseSchema.parse((await list(bob)).body);
+    expect(forBob.organizations).toEqual([
+      { id: orgA, name: `A ${tag}`, role: 'ADMIN' },
+      { id: orgB, name: `B ${tag}`, role: 'STAFF' },
+    ]);
+
+    const forCarol = organizationsResponseSchema.parse((await list(carol)).body);
+    expect(forCarol.organizations).toEqual([{ id: orgB, name: `B ${tag}`, role: 'OWNER' }]);
+  });
+
+  it('requires a session', async () => {
+    const res = await request(app).get('/api/v1/organizations');
+    expect(res.status).toBe(401);
+    expect(errorResponseSchema.parse(res.body).error.code).toBe('UNAUTHENTICATED');
+  });
+});
+
+describe('GET /api/v1/organizations/:organizationId', () => {
+  it('returns the organization and the member’s role', async () => {
+    const res = await detail(bob, orgB);
+    expect(res.status).toBe(200);
+    expect(organizationResponseSchema.parse(res.body)).toEqual({
+      organization: { id: orgB, name: `B ${tag}`, timezone: 'UTC' },
+      role: 'STAFF',
+    });
+    expect(organizationResponseSchema.parse((await detail(alice, orgA)).body).role).toBe('OWNER');
+  });
+
+  it('answers 404 for another organization, the same as for an unknown one', async () => {
+    const other = await detail(carol, orgA);
+    const unknown = await detail(carol, randomUUID());
+    const malformed = await detail(carol, 'not-a-uuid');
+    for (const res of [other, unknown, malformed]) {
+      expect(res.status).toBe(404);
+      expect(errorResponseSchema.parse(res.body).error.code).toBe('NOT_FOUND');
+    }
+    expect(errorResponseSchema.parse(other.body).error.message).toBe(
+      errorResponseSchema.parse(unknown.body).error.message,
+    );
+    expect((await detail(alice, orgB)).status).toBe(404);
+  });
+
+  it('ignores an organization id smuggled in the query string', async () => {
+    const res = await request(app)
+      .get(`/api/v1/organizations/${orgA}?organizationId=${orgB}`)
+      .set('cookie', carol.cookie);
+    expect(res.status).toBe(404);
+  });
+
+  it('checks membership for every path under an organization, even unknown ones', async () => {
+    const outsider = await request(app)
+      .post(`/api/v1/organizations/${orgA}/members`)
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', carol.cookie);
+    expect(outsider.status).toBe(404);
+    expect(errorResponseSchema.parse(outsider.body).error.message).toBe('Organization not found');
+
+    // A member gets past the membership check and reaches routing (no such route yet).
+    const member = await request(app)
+      .get(`/api/v1/organizations/${orgA}/members`)
+      .set('cookie', alice.cookie);
+    expect(member.status).toBe(404);
+    expect(errorResponseSchema.parse(member.body).error.message).toBe('Route not found');
+  });
+
+  it('requires a session', async () => {
+    expect((await request(app).get(`/api/v1/organizations/${orgA}`)).status).toBe(401);
+  });
+});
+
+describe('database rules', () => {
+  it('refuses a second owner in the same organization', async () => {
+    await expect(
+      db.membership.update({
+        where: { organizationId_userId: { organizationId: orgA, userId: bob.id } },
+        data: { role: 'OWNER' },
+      }),
+    ).rejects.toMatchObject({ code: 'P2002' });
+  });
+
+  it('refuses a second membership for the same user', async () => {
+    await expect(
+      db.membership.create({ data: { organizationId: orgA, userId: bob.id, role: 'STAFF' } }),
+    ).rejects.toMatchObject({ code: 'P2002' });
+  });
+
+  it('refuses to delete a user who still belongs to an organization', async () => {
+    await expect(db.user.delete({ where: { id: carol.id } })).rejects.toThrow();
+    expect(await db.user.count({ where: { id: carol.id } })).toBe(1);
+  });
+
+  it('refuses an empty organization name', async () => {
+    await expect(
+      db.organization.create({ data: { name: '   ', timezone: 'UTC' } }),
+    ).rejects.toThrow();
+  });
+
+  it('removes memberships with their organization', async () => {
+    const { id } = await createOrganization(db, {
+      name: `Gone ${tag}`,
+      timezone: 'UTC',
+      ownerUserId: alice.id,
+    });
+    await db.organization.delete({ where: { id } });
+    expect(await db.membership.count({ where: { organizationId: id } })).toBe(0);
+  });
+});
+
+describe('createOrganizationWithOwner (org:create)', () => {
+  const sender = emails;
+
+  it('makes an existing user the owner without sending email', async () => {
+    const before = emails.sent.length;
+    const result = await createOrganizationWithOwner(
+      { db, auth, sender },
+      {
+        name: `Existing ${tag}`,
+        timezone: 'Asia/Manila',
+        ownerEmail: userEmails[0]!.toUpperCase(),
+      },
+    );
+    orgIds.push(result.organization.id);
+    expect(result.ownerStatus).toBe('existing');
+    expect(result.owner.id).toBe(alice.id);
+    expect(emails.sent.length).toBe(before);
+    const membership = await db.membership.findUniqueOrThrow({
+      where: {
+        organizationId_userId: { organizationId: result.organization.id, userId: alice.id },
+      },
+    });
+    expect(membership.role).toBe('OWNER');
+  });
+
+  it('invites a new owner by email and makes them the owner', async () => {
+    const email = newEmail('new-owner');
+    const result = await createOrganizationWithOwner(
+      { db, auth, sender },
+      { name: `Invited ${tag}`, timezone: 'UTC', ownerEmail: email, ownerName: 'New Owner' },
+    );
+    orgIds.push(result.organization.id);
+    expect(result.ownerStatus).toBe('invited');
+    expect(result.invitationExpiresAt).toBeInstanceOf(Date);
+    expect(emails.sent.at(-1)?.to).toBe(email);
+    expect(emails.sent.at(-1)?.subject).toBe("You're invited to AGOVA");
+    const owner = await db.membership.findFirstOrThrow({
+      where: { organizationId: result.organization.id },
+      select: { role: true, user: { select: { email: true } } },
+    });
+    expect(owner).toEqual({ role: 'OWNER', user: { email } });
+  });
+
+  it('refuses an unknown owner without --owner-name and creates nothing', async () => {
+    const email = newEmail('nobody');
+    await expect(
+      createOrganizationWithOwner(
+        { db, auth, sender },
+        { name: `Nobody ${tag}`, timezone: 'UTC', ownerEmail: email },
+      ),
+    ).rejects.toBeInstanceOf(OwnerNotFoundError);
+    expect(await db.organization.count({ where: { name: `Nobody ${tag}` } })).toBe(0);
+    expect(await db.user.count({ where: { email } })).toBe(0);
+  });
+
+  it('still creates the organization when the invitation email fails', async () => {
+    const email = newEmail('mail-fails');
+    const failing = {
+      send: () => Promise.reject(new EmailSendError('Email provider rejected the message', 500)),
+    };
+    const result = await createOrganizationWithOwner(
+      { db, auth, sender: failing },
+      { name: `Failed mail ${tag}`, timezone: 'UTC', ownerEmail: email, ownerName: 'Owner' },
+    );
+    orgIds.push(result.organization.id);
+    expect(result.ownerStatus).toBe('invitation-failed');
+    expect(
+      await db.membership.count({
+        where: { organizationId: result.organization.id, role: 'OWNER' },
+      }),
+    ).toBe(1);
+  });
+});

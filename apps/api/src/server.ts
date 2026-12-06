@@ -37,6 +37,7 @@ const app = createApp({
   env,
   logger,
   auth,
+  db,
   checkDatabase: async () => {
     await db.$queryRaw`SELECT 1`;
   },

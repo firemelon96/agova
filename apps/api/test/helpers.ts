@@ -63,6 +63,7 @@ export function buildTestApp({
     env: { CORS_ALLOWED_ORIGINS: [WEB_ORIGIN], BETTER_AUTH_URL: WEB_ORIGIN },
     logger: createLogger({ LOG_LEVEL: 'info' }, destination),
     auth,
+    db,
     checkDatabase: checkDatabase ?? (() => Promise.resolve()),
   });
   return { app, auth, emails, emailErrors, logs: () => lines.join('') };

@@ -8,8 +8,10 @@
 // the @db.Timestamptz(3) annotations.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  // For the "one owner per organization" index on Membership (ADR-0012).
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -17,15 +19,16 @@ datasource db {
 }
 
 model User {
-  id            String    @id
+  id            String       @id
   name          String
   email         String
-  emailVerified Boolean   @default(false)
+  emailVerified Boolean      @default(false)
   image         String?
-  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
   sessions      Session[]
   accounts      Account[]
+  memberships   Membership[]
 
   @@unique([email])
   @@map("user")
@@ -77,4 +80,46 @@ model Verification {
 
   @@index([identifier])
   @@map("verification")
+}
+
+// Organizations and memberships (ADR-0002, ADR-0012). Every tenant-owned record links to an
+// organization; the API derives access from the signed-in user's membership.
+
+/// Membership roles (ADR-0012). Permissions live in apps/api/src/organizations/permissions.ts.
+enum OrganizationRole {
+  OWNER
+  ADMIN
+  STAFF
+
+  @@map("organization_role")
+}
+
+model Organization {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  name        String
+  /// IANA timezone for local scheduling and display (CLAUDE.md rule 9).
+  timezone    String
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
+  memberships Membership[]
+
+  @@map("organization")
+}
+
+model Membership {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  organizationId String           @db.Uuid
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  // A user who still belongs to an organization cannot be deleted.
+  user           User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role           OrganizationRole
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, userId])
+  // Exactly one owner per organization (ADR-0012): the database refuses a second one.
+  @@unique([organizationId], map: "membership_one_owner", where: { role: "OWNER" })
+  @@index([userId])
+  @@map("membership")
 }

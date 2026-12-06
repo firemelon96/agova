@@ -12,7 +12,8 @@
     "test": "vitest run test/unit",
     "test:integration": "vitest run test/integration",
     "user:create": "tsx --env-file-if-exists=../../.env src/cli/create-user.ts",
-    "email:test": "tsx --env-file-if-exists=../../.env src/cli/email-test.ts"
+    "email:test": "tsx --env-file-if-exists=../../.env src/cli/email-test.ts",
+    "org:create": "tsx --env-file-if-exists=../../.env src/cli/org-create.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

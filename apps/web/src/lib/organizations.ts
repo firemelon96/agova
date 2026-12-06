@@ -1,0 +1,86 @@
+import {
+  organizationResponseSchema,
+  organizationsResponseSchema,
+  type OrganizationResponse,
+  type OrganizationRole,
+  type OrganizationSummary,
+} from '@agova/validation';
+
+const TIMEOUT_MS = 3000;
+
+export type OrganizationsResult =
+  | { state: 'ok'; organizations: OrganizationSummary[] }
+  | { state: 'signed-out' }
+  | { state: 'unavailable' };
+
+export type OrganizationResult =
+  | ({ state: 'ok' } & OrganizationResponse)
+  | { state: 'not-found' }
+  | { state: 'signed-out' }
+  | { state: 'unavailable' };
+
+const ROLE_LABELS: Record<OrganizationRole, string> = {
+  OWNER: 'Owner',
+  ADMIN: 'Admin',
+  STAFF: 'Staff',
+};
+
+export function roleLabel(role: OrganizationRole): string {
+  return ROLE_LABELS[role];
+}
+
+async function getJson(
+  url: string,
+  cookieHeader: string,
+  fetchImpl: typeof fetch,
+): Promise<{ status: number; body: unknown } | null> {
+  try {
+    const response = await fetchImpl(url, {
+      headers: { cookie: cookieHeader },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return { status: response.status, body: response.ok ? await response.json() : null };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The signed-in user's organizations, by forwarding the browser's cookie to the API. The API
+ * decides membership (ADR-0012); the web app only displays the answer.
+ */
+export async function getOrganizations(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  fetchImpl: typeof fetch = fetch,
+): Promise<OrganizationsResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const result = await getJson(`${apiBaseUrl}/api/v1/organizations`, cookieHeader, fetchImpl);
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  const parsed = organizationsResponseSchema.safeParse(result.body);
+  return parsed.success
+    ? { state: 'ok', organizations: parsed.data.organizations }
+    : { state: 'unavailable' };
+}
+
+/** One organization and the user's role in it. Not a member, or no such organization: not-found. */
+export async function getOrganization(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<OrganizationResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const result = await getJson(
+    `${apiBaseUrl}/api/v1/organizations/${encodeURIComponent(organizationId)}`,
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  if (result.status === 404) return { state: 'not-found' };
+  const parsed = organizationResponseSchema.safeParse(result.body);
+  return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
+}

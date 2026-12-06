@@ -9,6 +9,7 @@ export default defineConfig({
     server: 'src/server.ts',
     'create-user': 'src/cli/create-user.ts',
     'email-test': 'src/cli/email-test.ts',
+    'org-create': 'src/cli/org-create.ts',
   },
   format: ['esm'],
   platform: 'node',

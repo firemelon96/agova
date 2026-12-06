@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Auth } from '@agova/auth';
+import type { PrismaClient } from '@agova/db';
 import { toNodeHandler } from 'better-auth/node';
 import cors from 'cors';
 import express, { type Express } from 'express';
@@ -8,6 +9,7 @@ import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { Env } from './env';
 import { errorHandler, notFoundHandler } from './errors';
+import { organizationsRouter } from './organizations/routes';
 import { requireTrustedOrigin } from './origin-check';
 import { requestLogSerializers } from './redact';
 import { authProvidersRouter } from './routes/auth-providers';
@@ -19,12 +21,13 @@ export interface AppDependencies {
   logger: Logger;
   checkDatabase: DatabaseCheck;
   auth: Auth;
+  db: PrismaClient;
 }
 
 // Accept a caller-supplied request ID only if it is short and safe to echo and log.
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
 
-export function createApp({ env, logger, checkDatabase, auth }: AppDependencies): Express {
+export function createApp({ env, logger, checkDatabase, auth, db }: AppDependencies): Express {
   const app = express();
   const allowedOrigins = new Set(env.CORS_ALLOWED_ORIGINS);
 
@@ -68,6 +71,7 @@ export function createApp({ env, logger, checkDatabase, auth }: AppDependencies)
   app.use('/api/v1/health', healthRouter(checkDatabase));
   app.use('/api/v1/me', meRouter(auth));
   app.use('/api/v1/auth/providers', authProvidersRouter(auth));
+  app.use('/api/v1/organizations', organizationsRouter(auth, db));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
