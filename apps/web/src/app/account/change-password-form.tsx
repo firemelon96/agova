@@ -2,7 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { authErrorMessage, postAuth } from '../../lib/auth-errors';
+import { FormField } from '@/components/form-field';
+import { Notice } from '@/components/notice';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { authErrorMessage, postAuth } from '@/lib/auth-errors';
 
 const MIN_LENGTH = 8;
 
@@ -47,53 +51,57 @@ export function ChangePasswordForm() {
   }
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} aria-busy={pending} aria-labelledby="change-password">
-      <h2 id="change-password">Change password</h2>
-      <p>
-        <label htmlFor="currentPassword">Current password</label>
-        <br />
-        <input
-          id="currentPassword"
-          name="currentPassword"
-          type="password"
-          autoComplete="current-password"
-          required
-        />
-      </p>
-      <p>
-        <label htmlFor="newPassword">New password</label>
-        <br />
-        <input
-          id="newPassword"
-          name="newPassword"
-          type="password"
-          autoComplete="new-password"
-          minLength={MIN_LENGTH}
-          maxLength={128}
-          required
-        />
-      </p>
-      <p>
-        <label htmlFor="confirm">Confirm new password</label>
-        <br />
-        <input
-          id="confirm"
-          name="confirm"
-          type="password"
-          autoComplete="new-password"
-          minLength={MIN_LENGTH}
-          maxLength={128}
-          required
-        />
-      </p>
-      <p>At least {MIN_LENGTH} characters. Changing it signs you out on your other devices.</p>
-      {error && <p role="alert">{error}</p>}
-      {changed && <p role="status">Password changed. Your other devices are signed out.</p>}
-      <p>
-        <button type="submit" disabled={pending}>
-          {pending ? 'Please wait…' : 'Change password'}
-        </button>
-      </p>
-    </form>
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2 id="change-password">Change password</h2>
+        </CardTitle>
+        <CardDescription>Changing it signs you out on your other devices.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          onSubmit={(e) => void onSubmit(e)}
+          aria-busy={pending}
+          aria-labelledby="change-password"
+          className="grid gap-4 sm:max-w-sm"
+        >
+          <FormField
+            name="currentPassword"
+            label="Current password"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
+          <FormField
+            name="newPassword"
+            label="New password"
+            type="password"
+            autoComplete="new-password"
+            minLength={MIN_LENGTH}
+            maxLength={128}
+            required
+            hint={`At least ${MIN_LENGTH} characters.`}
+          />
+          <FormField
+            name="confirm"
+            label="Confirm new password"
+            type="password"
+            autoComplete="new-password"
+            minLength={MIN_LENGTH}
+            maxLength={128}
+            required
+          />
+          {error && <Notice tone="error">{error}</Notice>}
+          {changed && (
+            <Notice tone="success">Password changed. Your other devices are signed out.</Notice>
+          )}
+          <div>
+            <Button type="submit" disabled={pending}>
+              {pending ? 'Please wait…' : 'Change password'}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }

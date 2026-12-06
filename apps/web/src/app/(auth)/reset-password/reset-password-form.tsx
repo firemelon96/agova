@@ -1,9 +1,12 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { authErrorMessage, INVALID_LINK, postAuth } from '../../lib/auth-errors';
+import { FormField } from '@/components/form-field';
+import { Notice } from '@/components/notice';
+import { SubmitButton } from '@/components/submit-button';
+import { TextLink } from '@/components/text-link';
+import { authErrorMessage, INVALID_LINK, postAuth } from '@/lib/auth-errors';
 
 const MIN_LENGTH = 8;
 
@@ -43,48 +46,42 @@ export function ResetPasswordForm({ token, isInvite }: { token: string; isInvite
   }
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} aria-busy={pending}>
-      <p>
-        <label htmlFor="password">New password</label>
-        <br />
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          minLength={MIN_LENGTH}
-          maxLength={128}
-          required
-        />
-      </p>
-      <p>
-        <label htmlFor="confirm">Confirm new password</label>
-        <br />
-        <input
-          id="confirm"
-          name="confirm"
-          type="password"
-          autoComplete="new-password"
-          minLength={MIN_LENGTH}
-          maxLength={128}
-          required
-        />
-      </p>
-      <p>
-        At least {MIN_LENGTH} characters.{' '}
-        {isInvite ? '' : 'Saving it signs you out on every device.'}
-      </p>
+    <form onSubmit={(e) => void onSubmit(e)} aria-busy={pending} className="grid gap-4">
+      <FormField
+        name="password"
+        label="New password"
+        type="password"
+        autoComplete="new-password"
+        minLength={MIN_LENGTH}
+        maxLength={128}
+        required
+        hint={
+          <>
+            At least {MIN_LENGTH} characters.{' '}
+            {isInvite ? '' : 'Saving it signs you out on every device.'}
+          </>
+        }
+      />
+      <FormField
+        name="confirm"
+        label="Confirm new password"
+        type="password"
+        autoComplete="new-password"
+        minLength={MIN_LENGTH}
+        maxLength={128}
+        required
+      />
       {error && (
-        <p role="alert">
+        <Notice tone="error">
           {error}{' '}
-          {error === INVALID_LINK && <Link href="/forgot-password">Request a new link</Link>}
-        </p>
+          {error === INVALID_LINK && (
+            <TextLink href="/forgot-password">Request a new link</TextLink>
+          )}
+        </Notice>
       )}
-      <p>
-        <button type="submit" disabled={pending}>
-          {pending ? 'Please wait…' : isInvite ? 'Set password' : 'Save new password'}
-        </button>
-      </p>
+      <SubmitButton pending={pending}>
+        {isInvite ? 'Set password' : 'Save new password'}
+      </SubmitButton>
     </form>
   );
 }

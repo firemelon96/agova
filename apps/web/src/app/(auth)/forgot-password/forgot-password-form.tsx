@@ -1,7 +1,10 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { authErrorMessage, postAuth } from '../../lib/auth-errors';
+import { FormField } from '@/components/form-field';
+import { Notice } from '@/components/notice';
+import { SubmitButton } from '@/components/submit-button';
+import { authErrorMessage, postAuth } from '@/lib/auth-errors';
 
 export function ForgotPasswordForm() {
   const [pending, setPending] = useState(false);
@@ -34,26 +37,18 @@ export function ForgotPasswordForm() {
   if (sent) {
     // The same message whether or not the account exists, so the page reveals nothing.
     return (
-      <p role="status">
+      <Notice tone="success">
         If an account exists for that email, we sent a link to reset the password. It expires in 1
         hour. Check your spam folder if it does not arrive.
-      </p>
+      </Notice>
     );
   }
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} aria-busy={pending}>
-      <p>
-        <label htmlFor="email">Email</label>
-        <br />
-        <input id="email" name="email" type="email" autoComplete="email" required />
-      </p>
-      {error && <p role="alert">{error}</p>}
-      <p>
-        <button type="submit" disabled={pending}>
-          {pending ? 'Please wait…' : 'Send reset link'}
-        </button>
-      </p>
+    <form onSubmit={(e) => void onSubmit(e)} aria-busy={pending} className="grid gap-4">
+      <FormField name="email" label="Email" type="email" autoComplete="email" required />
+      {error && <Notice tone="error">{error}</Notice>}
+      <SubmitButton pending={pending}>Send reset link</SubmitButton>
     </form>
   );
 }

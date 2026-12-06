@@ -2,7 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { authErrorMessage, postAuth } from '../../lib/auth-errors';
+import { FormField } from '@/components/form-field';
+import { Notice } from '@/components/notice';
+import { SubmitButton } from '@/components/submit-button';
+import { TextLink } from '@/components/text-link';
+import { authErrorMessage, postAuth } from '@/lib/auth-errors';
 
 export function SignInForm() {
   const router = useRouter();
@@ -37,30 +41,23 @@ export function SignInForm() {
   }
 
   return (
-    <form onSubmit={(e) => void onSubmit(e)} aria-busy={pending}>
-      <p>
-        <label htmlFor="email">Email</label>
-        <br />
-        <input id="email" name="email" type="email" autoComplete="email" required />
-      </p>
-      <p>
-        <label htmlFor="password">Password</label>
-        <br />
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          minLength={8}
-          required
-        />
-      </p>
-      {error && <p role="alert">{error}</p>}
-      <p>
-        <button type="submit" disabled={pending}>
-          {pending ? 'Please wait…' : 'Sign in'}
-        </button>
-      </p>
+    <form onSubmit={(e) => void onSubmit(e)} aria-busy={pending} className="grid gap-4">
+      <FormField name="email" label="Email" type="email" autoComplete="email" required />
+      <FormField
+        name="password"
+        label="Password"
+        type="password"
+        autoComplete="current-password"
+        minLength={8}
+        required
+        labelAction={
+          <TextLink href="/forgot-password" className="text-xs">
+            Forgot your password?
+          </TextLink>
+        }
+      />
+      {error && <Notice tone="error">{error}</Notice>}
+      <SubmitButton pending={pending}>Sign in</SubmitButton>
     </form>
   );
 }

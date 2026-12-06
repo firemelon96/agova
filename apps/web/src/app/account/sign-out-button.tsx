@@ -1,7 +1,10 @@
 'use client';
 
+import { LogOut } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { Notice } from '@/components/notice';
+import { Button } from '@/components/ui/button';
 
 export function SignOutButton() {
   const router = useRouter();
@@ -28,11 +31,12 @@ export function SignOutButton() {
   }
 
   return (
-    <div>
-      <button type="button" onClick={() => void signOut()} disabled={pending}>
+    <div className="grid justify-items-start gap-3">
+      <Button type="button" variant="outline" onClick={() => void signOut()} disabled={pending}>
+        <LogOut aria-hidden="true" />
         {pending ? 'Signing out…' : 'Sign out'}
-      </button>
-      {error && <p role="alert">{error}</p>}
+      </Button>
+      {error && <Notice tone="error">{error}</Notice>}
     </div>
   );
 }
