@@ -35,6 +35,8 @@ pnpm install
 cp .env.example .env
 #    Edit .env: replace "replace-with-a-local-password" in BOTH POSTGRES_PASSWORD and
 #    DATABASE_URL. Use a URL-safe value, e.g. the output of: openssl rand -hex 16
+#    Also replace BETTER_AUTH_SECRET with the output of: openssl rand -hex 32
+#    (the API refuses to start with the placeholder).
 
 # 3. Start PostgreSQL (localhost only) and wait until it is healthy.
 pnpm db:up

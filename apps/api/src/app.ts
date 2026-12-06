@@ -8,13 +8,14 @@ import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { Env } from './env';
 import { errorHandler, notFoundHandler } from './errors';
+import { requireTrustedOrigin } from './origin-check';
 import { requestLogSerializers } from './redact';
 import { authProvidersRouter } from './routes/auth-providers';
 import { healthRouter, type DatabaseCheck } from './routes/health';
 import { meRouter } from './routes/me';
 
 export interface AppDependencies {
-  env: Pick<Env, 'CORS_ALLOWED_ORIGINS'>;
+  env: Pick<Env, 'CORS_ALLOWED_ORIGINS' | 'BETTER_AUTH_URL'>;
   logger: Logger;
   checkDatabase: DatabaseCheck;
   auth: Auth;
@@ -57,6 +58,10 @@ export function createApp({ env, logger, checkDatabase, auth }: AppDependencies)
 
   // Better Auth must be mounted before express.json(): it reads the raw request body itself.
   app.all('/api/auth/*splat', toNodeHandler(auth));
+
+  // CSRF protection for /api/v1 writes (ADR-0009, review M4). Better Auth checks only
+  // /api/auth. The trusted origin is the web app, the same one Better Auth trusts.
+  app.use('/api/v1', requireTrustedOrigin([env.BETTER_AUTH_URL]));
 
   app.use(express.json({ limit: '100kb' }));
 

@@ -104,6 +104,30 @@ describe('origin checks', () => {
     expect((await request(app).get('/api/v1/me').set('cookie', sessionCookie)).status).toBe(200);
   });
 
+  it('refuses a cross-site /api/v1 write that carries a valid cookie (review M4)', async () => {
+    for (const headers of [
+      { origin: 'https://evil.example' },
+      { origin: 'null' },
+      { 'sec-fetch-site': 'cross-site' },
+      {},
+    ]) {
+      const res = await request(app).post('/api/v1/me').set(headers).set('cookie', sessionCookie);
+      expect(res.status, JSON.stringify(headers)).toBe(403);
+    }
+    // The same cookie from the web app gets past the check (no write route exists yet).
+    const sameOrigin = await request(app)
+      .post('/api/v1/me')
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', sessionCookie);
+    expect(sameOrigin.status).toBe(404);
+    // Reads are not checked, and the session survives.
+    const read = await request(app)
+      .get('/api/v1/me')
+      .set('origin', 'https://evil.example')
+      .set('cookie', sessionCookie);
+    expect(read.status).toBe(200);
+  });
+
   it('rejects a cross-site navigation login (Fetch Metadata)', async () => {
     const res = await request(app)
       .post('/api/auth/sign-in/email')

@@ -21,6 +21,9 @@ export const DEFAULT_OUTBOX_FROM = 'AGOVA <no-reply@agova.localhost>';
 // docker compose passes `${VAR:-}` as an empty string; treat that as "not set".
 const emptyAsUnset = (value: unknown) => (value === '' ? undefined : value);
 
+/** The value `.env.example` ships with. It is public, so it must never sign real cookies (ADR-0009, M3). */
+export const PLACEHOLDER_AUTH_SECRET = 'replace-with-at-least-32-random-characters';
+
 const baseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_HOST: z.string().min(1).default('127.0.0.1'),
@@ -33,7 +36,14 @@ const baseSchema = z.object({
     .transform((value) => value.split(',').filter((entry) => entry.trim() !== ''))
     .pipe(z.array(origin).min(1, 'At least one origin is required')),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  BETTER_AUTH_SECRET: z.string().min(32, 'Must be at least 32 characters'),
+  BETTER_AUTH_SECRET: z
+    .string()
+    .min(32, 'Must be at least 32 characters')
+    .refine(
+      // Also catches quoted or slightly edited copies of the placeholder.
+      (value) => !value.toLowerCase().includes('replace-with'),
+      'Replace the .env.example placeholder, e.g. with the output of: openssl rand -hex 32',
+    ),
   // Public origin of the web app; the browser reaches /api/auth through it (ADR-0009).
   BETTER_AUTH_URL: origin,
   // Email (ADR-0010). Production must send through Resend; elsewhere the default writes

@@ -117,7 +117,7 @@ Trade-offs:
 
 - [ ] `BETTER_AUTH_URL` is the https public origin of the web app; `trustedOrigins` contains only that origin (no localhost).
 - [ ] `BETTER_AUTH_SECRET` is at least 32 random characters, stored in the deployment's secret store, and has a rotation procedure.
-- [ ] `BETTER_AUTH_SECRET` is rejected at startup if it equals the `.env.example` placeholder (review M3).
+- [x] `BETTER_AUTH_SECRET` is rejected at startup if it equals the `.env.example` placeholder (review M3). Done 2026-12-06, in every environment (`apps/api/src/env.ts`).
 - [ ] The edge reverse proxy **overwrites** `X-Forwarded-For` with the connecting client's address (for example nginx `proxy_set_header X-Forwarded-For $remote_addr;`), never appends to a client-supplied value (review H1). If the chosen proxy can only append, set `advanced.ipAddress.trustedProxies` to the proxy addresses instead, and test that a forged value does not get its own bucket.
 - [ ] Only the edge proxy can reach the web app, and only the web app can reach the API (private network or `127.0.0.1`). Otherwise, clients bypass the edge and choose their own `X-Forwarded-For`.
 - [ ] Rate-limit storage is shared (database or secondary storage) if the API runs more than one instance; the default is in-memory.
@@ -127,9 +127,15 @@ Trade-offs:
 
 ### Before specific features (security review backlog)
 
-- [ ] **Before the first state-changing `/api/v1` route:** add Origin/CSRF protection to `/api/v1` (Better Auth's check covers only `/api/auth/*`) and test it (review M4).
+- [x] **Before the first state-changing `/api/v1` route:** add Origin/CSRF protection to `/api/v1` (Better Auth's check covers only `/api/auth/*`) and test it (review M4). Done 2026-12-06 (`apps/api/src/origin-check.ts`):
+  - POST, PUT, PATCH and DELETE must carry an `Origin` equal to `BETTER_AUTH_URL`, the web app. `Origin: null` is refused.
+  - Without `Origin`, a request is refused if it carries a cookie or has `Sec-Fetch-Site: cross-site`. A request with neither is not a CSRF risk and still needs a session where a route requires one.
+  - Refusals return `403` with the `FORBIDDEN` error code.
+  - **Rule for server-side callers:** web server code that forwards the user's cookie to an `/api/v1` write route must also send `Origin: <BETTER_AUTH_URL>`.
+  - GET and HEAD are not checked, so they must never change state (Express also sends HEAD to GET handlers).
+  - The trusted origin is `BETTER_AUTH_URL` only, not `CORS_ALLOWED_ORIGINS`, on purpose: the cookie belongs to the web app, so only it may send cookie-authenticated writes. A future cross-site caller, such as the booking widget, needs its own decision; it is not covered by this check.
 - [ ] **Before relying on long sessions:** `requireSession` should forward the refreshed session cookie that `getSession` can return, so the daily refresh reaches the browser (review L2).
-- [ ] **Before email flows (verification, password reset):** redact query strings from request logs, because those links carry tokens (review L4).
+- [x] **Before email flows (verification, password reset):** redact query strings from request logs, because those links carry tokens (review L4). Done in ADR-0010 slice 1.
 - [ ] **Soon after merge:** a change-password screen. Invited users currently keep their temporary password (Better Auth's `/change-password` endpoint exists).
 
 ## Security review (2026-12-06)
@@ -139,12 +145,12 @@ Trade-offs:
 | H1: rate-limit key spoofable through `X-Forwarded-For` | Partly fixed in the app: header pinned explicitly; tests show a forged entry in a chain gets no fresh bucket. The remaining fix is at the edge (production checklist). |
 | M1: rate limiting off outside production and untested | Fixed: enabled in every environment, with integration tests (429, per-IP buckets, forged chain). |
 | M2: open sign-up without email verification | Fixed: invite-only sign-up and an operator command (owner decision). |
-| M3: placeholder secret accepted | Deferred to the production checklist. |
-| M4: no Origin/CSRF check on `/api/v1` | Deferred: required before the first state-changing route. |
+| M3: placeholder secret accepted | Fixed 2026-12-06: the API refuses to start with the `.env.example` placeholder, in every environment. |
+| M4: no Origin/CSRF check on `/api/v1` | Fixed 2026-12-06: Origin check on `/api/v1` writes (backlog above). |
 | L1: path traversal through the proxy | Not reproduced (`%2e%2e` returns 404 from Next.js; `..%2f` stays encoded under `/api/v1`). |
 | L2: refreshed session cookie not forwarded | Deferred (backlog above). |
 | L3: no web security headers or CSP | Deferred to the production checklist. |
-| L4: query strings in request logs | Deferred: required before email flows. |
+| L4: query strings in request logs | Fixed in ADR-0010 slice 1 (token-bearing URL parts redacted). |
 
 ## Consequences
 

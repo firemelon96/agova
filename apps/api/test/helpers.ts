@@ -60,7 +60,7 @@ export function buildTestApp({
     google,
   });
   const app = createApp({
-    env: { CORS_ALLOWED_ORIGINS: [WEB_ORIGIN] },
+    env: { CORS_ALLOWED_ORIGINS: [WEB_ORIGIN], BETTER_AUTH_URL: WEB_ORIGIN },
     logger: createLogger({ LOG_LEVEL: 'info' }, destination),
     auth,
     checkDatabase: checkDatabase ?? (() => Promise.resolve()),

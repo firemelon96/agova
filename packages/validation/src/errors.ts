@@ -4,6 +4,7 @@ import { z } from 'zod';
 export const errorCodeSchema = z.enum([
   'BAD_REQUEST',
   'UNAUTHENTICATED',
+  'FORBIDDEN',
   'NOT_FOUND',
   'PAYLOAD_TOO_LARGE',
   'INTERNAL_ERROR',

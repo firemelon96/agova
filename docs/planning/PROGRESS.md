@@ -6,7 +6,7 @@ Update this file only when meaningful project progress occurs.
 
 - Phase 0 (product validation and decisions): open. Product decisions below are unresolved.
 - Phase 1 (repository foundation): implemented and verified locally (2026-12-05). The owner approved starting it before Phase 0 exits. Exit criteria met; GitHub Actions CI is green on `main` (owner-confirmed, 2026-12-06).
-- Phase 2 (identity and tenancy): ADR-0007 session-verification spike complete; ADR-0009 accepted and the spike merged into `main` (2026-12-06). ADR-0010 (account lifecycle over email) fully implemented in four slices (2026-12-06). UI foundation done (2026-12-06): Electric Blue brand tokens, Inter and Space Grotesk, Tailwind CSS v4 + shadcn/ui, restyled auth and account pages, a development-only `/design-system` preview, and [design-system.md](../design-system.md). Forms moved to React Hook Form + Zod (2026-12-06): shared form schemas in `packages/validation`, a `FormField` on shadcn's `Field`, and every auth form posts with `method="post"` so an early submit cannot put a password in the URL. ADR-0011 (Google sign-in for invited users) accepted (2026-12-06); done for development (2026-12-06): invitees and existing users sign in with Google, Connected accounts on `/account`, only Gmail and Google Workspace accounts trusted, setup guide in [google-sign-in.md](../google-sign-in.md), checked against real Google. Production needs AGOVA's domain, homepage and privacy policy first. Organizations, memberships, and roles not started (need PD-010). The owner approved this work before Phase 0 exits.
+- Phase 2 (identity and tenancy): ADR-0007 session-verification spike complete; ADR-0009 accepted and the spike merged into `main` (2026-12-06). ADR-0010 (account lifecycle over email) fully implemented in four slices (2026-12-06). UI foundation done (2026-12-06): Electric Blue brand tokens, Inter and Space Grotesk, Tailwind CSS v4 + shadcn/ui, restyled auth and account pages, a development-only `/design-system` preview, and [design-system.md](../design-system.md). Forms moved to React Hook Form + Zod (2026-12-06): shared form schemas in `packages/validation`, a `FormField` on shadcn's `Field`, and every auth form posts with `method="post"` so an early submit cannot put a password in the URL. ADR-0011 (Google sign-in for invited users) accepted (2026-12-06); done for development (2026-12-06): invitees and existing users sign in with Google, Connected accounts on `/account`, only Gmail and Google Workspace accounts trusted, setup guide in [google-sign-in.md](../google-sign-in.md), checked against real Google. Production needs AGOVA's domain, homepage and privacy policy first. PD-010 decided (2026-12-06): owner/admin/staff, one transferable owner, operator-created organizations ([ADR-0012](../decisions/ADR-0012-organization-roles.md)). Security groundwork before tenancy done (2026-12-06): the API refuses the placeholder auth secret (M3) and refuses cross-site writes to `/api/v1` (M4). Organizations and memberships not started; next to plan. The owner approved this work before Phase 0 exits.
 
 ## Confirmed direction
 
@@ -27,6 +27,7 @@ Update this file only when meaningful project progress occurs.
 - ADR-0010 slice 4 done (2026-12-06): email verification required to sign in; a correct-password sign-in emails the link; `/send-verification-email` disabled (owner decision). ADR-0010 is fully implemented.
 - Email provider: Resend, sending from `mail.palawanwebsolution.com`, a temporary subdomain the owner has configured; AGOVA's own domain will replace it (owner decision, 2026-12-06).
 - ADR-0010 (account lifecycle) accepted (2026-12-06). Owner decisions: email invitations instead of temporary passwords, and invite-only sign-up for the pilot (2026-12-06).
+- PD-010 organization roles decided (2026-12-06): ADR-0012 accepted.
 - Stay on ESLint 9 until the eslint-config-next plugins support ESLint 10, even though ESLint 9 is end-of-life (owner decision, 2026-12-05).
 - Keep `apps/web/AGENTS.md`, the agent-rules file Next.js 16.5 generates and maintains during `next dev` (owner decision, 2026-12-06). CLAUDE.md still takes precedence for project rules.
 
@@ -38,7 +39,6 @@ Update this file only when meaningful project progress occurs.
 - Payment policy and first gateway (PD-004, PD-005).
 - Hosting/deployment choice (PD-007).
 - SaaS pricing and pilot success criteria (PD-008, PD-011).
-- Organization roles (PD-010).
 
 ## Completed
 
@@ -72,7 +72,7 @@ Done (commits on the branch):
 Owner decisions on the review (2026-12-06):
 - Fix on the branch before merging: H1 (rate-limit IP spoofing via `X-Forwarded-For`) and M1 (rate limiting off outside production, untested).
 - Sign-up becomes **invite-only** until an email provider exists (M2). Better Auth `disableSignUp` also blocks server-side sign-up, so operator account creation must use `auth.$context` (`internalAdapter.createUser` + `linkAccount` with `providerId: 'credential'`, as Better Auth's own sign-up does).
-- Defer to the ADR-0009 checklist / Phase 2 backlog: M3 (reject the placeholder secret), M4 (Origin/CSRF middleware for `/api/v1` write routes, before the first one), L2 (refreshed session cookie not forwarded by `requireSession`), L3 (web security headers / CSP), L4 (redact query strings from logs before email flows).
+- Defer to the ADR-0009 checklist / Phase 2 backlog: M3 (reject the placeholder secret), M4 (Origin/CSRF middleware for `/api/v1` write routes, before the first one), L2 (refreshed session cookie not forwarded by `requireSession`), L3 (web security headers / CSP), L4 (redact query strings from logs before email flows). M3 and M4 done (2026-12-06); L4 done in ADR-0010 slice 1. L2 and L3 remain.
 
 Remaining:
 1. Done in ADR-0010 slice 2: a change-password screen.
@@ -104,5 +104,5 @@ Remaining:
 
 1. Owner: buy AGOVA's own domain and move email sending to it (ADR-0010 follow-up). Publish a homepage and privacy policy on it; Google sign-in needs both before production (ADR-0011).
 2. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
-3. Decide whether the rest of Phase 2 (organizations, memberships, roles) may start before Phase 0 exits. PD-010 (roles) is needed before the membership schema.
+3. Plan the organizations and memberships slice (ADR-0012): schema, operator command, owner invitation, organization switching, cross-tenant denial tests. The owner already approved Phase 2 work before Phase 0 exits.
 4. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.

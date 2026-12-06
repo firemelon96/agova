@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_OUTBOX_FROM, EnvError, parseEnv } from '../../src/env';
+import { DEFAULT_OUTBOX_FROM, EnvError, parseEnv, PLACEHOLDER_AUTH_SECRET } from '../../src/env';
 
 const SECRET_URL = 'postgresql://agova:super-secret-password@localhost:5432/agova';
 
@@ -51,6 +52,37 @@ describe('parseEnv', () => {
     const problems = problemsFor({ ...valid, BETTER_AUTH_SECRET: 'short-secret' });
     expect(problems).toEqual(['BETTER_AUTH_SECRET: Must be at least 32 characters']);
     expect(problems.join('\n')).not.toContain('short-secret');
+  });
+
+  it.each(['development', 'test', 'production'])(
+    'rejects the .env.example placeholder secret in %s without echoing it',
+    (NODE_ENV) => {
+      const problems = problemsFor({
+        ...valid,
+        NODE_ENV,
+        BETTER_AUTH_SECRET: PLACEHOLDER_AUTH_SECRET,
+      });
+      expect(problems).toContain(
+        'BETTER_AUTH_SECRET: Replace the .env.example placeholder, e.g. with the output of: openssl rand -hex 32',
+      );
+      expect(problems.join('\n')).not.toContain(PLACEHOLDER_AUTH_SECRET);
+    },
+  );
+
+  it.each([
+    `"${PLACEHOLDER_AUTH_SECRET}"`,
+    ` ${PLACEHOLDER_AUTH_SECRET} `,
+    `${PLACEHOLDER_AUTH_SECRET}-2`,
+    PLACEHOLDER_AUTH_SECRET.toUpperCase(),
+  ])('rejects a variant of the placeholder secret: %s', (BETTER_AUTH_SECRET) => {
+    expect(problemsFor({ ...valid, BETTER_AUTH_SECRET })[0]).toMatch(
+      /^BETTER_AUTH_SECRET: Replace the \.env\.example placeholder/,
+    );
+  });
+
+  it('keeps the placeholder in step with .env.example', () => {
+    const example = readFileSync(new URL('../../../../.env.example', import.meta.url), 'utf8');
+    expect(example).toContain(`BETTER_AUTH_SECRET=${PLACEHOLDER_AUTH_SECRET}\n`);
   });
 
   it('rejects an auth URL that is not a bare origin', () => {
