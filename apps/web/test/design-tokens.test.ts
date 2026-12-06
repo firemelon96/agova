@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 const css = readFileSync(resolve(import.meta.dirname, '../src/app/globals.css'), 'utf8');
 
 function tokens(selector: string): Map<string, [number, number, number]> {
-  const block = new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')} \\{([^}]*)\\}`).exec(css);
+  const block = new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')}[^{]*\\{([^}]*)\\}`).exec(css);
   if (!block?.[1]) throw new Error(`No ${selector} block in globals.css`);
   const map = new Map<string, [number, number, number]>();
   for (const m of block[1].matchAll(/--([a-z-]+):\s*oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)/g)) {

@@ -10,7 +10,9 @@
 /* Dark styles apply only inside an element with the `dark` class, not from the OS setting. */
 @custom-variant dark (&:is(.dark *));
 
-:root {
+/* .light restores the light theme inside a dark page (used by the design-system preview). */
+:root,
+.light {
   --background: oklch(0.984 0.003 247.86); /* #F8FAFC */
   --foreground: oklch(0.208 0.04 265.75); /* #0F172A */
   --card: oklch(1 0 0); /* #FFFFFF */
