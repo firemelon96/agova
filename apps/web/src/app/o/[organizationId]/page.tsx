@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { getOrganization, getOrganizations, roleLabel } from '@/lib/organizations';
 import { getServerEnv } from '../../../env';
 import { LeaveOrganization } from './leave-organization';
+import { PublicPageLink } from './public-page-link';
 
 export const metadata = { title: 'Organization · AGOVA' };
 
@@ -86,14 +87,12 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
                 </div>
                 <div className="grid gap-1 sm:col-span-2">
                   <dt className="text-xs font-medium text-muted-foreground">Public booking page</dt>
-                  <dd data-testid="organization-public-page" className="font-medium break-all">
+                  <dd data-testid="organization-public-page">
                     {current.organization.slug ? (
-                      <TextLink href={`/b/${current.organization.slug}`}>
-                        /b/{current.organization.slug}
-                      </TextLink>
+                      <PublicPageLink slug={current.organization.slug} />
                     ) : (
                       <span className="text-muted-foreground">
-                        Not set up yet. Ask AGOVA to give your business its address.
+                        Not available. Ask AGOVA to turn your booking page back on.
                       </span>
                     )}
                   </dd>

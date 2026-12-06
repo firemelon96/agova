@@ -116,6 +116,42 @@ export const organizationSlugSchema = z
   )
   .refine((value) => !RESERVED_ORGANIZATION_SLUGS.has(value), 'This address is reserved.');
 
+/** The address used when a name gives nothing usable (owner decision, 2026-12-07). */
+export const FALLBACK_ORGANIZATION_SLUG = 'business';
+
+/**
+ * The public page's address made from the organization's name (owner decision, 2026-12-07):
+ * accents removed, lowercase, every other run of characters a single hyphen, at most 40
+ * characters. A name too short or reserved gets "-business" added; one with nothing usable is
+ * "business". The backfill migration 20261207120000_organization_slug_from_name repeats these
+ * rules in SQL.
+ */
+export function slugFromName(name: string): string {
+  const slug = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, ORGANIZATION_SLUG_MAX_LENGTH)
+    .replace(/-+$/, '');
+  if (slug === '') return FALLBACK_ORGANIZATION_SLUG;
+  if (slug.length < ORGANIZATION_SLUG_MIN_LENGTH || RESERVED_ORGANIZATION_SLUGS.has(slug)) {
+    return `${slug}-${FALLBACK_ORGANIZATION_SLUG}`;
+  }
+  return slug;
+}
+
+/**
+ * The n-th address to try for `base` when it is taken: n = 1 is `base`, then `base-2`, `base-3`
+ * and so on, with `base` shortened to keep within 40 characters.
+ */
+export function slugCandidate(base: string, n: number): string {
+  if (n <= 1) return base;
+  const suffix = `-${n}`;
+  return `${base.slice(0, ORGANIZATION_SLUG_MAX_LENGTH - suffix.length).replace(/-+$/, '')}${suffix}`;
+}
+
 export const organizationSummarySchema = z.object({
   id: organizationIdSchema,
   name: z.string(),

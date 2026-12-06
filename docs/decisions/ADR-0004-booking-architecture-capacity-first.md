@@ -217,7 +217,8 @@ Order of work:
       - "On request" services are listed but not bookable online until slice 3 (holds and
         expiry); online bookings are for instant services, `CONFIRMED` at once, paid on the day;
       - the operator gives each organization its public address (slug); without one there is no
-        public page;
+        public page. Changed later the same day (owner decision, 2026-12-07): the address is made
+        from the organization's name, and only the operator changes it (owners do not);
       - the guest's booking link is view only: guests ask the business to cancel;
       - online booking closes when the departure starts, as for staff.
       - private trips are not bookable online until slice 3: one unpaid request would take every
@@ -281,6 +282,15 @@ Order of work:
         - "on request" services and private trips are not bookable online until slice 3;
         - no embedded widget: the API refuses cross-site writes, so a widget needs its own
           design.
+  - [x] Address from the name (2026-12-07, owner decision): `org:create` without `--slug` makes
+        the address from the name (`slugFromName`: accents removed, lowercase, hyphens, at most 40
+        characters; "-business" added to a short or reserved one) and takes the first free one of
+        it, `-2`, `-3` and so on, trying again if another organization takes it at the same
+        moment. A migration gave every existing organization without one its address the same
+        way. Only the operator changes it (`org:set-slug`, `--clear` takes the page down). Every
+        member sees the full address on the overview, with Open, Copy link and Share (where the
+        browser can share). Known gap: a changed address breaks links already shared, booking
+        links included; there are no redirects from old addresses.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).

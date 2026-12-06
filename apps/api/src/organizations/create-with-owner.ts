@@ -1,7 +1,14 @@
 import { inviteUser, type Auth } from '@agova/auth';
 import type { PrismaClient } from '@agova/db';
 import { EmailSendError, type EmailSender } from '@agova/notifications';
-import { createOrganization, SlugTakenError, type CreatedOrganization } from './service';
+import {
+  availableSlug,
+  createOrganization,
+  SlugTakenError,
+  type CreatedOrganization,
+} from './service';
+
+const SLUG_ATTEMPTS = 5;
 
 export class OwnerNotFoundError extends Error {
   constructor(email: string) {
@@ -23,7 +30,8 @@ export interface OrganizationWithOwner {
  * Creates an organization and makes the owner its OWNER (ADR-0012). An owner without an account
  * is invited first (ADR-0010). If that email fails, the account exists anyway, so the
  * organization is still created and the operator resends the invitation; nothing is left half
- * done.
+ * done. Without a slug, the organization's address is made from its name (owner decision,
+ * 2026-12-07): the first free one of `name`, `name-2`, `name-3` and so on.
  */
 export async function createOrganizationWithOwner(
   { db, auth, sender }: { db: PrismaClient; auth: Auth; sender: EmailSender },
@@ -66,13 +74,28 @@ export async function createOrganizationWithOwner(
     }
   }
 
-  const organization = await createOrganization(db, {
-    name: input.name,
-    timezone: input.timezone,
-    ...(input.currency ? { currency: input.currency } : {}),
-    ...(input.slug ? { slug: input.slug } : {}),
-    ownerUserId: owner.id,
-  });
+  const create = (slug: string) =>
+    createOrganization(db, {
+      name: input.name,
+      timezone: input.timezone,
+      ...(input.currency ? { currency: input.currency } : {}),
+      slug,
+      ownerUserId: owner.id,
+    });
+  let organization: CreatedOrganization;
+  if (input.slug) {
+    organization = await create(input.slug);
+  } else {
+    // Another organization may take the free address first; pick the next one and try again.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        organization = await create(await availableSlug(db, input.name));
+        break;
+      } catch (err) {
+        if (!(err instanceof SlugTakenError) || attempt >= SLUG_ATTEMPTS) throw err;
+      }
+    }
+  }
   return {
     organization,
     owner,

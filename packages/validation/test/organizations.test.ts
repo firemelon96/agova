@@ -6,6 +6,8 @@ import {
   organizationNameSchema,
   organizationSlugSchema,
   organizationsResponseSchema,
+  slugCandidate,
+  slugFromName,
   timezoneSchema,
 } from '../src/organizations';
 
@@ -83,5 +85,52 @@ describe('organizationSlugSchema', () => {
     'api',
   ])('refuses %j', (slug) => {
     expect(organizationSlugSchema.safeParse(slug).success).toBe(false);
+  });
+});
+
+describe('slugFromName', () => {
+  it.each([
+    ['El Nido Island Tours', 'el-nido-island-tours'],
+    ['El Ni\u00f1o Caf\u00e9 & Tours', 'el-nino-cafe-tours'],
+    ["  Juan's  Boat -- Rentals!  ", 'juan-s-boat-rentals'],
+    ['Coron 360\u00b0 Adventures', 'coron-360-adventures'],
+    ['ISLAND\tHOPPERS\nPH', 'island-hoppers-ph'],
+    ['AB', 'ab-business'],
+    ['Admin', 'admin-business'],
+    ['Sign In', 'sign-in-business'],
+    ['\u5bbf\u52d9', 'business'],
+    ['!!!', 'business'],
+  ])('%j gives %j', (name, slug) => {
+    expect(slugFromName(name)).toBe(slug);
+  });
+
+  it('cuts long names to 40 characters without a hyphen at the end', () => {
+    const slug = slugFromName(`${'a'.repeat(39)} tours`);
+    expect(slug).toBe('a'.repeat(39));
+    expect(slugFromName('word '.repeat(20)).length).toBeLessThanOrEqual(40);
+  });
+
+  it.each([
+    'El Nido Island Tours',
+    'AB',
+    'Admin',
+    '\u5bbf\u52d9',
+    'x'.repeat(100),
+    'Caf\u00e9 \u00c5ngstr\u00f6m \u00df \u0130stanbul',
+  ])('always gives an address the schema accepts: %j', (name) => {
+    const slug = slugFromName(name);
+    expect(organizationSlugSchema.parse(slug)).toBe(slug);
+  });
+});
+
+describe('slugCandidate', () => {
+  it('adds -2, -3 and so on, within 40 characters', () => {
+    expect(slugCandidate('island-tours', 1)).toBe('island-tours');
+    expect(slugCandidate('island-tours', 2)).toBe('island-tours-2');
+    expect(slugCandidate('island-tours', 12)).toBe('island-tours-12');
+    const long = `${'a'.repeat(37)}-bc`;
+    expect(slugCandidate(long, 2)).toBe(`${'a'.repeat(37)}-2`);
+    expect(slugCandidate(long, 2).length).toBeLessThanOrEqual(40);
+    expect(organizationSlugSchema.safeParse(slugCandidate('a'.repeat(40), 100)).success).toBe(true);
   });
 });

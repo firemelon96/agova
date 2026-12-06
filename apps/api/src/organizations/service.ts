@@ -1,5 +1,10 @@
 import type { PrismaClient } from '@agova/db';
-import type { OrganizationRole, OrganizationSummary } from '@agova/validation';
+import {
+  slugCandidate,
+  slugFromName,
+  type OrganizationRole,
+  type OrganizationSummary,
+} from '@agova/validation';
 
 export interface NewOrganization {
   name: string;
@@ -61,6 +66,31 @@ export async function createOrganization(
     if (slug && isSlugUniqueViolation(err)) throw new SlugTakenError(slug);
     throw err;
   }
+}
+
+const SLUG_BATCH = 20;
+const SLUG_BATCHES_MAX = 50;
+
+/**
+ * The first free address made from the organization's name: `base`, then `base-2`, `base-3` and
+ * so on (owner decision, 2026-12-07). Another organization can still take it before it is
+ * saved; the caller tries again on SlugTakenError.
+ */
+export async function availableSlug(db: PrismaClient, name: string): Promise<string> {
+  const base = slugFromName(name);
+  for (let batch = 0; batch < SLUG_BATCHES_MAX; batch++) {
+    const candidates = Array.from({ length: SLUG_BATCH }, (_, i) =>
+      slugCandidate(base, batch * SLUG_BATCH + i + 1),
+    );
+    const rows = await db.organization.findMany({
+      where: { slug: { in: candidates } },
+      select: { slug: true },
+    });
+    const taken = new Set(rows.map((row) => row.slug));
+    const free = candidates.find((candidate) => !taken.has(candidate));
+    if (free) return free;
+  }
+  throw new Error(`No free address for "${base}"; give one with --slug.`);
 }
 
 /**

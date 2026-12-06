@@ -13,6 +13,7 @@ import {
   OwnerNotFoundError,
 } from '../../src/organizations/create-with-owner';
 import {
+  availableSlug,
   createOrganization,
   setOrganizationSlug,
   SlugTakenError,
@@ -372,5 +373,45 @@ describe('public booking page address (slug, ADR-0004 slice 2)', () => {
     );
     orgIds.push(result.organization.id);
     expect(result.organization.slug).toBe(slugB);
+  });
+
+  it('org:create without --slug makes the address from the name, adding -2 when taken', async () => {
+    const name = `Caf\u00e9 Tours ${tag.slice(0, 8)}`;
+    const base = `cafe-tours-${tag.slice(0, 8)}`;
+    const first = await createOrganizationWithOwner(
+      { db, auth, sender: emails },
+      { name, timezone: 'UTC', ownerEmail: userEmails[0]! },
+    );
+    orgIds.push(first.organization.id);
+    expect(first.organization.slug).toBe(base);
+    const second = await createOrganizationWithOwner(
+      { db, auth, sender: emails },
+      { name, timezone: 'UTC', ownerEmail: userEmails[0]! },
+    );
+    orgIds.push(second.organization.id);
+    expect(second.organization.slug).toBe(`${base}-2`);
+    // A free address after a gap is found too: -3 taken by hand, so the next is -4.
+    await setOrganizationSlug(db, orgB, `${base}-3`);
+    expect(await availableSlug(db, name)).toBe(`${base}-4`);
+    await setOrganizationSlug(db, orgB, null);
+  });
+
+  it('org:create without --slug tries the next address when one is taken at the same moment', async () => {
+    const name = `Race ${tag.slice(0, 8)}`;
+    const created = await Promise.all(
+      [1, 2, 3].map(() =>
+        createOrganizationWithOwner(
+          { db, auth, sender: emails },
+          { name, timezone: 'UTC', ownerEmail: userEmails[0]! },
+        ),
+      ),
+    );
+    orgIds.push(...created.map((c) => c.organization.id));
+    const base = `race-${tag.slice(0, 8)}`;
+    expect(created.map((c) => c.organization.slug).sort()).toEqual([
+      base,
+      `${base}-2`,
+      `${base}-3`,
+    ]);
   });
 });
