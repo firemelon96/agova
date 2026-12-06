@@ -1,21 +1,25 @@
 import Link from 'next/link';
+import { buttonVariants } from '@/components/ui/button';
 
 export default function HomePage() {
   return (
-    <main>
-      <h1>AGOVA</h1>
-      <p>Booking and scheduling for service businesses. Under construction.</p>
-      <ul>
-        <li>
-          <Link href="/sign-in">Sign in</Link>
-        </li>
-        <li>
-          <Link href="/account">Account</Link>
-        </li>
-        <li>
-          <Link href="/status">System status</Link>
-        </li>
-      </ul>
+    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-16 sm:px-6 sm:py-24">
+      <p className="text-sm font-medium text-primary">Under construction</p>
+      <h1 className="mt-3 max-w-3xl font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-hero">
+        Business in Motion.
+      </h1>
+      <p className="mt-6 max-w-xl text-base text-muted-foreground sm:text-lg">
+        AGOVA helps service businesses manage bookings, availability, customers, and payments in one
+        place.
+      </p>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Link href="/sign-in" className={buttonVariants({ size: 'lg' })}>
+          Sign in
+        </Link>
+        <Link href="/account" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+          Account
+        </Link>
+      </div>
     </main>
   );
 }

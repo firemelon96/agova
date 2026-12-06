@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
   ...(process.env['NEXT_STANDALONE'] === 'true'
     ? { output: 'standalone' as const, outputFileTracingRoot: resolve(process.cwd(), '../..') }
     : {}),
+  // Tailwind CSS v4 through its Turbopack loader (the setup this Next.js version documents).
+  turbopack: {
+    rules: { '*.css': { loaders: ['@tailwindcss/turbopack'] } },
+  },
   // Workspace packages ship TypeScript source.
   transpilePackages: ['@agova/validation'],
   // `next dev` prints each request URL. Skip the ones that can carry a single-use token: reset

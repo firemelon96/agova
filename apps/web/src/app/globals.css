@@ -1,0 +1,150 @@
+/*
+ * AGOVA design tokens (docs/design-system.md).
+ * Colours are OKLCH, converted from the brand hex values noted beside each one.
+ * Components use the semantic names (bg-primary, text-muted-foreground, ...), never raw colours,
+ * so a brand change happens here only.
+ */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* Dark styles apply only inside an element with the `dark` class, not from the OS setting. */
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: oklch(0.984 0.003 247.86); /* #F8FAFC */
+  --foreground: oklch(0.208 0.04 265.75); /* #0F172A */
+  --card: oklch(1 0 0); /* #FFFFFF */
+  --card-foreground: oklch(0.208 0.04 265.75); /* #0F172A */
+  --popover: oklch(1 0 0); /* #FFFFFF */
+  --popover-foreground: oklch(0.208 0.04 265.75); /* #0F172A */
+  --primary: oklch(0.546 0.215 262.88); /* #2563EB electric blue */
+  --primary-foreground: oklch(1 0 0); /* #FFFFFF, 5.2:1 */
+  --secondary: oklch(0.968 0.007 247.9); /* #F1F5F9 neutral surface */
+  --secondary-foreground: oklch(0.208 0.04 265.75); /* #0F172A */
+  --muted: oklch(0.968 0.007 247.9); /* #F1F5F9 */
+  --muted-foreground: oklch(0.446 0.037 257.28); /* #475569, 7.2:1 on background */
+  --accent: oklch(0.97 0.014 254.6); /* #EFF6FF hover surface */
+  --accent-foreground: oklch(0.208 0.04 265.75); /* #0F172A */
+  --destructive: oklch(0.577 0.215 27.33); /* #DC2626 */
+  --destructive-foreground: oklch(1 0 0); /* #FFFFFF, 4.8:1 */
+  --border: oklch(0.929 0.013 255.51); /* #E2E8F0 */
+  --input: oklch(0.65 0.04 257); /* #8091A8, 3:1 so field outlines stay visible (WCAG 1.4.11) */
+  --ring: oklch(0.546 0.215 262.88); /* #2563EB */
+
+  /* Brand */
+  --brand: oklch(0.222 0.039 259.89); /* #101B2D navy */
+  --brand-foreground: oklch(0.984 0.003 247.86); /* #F8FAFC */
+  --highlight: oklch(0.754 0.139 232.66); /* #38BDF8 cyan: accents only, never behind white text */
+  --highlight-foreground: oklch(0.208 0.04 265.75); /* #0F172A */
+
+  /* Status: the hue (icons, borders, dots), a subtle surface, and readable text on that surface */
+  --success: oklch(0.627 0.17 149.21); /* #16A34A */
+  --success-subtle: oklch(0.982 0.018 155.83); /* #F0FDF4 */
+  --success-text: oklch(0.448 0.108 151.33); /* #166534 */
+  --warning: oklch(0.769 0.165 70.08); /* #F59E0B */
+  --warning-subtle: oklch(0.987 0.021 95.28); /* #FFFBEB */
+  --warning-text: oklch(0.473 0.125 46.2); /* #92400E */
+  --info: oklch(0.685 0.148 237.32); /* #0EA5E9 */
+  --info-subtle: oklch(0.977 0.012 236.62); /* #F0F9FF */
+  --info-text: oklch(0.443 0.1 240.79); /* #075985 */
+  --destructive-subtle: oklch(0.971 0.013 17.38); /* #FEF2F2 */
+  --destructive-text: oklch(0.444 0.161 26.9); /* #991B1B */
+}
+
+.dark {
+  --background: oklch(0.183 0.031 263.38); /* #0B1220 */
+  --foreground: oklch(0.984 0.003 247.86); /* #F8FAFC */
+  --card: oklch(0.222 0.039 259.89); /* #101B2D */
+  --card-foreground: oklch(0.984 0.003 247.86); /* #F8FAFC */
+  --popover: oklch(0.222 0.039 259.89); /* #101B2D */
+  --popover-foreground: oklch(0.984 0.003 247.86); /* #F8FAFC */
+  --primary: oklch(0.623 0.188 259.81); /* #3B82F6 */
+  --primary-foreground: oklch(0.208 0.04 265.75); /* #0F172A, 4.9:1 (white would be 3.7:1) */
+  --secondary: oklch(0.279 0.037 260.03); /* #1E293B */
+  --secondary-foreground: oklch(0.984 0.003 247.86); /* #F8FAFC */
+  --muted: oklch(0.279 0.037 260.03); /* #1E293B */
+  --muted-foreground: oklch(0.711 0.035 256.79); /* #94A3B8 */
+  --accent: oklch(0.279 0.037 260.03); /* #1E293B */
+  --accent-foreground: oklch(0.984 0.003 247.86); /* #F8FAFC */
+  --destructive: oklch(0.577 0.215 27.33); /* #DC2626 */
+  --destructive-foreground: oklch(1 0 0); /* #FFFFFF */
+  --border: oklch(0.322 0.042 258.3); /* #263449 */
+  --input: oklch(0.515 0.035 257); /* #5B697C, 3:1 on background and card */
+  --ring: oklch(0.623 0.188 259.81); /* #3B82F6 */
+
+  --brand: oklch(0.222 0.039 259.89); /* #101B2D */
+  --brand-foreground: oklch(0.984 0.003 247.86); /* #F8FAFC */
+  --highlight: oklch(0.754 0.139 232.66); /* #38BDF8 */
+  --highlight-foreground: oklch(0.208 0.04 265.75); /* #0F172A */
+
+  --success: oklch(0.723 0.192 149.58); /* #22C55E */
+  --success-subtle: oklch(0.266 0.063 152.93); /* #052E16 */
+  --success-text: oklch(0.871 0.136 154.45); /* #86EFAC */
+  --warning: oklch(0.769 0.165 70.08); /* #F59E0B */
+  --warning-subtle: oklch(0.279 0.074 45.64); /* #451A03 */
+  --warning-text: oklch(0.879 0.153 91.61); /* #FCD34D */
+  --info: oklch(0.685 0.148 237.32); /* #0EA5E9 */
+  --info-subtle: oklch(0.293 0.063 243.16); /* #082F49 */
+  --info-text: oklch(0.828 0.101 230.32); /* #7DD3FC */
+  --destructive-subtle: oklch(0.258 0.089 26.04); /* #450A0A */
+  --destructive-text: oklch(0.808 0.103 19.57); /* #FCA5A5 */
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, sans-serif;
+
+  /* Marketing sizes; dashboard text uses the default scale (text-2xl = 24px, text-base = 16px). */
+  --text-hero: 3.5rem; /* 56px */
+  --text-hero--line-height: 1.05;
+  --text-hero--letter-spacing: -0.02em;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-text: var(--success-text);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-text: var(--warning-text);
+  --color-info: var(--info);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-text: var(--info-text);
+  --color-destructive-subtle: var(--destructive-subtle);
+  --color-destructive-text: var(--destructive-text);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
