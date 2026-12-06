@@ -212,13 +212,28 @@ Trade-offs: no way to disconnect Google.
 
 - [ ] Owner: create the Google Cloud project, consent screen (Testing) and OAuth client for
       local development.
-- [ ] Slice 1: Google sign-in for existing users.
+- [x] Slice 1: Google sign-in for existing users (2026-12-06).
   - Provider configuration, environment variables and the "Continue with Google" button.
+    The web app learns whether Google is on from `GET /api/v1/auth/providers`.
   - Error messages and log handling.
   - Integration tests with Google's token response faked: a linked user signs in;
     automatic linking on a matching verified email; an unknown email is refused; an
     unverified Google email is refused; a tampered or reused `state` is rejected; no codes
     or tokens appear in logs; tokens are stored encrypted.
+  - Added after the security review:
+    - ID-token sign-in is turned off (`disableIdTokenSignIn`). That route skips state and
+      PKCE and would accept any Google ID token issued for the client, with an optional
+      nonce.
+    - `/get-access-token`, `/refresh-token` and `/account-info` are disabled, so provider
+      tokens never reach the browser.
+    - The ID token is dropped on every account write (create, link, sign-in update), not
+      only encrypted.
+  - Notes:
+    - Better Auth checks `Origin` only on requests that carry cookies. A cookieless
+      cross-site start of `/sign-in/social` cannot read the response (CORS allowlist), its
+      state is bound to a cookie in the starting browser, and return URLs are still checked.
+    - Better Auth's own console logger prints the state value when a state is invalid or
+      already used. Such a state cannot be used again. No codes or tokens are logged.
 - [ ] Slice 2: invited users accept with Google, and Connected accounts on `/account`.
   - Tests: connect, disconnect, refusal to remove the last method, mismatched email
     refused.

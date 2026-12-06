@@ -29,7 +29,9 @@ const auth = createAuth({
       'Account email failed to send',
     );
   },
+  google: env.google,
 });
+logger.info({ google: env.google !== undefined }, 'Sign-in providers configured');
 
 const app = createApp({
   env,

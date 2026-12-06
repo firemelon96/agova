@@ -24,9 +24,10 @@ const nextConfig: NextConfig = {
   // Workspace packages ship TypeScript source.
   transpilePackages: ['@agova/validation'],
   // `next dev` prints each request URL. Skip the ones that can carry a single-use token: reset
-  // links (page and proxied API path) and any `token` query parameter (ADR-0010).
+  // links (page and proxied API path), any `token` query parameter (ADR-0010), and the OAuth
+  // callback, whose query carries Google's authorization code and the state (ADR-0011).
   logging: {
-    incomingRequests: { ignore: [/\/reset-password/, /[?&]token=/] },
+    incomingRequests: { ignore: [/\/reset-password/, /[?&]token=/, /\/api\/auth\/callback\//] },
   },
   // The reset page's URL carries a single-use token: never send it as a referrer (ADR-0010).
   headers() {

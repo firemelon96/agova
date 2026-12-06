@@ -9,6 +9,7 @@ import { pinoHttp } from 'pino-http';
 import type { Env } from './env';
 import { errorHandler, notFoundHandler } from './errors';
 import { requestLogSerializers } from './redact';
+import { authProvidersRouter } from './routes/auth-providers';
 import { healthRouter, type DatabaseCheck } from './routes/health';
 import { meRouter } from './routes/me';
 
@@ -61,6 +62,7 @@ export function createApp({ env, logger, checkDatabase, auth }: AppDependencies)
 
   app.use('/api/v1/health', healthRouter(checkDatabase));
   app.use('/api/v1/me', meRouter(auth));
+  app.use('/api/v1/auth/providers', authProvidersRouter(auth));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

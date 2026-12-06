@@ -1,5 +1,9 @@
 import { AuthCard } from '@/components/auth-card';
+import { GoogleSignInButton } from '@/components/google-sign-in-button';
 import { Notice } from '@/components/notice';
+import { oauthErrorMessage } from '@/lib/auth-errors';
+import { getAuthProviders } from '@/lib/auth-providers';
+import { getServerEnv } from '../../../env';
 import { SignInForm } from './sign-in-form';
 
 export const metadata = { title: 'Sign in · AGOVA' };
@@ -10,6 +14,7 @@ interface SignInPageProps {
 
 export default async function SignInPage({ searchParams }: SignInPageProps) {
   const { reset, invite, verified, error } = await searchParams;
+  const providers = await getAuthProviders(getServerEnv().API_INTERNAL_URL);
   return (
     <AuthCard
       title="Sign in to AGOVA"
@@ -29,6 +34,20 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
       )}
       {reset === 'success' && (
         <Notice tone="success">Your password was changed. Sign in with your new password.</Notice>
+      )}
+      {/* A failed Google sign-in returns here with ?error=<code> (ADR-0011). */}
+      {verified !== '1' && typeof error === 'string' && (
+        <Notice tone="error">{oauthErrorMessage(error)}</Notice>
+      )}
+      {providers.google && (
+        <>
+          <GoogleSignInButton />
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            or sign in with email
+            <span className="h-px flex-1 bg-border" />
+          </div>
+        </>
       )}
       <SignInForm />
     </AuthCard>

@@ -12,6 +12,12 @@ import {
 /** Which account email failed to send. */
 export type AuthEmailKind = 'password-reset' | 'verification';
 
+/** A Google OAuth web client (ADR-0011). The secret lives only in environment variables. */
+export interface GoogleClient {
+  clientId: string;
+  clientSecret: string;
+}
+
 export interface AuthOptions {
   db: PrismaClient;
   /** Signs cookies and tokens. At least 32 random characters; never commit it. */
@@ -31,6 +37,13 @@ export interface AuthOptions {
    * the only place a failure surfaces. The error never contains the link or token.
    */
   onEmailError: (error: unknown, kind: AuthEmailKind) => void;
+  /** Enables "Continue with Google" when set (ADR-0011). */
+  google?: GoogleClient | undefined;
+}
+
+/** Removes the provider ID token from an account write: AGOVA never needs it (ADR-0011). */
+function withoutIdToken<T extends Record<string, unknown>>(account: T): { data: T } {
+  return { data: 'idToken' in account ? { ...account, idToken: null } : account };
 }
 
 /**
@@ -44,6 +57,7 @@ export function createAuth({
   trustedOrigins,
   emailSender,
   onEmailError,
+  google,
 }: AuthOptions) {
   return betterAuth({
     database: prismaAdapter(db, { provider: 'postgresql' }),
@@ -89,9 +103,54 @@ export function createAuth({
         return Promise.resolve();
       },
     },
+    // Google sign-in (ADR-0011): signs in existing users only, asks only for the default
+    // `openid email profile` scopes, and never requests offline access.
+    socialProviders: google
+      ? {
+          google: {
+            clientId: google.clientId,
+            clientSecret: google.clientSecret,
+            disableSignUp: true,
+            // Only the redirect flow (state, PKCE, callback) may sign in. The ID-token route
+            // would accept any Google ID token for this client, with an optional nonce.
+            disableIdTokenSignIn: true,
+            // Shared computers are common at front desks: always let the user pick an account.
+            prompt: 'select_account',
+          },
+        }
+      : {},
+    account: {
+      // Provider access tokens are stored encrypted; AGOVA does not call Google APIs.
+      encryptOAuthTokens: true,
+      accountLinking: {
+        enabled: true,
+        // Never trust a provider's email without its own verification flag: a trusted provider
+        // would skip that check and could take over the account with a matching email.
+        trustedProviders: [],
+        allowDifferentEmails: false,
+        // An AGOVA user's email must be verified before a provider can link to it.
+        requireLocalEmailVerified: true,
+      },
+    },
+    databaseHooks: {
+      account: {
+        create: { before: (account) => Promise.resolve(withoutIdToken(account)) },
+        update: { before: (account) => Promise.resolve(withoutIdToken(account)) },
+      },
+    },
+    // Errors that happen before Better Auth knows where to send the user (such as an invalid
+    // OAuth state) go back to the sign-in page instead of Better Auth's own error page.
+    onAPIError: { errorURL: `${baseURL}/sign-in` },
     // Anyone could call this endpoint to email any unverified address and use up the email
     // quota. Signing in with the correct password re-sends the link instead (ADR-0010).
-    disabledPaths: ['/send-verification-email'],
+    // AGOVA never calls Google APIs, so the routes that hand provider tokens to the browser are
+    // closed too: encryption at rest is then the only place those tokens exist (ADR-0011).
+    disabledPaths: [
+      '/send-verification-email',
+      '/get-access-token',
+      '/refresh-token',
+      '/account-info',
+    ],
     telemetry: { enabled: false },
     rateLimit: {
       // Better Auth enables rate limiting only when NODE_ENV=production by default. Keep it on
@@ -122,6 +181,11 @@ export function createAuth({
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+/** Sign-in methods the web app may offer, from the auth configuration itself (ADR-0011). */
+export function enabledProviders(auth: Auth): { google: boolean } {
+  return { google: Boolean(auth.options.socialProviders.google) };
+}
 
 export {
   createCredentialUser,

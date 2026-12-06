@@ -9,3 +9,9 @@ export const meResponseSchema = z.object({
   }),
 });
 export type MeResponse = z.infer<typeof meResponseSchema>;
+
+/** GET /api/v1/auth/providers — sign-in methods the web app may offer (ADR-0011). Public. */
+export const authProvidersResponseSchema = z.object({
+  google: z.boolean(),
+});
+export type AuthProvidersResponse = z.infer<typeof authProvidersResponseSchema>;

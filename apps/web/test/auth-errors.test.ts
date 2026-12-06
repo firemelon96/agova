@@ -3,7 +3,12 @@ import {
   authErrorMessage,
   EMAIL_NOT_VERIFIED,
   GENERIC_ERROR,
+  GOOGLE_CANCELLED,
+  GOOGLE_FAILED,
+  GOOGLE_NO_ACCOUNT,
+  GOOGLE_NOT_LINKED,
   INVALID_LINK,
+  oauthErrorMessage,
   RATE_LIMITED,
 } from '../src/lib/auth-errors';
 
@@ -39,5 +44,20 @@ describe('authErrorMessage', () => {
   it('falls back to a generic message for unexpected bodies', async () => {
     expect(await authErrorMessage(new Response('not json', { status: 500 }))).toBe(GENERIC_ERROR);
     expect(await authErrorMessage(json(500, { message: '' }))).toBe(GENERIC_ERROR);
+  });
+});
+
+describe('oauthErrorMessage', () => {
+  it('explains the Google sign-in errors users can act on', () => {
+    expect(oauthErrorMessage('signup_disabled')).toBe(GOOGLE_NO_ACCOUNT);
+    expect(oauthErrorMessage('account_not_linked')).toBe(GOOGLE_NOT_LINKED);
+    expect(oauthErrorMessage('access_denied')).toBe(GOOGLE_CANCELLED);
+  });
+
+  it('never repeats an unknown code from the URL', () => {
+    const code = '<script>alert(1)</script>';
+    expect(oauthErrorMessage(code)).toBe(GOOGLE_FAILED);
+    expect(oauthErrorMessage('state_mismatch')).toBe(GOOGLE_FAILED);
+    expect(oauthErrorMessage('invalid_code')).toBe(GOOGLE_FAILED);
   });
 });

@@ -25,6 +25,32 @@ export async function authErrorMessage(res: Response): Promise<string> {
   return GENERIC_ERROR;
 }
 
+export const GOOGLE_NO_ACCOUNT =
+  'No AGOVA account uses this Google email. Ask your administrator for an invitation.';
+export const GOOGLE_NOT_LINKED =
+  'This Google account cannot sign in to that AGOVA account yet. Sign in with your password, or open your invitation link first.';
+export const GOOGLE_CANCELLED = 'Google sign-in was cancelled.';
+export const GOOGLE_FAILED = 'Google sign-in did not work. Please try again.';
+
+/**
+ * Turns the `error` code Better Auth adds to /sign-in after a failed Google sign-in into a
+ * message (ADR-0011). Unknown codes get a generic message, so nothing from the URL is shown.
+ */
+export function oauthErrorMessage(code: string): string {
+  switch (code) {
+    case 'signup_disabled':
+      return GOOGLE_NO_ACCOUNT;
+    case 'account_not_linked':
+    case 'unable_to_link_account':
+    case 'email_not_verified':
+      return GOOGLE_NOT_LINKED;
+    case 'access_denied':
+      return GOOGLE_CANCELLED;
+    default:
+      return GOOGLE_FAILED;
+  }
+}
+
 /** Posts JSON to a same-origin auth route (proxied to the API, ADR-0009). */
 export function postAuth(path: string, body: unknown): Promise<Response> {
   return fetch(`/api/auth/${path}`, {

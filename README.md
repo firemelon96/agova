@@ -65,6 +65,14 @@ pnpm --filter @agova/api user:create --resend --email person@example.com
 
 After setting a password, the user signs in at http://localhost:3000/sign-in. Users can change their password on `/account`, and reset a forgotten one from the sign-in page. An account whose email is not verified cannot sign in; signing in with the correct password emails a verification link (invited users are verified when they set their password). Locally, all these emails go to `apps/api/.outbox/` unless `EMAIL_TRANSPORT=resend`.
 
+### Signing in with Google (optional)
+
+Google sign-in (ADR-0011) lets an existing user whose email is verified sign in with the Google account that has the same email. It never creates accounts.
+
+1. In Google Cloud, create an OAuth client of type "Web application". Add the authorized redirect URI `http://localhost:3000/api/auth/callback/google` (for another origin: `<BETTER_AUTH_URL>/api/auth/callback/google`).
+2. While the consent screen is in Testing mode, add the Google accounts that may sign in as test users.
+3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` and restart the API. The API logs `Sign-in providers configured` with `google: true`, and the sign-in page shows "Continue with Google".
+
 ### Environment variables
 
 One `.env` at the repository root is used for local development; [.env.example](.env.example) documents every variable. Each app validates its own variables at startup and exits with a message naming the problem (never the value) if one is missing or invalid. Never commit `.env`.
@@ -81,6 +89,7 @@ One `.env` at the repository root is used for local development; [.env.example](
 | `EMAIL_TRANSPORT` | apps/api | `outbox` (default outside production: writes messages to `apps/api/.outbox/`) or `resend` (required in production) |
 | `EMAIL_FROM` | apps/api | Sender, e.g. `AGOVA <no-reply@mail.example.com>`, on a domain verified in Resend |
 | `RESEND_API_KEY` | apps/api | Resend API key with sending access only; required when the transport is `resend` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | apps/api | Google OAuth web client (ADR-0011). Set both to offer "Continue with Google", or neither. The secret is never committed. |
 | `API_INTERNAL_URL` | apps/web (server only) | Base URL the web server uses to reach the API |
 
 ## Commands

@@ -145,4 +145,43 @@ describe('parseEnv', () => {
       expect(problems.join('\n')).not.toContain(RESEND_KEY);
     });
   });
+  describe('Google sign-in settings', () => {
+    const CLIENT_ID = '123-abc.apps.googleusercontent.com';
+    const CLIENT_SECRET = 'GOCSPX-test-secret-value';
+
+    it('is off when neither variable is set, or both are empty', () => {
+      expect(parseEnv(valid).google).toBeUndefined();
+      expect(
+        parseEnv({ ...valid, GOOGLE_CLIENT_ID: '', GOOGLE_CLIENT_SECRET: '' }).google,
+      ).toBeUndefined();
+    });
+
+    it('is on when both are set', () => {
+      const env = parseEnv({
+        ...valid,
+        GOOGLE_CLIENT_ID: CLIENT_ID,
+        GOOGLE_CLIENT_SECRET: CLIENT_SECRET,
+      });
+      expect(env.google).toEqual({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
+    });
+
+    it('refuses only one of the two', () => {
+      expect(problemsFor({ ...valid, GOOGLE_CLIENT_ID: CLIENT_ID })).toEqual([
+        'GOOGLE_CLIENT_SECRET: Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither',
+      ]);
+      expect(problemsFor({ ...valid, GOOGLE_CLIENT_SECRET: CLIENT_SECRET })).toEqual([
+        'GOOGLE_CLIENT_ID: Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither',
+      ]);
+    });
+
+    it('rejects a client ID that is not a Google web client, without echoing values', () => {
+      const problems = problemsFor({
+        ...valid,
+        GOOGLE_CLIENT_ID: 'not-a-google-id',
+        GOOGLE_CLIENT_SECRET: CLIENT_SECRET,
+      });
+      expect(problems).toEqual(['GOOGLE_CLIENT_ID: Must be a Google OAuth client ID']);
+      expect(problems.join(' ')).not.toContain(CLIENT_SECRET);
+    });
+  });
 });

@@ -47,6 +47,19 @@ const baseSchema = z.object({
     emptyAsUnset,
     z.string().trim().min(10, 'Must be a Resend API key').optional(),
   ),
+  // Google sign-in (ADR-0011): enabled only when both are set.
+  GOOGLE_CLIENT_ID: z.preprocess(
+    emptyAsUnset,
+    z
+      .string()
+      .trim()
+      .regex(/\.apps\.googleusercontent\.com$/, 'Must be a Google OAuth client ID')
+      .optional(),
+  ),
+  GOOGLE_CLIENT_SECRET: z.preprocess(
+    emptyAsUnset,
+    z.string().trim().min(10, 'Must be a Google OAuth client secret').optional(),
+  ),
 });
 
 const envSchema = baseSchema
@@ -74,11 +87,22 @@ const envSchema = baseSchema
         });
       }
     }
+    if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [env.GOOGLE_CLIENT_ID ? 'GOOGLE_CLIENT_SECRET' : 'GOOGLE_CLIENT_ID'],
+        message: 'Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither',
+      });
+    }
   })
   .transform((env) => ({
     ...env,
     EMAIL_TRANSPORT: env.EMAIL_TRANSPORT ?? ('outbox' as const),
     EMAIL_FROM: env.EMAIL_FROM ?? DEFAULT_OUTBOX_FROM,
+    google:
+      env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+        ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+        : undefined,
   }));
 
 export type Env = z.infer<typeof envSchema>;

@@ -1,5 +1,5 @@
 import { Writable } from 'node:stream';
-import { createAuth } from '@agova/auth';
+import { createAuth, type GoogleClient } from '@agova/auth';
 import { createDbClient, type PrismaClient } from '@agova/db';
 import { createMemorySender, type EmailSender } from '@agova/notifications';
 import { createApp } from '../src/app';
@@ -30,6 +30,8 @@ interface BuildAppOptions {
   checkDatabase?: () => Promise<void>;
   /** Defaults to an in-memory sender, returned as `emails`. */
   emailSender?: EmailSender;
+  /** Enables Google sign-in with a test client (ADR-0011). */
+  google?: GoogleClient;
 }
 
 /** Builds the app with captured log output, mirroring server.ts wiring. */
@@ -37,6 +39,7 @@ export function buildTestApp({
   db = unusedDbClient(),
   checkDatabase,
   emailSender,
+  google,
 }: BuildAppOptions = {}) {
   const lines: string[] = [];
   const destination = new Writable({
@@ -54,6 +57,7 @@ export function buildTestApp({
     trustedOrigins: [WEB_ORIGIN],
     emailSender: emailSender ?? emails,
     onEmailError: (error, kind) => emailErrors.push({ error, kind }),
+    google,
   });
   const app = createApp({
     env: { CORS_ALLOWED_ORIGINS: [WEB_ORIGIN] },

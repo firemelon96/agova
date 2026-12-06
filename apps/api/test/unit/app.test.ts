@@ -1,4 +1,5 @@
 import {
+  authProvidersResponseSchema,
   errorResponseSchema,
   healthResponseSchema,
   readinessResponseSchema,
@@ -127,5 +128,22 @@ describe('logging', () => {
       .map((line) => JSON.parse(line) as { req?: { id?: string } })
       .find((e) => e.req?.id === 'log-test-1');
     expect(entry).toBeDefined();
+  });
+});
+
+describe('GET /api/v1/auth/providers', () => {
+  it('reports Google as disabled without a client', async () => {
+    const res = await request(buildTestApp().app).get('/api/v1/auth/providers');
+    expect(res.status).toBe(200);
+    expect(authProvidersResponseSchema.parse(res.body)).toEqual({ google: false });
+  });
+
+  it('reports Google as enabled with a client, and reveals nothing else', async () => {
+    const { app } = buildTestApp({
+      google: { clientId: 'x.apps.googleusercontent.com', clientSecret: 'test-secret-value' },
+    });
+    const res = await request(app).get('/api/v1/auth/providers');
+    expect(res.body).toEqual({ google: true });
+    expect(JSON.stringify(res.body)).not.toContain('apps.googleusercontent.com');
   });
 });
