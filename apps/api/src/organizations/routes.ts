@@ -15,6 +15,7 @@ import {
 import { Router, type Request, type Response } from 'express';
 import { getSession, requireSession } from '../auth/session';
 import { servicesRouter } from '../catalog/routes';
+import { departuresRouter } from '../departures/routes';
 import { handle, parseBody, pathId } from '../http';
 import {
   addMember,
@@ -68,6 +69,7 @@ export function organizationsRouter({
   router.use('/:organizationId', requireMembership(db));
 
   router.use('/:organizationId/services', servicesRouter({ db }));
+  router.use('/:organizationId/departures', departuresRouter({ db }));
 
   router.get('/:organizationId', requirePermission('organization:view'), (_req, res) => {
     const { id, organization, role } = getMembership(res);

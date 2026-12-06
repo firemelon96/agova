@@ -201,6 +201,7 @@ model Service {
   createdAt        DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
   fees             ServiceFee[]
+  departures       Departure[]
 
   // Target of composite foreign keys, so child rows cannot point at another organization's service.
   @@unique([id, organizationId])
@@ -231,4 +232,37 @@ model ServiceFee {
 
   @@unique([serviceId, position])
   @@map("service_fee")
+}
+
+// Departures (ADR-0004, booking slice 1): a dated trip of one service with its own seat count.
+// PostgreSQL is the authority for seats (SAD §11.2): bookings take seats with a guarded update.
+
+enum DepartureStatus {
+  SCHEDULED
+  CANCELLED
+
+  @@map("departure_status")
+}
+
+model Departure {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @db.Uuid
+  serviceId      String          @db.Uuid
+  service        Service         @relation(fields: [serviceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// The start as a UTC instant; shown in the organization's timezone.
+  startsAt       DateTime        @db.Timestamptz(3)
+  capacity       Int
+  /// Seats held by active bookings. Changed only by the booking module, in transactions.
+  seatsTaken     Int             @default(0)
+  /// Set while a private booking holds every seat (ADR-0004).
+  isPrivate      Boolean         @default(false)
+  status         DepartureStatus @default(SCHEDULED)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@unique([id, organizationId])
+  // One scheduled departure per service and start; a cancelled one frees the slot.
+  @@unique([serviceId, startsAt], map: "departure_one_per_start", where: { status: "SCHEDULED" })
+  @@index([organizationId, startsAt])
+  @@map("departure")
 }

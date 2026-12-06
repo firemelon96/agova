@@ -149,8 +149,19 @@ Order of work:
   - [x] Part 2 (2026-12-06): catalog web pages at `/o/<id>/services`: list, create, edit,
         fees, publish and archive for owners and admins; a read-only view for staff. Amounts
         are typed in pesos and sent as centavos.
-  - [ ] When bookings reference services and departures: `ON DELETE RESTRICT` from bookings, so
-        deleting a service or organization cannot erase booking history; archive instead.
+  - [x] Part 3 (2026-12-06): departures API. Single departures and schedules (weekdays and
+        start times over up to 92 days, at most 500 per request) written in the organization's
+        local time and stored in UTC; a time the clocks skip or repeat is refused. One
+        scheduled departure per service and start; capacity changes, cancel (only with no
+        seats taken) and delete (only upcoming ones; past departures stay as a record); the
+        database keeps seats taken between 0 and the capacity. At most two years ahead.
+  - [ ] Part 5 (bookings) must: add a booking's seats to `seatsTaken` in the same
+        transaction that creates it, for every status that holds seats (pending, confirmed),
+        since cancel and delete treat `seatsTaken = 0` as "no active bookings"; guard the seat
+        update with `status = 'SCHEDULED'`, `startsAt > now()`, the organization id and
+        `seatsTaken + n <= capacity`; reference the departure by `(departureId,
+        organizationId)` with `ON DELETE RESTRICT`, deciding on purpose that a service or
+        organization with bookings can then no longer be deleted.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).
