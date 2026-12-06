@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CreateUserArgsError,
-  generateTemporaryPassword,
-  parseCreateUserArgs,
-} from '../../src/cli/create-user-args';
+import { CreateUserArgsError, parseCreateUserArgs } from '../../src/cli/create-user-args';
 
 describe('parseCreateUserArgs', () => {
-  it('parses --email and --name', () => {
+  it('parses an invitation (--email and --name)', () => {
     expect(parseCreateUserArgs(['--email', 'a@example.test', '--name', ' Ana '])).toEqual({
+      mode: 'invite',
       email: 'a@example.test',
       name: 'Ana',
+    });
+  });
+
+  it('parses --resend with only --email', () => {
+    expect(parseCreateUserArgs(['--resend', '--email', 'a@example.test'])).toEqual({
+      mode: 'resend',
+      email: 'a@example.test',
     });
   });
 
@@ -18,26 +22,21 @@ describe('parseCreateUserArgs', () => {
     [['--email', 'a@example.test'], '--name is required'],
     [['--email', 'not-an-email', '--name', 'Ana'], '--email must be a valid email address'],
     [['--email', 'a@example.test', '--name', '   '], '--name is required'],
+    [['--resend'], '--email is required'],
+    [['--resend', '--email', 'nope'], '--email must be a valid email address'],
+    [['--resend', '--email', 'a@example.test', '--name', 'Ana'], '--name cannot be used'],
   ])('rejects %j', (argv, message) => {
     expect(() => parseCreateUserArgs(argv)).toThrow(CreateUserArgsError);
     expect(() => parseCreateUserArgs(argv)).toThrow(message);
   });
 
-  it('has no --password option, so passwords never reach shell history', () => {
+  it('has no --password option', () => {
     expect(() =>
       parseCreateUserArgs(['--email', 'a@example.test', '--name', 'Ana', '--password', 'x']),
-    ).toThrow(CreateUserArgsError);
+    ).toThrow("Unknown option '--password'");
   });
 
   it('rejects positional arguments', () => {
     expect(() => parseCreateUserArgs(['a@example.test'])).toThrow(CreateUserArgsError);
-  });
-});
-
-describe('generateTemporaryPassword', () => {
-  it('returns 24 URL-safe characters, different each time', () => {
-    const a = generateTemporaryPassword();
-    expect(a).toMatch(/^[A-Za-z0-9_-]{24}$/);
-    expect(generateTemporaryPassword()).not.toBe(a);
   });
 });

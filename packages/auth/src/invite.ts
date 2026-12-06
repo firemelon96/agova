@@ -1,0 +1,109 @@
+import { randomBytes } from 'node:crypto';
+import type { EmailSender } from '@agova/notifications';
+import { UserAlreadyExistsError } from './create-user';
+import { INVITATION_TTL_SECONDS, invitationEmail } from './emails';
+import type { Auth } from './index';
+
+/** Where Better Auth sends the invitee after validating the link (the web app's reset page). */
+export const INVITATION_CALLBACK_PATH = '/reset-password?invite=1';
+
+/** Better Auth's identifier prefix for password-reset tokens (`api/routes/password` in 1.7.29). */
+const RESET_IDENTIFIER_PREFIX = 'reset-password:';
+
+export class UserNotFoundError extends Error {
+  constructor() {
+    super('No user with this email exists');
+    this.name = 'UserNotFoundError';
+  }
+}
+
+export class InvitationAlreadyAcceptedError extends Error {
+  constructor() {
+    super('This user has already set a password; they can use "Forgot your password?" instead');
+    this.name = 'InvitationAlreadyAcceptedError';
+  }
+}
+
+export interface InvitedUser {
+  id: string;
+  email: string;
+  name: string;
+  expiresAt: Date;
+}
+
+type AuthContext = Awaited<Auth['$context']>;
+
+/**
+ * Creates a password-reset token for the user, valid for 72 hours, and emails it as an
+ * invitation. The token is stored exactly as Better Auth's own reset route stores it, so the link
+ * is validated by Better Auth (`/reset-password/:token`) and the password is set by its
+ * `/reset-password` endpoint, which also creates the credential account. Re-check against
+ * Better Auth's password routes on every upgrade; the invite integration tests follow the link.
+ */
+async function sendInvitation(
+  ctx: AuthContext,
+  sender: EmailSender,
+  user: { id: string; email: string; name: string },
+): Promise<InvitedUser> {
+  const token = randomBytes(24).toString('base64url');
+  const expiresAt = new Date(Date.now() + INVITATION_TTL_SECONDS * 1000);
+  await ctx.internalAdapter.createVerificationValue({
+    identifier: `${RESET_IDENTIFIER_PREFIX}${token}`,
+    value: user.id,
+    expiresAt,
+  });
+  const url = `${ctx.baseURL}/reset-password/${token}?callbackURL=${encodeURIComponent(
+    INVITATION_CALLBACK_PATH,
+  )}`;
+  await sender.send(invitationEmail(user.email, user.name, url));
+  return { id: user.id, email: user.email, name: user.name, expiresAt };
+}
+
+/**
+ * Invites a new user (ADR-0010): creates the account without a password, so nobody can sign in
+ * until the invitee chooses one through the emailed link. Sending is awaited, so a failure reaches
+ * the caller; the account then exists and `resendInvitation` sends a new link.
+ */
+export async function inviteUser(
+  auth: Auth,
+  sender: EmailSender,
+  { email, name }: { email: string; name: string },
+): Promise<InvitedUser> {
+  const ctx = await auth.$context;
+  const normalizedEmail = email.trim().toLowerCase();
+  if (await ctx.internalAdapter.findUserByEmail(normalizedEmail)) {
+    throw new UserAlreadyExistsError();
+  }
+  const user = await ctx.internalAdapter.createUser(
+    { email: normalizedEmail, name: name.trim(), emailVerified: false },
+    { method: 'email-password' },
+  );
+  return sendInvitation(ctx, sender, user);
+}
+
+/**
+ * Sends a new invitation link to a user who has not set a password yet. Outstanding reset and
+ * invitation links for the user stop working.
+ */
+export async function resendInvitation(
+  auth: Auth,
+  sender: EmailSender,
+  email: string,
+): Promise<InvitedUser> {
+  const ctx = await auth.$context;
+  const found = await ctx.internalAdapter.findUserByEmail(email.trim().toLowerCase(), {
+    includeAccounts: true,
+  });
+  if (!found) throw new UserNotFoundError();
+  const credential = found.accounts.find((account) => account.providerId === 'credential');
+  if (credential?.password) throw new InvitationAlreadyAcceptedError();
+
+  await ctx.adapter.deleteMany({
+    model: 'verification',
+    where: [
+      { field: 'value', value: found.user.id },
+      { field: 'identifier', operator: 'starts_with', value: RESET_IDENTIFIER_PREFIX },
+    ],
+  });
+  return sendInvitation(ctx, sender, found.user);
+}

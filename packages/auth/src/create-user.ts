@@ -27,7 +27,8 @@ export class InvalidPasswordLengthError extends Error {
 }
 
 /**
- * Creates an email/password account while public sign-up is disabled (invite-only, ADR-0009).
+ * Creates an email/password account with a known password. Used by tests and seeding; operators
+ * invite users by email instead (`inviteUser`, ADR-0010).
  *
  * Better Auth's `disableSignUp` also blocks its server-side sign-up endpoint, so this mirrors what
  * that endpoint does in 1.7.29 (`api/routes/sign-up`): normalize the email, hash the password with

@@ -57,7 +57,7 @@ Resend was chosen: lowest setup for the pilot, a free tier that covers account e
   - Following the link proves inbox control.
   - It reuses Better Auth's single-use tokens.
 - Trade-offs:
-  - The link expires with the reset lifetime (1 hour by default), so the operator re-sends it if the invitee is late.
+  - Better Auth has one reset-link lifetime. Superseded during slice 3: AGOVA creates the invitation token itself, so invitations last 72 hours while reset links keep 1 hour (owner decision, 2026-12-06).
   - The email must read as an invitation, not a reset, so the send callback needs to know which one it is sending.
 
 **C. Better Auth magic links or email OTP for invitees.**
@@ -119,9 +119,14 @@ The rest of this section is the accepted design.
 
 ### Invitations (owner decision: option B)
 
-- `pnpm --filter @agova/api user:create` (and `node dist/create-user.js` in the image) creates the account with a random password nobody sees, then sends an invitation email built on the password-reset flow.
-- Completing the flow sets `emailVerified: true` through `onPasswordReset`, because the user proved inbox control.
-- A `--resend` option sends a new invitation if the link expired.
+- `pnpm --filter @agova/api user:create` (and `node dist/create-user.js` in the image) creates the account **without a password record**, so nobody can sign in until the invitee sets one.
+- It then creates a reset token the way Better Auth's own route stores it (`reset-password:<token>`, valid for **72 hours**, owner decision 2026-12-06) and emails an invitation link to Better Auth's `/api/auth/reset-password/<token>?callbackURL=/reset-password?invite=1`.
+  - Better Auth validates the link.
+  - Its reset endpoint creates the credential account when the invitee chooses a password.
+  - `inviteUser` in `packages/auth` waits for the send, so a failure reaches the operator.
+- Completing the flow sets `emailVerified: true` through `onPasswordReset`, because the user proved inbox control. Ordinary resets do the same.
+- `user:create --resend --email …` deletes the user's outstanding reset and invitation tokens and sends a new link. It refuses users who already have a password; they use "Forgot your password?".
+- An invitee who misses the 72 hours can also use "Forgot your password?", which gives a 1-hour link.
 - The temporary-password output is removed.
 
 ### Password reset and change
@@ -154,7 +159,8 @@ The rest of this section is the accepted design.
 ### Negative / trade-offs
 
 - **Sender name versus domain (temporary):** until AGOVA's own domain exists, emails say AGOVA but come from palawanwebsolution.com, which some recipients may find confusing. The move needs new DNS records and starts a new sending reputation, so do it before the pilot widens.
-- **One link lifetime:** invitation links last as long as reset links (1 hour), so operators will sometimes re-send them.
+- **Invitation tokens follow Better Auth's internal reset-token format.** An upgrade could change it silently. Mitigation: exact version pin, plus integration tests that follow the invitation link through Better Auth's own routes.
+- **Longer-lived invitation tokens (72 hours)** are a longer exposure than reset links. They work once, only for an account without a password, and setting the password ends them.
 - **No queue:** a failed send is not retried automatically.
 - **Personal data at Resend:** recipient names and email addresses are processed by Resend, a US company. The Philippine Data Privacy Act's requirements for outsourced processing apply (see follow-ups).
 

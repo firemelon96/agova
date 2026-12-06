@@ -56,6 +56,12 @@ export function createAuth({
       resetPasswordTokenExpiresIn: RESET_PASSWORD_TOKEN_TTL_SECONDS,
       // A reset signs the user out on every device.
       revokeSessionsOnPasswordReset: true,
+      // Opening a reset or invitation link proves the user controls the inbox (ADR-0010).
+      onPasswordReset: async ({ user }) => {
+        if (!user.emailVerified) {
+          await db.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+        }
+      },
       sendResetPassword: ({ user, url }) => {
         // Not awaited: the response time must not depend on the email provider, and Better Auth
         // already answers unknown emails the same way (ADR-0010).
@@ -103,4 +109,17 @@ export {
   type CreatedUser,
   type NewCredentialUser,
 } from './create-user';
-export { passwordResetEmail, RESET_PASSWORD_TOKEN_TTL_SECONDS } from './emails';
+export {
+  INVITATION_TTL_SECONDS,
+  invitationEmail,
+  passwordResetEmail,
+  RESET_PASSWORD_TOKEN_TTL_SECONDS,
+} from './emails';
+export {
+  INVITATION_CALLBACK_PATH,
+  InvitationAlreadyAcceptedError,
+  inviteUser,
+  resendInvitation,
+  UserNotFoundError,
+  type InvitedUser,
+} from './invite';

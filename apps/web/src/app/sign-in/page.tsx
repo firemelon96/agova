@@ -8,10 +8,11 @@ interface SignInPageProps {
 }
 
 export default async function SignInPage({ searchParams }: SignInPageProps) {
-  const { reset } = await searchParams;
+  const { reset, invite } = await searchParams;
   return (
     <main>
       <h1>Sign in to AGOVA</h1>
+      {invite === 'accepted' && <p role="status">Your password is set. Sign in to continue.</p>}
       {reset === 'success' && (
         <p role="status">Your password was changed. Sign in with your new password.</p>
       )}

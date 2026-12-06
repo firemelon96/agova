@@ -11,13 +11,18 @@ interface ResetPasswordPageProps {
 }
 
 export default async function ResetPasswordPage({ searchParams }: ResetPasswordPageProps) {
-  const { token, error } = await searchParams;
+  const { token, error, invite } = await searchParams;
+  // Invitation links (ADR-0010) use the same flow to set the first password.
+  const isInvite = invite === '1';
 
   if (typeof token !== 'string' || token === '' || error !== undefined) {
     return (
       <main>
-        <h1>Reset link not valid</h1>
+        <h1>{isInvite ? 'Invitation link not valid' : 'Reset link not valid'}</h1>
         <p role="alert">{INVALID_LINK}</p>
+        {isInvite && (
+          <p>Ask your administrator to send a new invitation, or request a password link below.</p>
+        )}
         <p>
           <Link href="/forgot-password">Request a new link</Link>
         </p>
@@ -27,8 +32,9 @@ export default async function ResetPasswordPage({ searchParams }: ResetPasswordP
 
   return (
     <main>
-      <h1>Choose a new password</h1>
-      <ResetPasswordForm token={token} />
+      <h1>{isInvite ? 'Set your password' : 'Choose a new password'}</h1>
+      {isInvite && <p>Welcome to AGOVA. Choose a password to finish setting up your account.</p>}
+      <ResetPasswordForm token={token} isInvite={isInvite} />
     </main>
   );
 }

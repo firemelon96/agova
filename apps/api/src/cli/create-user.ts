@@ -1,20 +1,27 @@
-// Operator command: creates an email/password account while public sign-up is disabled
-// (invite-only, ADR-0009). Prints a generated temporary password once, to stdout only.
+// Operator command: invites a user by email while public sign-up is disabled (ADR-0009,
+// ADR-0010). The invitee sets their own password through the emailed link; no password is ever
+// printed or handed over.
 //
 //   Local:      pnpm --filter @agova/api user:create --email person@example.com --name "Person"
+//               pnpm --filter @agova/api user:create --resend --email person@example.com
 //   Container:  docker compose exec api node dist/create-user.js --email ... --name ...
-import { createAuth, createCredentialUser, UserAlreadyExistsError } from '@agova/auth';
+import {
+  createAuth,
+  InvitationAlreadyAcceptedError,
+  inviteUser,
+  resendInvitation,
+  UserAlreadyExistsError,
+  UserNotFoundError,
+  type InvitedUser,
+} from '@agova/auth';
 import { createDbClient } from '@agova/db';
+import { EmailSendError } from '@agova/notifications';
 import { createEmailSender } from '../email';
 import { EnvError, parseEnv } from '../env';
-import {
-  CreateUserArgsError,
-  generateTemporaryPassword,
-  parseCreateUserArgs,
-} from './create-user-args';
+import { CreateUserArgsError, parseCreateUserArgs, type CreateUserArgs } from './create-user-args';
 
 async function main(): Promise<number> {
-  let args;
+  let args: CreateUserArgs;
   let env;
   try {
     args = parseCreateUserArgs(process.argv.slice(2));
@@ -28,28 +35,49 @@ async function main(): Promise<number> {
   }
 
   const db = createDbClient(env.DATABASE_URL);
+  const sender = createEmailSender(env);
   try {
     const auth = createAuth({
       db,
       secret: env.BETTER_AUTH_SECRET,
       baseURL: env.BETTER_AUTH_URL,
       trustedOrigins: [env.BETTER_AUTH_URL],
-      emailSender: createEmailSender(env),
+      emailSender: sender,
       onEmailError: () => console.error('An account email failed to send.'),
     });
-    const password = generateTemporaryPassword();
-    const user = await createCredentialUser(auth, { ...args, password });
-    console.log(`Created user ${user.email} (id ${user.id}).`);
-    console.log(`Temporary password, shown only once: ${password}`);
-    console.log('Share it over a secure channel. It is not stored anywhere else in plain text.');
+    let invited: InvitedUser;
+    try {
+      invited =
+        args.mode === 'invite'
+          ? await inviteUser(auth, sender, { email: args.email, name: args.name })
+          : await resendInvitation(auth, sender, args.email);
+    } catch (err) {
+      if (err instanceof EmailSendError) {
+        // The account exists (or already existed); only the email failed.
+        console.error(`${err.message}. Run again with --resend --email ${args.email}`);
+        return 1;
+      }
+      throw err;
+    }
+    console.log(
+      `Invitation sent to ${invited.email} (user id ${invited.id}). ` +
+        `The link expires ${invited.expiresAt.toISOString()}.`,
+    );
+    if (env.EMAIL_TRANSPORT === 'outbox') {
+      console.log('EMAIL_TRANSPORT is "outbox": the email was written to the .outbox folder.');
+    }
     return 0;
   } catch (err) {
-    if (err instanceof UserAlreadyExistsError) {
+    if (
+      err instanceof UserAlreadyExistsError ||
+      err instanceof UserNotFoundError ||
+      err instanceof InvitationAlreadyAcceptedError
+    ) {
       console.error(err.message);
       return 1;
     }
     // Print only the error type: driver messages can include connection details.
-    console.error(`Failed to create user (${err instanceof Error ? err.name : 'unknown error'}).`);
+    console.error(`Failed to invite user (${err instanceof Error ? err.name : 'unknown error'}).`);
     return 1;
   } finally {
     await db.$disconnect();
@@ -59,7 +87,7 @@ async function main(): Promise<number> {
 main().then(
   (code) => process.exit(code),
   () => {
-    console.error('Failed to create user.');
+    console.error('Failed to invite user.');
     process.exit(1);
   },
 );

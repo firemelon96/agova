@@ -54,14 +54,16 @@ Stop with Ctrl+C, and stop PostgreSQL with `pnpm db:stop` (data is kept in a Doc
 
 ### Creating an account
 
-Sign-up is invite-only until an email provider is chosen ([ADR-0009](docs/decisions/ADR-0009-session-verification-same-origin-proxy.md)). An operator creates each account; the command prints a generated temporary password once:
+Sign-up is invite-only until an email provider is chosen ([ADR-0009](docs/decisions/ADR-0009-session-verification-same-origin-proxy.md)). An operator invites each user; the invitee gets an email with a link to set their password (valid for 72 hours):
 
 ```bash
 pnpm --filter @agova/api user:create --email person@example.com --name "Person Name"
+# Link expired? Send a new one:
+pnpm --filter @agova/api user:create --resend --email person@example.com
 # In the container stack: docker compose exec api node dist/create-user.js --email ... --name ...
 ```
 
-Then sign in at http://localhost:3000/sign-in. Users can change their password on `/account`, and reset a forgotten one from the sign-in page. Reset emails go to `apps/api/.outbox/` locally unless `EMAIL_TRANSPORT=resend`.
+After setting a password, the user signs in at http://localhost:3000/sign-in. Users can change their password on `/account`, and reset a forgotten one from the sign-in page. Locally, invitation and reset emails go to `apps/api/.outbox/` unless `EMAIL_TRANSPORT=resend`.
 
 ### Environment variables
 
@@ -97,7 +99,7 @@ Run from the repository root.
 | `pnpm db:up` / `pnpm db:stop` | Start / stop local PostgreSQL |
 | `pnpm db:generate` | Regenerate the Prisma client |
 | `pnpm db:migrate` | Create and apply a migration in development (`prisma migrate dev`) |
-| `pnpm --filter @agova/api user:create` | Create an account (invite-only sign-up); prints a temporary password once |
+| `pnpm --filter @agova/api user:create` | Invite a user by email (invite-only sign-up); `--resend` sends a new link |
 | `pnpm --filter @agova/api email:test --to <address>` | Send one test email through the configured transport (checks the Resend key and DNS) |
 | `pnpm app:up` / `pnpm app:stop` | Build and run PostgreSQL, API, and web as containers / stop them |
 

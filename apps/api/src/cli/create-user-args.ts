@@ -1,15 +1,16 @@
-import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
-export const CREATE_USER_USAGE = 'Usage: create-user --email <email> --name <name>';
+export const CREATE_USER_USAGE = [
+  'Usage: create-user --email <email> --name <name>   invite a new user by email',
+  '       create-user --resend --email <email>        send a new invitation link',
+].join('\n');
 
-const argsSchema = z.object({
-  email: z.email('--email must be a valid email address'),
-  name: z.string().trim().min(1, '--name is required').max(200, '--name is too long'),
-});
+const email = z.email('--email must be a valid email address');
+const name = z.string().trim().min(1, '--name is required').max(200, '--name is too long');
 
-export type CreateUserArgs = z.infer<typeof argsSchema>;
+export type CreateUserArgs =
+  { mode: 'invite'; email: string; name: string } | { mode: 'resend'; email: string };
 
 export class CreateUserArgsError extends Error {
   constructor(message: string) {
@@ -18,34 +19,43 @@ export class CreateUserArgsError extends Error {
   }
 }
 
+function firstMessage(error: z.ZodError): string {
+  const first = error.issues[0];
+  const field = String(first?.path[0] ?? 'arguments');
+  return first?.code === 'invalid_type' ? `--${field} is required` : (first?.message ?? 'Invalid');
+}
+
 /**
- * Parses the operator command's arguments. There is deliberately no --password option: the
- * password is generated, so it never lands in shell history or process listings.
+ * Parses the operator command's arguments. There is no --password option: invitees choose their
+ * own password through the emailed link (ADR-0010).
  */
 export function parseCreateUserArgs(argv: string[]): CreateUserArgs {
   let values: Record<string, unknown>;
   try {
     ({ values } = parseArgs({
       args: argv,
-      options: { email: { type: 'string' }, name: { type: 'string' } },
+      options: {
+        email: { type: 'string' },
+        name: { type: 'string' },
+        resend: { type: 'boolean' },
+      },
       strict: true,
       allowPositionals: false,
     }));
   } catch (err) {
     throw new CreateUserArgsError(err instanceof Error ? err.message : 'Invalid arguments');
   }
-  const result = argsSchema.safeParse(values);
-  if (!result.success) {
-    const first = result.error.issues[0];
-    const name = String(first?.path[0] ?? 'arguments');
-    const message =
-      first?.code === 'invalid_type' ? `--${name} is required` : (first?.message ?? 'Invalid');
-    throw new CreateUserArgsError(message);
-  }
-  return result.data;
-}
 
-/** A random temporary password: 18 bytes (144 bits) as 24 base64url characters. */
-export function generateTemporaryPassword(): string {
-  return randomBytes(18).toString('base64url');
+  if (values['resend'] === true) {
+    if (values['name'] !== undefined) {
+      throw new CreateUserArgsError('--name cannot be used with --resend');
+    }
+    const result = z.object({ email }).safeParse(values);
+    if (!result.success) throw new CreateUserArgsError(firstMessage(result.error));
+    return { mode: 'resend', email: result.data.email };
+  }
+
+  const result = z.object({ email, name }).safeParse(values);
+  if (!result.success) throw new CreateUserArgsError(firstMessage(result.error));
+  return { mode: 'invite', ...result.data };
 }

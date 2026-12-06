@@ -7,7 +7,7 @@ import { authErrorMessage, INVALID_LINK, postAuth } from '../../lib/auth-errors'
 
 const MIN_LENGTH = 8;
 
-export function ResetPasswordForm({ token }: { token: string }) {
+export function ResetPasswordForm({ token, isInvite }: { token: string; isInvite: boolean }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +34,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
         setError(await authErrorMessage(res));
         return;
       }
-      router.push('/sign-in?reset=success');
+      router.push(isInvite ? '/sign-in?invite=accepted' : '/sign-in?reset=success');
     } catch {
       setError('Network error. Please try again.');
     } finally {
@@ -70,7 +70,10 @@ export function ResetPasswordForm({ token }: { token: string }) {
           required
         />
       </p>
-      <p>At least {MIN_LENGTH} characters. Saving it signs you out on every device.</p>
+      <p>
+        At least {MIN_LENGTH} characters.{' '}
+        {isInvite ? '' : 'Saving it signs you out on every device.'}
+      </p>
       {error && (
         <p role="alert">
           {error}{' '}
@@ -79,7 +82,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       )}
       <p>
         <button type="submit" disabled={pending}>
-          {pending ? 'Please wait…' : 'Save new password'}
+          {pending ? 'Please wait…' : isInvite ? 'Set password' : 'Save new password'}
         </button>
       </p>
     </form>
