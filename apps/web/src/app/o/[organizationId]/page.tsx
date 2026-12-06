@@ -1,13 +1,14 @@
+import { organizationIdSchema } from '@agova/validation';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
+import { OrganizationHeader } from '@/components/organization-header';
 import { TextLink } from '@/components/text-link';
-import { OrganizationSwitcher } from '@/components/organization-switcher';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { getOrganization, getOrganizations, roleLabel } from '@/lib/organizations';
-import { organizationIdSchema } from '@agova/validation';
 import { getServerEnv } from '../../../env';
+import { LeaveOrganization } from './leave-organization';
 
 export const metadata = { title: 'Organization · AGOVA' };
 
@@ -35,7 +36,7 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
   if (current.state === 'not-found') notFound();
 
   return (
-    <main className="mx-auto grid w-full max-w-2xl gap-6 px-4 py-10 sm:px-6">
+    <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
       {current.state === 'unavailable' ? (
         <>
           <h1 className="text-2xl font-semibold tracking-tight">Organization</h1>
@@ -45,25 +46,19 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
         </>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1
-              data-testid="organization-name"
-              className="text-2xl font-semibold tracking-tight break-words"
-            >
-              {current.organization.name}
-            </h1>
-            <OrganizationSwitcher
-              current={current.organization}
-              organizations={all.state === 'ok' ? all.organizations : []}
-            />
-          </div>
+          <OrganizationHeader
+            organization={current.organization}
+            organizations={all.state === 'ok' ? all.organizations : []}
+            permissions={current.permissions}
+            current="overview"
+          />
           <Card>
             <CardHeader>
               <CardTitle>
                 <h2>Overview</h2>
               </CardTitle>
               <CardDescription>
-                Bookings, services and members will appear here in later releases.
+                Bookings and services will appear here in later releases.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -85,6 +80,13 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
               </dl>
             </CardContent>
           </Card>
+          {current.role !== 'OWNER' && (
+            <LeaveOrganization
+              organizationId={current.organization.id}
+              organizationName={current.organization.name}
+              membershipId={current.membershipId}
+            />
+          )}
           <p className="text-sm">
             <TextLink href="/account">Back to your account</TextLink>
           </p>

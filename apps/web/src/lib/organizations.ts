@@ -1,6 +1,8 @@
 import {
+  membersResponseSchema,
   organizationResponseSchema,
   organizationsResponseSchema,
+  type Member,
   type OrganizationResponse,
   type OrganizationRole,
   type OrganizationSummary,
@@ -83,4 +85,32 @@ export async function getOrganization(
   if (result.status === 404) return { state: 'not-found' };
   const parsed = organizationResponseSchema.safeParse(result.body);
   return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
+}
+
+export type MembersResult =
+  | { state: 'ok'; members: Member[] }
+  | { state: 'forbidden' }
+  | { state: 'not-found' }
+  | { state: 'signed-out' }
+  | { state: 'unavailable' };
+
+/** The organization's members, if the user's role may see them (owners and admins). */
+export async function getMembers(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<MembersResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const result = await getJson(
+    `${apiBaseUrl}/api/v1/organizations/${encodeURIComponent(organizationId)}/members`,
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  if (result.status === 403) return { state: 'forbidden' };
+  if (result.status === 404) return { state: 'not-found' };
+  const parsed = membersResponseSchema.safeParse(result.body);
+  return parsed.success ? { state: 'ok', members: parsed.data.members } : { state: 'unavailable' };
 }

@@ -1,0 +1,251 @@
+'use client';
+
+import type { Member, MemberResponse } from '@agova/validation';
+import { MoreHorizontal } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Notice } from '@/components/notice';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { API_NETWORK_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { roleLabel } from '@/lib/organizations';
+import { AddMemberDialog } from './add-member-dialog';
+
+interface MembersPanelProps {
+  organizationId: string;
+  organizationName: string;
+  members: Member[];
+  canAddMembers: boolean;
+  canAddAdmins: boolean;
+}
+
+type Feedback = { tone: 'success' | 'error'; text: string } | null;
+
+function addedMessage({ member, emailSent }: MemberResponse): string {
+  if (member.status === 'invited') {
+    return emailSent === false
+      ? `${member.name} was added, but the invitation email could not be sent. Use “Resend invitation”.`
+      : `${member.name} was added. We emailed them an invitation to set up their account.`;
+  }
+  return emailSent === false
+    ? `${member.name} was added, but we could not email them.`
+    : `${member.name} was added. We emailed them a link.`;
+}
+
+/**
+ * The member list and its actions (ADR-0012). Which actions a row offers comes from the API
+ * (`canChangeRole`, `canRemove`, `canResendInvitation`); the API checks again on every request.
+ */
+export function MembersPanel({
+  organizationId,
+  organizationName,
+  members,
+  canAddMembers,
+  canAddAdmins,
+}: MembersPanelProps) {
+  const router = useRouter();
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Member | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const base = `/api/v1/organizations/${organizationId}/members` as const;
+
+  async function run(member: Member, action: () => Promise<Response>, success: string) {
+    setBusy(member.membershipId);
+    setFeedback(null);
+    try {
+      const res = await action();
+      if (!res.ok) {
+        setFeedback({ tone: 'error', text: await apiErrorMessage(res) });
+        return;
+      }
+      if (res.status !== 204) {
+        const body = (await res.json()) as { emailSent?: boolean };
+        if (body.emailSent === false) {
+          setFeedback({
+            tone: 'error',
+            text: 'The invitation email could not be sent. Try again later.',
+          });
+          return;
+        }
+      }
+      setFeedback({ tone: 'success', text: success });
+      router.refresh();
+    } catch {
+      setFeedback({ tone: 'error', text: API_NETWORK_ERROR });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function confirmRemove() {
+    if (!removing) return;
+    const member = removing;
+    setBusy(member.membershipId);
+    setRemoveError(null);
+    try {
+      const res = await apiRequest(`${base}/${member.membershipId}`, 'DELETE');
+      if (!res.ok) {
+        setRemoveError(await apiErrorMessage(res));
+        return;
+      }
+      setRemoving(null);
+      if (member.isYou) {
+        router.push('/account');
+      } else {
+        setFeedback({ tone: 'success', text: `${member.name} was removed.` });
+      }
+      router.refresh();
+    } catch {
+      setRemoveError(API_NETWORK_ERROR);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid gap-1.5">
+          <CardTitle>
+            <h2>Members</h2>
+          </CardTitle>
+          <CardDescription>
+            {members.length === 1 ? '1 person' : `${members.length} people`} in {organizationName}.
+          </CardDescription>
+        </div>
+        {canAddMembers && (
+          <AddMemberDialog
+            organizationId={organizationId}
+            canAddAdmins={canAddAdmins}
+            onAdded={(result) => {
+              setFeedback({ tone: 'success', text: addedMessage(result) });
+              router.refresh();
+            }}
+          />
+        )}
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {feedback && <Notice tone={feedback.tone}>{feedback.text}</Notice>}
+        <ul data-testid="member-list" className="grid divide-y">
+          {members.map((member) => {
+            const otherRole = member.role === 'ADMIN' ? 'STAFF' : 'ADMIN';
+            const hasActions =
+              member.canChangeRole || member.canResendInvitation || member.canRemove;
+            return (
+              <li
+                key={member.membershipId}
+                data-testid="member-row"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0"
+              >
+                <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
+                  <span className="truncate text-sm font-medium">
+                    {member.name}
+                    {member.isYou && <span className="text-muted-foreground"> (you)</span>}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">{member.email}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {member.status === 'invited' && (
+                    <Badge variant="warning">Invitation pending</Badge>
+                  )}
+                  <Badge variant={member.role === 'OWNER' ? 'info' : 'outline'}>
+                    {roleLabel(member.role)}
+                  </Badge>
+                  {hasActions ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={busy === member.membershipId}
+                          aria-label={`Actions for ${member.name}`}
+                        >
+                          <MoreHorizontal aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {member.canChangeRole && (
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void run(
+                                member,
+                                () =>
+                                  apiRequest(`${base}/${member.membershipId}`, 'PATCH', {
+                                    role: otherRole,
+                                  }),
+                                `${member.name} is now ${otherRole === 'ADMIN' ? 'an admin' : 'staff'}.`,
+                              )
+                            }
+                          >
+                            {otherRole === 'ADMIN' ? 'Make admin' : 'Make staff'}
+                          </DropdownMenuItem>
+                        )}
+                        {member.canResendInvitation && (
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void run(
+                                member,
+                                () =>
+                                  apiRequest(
+                                    `${base}/${member.membershipId}/resend-invitation`,
+                                    'POST',
+                                  ),
+                                `We sent ${member.name} a new invitation.`,
+                              )
+                            }
+                          >
+                            Resend invitation
+                          </DropdownMenuItem>
+                        )}
+                        {member.canRemove && (
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => {
+                              setRemoveError(null);
+                              setRemoving(member);
+                            }}
+                          >
+                            {member.isYou ? 'Leave organization' : 'Remove'}
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : (
+                    // Keeps rows aligned when a member has no actions.
+                    <span className="inline-block size-9" aria-hidden="true" />
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </CardContent>
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title={
+          removing?.isYou ? `Leave ${organizationName}?` : `Remove ${removing?.name ?? 'member'}?`
+        }
+        description={
+          removing?.isYou
+            ? 'You lose access right away. An owner or admin can add you again.'
+            : 'They lose access to this organization right away. Their AGOVA account stays.'
+        }
+        confirmLabel={removing?.isYou ? 'Leave' : 'Remove'}
+        pending={busy !== null && busy === removing?.membershipId}
+        onConfirm={() => void confirmRemove()}
+        error={removeError && <Notice tone="error">{removeError}</Notice>}
+      />
+    </Card>
+  );
+}

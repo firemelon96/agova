@@ -1,0 +1,72 @@
+import type { OrganizationAction, OrganizationSummary } from '@agova/validation';
+import Link from 'next/link';
+import { OrganizationSwitcher } from '@/components/organization-switcher';
+import { cn } from '@/lib/utils';
+
+interface OrganizationHeaderProps {
+  organization: { id: string; name: string };
+  organizations: OrganizationSummary[];
+  permissions: OrganizationAction[];
+  current: 'overview' | 'members';
+}
+
+/**
+ * The organization's name, switcher, and section links (ADR-0012). Sections the member's role
+ * cannot use are not shown; the API refuses them anyway.
+ */
+export function OrganizationHeader({
+  organization,
+  organizations,
+  permissions,
+  current,
+}: OrganizationHeaderProps) {
+  const base = `/o/${organization.id}`;
+  const sections = [
+    { key: 'overview', label: 'Overview', href: base, show: true },
+    {
+      key: 'members',
+      label: 'Members',
+      href: `${base}/members`,
+      show: permissions.includes('members:view'),
+    },
+  ].filter((s) => s.show);
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1
+          data-testid="organization-name"
+          className="text-2xl font-semibold tracking-tight break-words"
+        >
+          {organization.name}
+        </h1>
+        <OrganizationSwitcher current={organization} organizations={organizations} />
+      </div>
+      {sections.length > 1 && (
+        <nav aria-label="Organization" className="border-b">
+          <ul className="-mb-px flex gap-4 text-sm font-medium">
+            {sections.map((section) => {
+              const active = section.key === current;
+              return (
+                <li key={section.key}>
+                  <Link
+                    href={section.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'inline-block rounded-t-sm border-b-2 px-1 py-2 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+                      active
+                        ? 'border-primary text-foreground'
+                        : 'border-transparent text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {section.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )}
+    </div>
+  );
+}

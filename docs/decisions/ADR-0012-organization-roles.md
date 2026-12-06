@@ -121,7 +121,8 @@ accepted as a small leak for trusted business admins.
 - [x] Before the first `/api/v1` write route: the Origin check (ADR-0009, review M4).
 - [x] Step 2a (2026-12-06): member API (list, add, change role, remove or leave, resend
       invitation), member emails, `addedById` and the rate limit.
-- [ ] Step 2b: the members page on `/o/<id>/members` and "Leave organization".
+- [x] Step 2b (2026-12-06): the members page on `/o/<id>/members` (list, add, change role,
+      remove, resend invitation) and "Leave organization" on the overview.
 - [ ] Step 3: transferring ownership (owner only, recent sign-in, one transaction). The
       one-owner index cannot be deferred, so demote the old owner before promoting the new one;
       the service refuses removing or demoting the owner any other way.

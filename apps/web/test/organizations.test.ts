@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getOrganization, getOrganizations, roleLabel } from '../src/lib/organizations';
+import { getMembers, getOrganization, getOrganizations, roleLabel } from '../src/lib/organizations';
 
 const BASE = 'http://api.test';
 const COOKIE = 'better-auth.session_token=abc.def';
@@ -88,5 +88,41 @@ describe('roleLabel', () => {
       'Admin',
       'Staff',
     ]);
+  });
+});
+
+describe('getMembers', () => {
+  const url = `${BASE}/api/v1/organizations/${ORG_ID}/members`;
+  const member = {
+    membershipId: '019a0000-0000-7000-8000-000000000003',
+    userId: 'u1',
+    name: 'Ana',
+    email: 'ana@example.test',
+    role: 'STAFF',
+    status: 'invited',
+    joinedAt: '2026-12-06T08:00:00.000Z',
+    isYou: false,
+    canChangeRole: true,
+    canRemove: true,
+    canResendInvitation: true,
+  };
+
+  it('returns the members', async () => {
+    const result = await getMembers(
+      BASE,
+      COOKIE,
+      ORG_ID,
+      respondWith(url, 200, { members: [member] }),
+    );
+    expect(result).toEqual({ state: 'ok', members: [member] });
+  });
+
+  it.each([
+    [401, 'signed-out'],
+    [403, 'forbidden'],
+    [404, 'not-found'],
+    [500, 'unavailable'],
+  ])('maps status %i to %s', async (status, state) => {
+    expect(await getMembers(BASE, COOKIE, ORG_ID, respondWith(url, status, {}))).toEqual({ state });
   });
 });
