@@ -29,12 +29,13 @@ const nextConfig: NextConfig = {
   logging: {
     incomingRequests: { ignore: [/\/reset-password/, /[?&]token=/, /\/api\/auth\/callback\//] },
   },
-  // Security headers on every response (ADR-0009, review L3). The Content Security Policy needs
-  // a fresh nonce per request, so proxy.ts sets it.
+  // Security headers on every page (ADR-0009, review L3). The Content Security Policy needs a
+  // fresh nonce per request, so proxy.ts sets it. /api/* is left to the API's own headers
+  // (helmet), so no header is sent twice with different values.
   headers() {
     return Promise.resolve([
       {
-        source: '/:path*',
+        source: '/:path((?!api/).*)',
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },

@@ -41,6 +41,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  // Everything except build assets, which need no policy and no session check.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  // Everything except build assets, which need no policy and no session check. Anchored, so a
+  // path that only starts like one (such as /favicon.ico.x) still gets the policy.
+  matcher: ['/((?!_next/static/|_next/image$|favicon\\.ico$).*)'],
 };

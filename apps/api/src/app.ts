@@ -59,7 +59,10 @@ export function createApp({
       },
     }),
   );
-  app.use(helmet());
+  // The browser reaches the API through the web app's origin (ADR-0009), so HTTPS-only (HSTS) is
+  // the web app's and the edge's to set: helmet's default would add includeSubDomains, which the
+  // owner deferred until AGOVA's own domain is settled (L3 review).
+  app.use(helmet({ strictTransportSecurity: false }));
   app.use(
     cors({
       // Explicit allowlist only; never a wildcard with credentials (security rules).

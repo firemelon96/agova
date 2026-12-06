@@ -25,6 +25,8 @@ describe('GET /api/v1/health', () => {
     expect(res.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['x-powered-by']).toBeUndefined();
+    // HTTPS-only belongs to the web app and the edge (L3 review): no includeSubDomains from here.
+    expect(res.headers['strict-transport-security']).toBeUndefined();
   });
 
   it('echoes a safe caller request ID and replaces an unsafe one', async () => {

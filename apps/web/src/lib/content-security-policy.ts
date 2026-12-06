@@ -24,7 +24,8 @@ export function contentSecurityPolicy({ nonce, dev }: { nonce: string; dev: bool
     "font-src 'self'",
     "connect-src 'self'",
     "object-src 'none'",
-    "base-uri 'self'",
+    // Next.js uses no <base> element; refuse any injected one.
+    "base-uri 'none'",
     "form-action 'self'",
     "frame-ancestors 'none'",
   ];
