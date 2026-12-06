@@ -34,6 +34,8 @@ model User {
   memberEmailEvents MemberEmailEvent[]
   bookingsCreated   Booking[]             @relation("BookingCreatedBy")
   bookingChanges    BookingStatusChange[] @relation("BookingStatusChangedBy")
+  paymentsRecorded  Payment[]             @relation("PaymentRecordedBy")
+  paymentsVoided    Payment[]             @relation("PaymentVoidedBy")
 
   @@unique([email])
   @@map("user")
@@ -316,6 +318,7 @@ model Booking {
   createdAt          DateTime              @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime              @updatedAt @db.Timestamptz(3)
   statusChanges      BookingStatusChange[]
+  payments           Payment[]
 
   @@unique([reference])
   @@unique([organizationId, idempotencyKey])
@@ -362,4 +365,80 @@ model BookingStatusChange {
 
   @@index([bookingId, organizationId])
   @@map("booking_status_change")
+}
+
+/// Money received for a booking or given back (ADR-0004 rule 7, SAD §12.2). Staff record offline
+/// payments in slice 1; gateway payments use the same table from slice 3. Kept apart from the
+/// booking's status.
+model Payment {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  organizationId    String          @db.Uuid
+  bookingId         String          @db.Uuid
+  /// RESTRICT: money records are never deleted with their booking.
+  booking           Booking         @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  /// Sent by the client: a retried request returns the payment it already recorded.
+  idempotencyKey    String          @db.Uuid
+  kind              PaymentKind
+  /// Recorded payments are SUCCEEDED when saved; gateway attempts move through the others.
+  status            PaymentStatus
+  provider          PaymentProvider @default(MANUAL)
+  /// The gateway's id for the payment (slice 3); null for recorded payments.
+  providerReference String?
+  method            PaymentMethod
+  /// Positive, in minor units of `currency`; a refund's amount is also positive.
+  amount            Int
+  currency          String
+  /// The receipt or transaction number staff typed, for example a GCash reference.
+  reference         String          @default("")
+  note              String          @default("")
+  receivedAt        DateTime        @db.Timestamptz(3)
+  recordedById      String?
+  recordedBy        User?           @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  /// A recorded payment entered by mistake is voided, never deleted, and no longer counts.
+  voidedAt          DateTime?       @db.Timestamptz(3)
+  voidedById        String?
+  voidedBy          User?           @relation("PaymentVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+  voidReason        String?
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([bookingId, organizationId])
+  @@map("payment")
+}
+
+enum PaymentKind {
+  PAYMENT
+  REFUND
+
+  @@map("payment_kind")
+}
+
+/// SAD §12.2, per payment. UNPAID and the refund states describe a booking's total, which is
+/// calculated from these rows (refunds are rows of kind REFUND).
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  EXPIRED
+
+  @@map("payment_status")
+}
+
+/// MANUAL: recorded by staff. Gateways are added with slice 3.
+enum PaymentProvider {
+  MANUAL
+
+  @@map("payment_provider")
+}
+
+enum PaymentMethod {
+  CASH
+  GCASH
+  MAYA
+  BANK_TRANSFER
+  OTHER
+
+  @@map("payment_method")
 }

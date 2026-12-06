@@ -180,6 +180,24 @@ Order of work:
           booking it already made instead of taking the seats twice;
         - error logs keep only the kind, code and constraint of database errors, never their
           message, which can quote guests' details.
+  - [x] Part 6 (2026-12-06): recorded payments API. Staff record payments (cash, GCash,
+        Maya, bank transfer, other) with a received time up to a year back; owners and admins
+        record refunds and void mistakes, with a reason (owner decision, 2026-12-06: whoever
+        takes the money cannot also erase it; `payments:adjust`, ADR-0012). Payments are their
+        own records, `SUCCEEDED` when saved, never deleted, and a booking's payment status is
+        calculated from them: what it is charged (its total, nothing once cancelled or
+        expired) less what was paid net of refunds, as `UNPAID`, `PARTIAL`, `PAID` or
+        `OVERPAID`. Refunds never exceed what was paid, under concurrency too; every new
+        payment carries an idempotency key, and reusing one for a different payment is
+        refused. At most 50 payments and refunds per booking; counted payments never total
+        more than one booking's maximum.
+  - [ ] Slice 3 (gateway) must: let `receivedAt` and `method` be empty, or add methods, for
+        gateway attempts not yet paid; count pending refunds against what was paid and tie a
+        gateway refund to its charge; add a unique `(provider, providerReference)` for
+        webhook idempotency, with server-made idempotency keys for webhook-created rows; add
+        the provider to `payment_provider`.
+  - [ ] Before any user account can be deleted: keep who recorded, voided or created money and
+        booking records (today `SET NULL`; no path deletes a user yet).
   - [ ] Slice 2 (guest booking) must: refuse draft services on the public path; look a booking
         up by its reference only together with the guest's phone or email, rate-limited, with
         the same answer for an unknown reference and a wrong contact.

@@ -35,6 +35,27 @@ export const currencySchema = z
 /** Largest amount of one price or fee, in minor units (1,000,000.00 in a two-decimal currency). */
 export const MONEY_MAX_MINOR = 100_000_000;
 
+/** Largest amount one booking may total, and one payment may be, in minor units (10,000,000.00). */
+export const BOOKING_AMOUNT_MAX_MINOR = 1_000_000_000;
+
+/** Trimmed text on one line, at most `max` characters. */
+export function oneLineText(max: number) {
+  return z
+    .string()
+    .trim()
+    .max(max, `Use at most ${max} characters.`)
+    .refine(isOneLine, NO_LINE_BREAKS);
+}
+
+/** Trimmed text, line breaks allowed, at most `max` characters. */
+export function multiLineText(max: number) {
+  return z
+    .string()
+    .trim()
+    .max(max, `Use at most ${max} characters.`)
+    .refine((value) => isSafeText(value), UNSAFE_TEXT_MESSAGE);
+}
+
 /** A price or fee in minor units. */
 export const moneySchema = z
   .int('Enter a whole number of centavos.')

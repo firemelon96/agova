@@ -6,21 +6,20 @@ import {
   localDateSchema,
   localTimeSchema,
 } from './departures';
-import { isOneLine, NO_LINE_BREAKS } from './organizations';
+import { bookingPaymentSummarySchema, paymentSchema } from './payments';
 import {
+  BOOKING_AMOUNT_MAX_MINOR,
   CAPACITY_MAX,
   feeCollectionSchema,
-  isSafeText,
+  multiLineText,
+  oneLineText,
   serviceIdSchema,
-  UNSAFE_TEXT_MESSAGE,
 } from './services';
 
 // Bookings (ADR-0004, booking slice 1). Staff enter them in this slice; guests book in slice 2.
 // Amounts are whole minor units of the organization's currency. The database checks the same
 // limits.
 
-/** Largest amount one booking may total, in minor units (10,000,000.00). */
-export const BOOKING_AMOUNT_MAX_MINOR = 1_000_000_000;
 /** Most bookings one list response returns; `truncated` says when there were more. */
 export const BOOKINGS_LIST_MAX = 1000;
 export const GUEST_NAME_MAX_LENGTH = 100;
@@ -58,13 +57,7 @@ export const bookingSourceSchema = z.enum([
 ]);
 export type BookingSource = z.infer<typeof bookingSourceSchema>;
 
-function oneLine(max: number) {
-  return z
-    .string()
-    .trim()
-    .max(max, `Use at most ${max} characters.`)
-    .refine(isOneLine, NO_LINE_BREAKS);
-}
+const oneLine = oneLineText;
 
 const PHONE = /^\+?\d[\d ()-]*$/;
 
@@ -112,12 +105,7 @@ export const createBookingRequestSchema = z
         .pipe(z.email('Enter a valid email address.'))
         .optional(),
     }),
-    notes: z
-      .string()
-      .trim()
-      .max(BOOKING_NOTES_MAX_LENGTH, `Use at most ${BOOKING_NOTES_MAX_LENGTH} characters.`)
-      .refine(isSafeText, UNSAFE_TEXT_MESSAGE)
-      .default(''),
+    notes: multiLineText(BOOKING_NOTES_MAX_LENGTH).default(''),
     /**
      * A different price, for example an agent's net rate (ADR-0004 rule 1). It replaces the
      * price; fees paid on the day are still added on top (owner decision, 2026-12-06).
@@ -202,6 +190,8 @@ export const bookingSchema = z.object({
   notes: z.string(),
   currency: z.string(),
   price: bookingPriceSchema,
+  /** Calculated from the booking's payments; kept apart from its status (SAD §12.2). */
+  payment: bookingPaymentSummarySchema,
   createdAt: z.iso.datetime(),
   createdBy: personRefSchema,
 });
@@ -218,6 +208,8 @@ export type BookingStatusChange = z.infer<typeof bookingStatusChangeSchema>;
 
 export const bookingDetailSchema = bookingSchema.extend({
   history: z.array(bookingStatusChangeSchema),
+  /** Payments and refunds, voided ones included, oldest first. */
+  payments: z.array(paymentSchema),
 });
 export type BookingDetail = z.infer<typeof bookingDetailSchema>;
 

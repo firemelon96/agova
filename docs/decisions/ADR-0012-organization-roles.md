@@ -72,6 +72,12 @@ ADR-0010's. Better Auth stays responsible for identity only.
   once on the router. Handlers scope queries by the loaded membership's organization id, never by
   `req.params` or the request body, and look up child records by id and organization id.
 
+### Payments (owner decision, 2026-12-06)
+
+Staff record payments (`bookings:manage`). Voiding a recorded payment and recording a refund
+need `payments:adjust`, given to owners and admins: whoever takes the money cannot also erase it
+(ADR-0004, booking slice 1, part 6).
+
 ### Managing members (owner decisions, 2026-12-06)
 
 1. **Existing accounts are added at once.** When an owner or admin adds someone who already has

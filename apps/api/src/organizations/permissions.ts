@@ -14,6 +14,9 @@ const STAFF: readonly OrganizationAction[] = [
 
 const ADMIN: readonly OrganizationAction[] = [
   ...STAFF,
+  // Staff record payments (bookings:manage); voiding and refunds are kept from whoever took the
+  // money (owner decision, 2026-12-06).
+  'payments:adjust',
   'services:manage',
   'settings:manage',
   'members:view',

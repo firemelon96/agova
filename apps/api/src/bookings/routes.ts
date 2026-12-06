@@ -4,7 +4,11 @@ import {
   cancelBookingRequestSchema,
   createBookingRequestSchema,
   listBookingsQuerySchema,
+  paymentIdSchema,
+  recordPaymentRequestSchema,
   setBookingStatusRequestSchema,
+  voidPaymentRequestSchema,
+  type PaymentKind,
   type BookingResponse,
   type BookingsResponse,
 } from '@agova/validation';
@@ -21,11 +25,13 @@ import {
   setBookingStatus,
   type BookingOrganization,
 } from './bookings';
+import { recordPayment, voidPayment } from './payments';
 
 /**
  * Booking routes (ADR-0004), mounted at /api/v1/organizations/:organizationId/bookings after the
  * session and membership checks. Bookings hold guests' contact details, so every route needs
- * `bookings:manage`. Logs carry ids only, never guest details.
+ * `bookings:manage`; voiding payments and recording refunds also need `payments:adjust`. Logs
+ * carry ids and amounts only, never guest details.
  */
 export function bookingsRouter({ db }: { db: PrismaClient }): Router {
   const router = Router({ mergeParams: true });
@@ -138,6 +144,70 @@ export function bookingsRouter({ db }: { db: PrismaClient }): Router {
             status: input.status,
           },
           'Booking status changed',
+        );
+      }
+      const body: BookingResponse = { booking };
+      res.json(body);
+    }),
+  );
+
+  const record = (kind: PaymentKind) =>
+    handle(async (req, res) => {
+      const bookingId = bookingIdOf(req, res);
+      if (!bookingId) return;
+      const input = parseBody(recordPaymentRequestSchema, req, res);
+      if (!input) return;
+      const { booking, replayed } = await recordPayment(
+        db,
+        org(res),
+        actor(res),
+        bookingId,
+        kind,
+        input,
+      );
+      const body: BookingResponse = { booking };
+      if (replayed) {
+        res.status(200).json(body);
+        return;
+      }
+      req.log.info(
+        {
+          event: kind === 'PAYMENT' ? 'payment.recorded' : 'refund.recorded',
+          organizationId: org(res).id,
+          bookingId,
+          amount: input.amount,
+          method: input.method,
+        },
+        kind === 'PAYMENT' ? 'Payment recorded' : 'Refund recorded',
+      );
+      res.status(201).json(body);
+    });
+
+  router.post('/:bookingId/payments', record('PAYMENT'));
+  router.post('/:bookingId/refunds', requirePermission('payments:adjust'), record('REFUND'));
+
+  router.post(
+    '/:bookingId/payments/:paymentId/void',
+    requirePermission('payments:adjust'),
+    handle(async (req, res) => {
+      const bookingId = bookingIdOf(req, res);
+      if (!bookingId) return;
+      const paymentId = pathId(paymentIdSchema, 'paymentId', 'Payment not found', req, res);
+      if (!paymentId) return;
+      const input = parseBody(voidPaymentRequestSchema, req, res);
+      if (!input) return;
+      const { booking, changed } = await voidPayment(
+        db,
+        org(res),
+        actor(res),
+        bookingId,
+        paymentId,
+        input.reason,
+      );
+      if (changed) {
+        req.log.info(
+          { event: 'payment.voided', organizationId: org(res).id, bookingId, paymentId },
+          'Payment voided',
         );
       }
       const body: BookingResponse = { booking };

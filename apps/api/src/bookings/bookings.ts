@@ -1,5 +1,11 @@
 import { randomInt } from 'node:crypto';
-import { ATTENDANCE_STATUSES, CANCELLABLE_STATUSES, priceBooking, seatsFor } from '@agova/booking';
+import {
+  ATTENDANCE_STATUSES,
+  CANCELLABLE_STATUSES,
+  paymentSummary,
+  priceBooking,
+  seatsFor,
+} from '@agova/booking';
 import type { PrismaClient } from '@agova/db';
 import {
   BOOKINGS_LIST_MAX,
@@ -7,6 +13,7 @@ import {
   type Booking,
   type BookingDetail,
   type BookingStatus,
+  type Payment,
   type createBookingRequestSchema,
   type listBookingsQuerySchema,
 } from '@agova/validation';
@@ -72,6 +79,26 @@ const DETAIL_SELECT = {
     },
     orderBy: { createdAt: 'asc' },
   },
+  payments: {
+    select: {
+      id: true,
+      kind: true,
+      status: true,
+      provider: true,
+      method: true,
+      amount: true,
+      currency: true,
+      reference: true,
+      note: true,
+      receivedAt: true,
+      recordedBy: { select: { id: true, name: true } },
+      voidedAt: true,
+      voidedBy: { select: { id: true, name: true } },
+      voidReason: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: 'asc' },
+  },
 } as const;
 
 interface BookingRow {
@@ -104,7 +131,57 @@ interface BookingRow {
   departure: { id: string; serviceId: string; startsAt: Date; service: { name: string } };
 }
 
+interface PaymentRow {
+  id: string;
+  kind: Payment['kind'];
+  status: Payment['status'];
+  provider: Payment['provider'];
+  method: Payment['method'];
+  amount: number;
+  currency: string;
+  reference: string;
+  note: string;
+  receivedAt: Date;
+  recordedBy: { id: string; name: string } | null;
+  voidedAt: Date | null;
+  voidedBy: { id: string; name: string } | null;
+  voidReason: string | null;
+  createdAt: Date;
+}
+
+/** Money that counts: succeeded, not voided. */
+export interface PaymentSums {
+  paid: number;
+  refunded: number;
+}
+
+function sumOf(payments: readonly PaymentRow[]): PaymentSums {
+  const sums = { paid: 0, refunded: 0 };
+  for (const p of payments) {
+    if (p.status !== 'SUCCEEDED' || p.voidedAt !== null) continue;
+    if (p.kind === 'PAYMENT') sums.paid += p.amount;
+    else sums.refunded += p.amount;
+  }
+  return sums;
+}
+
+/** Counted sums of one booking's payments, read in the caller's transaction. */
+export async function paymentSums(
+  tx: Tx,
+  organizationId: string,
+  bookingId: string,
+): Promise<PaymentSums> {
+  const groups = await tx.payment.groupBy({
+    by: ['kind'],
+    where: { organizationId, bookingId, status: 'SUCCEEDED', voidedAt: null },
+    _sum: { amount: true },
+  });
+  const of = (kind: 'PAYMENT' | 'REFUND') => groups.find((g) => g.kind === kind)?._sum.amount ?? 0;
+  return { paid: of('PAYMENT'), refunded: of('REFUND') };
+}
+
 interface DetailRow extends BookingRow {
+  payments: PaymentRow[];
   statusChanges: {
     fromStatus: BookingStatus | null;
     toStatus: BookingStatus;
@@ -114,7 +191,7 @@ interface DetailRow extends BookingRow {
   }[];
 }
 
-function toBooking(row: BookingRow, timezone: string): Booking {
+function toBooking(row: BookingRow, timezone: string, sums: PaymentSums): Booking {
   const local = toLocal(row.departure.startsAt, timezone);
   return {
     id: row.id,
@@ -150,6 +227,7 @@ function toBooking(row: BookingRow, timezone: string): Booking {
       totalAmount: row.totalAmount,
       overrideReason: row.overrideReason,
     },
+    payment: paymentSummary(row, sums.paid, sums.refunded),
     createdAt: row.createdAt.toISOString(),
     createdBy: row.createdBy,
   };
@@ -157,7 +235,24 @@ function toBooking(row: BookingRow, timezone: string): Booking {
 
 function toDetail(row: DetailRow, timezone: string): BookingDetail {
   return {
-    ...toBooking(row, timezone),
+    ...toBooking(row, timezone, sumOf(row.payments)),
+    payments: row.payments.map((p) => ({
+      id: p.id,
+      kind: p.kind,
+      status: p.status,
+      provider: p.provider,
+      method: p.method,
+      amount: p.amount,
+      currency: p.currency,
+      reference: p.reference,
+      note: p.note,
+      receivedAt: p.receivedAt.toISOString(),
+      recordedBy: p.recordedBy,
+      voided: p.voidedAt
+        ? { at: p.voidedAt.toISOString(), by: p.voidedBy, reason: p.voidReason ?? '' }
+        : null,
+      createdAt: p.createdAt.toISOString(),
+    })),
     history: row.statusChanges.map((change) => ({
       fromStatus: change.fromStatus,
       toStatus: change.toStatus,
@@ -168,9 +263,9 @@ function toDetail(row: DetailRow, timezone: string): BookingDetail {
   };
 }
 
-type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
+export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
 
-async function loadDetail(
+export async function loadDetail(
   db: PrismaClient | Tx,
   organization: BookingOrganization,
   bookingId: string,
@@ -421,8 +516,28 @@ export async function listBookings(
     orderBy: [{ departure: { startsAt: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }],
     take: BOOKINGS_LIST_MAX + 1,
   });
+  const shown = rows.slice(0, BOOKINGS_LIST_MAX);
+  const groups = await db.payment.groupBy({
+    by: ['bookingId', 'kind'],
+    where: {
+      organizationId: organization.id,
+      bookingId: { in: shown.map((row) => row.id) },
+      status: 'SUCCEEDED',
+      voidedAt: null,
+    },
+    _sum: { amount: true },
+  });
+  const sums = new Map<string, PaymentSums>();
+  for (const g of groups) {
+    const entry = sums.get(g.bookingId) ?? { paid: 0, refunded: 0 };
+    if (g.kind === 'PAYMENT') entry.paid += g._sum.amount ?? 0;
+    else entry.refunded += g._sum.amount ?? 0;
+    sums.set(g.bookingId, entry);
+  }
   return {
-    bookings: rows.slice(0, BOOKINGS_LIST_MAX).map((row) => toBooking(row, organization.timezone)),
+    bookings: shown.map((row) =>
+      toBooking(row, organization.timezone, sums.get(row.id) ?? { paid: 0, refunded: 0 }),
+    ),
     truncated: rows.length > BOOKINGS_LIST_MAX,
   };
 }
@@ -435,8 +550,9 @@ export function getBooking(
   return loadDetail(db, organization, bookingId);
 }
 
-interface LockedBooking {
+export interface LockedBooking {
   status: BookingStatus;
+  currency: string;
   departureId: string;
   seatsHeld: number;
   isPrivate: boolean;
@@ -444,20 +560,20 @@ interface LockedBooking {
 }
 
 /** Locks the booking row for the rest of the transaction; null when not in this organization. */
-async function lockBooking(
+export async function lockBooking(
   tx: Tx,
   organization: BookingOrganization,
   bookingId: string,
 ): Promise<LockedBooking | null> {
   const [row] = await tx.$queryRaw<LockedBooking[]>`
-    SELECT b.status::text AS status, b."departureId", b."seatsHeld", b."isPrivate", d."startsAt"
+    SELECT b.status::text AS status, b.currency, b."departureId", b."seatsHeld", b."isPrivate", d."startsAt"
     FROM booking b JOIN departure d ON d.id = b."departureId"
     WHERE b.id = ${bookingId}::uuid AND b."organizationId" = ${organization.id}::uuid
     FOR UPDATE OF b`;
   return row ?? null;
 }
 
-const STATUS_LABEL: Record<BookingStatus, string> = {
+export const STATUS_LABEL: Record<BookingStatus, string> = {
   PENDING: 'pending',
   CONFIRMED: 'confirmed',
   CANCELLED: 'cancelled',
@@ -466,7 +582,7 @@ const STATUS_LABEL: Record<BookingStatus, string> = {
   EXPIRED: 'expired',
 };
 
-function isOneOf<T extends string>(value: string, list: readonly T[]): value is T {
+export function isOneOf<T extends string>(value: string, list: readonly T[]): value is T {
   return (list as readonly string[]).includes(value);
 }
 

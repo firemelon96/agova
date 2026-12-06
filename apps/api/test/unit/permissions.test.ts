@@ -12,6 +12,7 @@ import {
 const MATRIX: Record<OrganizationAction, [owner: boolean, admin: boolean, staff: boolean]> = {
   'organization:view': [true, true, true],
   'bookings:manage': [true, true, true],
+  'payments:adjust': [true, true, false],
   'customers:manage': [true, true, true],
   'services:manage': [true, true, false],
   'settings:manage': [true, true, false],
