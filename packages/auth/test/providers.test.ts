@@ -8,6 +8,11 @@ describe('isGoogleEmailTrusted', () => {
     expect(isGoogleEmailTrusted({ email: 'ana@googlemail.com', email_verified: true })).toBe(true);
   });
 
+  it('accepts email_verified as the string "true", as in Google\'s documentation example', () => {
+    expect(isGoogleEmailTrusted({ email: 'ana@gmail.com', email_verified: 'true' })).toBe(true);
+    expect(isGoogleEmailTrusted({ email: 'ana@gmail.com', email_verified: 'false' })).toBe(false);
+  });
+
   it('trusts verified Google Workspace accounts', () => {
     expect(
       isGoogleEmailTrusted({ email: 'ana@resort.ph', email_verified: true, hd: 'resort.ph' }),

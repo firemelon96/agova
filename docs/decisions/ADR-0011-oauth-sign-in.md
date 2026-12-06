@@ -217,7 +217,7 @@ Trade-offs: no way to disconnect Google.
 
 ## Follow-up actions
 
-- [ ] Owner: create the Google Cloud project, consent screen (Testing) and OAuth client for
+- [x] Owner: create the Google Cloud project, consent screen (Testing) and OAuth client for
       local development.
 - [x] Slice 1: Google sign-in for existing users (2026-12-06).
   - Provider configuration, environment variables and the "Continue with Google" button.
@@ -271,8 +271,29 @@ Trade-offs: no way to disconnect Google.
       invitation; an unverified user who has a password is linked and verified (the reach of
       `requireLocalEmailVerified: false`); connecting through `/link-social` also ends reset
       links.
-- [ ] Slice 3: README setup guide and this ADR's closing notes; a manual check with the
-      owner's Google client.
+- [x] Slice 3: setup guide and a check against real Google (2026-12-06).
+  - Setup guide: [docs/google-sign-in.md](../google-sign-in.md), checked against Google's
+    help pages. Two findings: with only the basic scopes, Google needs no listed test users
+    and does not expire their sign-in after 7 days; production needs a verified domain,
+    homepage and privacy policy, but not Google's app verification.
+  - Real check on `localhost:3000` with the owner's client and Gmail account:
+    - Google sign-in links to the invited user and signs in again later; a real Gmail token
+      passes the Gmail and Workspace rule.
+    - An uninvited Google account is refused (`signup_disabled`).
+    - Connect and disconnect work from `/account`.
+    - A fresh invitee accepted with Google: the invitation link was ended at once. The
+      account showed Connected accounts without Disconnect, and the "Add a password" card,
+      whose button created a 1-hour password link. Setting a password through an emailed link
+      (sent by Resend) was checked separately, through the reset flow.
+    - The request log shows `state`, `iss`, `code` and `scope` as `[REDACTED]`; no codes or
+      tokens appear in the API or web logs.
+    - The Google account row has no ID token and no refresh token, the access token is
+      encrypted, and the scopes are `openid`, `userinfo.email` and `userinfo.profile`.
+  - Fixed while preparing the check:
+    - `/account` read the server environment before the request, so `next build` tried to
+      prerender it and the Docker build failed. It reads the request first again.
+    - `email_verified` is also accepted as the string `"true"`, as in Google's documentation
+      example.
 - [ ] Before production: AGOVA domain verified with Google, privacy policy and homepage
       published, consent screen published, Data Privacy Act review updated.
 - [ ] Later, separate decisions: other providers; self-serve sign-up.

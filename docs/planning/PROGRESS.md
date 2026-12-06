@@ -6,7 +6,7 @@ Update this file only when meaningful project progress occurs.
 
 - Phase 0 (product validation and decisions): open. Product decisions below are unresolved.
 - Phase 1 (repository foundation): implemented and verified locally (2026-12-05). The owner approved starting it before Phase 0 exits. Exit criteria met; GitHub Actions CI is green on `main` (owner-confirmed, 2026-12-06).
-- Phase 2 (identity and tenancy): ADR-0007 session-verification spike complete; ADR-0009 accepted and the spike merged into `main` (2026-12-06). ADR-0010 (account lifecycle over email) fully implemented in four slices (2026-12-06). UI foundation done (2026-12-06): Electric Blue brand tokens, Inter and Space Grotesk, Tailwind CSS v4 + shadcn/ui, restyled auth and account pages, a development-only `/design-system` preview, and [design-system.md](../design-system.md). ADR-0011 (Google sign-in for invited users) accepted (2026-12-06); slices 1 and 2 done (existing users sign in with Google; invitees accept with Google; Connected accounts on `/account`; only Gmail and Google Workspace accounts trusted), slice 3 open. Organizations, memberships, and roles not started (need PD-010). The owner approved this work before Phase 0 exits.
+- Phase 2 (identity and tenancy): ADR-0007 session-verification spike complete; ADR-0009 accepted and the spike merged into `main` (2026-12-06). ADR-0010 (account lifecycle over email) fully implemented in four slices (2026-12-06). UI foundation done (2026-12-06): Electric Blue brand tokens, Inter and Space Grotesk, Tailwind CSS v4 + shadcn/ui, restyled auth and account pages, a development-only `/design-system` preview, and [design-system.md](../design-system.md). ADR-0011 (Google sign-in for invited users) accepted (2026-12-06); done for development (2026-12-06): invitees and existing users sign in with Google, Connected accounts on `/account`, only Gmail and Google Workspace accounts trusted, setup guide in [google-sign-in.md](../google-sign-in.md), checked against real Google. Production needs AGOVA's domain, homepage and privacy policy first. Organizations, memberships, and roles not started (need PD-010). The owner approved this work before Phase 0 exits.
 
 ## Confirmed direction
 
@@ -102,8 +102,7 @@ Remaining:
 
 ## Next recommended task
 
-1. **ADR-0011 slice 3**: README setup guide and a real Google sign-in check on `localhost:3000` with the owner's client (run `pnpm app:stop`, then `pnpm dev`). Tests fake Google's token response, so a real round trip has not been run yet.
-2. Owner: buy AGOVA's own domain and move email sending to it (ADR-0010 follow-up).
-3. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
-4. Decide whether the rest of Phase 2 (organizations, memberships, roles) may start before Phase 0 exits. PD-010 (roles) is needed before the membership schema.
-5. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.
+1. Owner: buy AGOVA's own domain and move email sending to it (ADR-0010 follow-up). Publish a homepage and privacy policy on it; Google sign-in needs both before production (ADR-0011).
+2. Decide PD-001 (pilot segment) and PD-002 (first booking model), or record the interview plan to reach them.
+3. Decide whether the rest of Phase 2 (organizations, memberships, roles) may start before Phase 0 exits. PD-010 (roles) is needed before the membership schema.
+4. Optional: upgrade local Node to 22.18 or newer to remove the version pins above.

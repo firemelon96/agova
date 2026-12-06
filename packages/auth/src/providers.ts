@@ -8,7 +8,8 @@ export function enabledProviders(auth: Auth): { google: boolean } {
 /** The Google ID token claims that decide whether AGOVA trusts its email (ADR-0011). */
 export interface GoogleEmailClaims {
   email?: string | undefined;
-  email_verified?: boolean | undefined;
+  /** A boolean in Google's tokens; Google's documentation example shows the string "true". */
+  email_verified?: boolean | string | undefined;
   hd?: string | undefined;
 }
 
@@ -20,7 +21,7 @@ export interface GoogleEmailClaims {
  * password or the invitation link (ADR-0011, owner decision after the slice 2 security review).
  */
 export function isGoogleEmailTrusted({ email, email_verified, hd }: GoogleEmailClaims): boolean {
-  if (email_verified !== true || !email) return false;
+  if ((email_verified !== true && email_verified !== 'true') || !email) return false;
   const domain = email.toLowerCase().split('@').pop();
   return (
     domain === 'gmail.com' || domain === 'googlemail.com' || (typeof hd === 'string' && hd !== '')

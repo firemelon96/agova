@@ -18,8 +18,10 @@ interface AccountPageProps {
 }
 
 export default async function AccountPage({ searchParams }: AccountPageProps) {
-  const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
+  // Read the request first: it marks the page dynamic, so the build never prerenders it or
+  // needs the server environment.
   const cookieHeader = (await headers()).get('cookie');
+  const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const [current, providers, { connected, error }] = await Promise.all([
     getCurrentUser(apiBaseUrl, cookieHeader),
     getAuthProviders(apiBaseUrl),
