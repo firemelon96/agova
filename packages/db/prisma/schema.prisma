@@ -36,6 +36,7 @@ model User {
   bookingChanges    BookingStatusChange[] @relation("BookingStatusChangedBy")
   paymentsRecorded  Payment[]             @relation("PaymentRecordedBy")
   paymentsVoided    Payment[]             @relation("PaymentVoidedBy")
+  gatewaysConnected OrganizationGateway[]
 
   @@unique([email])
   @@map("user")
@@ -102,23 +103,25 @@ enum OrganizationRole {
 }
 
 model Organization {
-  id          String       @id @default(uuid(7)) @db.Uuid
-  name        String
+  id            String               @id @default(uuid(7)) @db.Uuid
+  name          String
   /// IANA timezone for local scheduling and display (CLAUDE.md rule 9).
-  timezone    String
+  timezone      String
   /// ISO 4217 code, two decimals, for every amount in this organization (ADR-0004: one currency
   /// each). Must not change once services or bookings exist: their amounts would silently mean
   /// another currency. No endpoint changes it yet; a future settings endpoint must refuse that.
-  currency    String       @default("PHP")
+  currency      String               @default("PHP")
   /// The public booking page's address, /b/<slug> (ADR-0004 slice 2). Null: no public page. Made
   /// from the name by org:create unless --slug gives one; only the operator changes it
   /// (org:set-slug). Lowercase letters, digits and single hyphens, 3-40 characters (database
   /// check); reserved words are refused by the shared schema.
-  slug        String?      @unique
-  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
-  memberships Membership[]
-  services    Service[]
+  slug          String?              @unique
+  createdAt     DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime             @updatedAt @db.Timestamptz(3)
+  memberships   Membership[]
+  services      Service[]
+  gateway       OrganizationGateway?
+  webhookEvents WebhookEvent[]
 
   @@map("organization")
 }
@@ -207,6 +210,9 @@ model Service {
   infantPrice      Int?
   /// Null: no private option. Otherwise the price for one group that takes every seat.
   privatePrice     Int?
+  /// Part of the price a guest pays online when booking, 1-100 (100: all of it); the rest is
+  /// paid on the day (PD-004, ADR-0005). Null: nothing is paid online, as in slice 2.
+  depositPercent   Int?
   createdAt        DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
   fees             ServiceFee[]
@@ -318,6 +324,9 @@ model Booking {
   totalAmount        Int
   /// Required whenever staff changed the price (ADR-0004 rule 1).
   overrideReason     String?
+  /// What the guest pays online when booking, from the service's deposit when booked (ADR-0005);
+  /// null when nothing is paid online.
+  depositAmount      Int?
   createdById        String?
   createdBy          User?                 @relation("BookingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt          DateTime              @default(now()) @db.Timestamptz(3)
@@ -389,16 +398,22 @@ model Payment {
   /// Recorded payments are SUCCEEDED when saved; gateway attempts move through the others.
   status            PaymentStatus
   provider          PaymentProvider @default(MANUAL)
-  /// The gateway's id for the payment (slice 3); null for recorded payments.
+  /// The gateway's id for the payment (for PayMongo, the checkout session); null for recorded
+  /// payments. Unique per provider, so a webhook finds exactly one payment.
   providerReference String?
-  method            PaymentMethod
+  /// How it was paid. Null only for a gateway attempt not paid yet (database check).
+  method            PaymentMethod?
   /// Positive, in minor units of `currency`; a refund's amount is also positive.
   amount            Int
   currency          String
   /// The receipt or transaction number staff typed, for example a GCash reference.
   reference         String          @default("")
   note              String          @default("")
-  receivedAt        DateTime        @db.Timestamptz(3)
+  /// When the money changed hands. Null only for a gateway attempt not paid yet.
+  receivedAt        DateTime?       @db.Timestamptz(3)
+  /// The gateway's hosted checkout for a pending attempt, and when the attempt stops (the hold).
+  checkoutUrl       String?
+  expiresAt         DateTime?       @db.Timestamptz(3)
   recordedById      String?
   recordedBy        User?           @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
   /// A recorded payment entered by mistake is voided, never deleted, and no longer counts.
@@ -410,6 +425,7 @@ model Payment {
   updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
 
   @@unique([organizationId, idempotencyKey])
+  @@unique([provider, providerReference])
   @@index([bookingId, organizationId])
   @@map("payment")
 }
@@ -433,9 +449,11 @@ enum PaymentStatus {
   @@map("payment_status")
 }
 
-/// MANUAL: recorded by staff. Gateways are added with slice 3.
+/// MANUAL: recorded by staff. PAYMONGO: paid online through the business's own PayMongo
+/// account (PD-005, PD-006, ADR-0005).
 enum PaymentProvider {
   MANUAL
+  PAYMONGO
 
   @@map("payment_provider")
 }
@@ -446,6 +464,58 @@ enum PaymentMethod {
   MAYA
   BANK_TRANSFER
   OTHER
+  CARD
 
   @@map("payment_method")
+}
+
+enum GatewayMode {
+  TEST
+  LIVE
+
+  @@map("gateway_mode")
+}
+
+/// An organization's own payment gateway account (PD-006, ADR-0005): at most one per
+/// organization, connected by its owner. Secrets are encrypted by the API (AES-256-GCM under
+/// PAYMENT_KEYS_SECRET); the database never holds them in plain text.
+model OrganizationGateway {
+  id                      String          @id @default(uuid(7)) @db.Uuid
+  organizationId          String          @unique @db.Uuid
+  organization            Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider                PaymentProvider
+  /// TEST or LIVE, from the keys' prefix.
+  mode                    GatewayMode
+  /// Public by design (it is used in browsers); kept to show the owner which account it is.
+  publicKey               String
+  secretKeyCiphertext     String
+  /// Shown to the owner instead of the key.
+  secretKeyLast4          String
+  /// The webhook AGOVA registered on the account, and its signing secret.
+  webhookId               String
+  webhookSecretCiphertext String
+  connectedById           String?
+  connectedBy             User?           @relation(fields: [connectedById], references: [id], onDelete: SetNull)
+  createdAt               DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime        @updatedAt @db.Timestamptz(3)
+
+  @@map("organization_gateway")
+}
+
+/// Each gateway notification processed once (SAD §12.3): a repeated or replayed event finds its
+/// id here and changes nothing.
+model WebhookEvent {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  provider       PaymentProvider
+  /// The gateway's event id.
+  eventId        String
+  organizationId String          @db.Uuid
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  type           String
+  receivedAt     DateTime        @default(now()) @db.Timestamptz(3)
+  processedAt    DateTime?       @db.Timestamptz(3)
+
+  @@unique([provider, eventId])
+  @@index([organizationId])
+  @@map("webhook_event")
 }

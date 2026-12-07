@@ -18,10 +18,11 @@ Do not mark an ADR Accepted unless the product owner has approved it.
 | [ADR-0002](ADR-0002-multi-tenancy-shared-schema.md) | Multi-tenancy with a shared PostgreSQL schema and organization-scoped records | Accepted | 2026-12-05 |
 | [ADR-0003](ADR-0003-rest-api-zod-contract.md) | Express REST API with shared Zod schemas as the API contract | Accepted | 2026-12-05 |
 | [ADR-0004](ADR-0004-booking-architecture-capacity-first.md) | Booking architecture and the first booking model (capacity-based departures) | Accepted | 2026-12-06 |
+| [ADR-0005](ADR-0005-payments-paymongo-business-accounts.md) | Online payments through each business's own PayMongo account | Accepted | 2026-12-07 |
 | [ADR-0007](ADR-0007-better-auth-api-session-boundary.md) | Better Auth with an explicit API session-verification boundary | Accepted | 2026-12-05 |
 | [ADR-0009](ADR-0009-session-verification-same-origin-proxy.md) | Session verification through a same-origin proxy to the API | Accepted | 2026-12-06 |
 | [ADR-0010](ADR-0010-account-lifecycle-email.md) | Account lifecycle over email: verification, password reset, and invitations | Accepted | 2026-12-06 |
 | [ADR-0011](ADR-0011-oauth-sign-in.md) | OAuth sign-in with Google, for invited users only | Accepted | 2026-12-06 |
 | [ADR-0012](ADR-0012-organization-roles.md) | Organization roles and membership rules for the pilot | Accepted | 2026-12-06 |
 
-ADR-0005 (payments), ADR-0006 (frontend channels), and ADR-0008 (deployment) are listed in SAD §22 and not yet drafted. They depend on open decisions PD-005 to PD-009.
+ADR-0006 (frontend channels) and ADR-0008 (deployment) are listed in SAD §22 and not yet drafted. They depend on open decisions PD-007 to PD-009.

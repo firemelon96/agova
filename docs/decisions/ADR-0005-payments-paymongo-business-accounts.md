@@ -1,0 +1,165 @@
+# ADR-0005: Online payments through each business's own PayMongo account
+
+- Status: Accepted
+- Date: 2026-12-07
+- Decision owner: Product owner (PD-005, PD-006)
+
+## Context
+
+ADR-0004 slice 3 adds online payment. PD-004 is decided: each service may ask for a deposit
+(1–100% of the price; 100 is full payment), paid online when booking, and the rest is paid on the
+day. PD-003 is decided too: a booking that needs payment holds its seats for 15 minutes until the
+gateway confirms. Two decisions were open:
+
+- PD-005, the first gateway: Xendit or PayMongo.
+- PD-006, who owns the merchant account. SAD §12.1 recommends that each business operates its own
+  account. AGOVA should not collect guests' money in a platform account and pass it on.
+
+SAD §12.3 and §12.4 say what an adapter must do: hosted checkout, webhook signatures checked,
+each event processed once, reconciliation with the gateway, and a browser redirect never treated
+as proof of payment (CLAUDE.md rules 6 and 7).
+
+## Decision drivers
+
+- Guests' money goes straight to the business (PD-006, SAD §12.1). AGOVA never holds funds or
+  card data (CLAUDE.md rule 8).
+- Philippine methods first: GCash, Maya, cards, online banking.
+- Signed, verifiable webhooks.
+- No new service for the pilot. One VPS is the hosting baseline (PD-007).
+- The business's secret key never passes through the operator or a chat.
+
+## Options considered
+
+### Option A: PayMongo, with each business's own account (selected)
+
+Each business has a PayMongo account. AGOVA uses its keys to create hosted Checkout Sessions and to
+register a webhook. Webhooks carry an HMAC signature in the `Paymongo-Signature` header.
+
+Benefits:
+- Money goes straight to the business.
+- Hosted checkout covers the local methods.
+- Webhooks are signed.
+
+Trade-offs:
+- AGOVA stores each business's secret key, encrypted.
+- PayMongo's terms for a platform using a merchant's keys must be confirmed before going live.
+
+### Option B: Xendit xenPlatform, with sub-accounts under an AGOVA master account
+
+Benefits:
+- One master account to integrate.
+- Webhook routing can be shared.
+
+Trade-offs:
+- It needs a platform agreement with Xendit.
+- In the Philippines, cards on sub-accounts AGOVA owns need verification.
+- Guests would see AGOVA's registered name, not the business's.
+- Webhooks are checked with a callback token, not a signature.
+
+### Option C: Choose later, building the provider-neutral parts first
+
+Benefits:
+- Nothing tied to a provider yet.
+
+Trade-offs:
+- No real payments for the pilot until a later decision.
+
+## Decision
+
+1. **Gateway:** PayMongo is the first gateway (PD-005).
+2. **Account ownership:** each business uses its own PayMongo account (PD-006).
+   - **Connecting:** the organization's owner connects it on a Payments settings page, with a new
+     owner-only permission. The API checks the keys with PayMongo before saving them.
+   - **Storage:** the secret key and the webhook signing secret are stored encrypted (AES-256-GCM
+     under a new `PAYMENT_KEYS_SECRET`). The API returns only the key's last 4 characters, and
+     never logs the key.
+   - **Mode:** test or live comes from the key's prefix.
+3. **Webhook:** AGOVA registers it through PayMongo's API at
+   `/api/v1/webhooks/paymongo/<organizationId>`.
+   - **Signature:** each organization's own secret checks the signature, against the raw body and
+     in constant time, refusing old timestamps.
+   - **Events:** each event id is stored once (`webhook_event`), so a repeated or replayed event
+     changes nothing.
+4. **Booking with a deposit:**
+   - **Hold:** a guest booking for a service with a deposit is `PENDING` and holds its seats for
+     15 minutes, through the same guarded seat update as every booking.
+   - **Payment:** the API creates a `PENDING` gateway payment and a PayMongo Checkout Session.
+   - **Deposit amount:** the deposit is the percentage of the price, rounded up to the centavo.
+     Fees paid on the day are not part of it. It is kept on the booking (`depositAmount`) when
+     booked.
+5. **Confirmation:** only the verified `checkout_session.payment.paid` webhook confirms a booking,
+   and the amount and currency must match. In one transaction the payment becomes `SUCCEEDED` with
+   its method and time, and the booking becomes `CONFIRMED`.
+6. **Expiry:** expired holds are released inside the API.
+   - **Schedule:** every minute, in a database transaction using `FOR UPDATE SKIP LOCKED`, which is
+     safe with more than one instance.
+   - **Order:** it asks PayMongo first. A paid checkout whose webhook is late is confirmed; an
+     unpaid one is closed at PayMongo, marked `EXPIRED`, and its seats are returned.
+   - **No Redis:** Redis and BullMQ wait until more background work needs them.
+7. **Late payment:** a payment that arrives after its hold expired takes the seats again if they
+   are free. Otherwise the booking stays `EXPIRED` and shows "Refund due".
+8. **Refunds:** for now they are made in the PayMongo dashboard and recorded in AGOVA as manual
+   refunds. Gateway payments cannot be voided in AGOVA.
+9. **No deposit without PayMongo:** a service with a deposit is not bookable online while the
+   organization has no connected PayMongo account. The public page asks guests to contact the
+   business.
+
+Data (migration `20261207150000_paymongo_gateway`):
+- `service.depositPercent` and `booking.depositAmount`.
+- Gateway payment attempts: `payment.method` and `receivedAt` are empty only until paid, with new
+  `checkoutUrl` and `expiresAt`, and a unique `(provider, providerReference)`.
+- The `PAYMONGO` provider and the `CARD` method.
+- The `organization_gateway` and `webhook_event` tables.
+- Database checks for each rule.
+
+## Consequences
+
+### Positive
+
+- Guests pay into the business's own account; AGOVA never holds funds.
+- Bookings are confirmed only by verified notifications; holds can never oversell.
+- No new service or dependency (plain `fetch` and `node:crypto` in `packages/payments`).
+
+### Negative / trade-offs
+
+- AGOVA holds encrypted secret keys. Losing or changing `PAYMENT_KEYS_SECRET` means every owner
+  reconnects.
+- Webhooks need a public HTTPS address, which depends on hosting (PD-007). Until then, real
+  sandbox tests need a tunnel; automated tests simulate PayMongo.
+- Refunds are manual for now.
+- The booking link, with its token, is sent to PayMongo as the return address. PayMongo is the
+  payment processor and the link is view only, so this is accepted.
+
+### Risks
+
+- PayMongo's terms for platforms using a merchant's keys are not confirmed. Confirm before going
+  live.
+- Holds are released only while the API runs. After downtime they are released on the next run:
+  seats stay blocked for longer, but nothing is oversold.
+
+## Follow-up actions
+
+- [x] Part 1 (2026-12-07): the migration, the shared contracts (`PAYMONGO` provider, `CARD` method,
+      payments not yet made have no method or time), and this ADR.
+- [ ] Part 2: `packages/payments` (provider-neutral contract and the PayMongo adapter), key
+      encryption, and the owner-only gateway settings API.
+- [ ] Part 3: service deposits in the services API and form; the public catalog shows them.
+- [ ] Part 4: guest checkout (pending holds, checkout sessions, repeated requests, PayMongo
+      unreachable).
+- [ ] Part 5: webhooks (signatures, events stored once, confirmation, late payments; the business
+      email moves to confirmation).
+- [ ] Part 6: expiry of holds, checking PayMongo first.
+- [ ] Part 7: web pages (guest checkout, booking link states, Payments settings, staff views).
+- [ ] Part 8: docs (ADR-0004 slice 3, ADR-0009 checklist, PROGRESS).
+- [ ] Before going live: confirm PayMongo's platform terms, and give webhooks a public HTTPS
+      address (PD-007).
+
+## References
+
+- SAD §12 (payment architecture)
+- ADR-0004 (booking architecture; slice 3), ADR-0012 (owner permissions)
+- PayMongo: [Checkout API](https://developers.paymongo.com/docs/checkout-api),
+  [Webhooks API](https://developers.paymongo.com/reference/webhooks),
+  [webhook setup](https://docs.paymongo.com/docs/developer-tools-webhook-setup-management),
+  [go-live checklist](https://docs.paymongo.com/docs/developer-tools-go-live-checklist)
+- Xendit: [accepting payments for sub-accounts](https://docs.xendit.co/xenplatform/accept-payments)

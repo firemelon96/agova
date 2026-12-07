@@ -13,7 +13,7 @@ import {
 } from './bookings';
 import { departureIdSchema } from './departures';
 import {
-  paymentMethodSchema,
+  recordablePaymentMethodSchema,
   recordPaymentRequestSchema,
   voidPaymentRequestSchema,
   type RecordPaymentRequest,
@@ -216,7 +216,7 @@ export const paymentFormSchema = z
   .object({
     idempotencyKey: z.uuid(),
     amount: amount('Enter the amount.').pipe(z.int().min(1, 'Enter an amount above zero.')),
-    method: z.string().min(1, 'Pick how it was paid.').pipe(paymentMethodSchema),
+    method: z.string().min(1, 'Pick how it was paid.').pipe(recordablePaymentMethodSchema),
     reference: oneLineText(PAYMENT_REFERENCE_MAX_LENGTH),
     note: multiLineText(PAYMENT_NOTE_MAX_LENGTH),
   })

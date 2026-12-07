@@ -3,7 +3,7 @@ import { BOOKING_AMOUNT_MAX_MINOR, multiLineText, oneLineText } from './services
 
 // Payments (ADR-0004 rule 7, booking slice 1, part 6). Staff record money received offline
 // (GCash, Maya, bank transfer, cash) and owners and admins record refunds and void mistakes.
-// Gateway payments share these records from slice 3. Amounts are minor units.
+// Gateway payments share these records from slice 3 (ADR-0005). Amounts are minor units.
 
 /** Payments and refunds one booking may have, voided ones included. */
 export const PAYMENTS_PER_BOOKING_MAX = 50;
@@ -25,8 +25,20 @@ export const paymentStatusSchema = z.enum([
   'EXPIRED',
 ]);
 export type PaymentStatus = z.infer<typeof paymentStatusSchema>;
-export const paymentProviderSchema = z.enum(['MANUAL']);
-export const paymentMethodSchema = z.enum(['CASH', 'GCASH', 'MAYA', 'BANK_TRANSFER', 'OTHER']);
+/** MANUAL: recorded by staff. PAYMONGO: paid online to the business's own account (ADR-0005). */
+export const paymentProviderSchema = z.enum(['MANUAL', 'PAYMONGO']);
+export type PaymentProvider = z.infer<typeof paymentProviderSchema>;
+/** How staff record money received offline (ADR-0004). */
+export const recordablePaymentMethodSchema = z.enum([
+  'CASH',
+  'GCASH',
+  'MAYA',
+  'BANK_TRANSFER',
+  'OTHER',
+]);
+export type RecordablePaymentMethod = z.infer<typeof recordablePaymentMethodSchema>;
+/** Any payment's method: recorded ones, plus CARD, which only the gateway reports (ADR-0005). */
+export const paymentMethodSchema = z.enum([...recordablePaymentMethodSchema.options, 'CARD']);
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
 
 /**
@@ -57,12 +69,14 @@ export const paymentSchema = z.object({
   kind: paymentKindSchema,
   status: paymentStatusSchema,
   provider: paymentProviderSchema,
-  method: paymentMethodSchema,
+  /** Null only for an online payment not made yet. */
+  method: paymentMethodSchema.nullable(),
   amount: z.int(),
   currency: z.string(),
   reference: z.string(),
   note: z.string(),
-  receivedAt: z.iso.datetime(),
+  /** Null only for an online payment not made yet. */
+  receivedAt: z.iso.datetime().nullable(),
   recordedBy: personRefSchema,
   voided: z.object({ at: z.iso.datetime(), by: personRefSchema, reason: z.string() }).nullable(),
   createdAt: z.iso.datetime(),
@@ -80,7 +94,7 @@ export const recordPaymentRequestSchema = z.object({
     .int('Enter a whole number of centavos.')
     .min(1, 'Enter an amount above zero.')
     .max(BOOKING_AMOUNT_MAX_MINOR, 'This amount is too large.'),
-  method: paymentMethodSchema,
+  method: recordablePaymentMethodSchema,
   /** For example the GCash or bank reference number. */
   reference: oneLineText(PAYMENT_REFERENCE_MAX_LENGTH).default(''),
   note: multiLineText(PAYMENT_NOTE_MAX_LENGTH).default(''),

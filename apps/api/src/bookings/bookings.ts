@@ -159,7 +159,8 @@ interface PaymentRow {
   currency: string;
   reference: string;
   note: string;
-  receivedAt: Date;
+  /** Null only for a gateway attempt not paid yet. */
+  receivedAt: Date | null;
   recordedBy: { id: string; name: string } | null;
   voidedAt: Date | null;
   voidedBy: { id: string; name: string } | null;
@@ -264,7 +265,7 @@ function toDetail(row: DetailRow, timezone: string): BookingDetail {
       currency: p.currency,
       reference: p.reference,
       note: p.note,
-      receivedAt: p.receivedAt.toISOString(),
+      receivedAt: p.receivedAt?.toISOString() ?? null,
       recordedBy: p.recordedBy,
       voided: p.voidedAt
         ? { at: p.voidedAt.toISOString(), by: p.voidedBy, reason: p.voidReason ?? '' }

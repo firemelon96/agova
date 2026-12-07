@@ -6,6 +6,7 @@ import {
   type BookingPaymentSummary,
   type BookingSource,
   type BookingStatus,
+  recordablePaymentMethodSchema,
   type PaymentMethod,
   type StaffBookingSource,
 } from '@agova/validation';
@@ -100,11 +101,14 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
   GCASH: 'GCash',
   MAYA: 'Maya',
   BANK_TRANSFER: 'Bank transfer',
+  CARD: 'Card',
   OTHER: 'Other',
 };
-export const PAYMENT_METHODS = Object.keys(METHOD_LABELS) as PaymentMethod[];
-export function paymentMethodLabel(method: PaymentMethod): string {
-  return METHOD_LABELS[method];
+/** The methods staff can record; card payments come only through the gateway (ADR-0005). */
+export const PAYMENT_METHODS = recordablePaymentMethodSchema.options;
+/** A payment's method; null is an online payment not made yet (ADR-0005). */
+export function paymentMethodLabel(method: PaymentMethod | null): string {
+  return method === null ? 'Online, not paid yet' : METHOD_LABELS[method];
 }
 
 /**

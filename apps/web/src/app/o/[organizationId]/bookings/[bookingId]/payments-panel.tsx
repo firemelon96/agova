@@ -122,7 +122,7 @@ export function PaymentsPanel({
                   {p.reference ? ` · ${p.reference}` : ''}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {formatInstant(p.receivedAt, timezone)}
+                  {formatInstant(p.receivedAt ?? p.createdAt, timezone)}
                   {p.recordedBy ? ` · ${p.recordedBy.name}` : ''}
                 </p>
                 {p.note && <p className="text-xs break-words whitespace-pre-line">{p.note}</p>}

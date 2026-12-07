@@ -82,7 +82,7 @@ export async function recordPayment(
       existing.reference !== input.reference ||
       existing.note !== input.note ||
       (input.receivedAt !== undefined &&
-        existing.receivedAt.getTime() !== Date.parse(input.receivedAt))
+        existing.receivedAt?.getTime() !== Date.parse(input.receivedAt))
     ) {
       throw new DomainError(
         'CONFLICT',

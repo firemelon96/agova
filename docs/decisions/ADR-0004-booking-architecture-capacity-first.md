@@ -307,6 +307,11 @@ Order of work:
         a durable queue (SAD FR-NOT-01 asks for queued delivery), so an email is lost if the
         API stops between saving and sending; move it into a background job when slice 3 adds
         one. No opt-out until there are notification settings.
+- [ ] Plan and build slice 3, payments and holds (planned 2026-12-07): PayMongo on each
+      business's own account (PD-005, PD-006 decided 2026-12-07; [ADR-0005](ADR-0005-payments-paymongo-business-accounts.md)),
+      deposits per service, 15-minute holds released inside the API, verified webhooks. On-request
+      approvals, private trips online, guest confirmation emails and gateway refunds come in later
+      plans. Parts and their status are tracked in ADR-0005.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).
