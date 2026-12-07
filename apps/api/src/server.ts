@@ -1,5 +1,6 @@
 import { createAuth } from '@agova/auth';
 import { createDbClient } from '@agova/db';
+import { createPayMongoClient, paymentKeysKey } from '@agova/payments';
 import { createApp } from './app';
 import { createEmailSender } from './email';
 import { EnvError, parseEnv, type Env } from './env';
@@ -34,12 +35,23 @@ const auth = createAuth({
 });
 logger.info({ google: env.google !== undefined }, 'Sign-in providers configured');
 
+logger.info(
+  { onlinePayments: env.PAYMENT_KEYS_SECRET !== undefined },
+  'Online payments configured',
+);
+
 const app = createApp({
   env,
   logger,
   auth,
   db,
   emailSender,
+  payments: {
+    client: createPayMongoClient(
+      env.PAYMONGO_API_URL === undefined ? {} : { baseUrl: env.PAYMONGO_API_URL },
+    ),
+    keysKey: env.PAYMENT_KEYS_SECRET === undefined ? null : paymentKeysKey(env.PAYMENT_KEYS_SECRET),
+  },
   checkDatabase: async () => {
     await db.$queryRaw`SELECT 1`;
   },

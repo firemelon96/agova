@@ -11,6 +11,8 @@ export const errorCodeSchema = z.enum([
   'RATE_LIMITED',
   /** The action needs a recent sign-in (ADR-0012: transferring ownership). */
   'REAUTH_REQUIRED',
+  /** A service AGOVA depends on, such as the payment gateway, could not be reached (503). */
+  'UNAVAILABLE',
   'INTERNAL_ERROR',
 ]);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;

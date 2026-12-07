@@ -1,0 +1,144 @@
+import { z } from 'zod';
+import {
+  GatewayError,
+  type GatewayKeys,
+  type GatewayMode,
+  type PaymentGatewayClient,
+  type RegisteredWebhook,
+} from './types';
+
+// PayMongo adapter (ADR-0005). Plain fetch: no SDK dependency. Calls authenticate with the
+// business's secret key as the HTTP Basic username; the key never appears in errors.
+
+export const PAYMONGO_API_URL = 'https://api.paymongo.com';
+
+/** `sk_test_…`/`pk_test_…` or `sk_live_…`/`pk_live_…`; null for anything else. */
+export function payMongoKeyMode(key: string): GatewayMode | null {
+  const match = /^(?:sk|pk)_(test|live)_/.exec(key);
+  if (!match) return null;
+  return match[1] === 'live' ? 'LIVE' : 'TEST';
+}
+
+export interface PayMongoClientOptions {
+  /** Defaults to PAYMONGO_API_URL; tests and the browser check point it at a stand-in. */
+  baseUrl?: string;
+  /** Injected for tests; defaults to the global fetch. */
+  fetch?: typeof fetch;
+  /** Per request, in milliseconds. */
+  timeoutMs?: number;
+}
+
+const webhookSchema = z.object({
+  id: z.string().min(1).max(200),
+  attributes: z.object({
+    secret_key: z.string().min(1).max(500),
+    url: z.string(),
+    status: z.string(),
+  }),
+});
+const oneWebhookSchema = z.object({ data: webhookSchema });
+const webhookListSchema = z.object({ data: z.array(webhookSchema) });
+const errorBodySchema = z.object({
+  errors: z.array(z.object({ code: z.string().max(100) })).min(1),
+});
+
+export function createPayMongoClient({
+  baseUrl = PAYMONGO_API_URL,
+  fetch: fetchImpl = fetch,
+  timeoutMs = 10_000,
+}: PayMongoClientOptions = {}): PaymentGatewayClient {
+  async function call(
+    secretKey: string,
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown,
+  ): Promise<{ status: number; json: unknown }> {
+    let res: Response;
+    try {
+      res = await fetchImpl(`${baseUrl}${path}`, {
+        method,
+        headers: {
+          authorization: `Basic ${Buffer.from(`${secretKey}:`).toString('base64')}`,
+          accept: 'application/json',
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(timeoutMs),
+        // PayMongo's API never redirects; following one would send the key elsewhere.
+        redirect: 'error',
+      });
+    } catch {
+      throw new GatewayError('UNAVAILABLE', 'PayMongo could not be reached.');
+    }
+    const json: unknown = await res.json().catch(() => null);
+    if (res.status === 401) {
+      throw new GatewayError('INVALID_KEYS', 'PayMongo refused the keys.', 401);
+    }
+    if (res.status >= 400 && res.status < 500) {
+      const parsed = errorBodySchema.safeParse(json);
+      throw new GatewayError(
+        'REJECTED',
+        `PayMongo refused the request (${res.status}).`,
+        res.status,
+        parsed.success ? parsed.data.errors[0]!.code : undefined,
+      );
+    }
+    if (res.status < 200 || res.status >= 300) {
+      throw new GatewayError('UNAVAILABLE', `PayMongo answered ${res.status}.`, res.status);
+    }
+    return { status: res.status, json };
+  }
+
+  function parse<T>(schema: z.ZodType<T>, json: unknown): T {
+    const parsed = schema.safeParse(json);
+    if (!parsed.success)
+      throw new GatewayError('UNAVAILABLE', 'PayMongo sent an unexpected answer.');
+    return parsed.data;
+  }
+
+  return {
+    async verifyKeys({ publicKey, secretKey }: GatewayKeys): Promise<void> {
+      const mode = payMongoKeyMode(secretKey);
+      if (!secretKey.startsWith('sk_') || mode === null) {
+        throw new GatewayError('INVALID_KEYS', 'Use a PayMongo secret key (sk_test_ or sk_live_).');
+      }
+      if (!publicKey.startsWith('pk_') || payMongoKeyMode(publicKey) !== mode) {
+        throw new GatewayError(
+          'INVALID_KEYS',
+          'Use the public key of the same mode as the secret key.',
+        );
+      }
+      // Any authenticated read proves the secret key works; listing webhooks is one.
+      await call(secretKey, 'GET', '/v1/webhooks?limit=1');
+    },
+
+    async registerWebhook(secretKey, url, events): Promise<RegisteredWebhook> {
+      const { json } = await call(secretKey, 'POST', '/v1/webhooks', {
+        data: { attributes: { url, events } },
+      });
+      const { data } = parse(oneWebhookSchema, json);
+      return { id: data.id, secret: data.attributes.secret_key };
+    },
+
+    async listWebhooks(secretKey, url): Promise<string[]> {
+      const { json } = await call(
+        secretKey,
+        'GET',
+        `/v1/webhooks?${new URLSearchParams({ url, limit: '100' }).toString()}`,
+      );
+      return parse(webhookListSchema, json)
+        .data.filter((w) => w.attributes.url === url && w.attributes.status === 'enabled')
+        .map((w) => w.id);
+    },
+
+    async disableWebhook(secretKey, webhookId): Promise<void> {
+      try {
+        await call(secretKey, 'POST', `/v1/webhooks/${encodeURIComponent(webhookId)}/disable`);
+      } catch (err) {
+        // Already gone or already disabled: the goal is reached.
+        if (err instanceof GatewayError && err.kind === 'REJECTED') return;
+        throw err;
+      }
+    },
+  };
+}

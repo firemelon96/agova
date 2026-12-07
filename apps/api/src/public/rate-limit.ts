@@ -124,11 +124,12 @@ export function refuseIfLimited(
   key: string,
   req: Request,
   res: Response,
+  logMessage = 'Public request rate-limited',
 ): boolean {
   const retryAfter = limiter.hit(key);
   if (retryAfter === null) return false;
   res.setHeader('Retry-After', String(retryAfter));
-  req.log.warn('Public request rate-limited');
+  req.log.warn(logMessage);
   sendError(res, 429, 'RATE_LIMITED', RATE_LIMITED_MESSAGE);
   return true;
 }

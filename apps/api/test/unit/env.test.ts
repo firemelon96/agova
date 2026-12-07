@@ -37,6 +37,72 @@ describe('parseEnv', () => {
       BETTER_AUTH_URL: 'http://localhost:3000',
       EMAIL_TRANSPORT: 'outbox',
       EMAIL_FROM: DEFAULT_OUTBOX_FROM,
+      WEBHOOK_BASE_URL: 'http://localhost:3000',
+    });
+  });
+
+  describe('online payments (ADR-0005)', () => {
+    const KEYS = 'k'.repeat(64);
+
+    it('are off without PAYMENT_KEYS_SECRET, and on with one', () => {
+      expect(parseEnv(valid).PAYMENT_KEYS_SECRET).toBeUndefined();
+      expect(parseEnv({ ...valid, PAYMENT_KEYS_SECRET: '' }).PAYMENT_KEYS_SECRET).toBeUndefined();
+      expect(parseEnv({ ...valid, PAYMENT_KEYS_SECRET: KEYS }).PAYMENT_KEYS_SECRET).toBe(KEYS);
+    });
+
+    it('refuse a short or placeholder key secret without echoing it', () => {
+      const short = problemsFor({ ...valid, PAYMENT_KEYS_SECRET: 'short-payment-secret' });
+      expect(short).toEqual(['PAYMENT_KEYS_SECRET: Must be at least 32 characters']);
+      expect(short.join('\n')).not.toContain('short-payment-secret');
+      expect(
+        problemsFor({
+          ...valid,
+          PAYMENT_KEYS_SECRET: 'replace-with-at-least-32-random-characters',
+        }),
+      ).toEqual([
+        'PAYMENT_KEYS_SECRET: Replace the .env.example placeholder, e.g. with the output of: openssl rand -hex 32',
+      ]);
+    });
+
+    it('send webhooks to BETTER_AUTH_URL unless WEBHOOK_BASE_URL says otherwise', () => {
+      expect(parseEnv(valid).WEBHOOK_BASE_URL).toBe('http://localhost:3000');
+      expect(
+        parseEnv({ ...valid, WEBHOOK_BASE_URL: 'https://tunnel.example.com' }).WEBHOOK_BASE_URL,
+      ).toBe('https://tunnel.example.com');
+      expect(
+        problemsFor({ ...valid, WEBHOOK_BASE_URL: 'https://x.example.com/path' }),
+      ).toHaveLength(1);
+    });
+
+    const prod = {
+      ...valid,
+      NODE_ENV: 'production',
+      EMAIL_TRANSPORT: 'resend',
+      RESEND_API_KEY: 're_0123456789',
+      EMAIL_FROM: 'AGOVA <no-reply@mail.example.com>',
+    };
+
+    it('need an https webhook address in production when they are on', () => {
+      expect(parseEnv(prod).WEBHOOK_BASE_URL).toBe('http://localhost:3000');
+      expect(problemsFor({ ...prod, PAYMENT_KEYS_SECRET: KEYS })).toEqual([
+        'WEBHOOK_BASE_URL: Must be an https:// origin in production when payments are on',
+      ]);
+      expect(
+        parseEnv({
+          ...prod,
+          PAYMENT_KEYS_SECRET: KEYS,
+          WEBHOOK_BASE_URL: 'https://app.example.com',
+        }).WEBHOOK_BASE_URL,
+      ).toBe('https://app.example.com');
+    });
+
+    it('refuse a PayMongo stand-in address in production', () => {
+      expect(
+        parseEnv({ ...valid, PAYMONGO_API_URL: 'http://127.0.0.1:4999' }).PAYMONGO_API_URL,
+      ).toBe('http://127.0.0.1:4999');
+      expect(problemsFor({ ...prod, PAYMONGO_API_URL: 'http://127.0.0.1:4999' })).toEqual([
+        'PAYMONGO_API_URL: Must not be set in production',
+      ]);
     });
   });
 

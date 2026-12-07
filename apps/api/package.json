@@ -33,6 +33,7 @@
     "@agova/config": "workspace:*",
     "@agova/db": "workspace:*",
     "@agova/notifications": "workspace:*",
+    "@agova/payments": "workspace:*",
     "@agova/validation": "workspace:*",
     "@types/cors": "2.8.19",
     "@types/express": "5.0.6",

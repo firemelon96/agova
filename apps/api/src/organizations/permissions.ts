@@ -28,6 +28,8 @@ const OWNER: readonly OrganizationAction[] = [
   'admins:manage',
   'ownership:transfer',
   'billing:manage',
+  // The business's own payment account holds its money (PD-006, ADR-0005): the owner only.
+  'gateway:manage',
   'organization:delete',
 ];
 

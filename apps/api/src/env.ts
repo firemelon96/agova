@@ -70,6 +70,24 @@ const baseSchema = z.object({
     emptyAsUnset,
     z.string().trim().min(10, 'Must be a Google OAuth client secret').optional(),
   ),
+  // Online payments (ADR-0005). Encrypts each business's gateway keys at rest; without it, no
+  // gateway can be connected. Changing it means every owner reconnects.
+  PAYMENT_KEYS_SECRET: z.preprocess(
+    emptyAsUnset,
+    z
+      .string()
+      .min(32, 'Must be at least 32 characters')
+      .refine(
+        (value) => !value.toLowerCase().includes('replace-with'),
+        'Replace the .env.example placeholder, e.g. with the output of: openssl rand -hex 32',
+      )
+      .optional(),
+  ),
+  // Public origin the gateway sends webhooks to; defaults to BETTER_AUTH_URL. Set it to a tunnel
+  // to receive PayMongo test webhooks locally.
+  WEBHOOK_BASE_URL: z.preprocess(emptyAsUnset, origin.optional()),
+  // PayMongo's API address, for tests and local stand-ins only; refused in production.
+  PAYMONGO_API_URL: z.preprocess(emptyAsUnset, origin.optional()),
 });
 
 const envSchema = baseSchema
@@ -97,6 +115,25 @@ const envSchema = baseSchema
         });
       }
     }
+    if (env.NODE_ENV === 'production' && env.PAYMONGO_API_URL !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYMONGO_API_URL'],
+        message: 'Must not be set in production',
+      });
+    }
+    // PayMongo only delivers webhooks to public https addresses.
+    if (
+      env.NODE_ENV === 'production' &&
+      env.PAYMENT_KEYS_SECRET !== undefined &&
+      !(env.WEBHOOK_BASE_URL ?? env.BETTER_AUTH_URL).startsWith('https://')
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['WEBHOOK_BASE_URL'],
+        message: 'Must be an https:// origin in production when payments are on',
+      });
+    }
     if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) {
       ctx.addIssue({
         code: 'custom',
@@ -109,6 +146,7 @@ const envSchema = baseSchema
     ...env,
     EMAIL_TRANSPORT: env.EMAIL_TRANSPORT ?? ('outbox' as const),
     EMAIL_FROM: env.EMAIL_FROM ?? DEFAULT_OUTBOX_FROM,
+    WEBHOOK_BASE_URL: env.WEBHOOK_BASE_URL ?? env.BETTER_AUTH_URL,
     google:
       env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }

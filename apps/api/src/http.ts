@@ -3,7 +3,13 @@ import type { z } from 'zod';
 import { sendError } from './errors';
 
 export type DomainErrorCode =
-  'BAD_REQUEST' | 'NOT_FOUND' | 'FORBIDDEN' | 'CONFLICT' | 'RATE_LIMITED' | 'REAUTH_REQUIRED';
+  | 'BAD_REQUEST'
+  | 'NOT_FOUND'
+  | 'FORBIDDEN'
+  | 'CONFLICT'
+  | 'RATE_LIMITED'
+  | 'REAUTH_REQUIRED'
+  | 'UNAVAILABLE';
 
 /** An expected refusal from a domain module; `handle` turns it into the standard error envelope. */
 export class DomainError extends Error {
@@ -23,6 +29,7 @@ const STATUS: Record<DomainErrorCode, number> = {
   CONFLICT: 409,
   RATE_LIMITED: 429,
   REAUTH_REQUIRED: 403,
+  UNAVAILABLE: 503,
 };
 
 /** Runs a handler and maps DomainError to its status; anything else goes to the error handler. */

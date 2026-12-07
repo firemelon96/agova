@@ -141,8 +141,27 @@ Data (migration `20261207150000_paymongo_gateway`):
 
 - [x] Part 1 (2026-12-07): the migration, the shared contracts (`PAYMONGO` provider, `CARD` method,
       payments not yet made have no method or time), and this ADR.
-- [ ] Part 2: `packages/payments` (provider-neutral contract and the PayMongo adapter), key
-      encryption, and the owner-only gateway settings API.
+- [x] Part 2 (2026-12-07): `packages/payments` (provider-neutral contract, the PayMongo adapter on
+      plain `fetch`, AES-256-GCM sealing with a key derived from `PAYMENT_KEYS_SECRET` and the
+      organization and column as context), and `GET`, `PUT`, `DELETE
+      /api/v1/organizations/:id/payment-gateway` for the owner only (`gateway:manage`). Connecting
+      needs a sign-in within 15 minutes, is limited to 10 per owner per hour, checks the keys with
+      PayMongo, registers the webhook at `<WEBHOOK_BASE_URL>/api/v1/webhooks/paymongo/<id>`, and
+      disables the previous account's webhook and leftovers. Without `PAYMENT_KEYS_SECRET`
+      payments are off (503). Disconnecting deletes the keys and disables the webhook when it
+      can. PayMongo's POSTs carry no `Origin` or cookie, so the API's trusted-origin check lets
+      them through; part 5 must read the raw body before `express.json()` for the signature.
+- [ ] Open from the part 2 security review (owner decisions needed):
+      - Tell the owner and admins by email when PayMongo is connected, replaced or disconnected
+        (a phished password plus a fresh sign-in can swap the account today; only logs record it),
+        and keep a durable record of the change.
+      - After an ownership transfer, the account stays the previous owner's: prompt the new owner,
+        or disconnect on transfer.
+      - TEST keys are accepted in production: block them there, or label test mode on public
+        pages. Part 5 rejects events whose `livemode` does not match the stored mode either way.
+      - Known and accepted: the connect limit is in memory (single instance); an interrupted
+        connect can leave an unused webhook on the PayMongo account (its events fail
+        verification); changing `PAYMENT_KEYS_SECRET` disconnects everyone (no key rotation yet).
 - [ ] Part 3: service deposits in the services API and form; the public catalog shows them.
 - [ ] Part 4: guest checkout (pending holds, checkout sessions, repeated requests, PayMongo
       unreachable).

@@ -179,6 +179,8 @@ export const organizationActionSchema = z.enum([
   'admins:manage',
   'ownership:transfer',
   'billing:manage',
+  /** Connect or disconnect the organization's payment gateway account (ADR-0005). */
+  'gateway:manage',
   'organization:delete',
 ]);
 export type OrganizationAction = z.infer<typeof organizationActionSchema>;

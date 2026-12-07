@@ -50,6 +50,10 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Online payments (ADR-0005): off unless PAYMENT_KEYS_SECRET is set; then production mode
+      # needs an https WEBHOOK_BASE_URL.
+      PAYMENT_KEYS_SECRET: ${PAYMENT_KEYS_SECRET:-}
+      WEBHOOK_BASE_URL: ${WEBHOOK_BASE_URL:-}
     ports:
       - '127.0.0.1:4000:4000'
 

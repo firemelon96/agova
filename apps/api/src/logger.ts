@@ -9,6 +9,10 @@ export const REDACT_PATHS = [
   '*.password',
   '*.token',
   '*.secret',
+  // Payment gateway keys and their sealed forms (ADR-0005): defence in depth, nothing logs them.
+  '*.secretKey',
+  '*.secretKeyCiphertext',
+  '*.webhookSecretCiphertext',
 ];
 
 export function createLogger(env: Pick<Env, 'LOG_LEVEL'>, destination?: DestinationStream): Logger {

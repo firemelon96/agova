@@ -1,6 +1,7 @@
 import type { Auth } from '@agova/auth';
 import type { PrismaClient } from '@agova/db';
 import type { EmailSender } from '@agova/notifications';
+import type { PaymentGatewayClient } from '@agova/payments';
 import {
   addMemberRequestSchema,
   changeMemberRoleRequestSchema,
@@ -18,6 +19,7 @@ import { bookingsRouter } from '../bookings/routes';
 import { servicesRouter } from '../catalog/routes';
 import { departuresRouter } from '../departures/routes';
 import { handle, parseBody, pathId } from '../http';
+import { gatewayRouter } from '../payments/routes';
 import {
   addMember,
   changeMemberRole,
@@ -38,6 +40,11 @@ export interface OrganizationsRouterDeps {
   emailSender: EmailSender;
   /** The web app's public origin (BETTER_AUTH_URL), for links in emails. */
   webOrigin: string;
+  /**
+   * Online payments (ADR-0005): the provider client, the key from PAYMENT_KEYS_SECRET (null when
+   * unset), and the public origin webhooks are registered at.
+   */
+  payments: { client: PaymentGatewayClient; keysKey: Buffer | null; webhookBaseUrl: string };
 }
 
 function actorOf(res: Response): Actor {
@@ -55,6 +62,7 @@ export function organizationsRouter({
   db,
   emailSender,
   webOrigin,
+  payments,
 }: OrganizationsRouterDeps): Router {
   const router = Router();
   const deps: MemberDeps = { db, auth, sender: emailSender, webOrigin };
@@ -72,6 +80,11 @@ export function organizationsRouter({
   router.use('/:organizationId/services', servicesRouter({ db }));
   router.use('/:organizationId/departures', departuresRouter({ db }));
   router.use('/:organizationId/bookings', bookingsRouter({ db }));
+  router.use(
+    '/:organizationId/payment-gateway',
+    requirePermission('gateway:manage'),
+    gatewayRouter({ db, ...payments }),
+  );
 
   router.get('/:organizationId', requirePermission('organization:view'), (_req, res) => {
     const { id, organization, role } = getMembership(res);

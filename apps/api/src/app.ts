@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Auth } from '@agova/auth';
 import type { PrismaClient } from '@agova/db';
 import type { EmailSender } from '@agova/notifications';
+import type { PaymentGatewayClient } from '@agova/payments';
 import { toNodeHandler } from 'better-auth/node';
 import cors from 'cors';
 import express, { type Express } from 'express';
@@ -20,7 +21,10 @@ import { meRouter } from './routes/me';
 import { sessionRouter } from './routes/session';
 
 export interface AppDependencies {
-  env: Pick<Env, 'CORS_ALLOWED_ORIGINS' | 'BETTER_AUTH_URL' | 'BETTER_AUTH_SECRET'>;
+  env: Pick<
+    Env,
+    'CORS_ALLOWED_ORIGINS' | 'BETTER_AUTH_URL' | 'BETTER_AUTH_SECRET' | 'WEBHOOK_BASE_URL'
+  >;
   logger: Logger;
   checkDatabase: DatabaseCheck;
   auth: Auth;
@@ -30,6 +34,12 @@ export interface AppDependencies {
    * emails go through Better Auth.
    */
   emailSender: EmailSender;
+  /** Online payments (ADR-0005). */
+  payments: {
+    client: PaymentGatewayClient;
+    /** paymentKeysKey(PAYMENT_KEYS_SECRET), or null when it is not set. */
+    keysKey: Buffer | null;
+  };
 }
 
 // Accept a caller-supplied request ID only if it is short and safe to echo and log.
@@ -42,6 +52,7 @@ export function createApp({
   auth,
   db,
   emailSender,
+  payments,
 }: AppDependencies): Express {
   const app = express();
   const allowedOrigins = new Set(env.CORS_ALLOWED_ORIGINS);
@@ -102,7 +113,13 @@ export function createApp({
   );
   app.use(
     '/api/v1/organizations',
-    organizationsRouter({ auth, db, emailSender, webOrigin: env.BETTER_AUTH_URL }),
+    organizationsRouter({
+      auth,
+      db,
+      emailSender,
+      webOrigin: env.BETTER_AUTH_URL,
+      payments: { ...payments, webhookBaseUrl: env.WEBHOOK_BASE_URL },
+    }),
   );
 
   app.use(notFoundHandler);

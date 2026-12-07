@@ -2,13 +2,86 @@ import { Writable } from 'node:stream';
 import { createAuth, type GoogleClient } from '@agova/auth';
 import { createDbClient, type PrismaClient } from '@agova/db';
 import { createMemorySender, type EmailSender } from '@agova/notifications';
+import {
+  GatewayError,
+  paymentKeysKey,
+  type GatewayKeys,
+  type PaymentGatewayClient,
+} from '@agova/payments';
 import { createApp } from '../src/app';
 import { createLogger } from '../src/logger';
 
 export const WEB_ORIGIN = 'http://localhost:3000';
 export const TEST_SECRET = 'test-only-secret-at-least-32-characters-long';
 
+export const TEST_PAYMENT_KEYS_SECRET = 'test-only-payment-keys-secret-at-least-32-chars';
+export const WEBHOOK_BASE = 'https://hooks.agova.test';
+
 let lastClientOctet = 0;
+
+interface FakeWebhook {
+  id: string;
+  secret: string;
+  secretKey: string;
+  url: string;
+  enabled: boolean;
+}
+
+/**
+ * A stand-in for PayMongo: accounts are secret keys; webhooks are kept per key. `fail` makes the
+ * next calls of one method throw a GatewayError of that kind.
+ */
+export function fakeGatewayClient() {
+  const webhooks: FakeWebhook[] = [];
+  const revoked = new Set<string>();
+  const fail: Partial<Record<keyof PaymentGatewayClient, GatewayError['kind']>> = {};
+  let next = 0;
+  const check = (method: keyof PaymentGatewayClient, secretKey: string) => {
+    const kind = fail[method];
+    if (kind) throw new GatewayError(kind, `fake ${method} ${kind}`, undefined, 'fake_code');
+    if (revoked.has(secretKey)) throw new GatewayError('INVALID_KEYS', 'fake revoked', 401);
+  };
+  const client: PaymentGatewayClient = {
+    async verifyKeys({ secretKey }: GatewayKeys) {
+      check('verifyKeys', secretKey);
+      await Promise.resolve();
+    },
+    async registerWebhook(secretKey, url) {
+      check('registerWebhook', secretKey);
+      await Promise.resolve();
+      next += 1;
+      const hook = {
+        id: `hook_${next}`,
+        secret: `whsk_fake_${next}`,
+        secretKey,
+        url,
+        enabled: true,
+      };
+      webhooks.push(hook);
+      return { id: hook.id, secret: hook.secret };
+    },
+    async listWebhooks(secretKey, url) {
+      check('listWebhooks', secretKey);
+      await Promise.resolve();
+      return webhooks
+        .filter((w) => w.secretKey === secretKey && w.url === url && w.enabled)
+        .map((w) => w.id);
+    },
+    async disableWebhook(secretKey, webhookId) {
+      check('disableWebhook', secretKey);
+      const hook = webhooks.find((w) => w.id === webhookId && w.secretKey === secretKey);
+      if (hook) hook.enabled = false;
+      await Promise.resolve();
+    },
+  };
+  return {
+    client,
+    webhooks,
+    fail,
+    revoke: (secretKey: string) => revoked.add(secretKey),
+    enabled: () => webhooks.filter((w) => w.enabled),
+  };
+}
 
 /**
  * A distinct client IP (documentation range 203.0.113.0/24) for each call. Sent as
@@ -32,6 +105,10 @@ interface BuildAppOptions {
   emailSender?: EmailSender;
   /** Enables Google sign-in with a test client (ADR-0011). */
   google?: GoogleClient;
+  /** Defaults to a fresh fake PayMongo, returned as `gateway`. */
+  gateway?: ReturnType<typeof fakeGatewayClient>;
+  /** False runs without PAYMENT_KEYS_SECRET. */
+  paymentsConfigured?: boolean;
 }
 
 /** Builds the app with captured log output, mirroring server.ts wiring. */
@@ -40,6 +117,8 @@ export function buildTestApp({
   checkDatabase,
   emailSender,
   google,
+  gateway = fakeGatewayClient(),
+  paymentsConfigured = true,
 }: BuildAppOptions = {}) {
   const lines: string[] = [];
   const destination = new Writable({
@@ -65,12 +144,17 @@ export function buildTestApp({
       CORS_ALLOWED_ORIGINS: [WEB_ORIGIN],
       BETTER_AUTH_URL: WEB_ORIGIN,
       BETTER_AUTH_SECRET: TEST_SECRET,
+      WEBHOOK_BASE_URL: WEBHOOK_BASE,
     },
     logger: createLogger({ LOG_LEVEL: 'info' }, destination),
     auth,
     db,
     emailSender: sender,
     checkDatabase: checkDatabase ?? (() => Promise.resolve()),
+    payments: {
+      client: gateway.client,
+      keysKey: paymentsConfigured ? paymentKeysKey(TEST_PAYMENT_KEYS_SECRET) : null,
+    },
   });
-  return { app, auth, emails, emailErrors, logs: () => lines.join('') };
+  return { app, auth, emails, emailErrors, gateway, logs: () => lines.join('') };
 }
