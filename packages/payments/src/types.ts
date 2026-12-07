@@ -66,6 +66,27 @@ export interface CreatedCheckout {
 /** How a gateway payment was made, in AGOVA's terms (the PaymentMethod enum). */
 export type GatewayPaymentMethod = 'CARD' | 'GCASH' | 'MAYA' | 'BANK_TRANSFER' | 'OTHER';
 
+/** A payment that succeeded on a checkout. */
+export interface GatewayPaidPayment {
+  id: string;
+  amount: number;
+  currency: string;
+  paidAt: Date | null;
+  method: GatewayPaymentMethod;
+}
+
+/** A checkout and its paid payment, if any: from a webhook (part 5) or asked for (part 6). */
+export interface GatewayCheckout {
+  checkoutId: string;
+  /**
+   * The provider's view of the checkout: ACTIVE can still be paid (or is being paid), EXPIRED
+   * cannot; OTHER for anything else, including a missing status.
+   */
+  state: 'ACTIVE' | 'EXPIRED' | 'OTHER';
+  /** The payment that succeeded; null when there is none. */
+  payment: GatewayPaidPayment | null;
+}
+
 /** A webhook event, after its signature was verified (part 5). */
 export interface GatewayEvent {
   /** The provider's event id: each is processed once. */
@@ -73,17 +94,7 @@ export interface GatewayEvent {
   type: string;
   livemode: boolean;
   /** Set for a paid checkout; null for other events. */
-  paidCheckout: {
-    checkoutId: string;
-    /** The payment that succeeded; null when the event names none. */
-    payment: {
-      id: string;
-      amount: number;
-      currency: string;
-      paidAt: Date | null;
-      method: GatewayPaymentMethod;
-    } | null;
-  } | null;
+  paidCheckout: GatewayCheckout | null;
 }
 
 /** What AGOVA needs from a gateway account to connect it (part 2). */
@@ -107,4 +118,6 @@ export interface PaymentGatewayClient {
    * refuses: already expired, or paid or being paid (the caller must then check, never assume).
    */
   expireCheckout(secretKey: string, checkoutId: string): Promise<void>;
+  /** Reads a checkout: whether it was paid, and how (part 6, before a hold is released). */
+  getCheckout(secretKey: string, checkoutId: string): Promise<GatewayCheckout>;
 }

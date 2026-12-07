@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Writable } from 'node:stream';
 import { createAuth, type GoogleClient } from '@agova/auth';
 import { createDbClient, type PrismaClient } from '@agova/db';
@@ -7,6 +8,7 @@ import {
   paymentKeysKey,
   type CheckoutRequest,
   type GatewayKeys,
+  type GatewayPaidPayment,
   type PaymentGatewayClient,
 } from '@agova/payments';
 import { createApp } from '../src/app';
@@ -25,7 +27,9 @@ export interface FakeCheckout {
   url: string;
   secretKey: string;
   request: CheckoutRequest;
-  status: 'active' | 'expired';
+  /** `paying`: the guest is paying (for example a wallet awaiting approval); not closable. */
+  status: 'active' | 'paying' | 'expired' | 'paid';
+  payment: GatewayPaidPayment | null;
 }
 
 interface FakeWebhook {
@@ -46,6 +50,8 @@ export function fakeGatewayClient() {
   const revoked = new Set<string>();
   const fail: Partial<Record<keyof PaymentGatewayClient, GatewayError['kind']>> = {};
   let next = 0;
+  // Ids unique across test files running at once: provider references are unique in the database.
+  const run = randomUUID().slice(0, 8);
   const check = (method: keyof PaymentGatewayClient, secretKey: string) => {
     const kind = fail[method];
     if (kind) throw new GatewayError(kind, `fake ${method} ${kind}`, undefined, 'fake_code');
@@ -88,11 +94,12 @@ export function fakeGatewayClient() {
       await Promise.resolve();
       next += 1;
       const checkout: FakeCheckout = {
-        id: `cs_fake_${next}`,
-        url: `https://checkout.paymongo.test/cs_fake_${next}`,
+        id: `cs_fake_${run}_${next}`,
+        url: `https://checkout.paymongo.test/cs_fake_${run}_${next}`,
         secretKey,
         request,
         status: 'active',
+        payment: null,
       };
       checkouts.push(checkout);
       return { id: checkout.id, url: checkout.url };
@@ -101,17 +108,48 @@ export function fakeGatewayClient() {
       check('expireCheckout', secretKey);
       await Promise.resolve();
       const checkout = checkouts.find((c) => c.id === checkoutId && c.secretKey === secretKey);
-      if (!checkout || checkout.status === 'expired') {
+      // PayMongo refuses to expire a paid or an expired checkout.
+      if (!checkout || checkout.status !== 'active') {
         throw new GatewayError('REJECTED', 'fake cannot expire', 400, 'resource_failed_state');
       }
       checkout.status = 'expired';
     },
+    async getCheckout(secretKey, checkoutId) {
+      check('getCheckout', secretKey);
+      await Promise.resolve();
+      const checkout = checkouts.find((c) => c.id === checkoutId && c.secretKey === secretKey);
+      if (!checkout)
+        throw new GatewayError('REJECTED', 'fake not found', 404, 'resource_not_found');
+      const state =
+        checkout.status === 'expired' ? 'EXPIRED' : checkout.status === 'paid' ? 'OTHER' : 'ACTIVE';
+      return { checkoutId, state, payment: checkout.payment };
+    },
+  };
+  /** The guest pays on the hosted page: the checkout's whole amount, by GCash. */
+  const pay = (checkoutId: string, payment: Partial<GatewayPaidPayment> = {}) => {
+    const checkout = checkouts.find((c) => c.id === checkoutId);
+    if (!checkout) throw new Error(`fake: no checkout ${checkoutId}`);
+    checkout.status = 'paid';
+    checkout.payment = {
+      id: `pay_${checkoutId}`,
+      amount: checkout.request.amount,
+      currency: checkout.request.currency,
+      paidAt: new Date(),
+      method: 'GCASH',
+      ...payment,
+    };
   };
   return {
     client,
     checkouts,
     webhooks,
     fail,
+    pay,
+    startPaying: (checkoutId: string) => {
+      const checkout = checkouts.find((c) => c.id === checkoutId);
+      if (!checkout) throw new Error(`fake: no checkout ${checkoutId}`);
+      checkout.status = 'paying';
+    },
     revoke: (secretKey: string) => revoked.add(secretKey),
     enabled: () => webhooks.filter((w) => w.enabled),
   };

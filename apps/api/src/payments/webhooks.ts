@@ -7,10 +7,17 @@ import {
 } from '@agova/payments';
 import { organizationIdSchema } from '@agova/validation';
 import express, { Router } from 'express';
-import { lockBooking, loadDetail, type Tx } from '../bookings/bookings';
+import { loadDetail } from '../bookings/bookings';
 import { sendError } from '../errors';
 import { notifyNewOnlineBooking, type BookingNotifier } from '../public/notify';
 import { webhookSecretContext } from './gateway';
+import {
+  applyPaidCheckout,
+  confirmedNow,
+  LATE_CONFIRMATION_REASON,
+  settleLogLevel,
+  type SettleOutcome,
+} from './settle';
 
 // PayMongo webhooks (ADR-0005 part 5), at /api/v1/webhooks/paymongo/:organizationId. Only the
 // verified webhook confirms a payment; a guest returning from the checkout proves nothing.
@@ -22,17 +29,7 @@ import { webhookSecretContext } from './gateway';
 /** Webhook bodies are small; PayMongo sends one event per request. */
 const MAX_BODY = '256kb';
 
-export type WebhookOutcome =
-  | 'DUPLICATE'
-  | 'IGNORED'
-  | 'UNKNOWN_CHECKOUT'
-  | 'NO_PAID_PAYMENT'
-  | 'AMOUNT_MISMATCH'
-  | 'ALREADY_PAID'
-  | 'CONFIRMED'
-  | 'CONFIRMED_LATE'
-  | 'RECORDED'
-  | 'REFUND_DUE';
+export type WebhookOutcome = SettleOutcome | 'DUPLICATE' | 'IGNORED';
 
 export interface WebhookResult {
   outcome: WebhookOutcome;
@@ -40,32 +37,27 @@ export interface WebhookResult {
   paymentId?: string;
 }
 
-export const LATE_CONFIRMATION_REASON = 'Deposit paid after the hold ended; seats taken again.';
+export { LATE_CONFIRMATION_REASON };
 
 /**
  * Applies a verified event once, in one transaction: the event id is stored first (a repeat finds
- * it and changes nothing), then the payment and its booking are locked and updated.
- *
- * A paid checkout:
- * - its amount and currency must equal the payment's, or nothing changes (logged for staff);
- * - the payment becomes SUCCEEDED with its method, time and PayMongo payment id;
- * - a PENDING booking becomes CONFIRMED and its hold ends;
- * - an EXPIRED booking takes its seats again if they are free (CONFIRMED), else stays EXPIRED;
- * - a CANCELLED booking stays cancelled.
- * In the last two cases the money shows as owed back ("Refund due", from the payment summary).
+ * it and changes nothing), then a paid checkout is applied (applyPaidCheckout).
  */
 export async function applyGatewayEvent(
   db: PrismaClient,
   organizationId: string,
   event: GatewayEvent,
 ): Promise<WebhookResult> {
-  return db.$transaction(async (tx) => {
-    const stored = await tx.webhookEvent.createMany({
-      data: [{ provider: 'PAYMONGO', eventId: event.id, organizationId, type: event.type }],
-      skipDuplicates: true,
-    });
-    if (stored.count === 0) return { outcome: 'DUPLICATE' };
-    const done = async (result: WebhookResult) => {
+  return db.$transaction(
+    async (tx) => {
+      const stored = await tx.webhookEvent.createMany({
+        data: [{ provider: 'PAYMONGO', eventId: event.id, organizationId, type: event.type }],
+        skipDuplicates: true,
+      });
+      if (stored.count === 0) return { outcome: 'DUPLICATE' };
+      const result: WebhookResult = event.paidCheckout
+        ? await applyPaidCheckout(tx, organizationId, event.paidCheckout)
+        : { outcome: 'IGNORED' };
       await tx.webhookEvent.update({
         where: {
           organizationId_provider_eventId: {
@@ -77,86 +69,15 @@ export async function applyGatewayEvent(
         data: { processedAt: new Date() },
       });
       return result;
-    };
-
-    const paid = event.paidCheckout;
-    if (!paid) return done({ outcome: 'IGNORED' });
-    const attempt = await tx.payment.findFirst({
-      where: { organizationId, provider: 'PAYMONGO', providerReference: paid.checkoutId },
-      select: { id: true, bookingId: true },
-    });
-    if (!attempt) return done({ outcome: 'UNKNOWN_CHECKOUT' });
-    const ids = { bookingId: attempt.bookingId, paymentId: attempt.id };
-    if (!paid.payment) return done({ outcome: 'NO_PAID_PAYMENT', ...ids });
-
-    // The booking first, as every change to a booking or its payments does.
-    const booking = await lockBooking(tx, { id: organizationId }, attempt.bookingId);
-    if (!booking) return done({ outcome: 'UNKNOWN_CHECKOUT' });
-    const payment = await tx.payment.findUniqueOrThrow({
-      where: { id: attempt.id },
-      select: { status: true, amount: true, currency: true },
-    });
-    if (payment.status === 'SUCCEEDED') return done({ outcome: 'ALREADY_PAID', ...ids });
-    if (payment.amount !== paid.payment.amount || payment.currency !== paid.payment.currency) {
-      return done({ outcome: 'AMOUNT_MISMATCH', ...ids });
-    }
-
-    await tx.payment.update({
-      where: { id: attempt.id },
-      data: {
-        status: 'SUCCEEDED',
-        method: paid.payment.method,
-        receivedAt: paid.payment.paidAt ?? new Date(),
-        reference: paid.payment.id.slice(0, 100),
-      },
-    });
-
-    if (booking.status === 'PENDING') {
-      await confirm(tx, attempt.bookingId, 'PENDING', null);
-      return done({ outcome: 'CONFIRMED', ...ids });
-    }
-    if (booking.status === 'EXPIRED') {
-      // The hold ended and its seats went back: take them again only if they are still free,
-      // with the same guards as a new booking (a private trip needs the departure empty).
-      const retaken = booking.isPrivate
-        ? await tx.$executeRaw`
-            UPDATE departure
-            SET "seatsTaken" = capacity, "isPrivate" = true, "updatedAt" = now()
-            WHERE id = ${booking.departureId}::uuid AND "organizationId" = ${organizationId}::uuid
-              AND status = 'SCHEDULED' AND "startsAt" > now() AND NOT "isPrivate"
-              AND "seatsTaken" = 0`
-        : await tx.$executeRaw`
-            UPDATE departure
-            SET "seatsTaken" = "seatsTaken" + ${booking.seatsHeld}, "updatedAt" = now()
-            WHERE id = ${booking.departureId}::uuid AND "organizationId" = ${organizationId}::uuid
-              AND status = 'SCHEDULED' AND "startsAt" > now() AND NOT "isPrivate"
-              AND "seatsTaken" + ${booking.seatsHeld} <= capacity`;
-      if (retaken === 1) {
-        await confirm(tx, attempt.bookingId, 'EXPIRED', LATE_CONFIRMATION_REASON);
-        return done({ outcome: 'CONFIRMED_LATE', ...ids });
-      }
-      return done({ outcome: 'REFUND_DUE', ...ids });
-    }
-    if (booking.status === 'CANCELLED') return done({ outcome: 'REFUND_DUE', ...ids });
-    return done({ outcome: 'RECORDED', ...ids });
-  });
-}
-
-async function confirm(
-  tx: Tx,
-  bookingId: string,
-  fromStatus: 'PENDING' | 'EXPIRED',
-  reason: string | null,
-): Promise<void> {
-  await tx.booking.update({
-    where: { id: bookingId },
-    data: {
-      status: 'CONFIRMED',
-      holdExpiresAt: null,
-      statusChanges: { create: { fromStatus, toStatus: 'CONFIRMED', reason, changedById: null } },
     },
-  });
+    // The hold sweep may hold the booking while it asks PayMongo (up to its own timeout);
+    // PayMongo waits 30 seconds for an answer.
+    { timeout: WEBHOOK_TRANSACTION_MS },
+  );
 }
+
+/** Longer than the default 5 seconds: see applyGatewayEvent. */
+const WEBHOOK_TRANSACTION_MS = 25_000;
 
 export interface WebhooksRouterDeps {
   db: PrismaClient;
@@ -244,21 +165,11 @@ export function webhooksRouter({ db, keysKey, notifier }: WebhooksRouterDeps): R
       }
 
       const result = await applyGatewayEvent(db, orgId, event);
-      // Errors need staff: money that does not match, or money owed back. Warnings are worth a
-      // look: an unknown checkout, or a payment on a booking that was already settled.
-      const level =
-        result.outcome === 'AMOUNT_MISMATCH' || result.outcome === 'REFUND_DUE'
-          ? 'error'
-          : result.outcome === 'UNKNOWN_CHECKOUT' || result.outcome === 'RECORDED'
-            ? 'warn'
-            : 'info';
+      const level = settleLogLevel(result.outcome);
       req.log[level]({ ...log, event: 'webhook.processed', ...result }, 'Webhook processed');
       res.status(200).json({ received: true });
 
-      if (
-        (result.outcome === 'CONFIRMED' || result.outcome === 'CONFIRMED_LATE') &&
-        result.bookingId
-      ) {
+      if (confirmedNow(result)) {
         // After the answer, like the public page: email never delays or undoes a confirmation.
         const organization = gateway.organization;
         loadDetail(db, organization, result.bookingId)

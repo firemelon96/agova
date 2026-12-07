@@ -3,11 +3,13 @@ import {
   GatewayError,
   type CheckoutRequest,
   type CreatedCheckout,
+  type GatewayCheckout,
   type GatewayKeys,
   type GatewayMode,
   type PaymentGatewayClient,
   type RegisteredWebhook,
 } from './types';
+import { readPayMongoCheckout } from './paymongo-webhooks';
 
 // PayMongo adapter (ADR-0005). Plain fetch: no SDK dependency. Calls authenticate with the
 // business's secret key as the HTTP Basic username; the key never appears in errors.
@@ -180,6 +182,21 @@ export function createPayMongoClient({
         'POST',
         `/v1/checkout_sessions/${encodeURIComponent(checkoutId)}/expire`,
       );
+    },
+
+    async getCheckout(secretKey, checkoutId): Promise<GatewayCheckout> {
+      const { json } = await call(
+        secretKey,
+        'GET',
+        `/v1/checkout_sessions/${encodeURIComponent(checkoutId)}`,
+      );
+      const data =
+        typeof json === 'object' && json !== null && 'data' in json ? json.data : undefined;
+      const checkout = readPayMongoCheckout(data);
+      if (!checkout || checkout.checkoutId !== checkoutId) {
+        throw new GatewayError('UNAVAILABLE', 'PayMongo sent an unexpected answer.');
+      }
+      return checkout;
     },
 
     async disableWebhook(secretKey, webhookId): Promise<void> {

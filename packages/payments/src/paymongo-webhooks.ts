@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import type { GatewayEvent, GatewayMode, GatewayPaymentMethod } from './types';
+import type { GatewayCheckout, GatewayEvent, GatewayMode, GatewayPaymentMethod } from './types';
 
 // PayMongo webhooks (ADR-0005 part 5): the signature check and the event, translated into the
 // provider-neutral GatewayEvent. Nothing here trusts the body before the signature passed.
@@ -96,7 +96,10 @@ const eventSchema = z.object({
 const checkoutSchema = z.object({
   id: z.string().min(1).max(200),
   attributes: z
-    .object({ payments: z.array(z.unknown()).nullable().optional().catch(null) })
+    .object({
+      status: z.string().max(50).nullable().optional().catch(null),
+      payments: z.array(z.unknown()).nullable().optional().catch(null),
+    })
     .nullable()
     .optional()
     .catch(null),
@@ -116,25 +119,33 @@ export function parsePayMongoEvent(json: unknown): GatewayEvent | null {
   const base = { id, type: attributes.type, livemode: attributes.livemode };
   if (attributes.type !== PAYMONGO_CHECKOUT_PAID) return { ...base, paidCheckout: null };
   // A paid-checkout event must name its checkout session, or it cannot be applied.
-  const checkout = checkoutSchema.safeParse(attributes.data);
+  const paidCheckout = readPayMongoCheckout(attributes.data);
+  return paidCheckout ? { ...base, paidCheckout } : null;
+}
+
+/**
+ * A PayMongo checkout session (the `data` of a webhook event, or of GET
+ * /v1/checkout_sessions/:id): its id and first readable paid payment; null without an id.
+ */
+export function readPayMongoCheckout(json: unknown): GatewayCheckout | null {
+  const checkout = checkoutSchema.safeParse(json);
   if (!checkout.success) return null;
   const paid = (checkout.data.attributes?.payments ?? [])
     .map((p) => paymentSchema.safeParse(p))
     .flatMap((p) => (p.success ? [p.data] : []))
     .find((p) => p.attributes.status === 'paid');
+  const status = checkout.data.attributes?.status;
   return {
-    ...base,
-    paidCheckout: {
-      checkoutId: checkout.data.id,
-      payment: paid
-        ? {
-            id: paid.id,
-            amount: paid.attributes.amount,
-            currency: paid.attributes.currency.toUpperCase(),
-            paidAt: paid.attributes.paid_at ? new Date(paid.attributes.paid_at * 1000) : null,
-            method: METHODS[paid.attributes.source?.type ?? ''] ?? 'OTHER',
-          }
-        : null,
-    },
+    checkoutId: checkout.data.id,
+    state: status === 'active' ? 'ACTIVE' : status === 'expired' ? 'EXPIRED' : 'OTHER',
+    payment: paid
+      ? {
+          id: paid.id,
+          amount: paid.attributes.amount,
+          currency: paid.attributes.currency.toUpperCase(),
+          paidAt: paid.attributes.paid_at ? new Date(paid.attributes.paid_at * 1000) : null,
+          method: METHODS[paid.attributes.source?.type ?? ''] ?? 'OTHER',
+        }
+      : null,
   };
 }

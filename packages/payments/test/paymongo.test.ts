@@ -273,4 +273,56 @@ describe('checkout sessions', () => {
     );
     expect(refused.kind).toBe('REJECTED');
   });
+
+  it('reads one: its paid payment, or none', async () => {
+    const session = (payments: unknown[], id = 'cs_1') => ({
+      data: { id, type: 'checkout_session', attributes: { status: 'active', payments } },
+    });
+    const paid = client(() => ({
+      status: 200,
+      body: session([
+        {
+          id: 'pay_1',
+          attributes: {
+            amount: 90000,
+            currency: 'PHP',
+            status: 'paid',
+            paid_at: 1765000000,
+            source: { type: 'card' },
+          },
+        },
+      ]),
+    }));
+    expect(await paid.gateway.getCheckout(sk, 'cs_1')).toEqual({
+      checkoutId: 'cs_1',
+      state: 'ACTIVE',
+      payment: {
+        id: 'pay_1',
+        amount: 90000,
+        currency: 'PHP',
+        paidAt: new Date(1765000000 * 1000),
+        method: 'CARD',
+      },
+    });
+    expect(paid.calls[0]!.url).toBe('https://pm.test/v1/checkout_sessions/cs_1');
+    expect(paid.calls[0]!.method).toBe('GET');
+    const unpaid = client(() => ({ status: 200, body: session([]) }));
+    expect(await unpaid.gateway.getCheckout(sk, 'cs_1')).toEqual({
+      checkoutId: 'cs_1',
+      state: 'ACTIVE',
+      payment: null,
+    });
+    const expired = client(() => ({
+      status: 200,
+      body: { data: { id: 'cs_1', attributes: { status: 'expired', payments: [] } } },
+    }));
+    expect((await expired.gateway.getCheckout(sk, 'cs_1')).state).toBe('EXPIRED');
+    // Another session's answer, or none, is not trusted.
+    for (const body of [session([], 'cs_2'), { data: null }, {}]) {
+      const err = await errorOf(
+        client(() => ({ status: 200, body })).gateway.getCheckout(sk, 'cs_1'),
+      );
+      expect(err.kind).toBe('UNAVAILABLE');
+    }
+  });
 });

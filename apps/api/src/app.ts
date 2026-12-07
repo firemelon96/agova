@@ -13,7 +13,7 @@ import type { Env } from './env';
 import { errorHandler, notFoundHandler } from './errors';
 import { organizationsRouter } from './organizations/routes';
 import { requireTrustedOrigin } from './origin-check';
-import { createBookingNotifier } from './public/notify';
+import { createBookingNotifier, type BookingNotifier } from './public/notify';
 import { publicRouter } from './public/routes';
 import { webhooksRouter } from './payments/webhooks';
 import { requestLogSerializers } from './redact';
@@ -42,6 +42,11 @@ export interface AppDependencies {
     /** paymentKeysKey(PAYMENT_KEYS_SECRET), or null when it is not set. */
     keysKey: Buffer | null;
   };
+  /**
+   * New online booking emails, limited per organization. Passed in when something outside the
+   * app also confirms bookings (the hold sweep), so both share one limit; else one is made.
+   */
+  notifier?: BookingNotifier;
 }
 
 // Accept a caller-supplied request ID only if it is short and safe to echo and log.
@@ -55,6 +60,7 @@ export function createApp({
   db,
   emailSender,
   payments,
+  notifier = createBookingNotifier({ db, sender: emailSender, webOrigin: env.BETTER_AUTH_URL }),
 }: AppDependencies): Express {
   const app = express();
   const allowedOrigins = new Set(env.CORS_ALLOWED_ORIGINS);
@@ -96,12 +102,6 @@ export function createApp({
   // CSRF protection for /api/v1 writes (ADR-0009, review M4). Better Auth checks only
   // /api/auth. The trusted origin is the web app, the same one Better Auth trusts.
   app.use('/api/v1', requireTrustedOrigin([env.BETTER_AUTH_URL]));
-
-  const notifier = createBookingNotifier({
-    db,
-    sender: emailSender,
-    webOrigin: env.BETTER_AUTH_URL,
-  });
 
   // Gateway webhooks (ADR-0005 part 5) read their raw body for the signature, so they come
   // before express.json(). PayMongo sends no Origin and no cookie, which the check above allows.

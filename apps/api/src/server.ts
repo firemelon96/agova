@@ -5,6 +5,8 @@ import { createApp } from './app';
 import { createEmailSender } from './email';
 import { EnvError, parseEnv, type Env } from './env';
 import { createLogger } from './logger';
+import { startHoldSweeper } from './payments/holds';
+import { createBookingNotifier } from './public/notify';
 
 let env: Env;
 try {
@@ -40,18 +42,22 @@ logger.info(
   'Online payments configured',
 );
 
+const payments = {
+  client: createPayMongoClient(
+    env.PAYMONGO_API_URL === undefined ? {} : { baseUrl: env.PAYMONGO_API_URL },
+  ),
+  keysKey: env.PAYMENT_KEYS_SECRET === undefined ? null : paymentKeysKey(env.PAYMENT_KEYS_SECRET),
+};
+const notifier = createBookingNotifier({ db, sender: emailSender, webOrigin: env.BETTER_AUTH_URL });
+
 const app = createApp({
   env,
   logger,
   auth,
   db,
   emailSender,
-  payments: {
-    client: createPayMongoClient(
-      env.PAYMONGO_API_URL === undefined ? {} : { baseUrl: env.PAYMONGO_API_URL },
-    ),
-    keysKey: env.PAYMENT_KEYS_SECRET === undefined ? null : paymentKeysKey(env.PAYMENT_KEYS_SECRET),
-  },
+  payments,
+  notifier,
   checkDatabase: async () => {
     await db.$queryRaw`SELECT 1`;
   },
@@ -61,11 +67,17 @@ const server = app.listen(env.API_PORT, env.API_HOST, () => {
   logger.info({ host: env.API_HOST, port: env.API_PORT }, 'API listening');
 });
 
+// Releases ended deposit holds every minute (ADR-0005 part 6). Safe with several instances.
+const holdSweeper = startHoldSweeper({ db, ...payments, notifier, log: logger });
+
 function shutdown(signal: string): void {
   logger.info({ signal }, 'Shutting down');
+  // At once: no new sweep starts, and one in progress stops after its current item.
+  const sweeperStopped = holdSweeper.stop();
   server.close(() => {
-    db.$disconnect()
-      .catch((err: unknown) => logger.error({ err }, 'Error disconnecting database'))
+    sweeperStopped
+      .then(() => db.$disconnect())
+      .catch((err: unknown) => logger.error({ err }, 'Error during shutdown'))
       .finally(() => process.exit(0));
   });
 }

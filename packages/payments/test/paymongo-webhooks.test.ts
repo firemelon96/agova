@@ -91,6 +91,7 @@ describe('parsePayMongoEvent', () => {
       livemode: false,
       paidCheckout: {
         checkoutId: 'cs_abc',
+        state: 'OTHER',
         payment: {
           id: 'pay_1',
           amount: 45000,
@@ -155,6 +156,7 @@ describe('parsePayMongoEvent', () => {
     });
     expect(parsePayMongoEvent(paidEvent([odd]))?.paidCheckout).toEqual({
       checkoutId: 'cs_abc',
+      state: 'OTHER',
       payment: null,
     });
     // Other event types: whatever their data, only id, type and mode matter.

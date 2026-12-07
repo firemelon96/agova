@@ -1,6 +1,8 @@
 export {
   type CheckoutRequest,
+  type GatewayCheckout,
   type GatewayEvent,
+  type GatewayPaidPayment,
   type GatewayPaymentMethod,
   type CreatedCheckout,
   GatewayError,
@@ -21,5 +23,6 @@ export {
 export {
   PAYMONGO_CHECKOUT_PAID,
   parsePayMongoEvent,
+  readPayMongoCheckout,
   verifyPayMongoSignature,
 } from './paymongo-webhooks';

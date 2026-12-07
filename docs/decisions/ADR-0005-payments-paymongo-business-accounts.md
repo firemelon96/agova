@@ -246,7 +246,44 @@ Data (migration `20261207150000_paymongo_gateway`):
       - **To verify with test keys:** the signature form PayMongo actually sends, the event's
         shape (`data.attributes.data` is the checkout session with its `payments`), and whether
         one account sends the same event id to each of its webhooks.
-- [ ] Part 6: expiry of holds, checking PayMongo first.
+- [x] Part 6 (2026-12-07): expiry of holds, every minute inside the API (`payments/holds.ts`,
+      started by the server; no Redis).
+      - **Per ended hold**, one transaction locks the booking (`FOR UPDATE SKIP LOCKED`, status
+        and end time checked again) while PayMongo is asked, so two instances, or a sweep and a
+        webhook, never settle one booking at once.
+      - **PayMongo first:** the checkout is closed (expired) at PayMongo. PayMongo refuses to
+        close a paid checkout; AGOVA then reads it, and a paid one confirms the booking exactly
+        as its webhook would (shared `payments/settle.ts`, the business emailed once). A refused
+        checkout that is still active (a payment under way) keeps the hold; only one PayMongo
+        reports expired counts as closed. This is
+        the backstop for webhooks that never arrive. Only a closed, unpaid checkout releases the
+        hold: the booking becomes `EXPIRED` (history reason, `seatsHeld` kept for a late
+        payment), its seats go back, the attempt becomes `EXPIRED`.
+      - **PayMongo unreachable:** the hold is kept and asked again next minute. A kept hold
+        moves behind the others, and a run stops taking new items after 45 seconds (and at
+        shutdown), so stuck holds never block the rest.
+      - **No way to ask** (account disconnected, keys revoked or unreadable, another account
+        connected since so PayMongo no longer knows the checkout, payments off on the server):
+        the hold is released anyway and logged as an error; a payment made anyway
+        arrives as a late payment (part 5) if its webhook still can.
+      - **Checkouts of ended attempts** (a cancelled booking, a release that could not close its
+        checkout) are closed too. `checkoutUrl` is cleared once a checkout is known closed at
+        PayMongo, so a set one on an ended attempt means "still to close". One that cannot be
+        closed is logged for staff and no longer retried. A paid one is recorded (money owed
+        back on a cancelled booking).
+      - **Adapter:** `getCheckout` (`GET /v1/checkout_sessions/:id`), with the checkout's state.
+      - **Security review (2026-12-07), fixed:** a hold stuck forever after the owner connected
+        another account; a refused checkout without a paid payment treated as closed; stuck
+        holds blocking newer ones; shutdown waiting for a whole run. Test fakes now give each
+        run its own checkout ids (parallel test files could collide).
+      - **Known gaps:** a checkout paid with an amount AGOVA did not ask for (it sets the amount,
+        so this should not happen) stays `PENDING` with its seats and is logged as an error each
+        minute until staff act. When the owner connects another account, checkouts guests still
+        have open on the old account can be paid with no webhook to tell AGOVA; closing them
+        with the old key before replacing it is a follow-up. A webhook waiting on a booking the
+        sweep holds may time out and is retried by PayMongo.
+      - **Checked** in the built server with a PayMongo stand-in: a hold whose end passed was
+        released within a minute, its checkout closed first.
 - [ ] Part 7: web pages (guest checkout, booking link states, Payments settings, staff views).
 - [ ] Part 8: docs (ADR-0004 slice 3, ADR-0009 checklist, PROGRESS).
 - [ ] Before going live: confirm PayMongo's platform terms, and give webhooks a public HTTPS
