@@ -13,7 +13,9 @@ import type { Env } from './env';
 import { errorHandler, notFoundHandler } from './errors';
 import { organizationsRouter } from './organizations/routes';
 import { requireTrustedOrigin } from './origin-check';
+import { createBookingNotifier } from './public/notify';
 import { publicRouter } from './public/routes';
+import { webhooksRouter } from './payments/webhooks';
 import { requestLogSerializers } from './redact';
 import { authProvidersRouter } from './routes/auth-providers';
 import { healthRouter, type DatabaseCheck } from './routes/health';
@@ -95,6 +97,16 @@ export function createApp({
   // /api/auth. The trusted origin is the web app, the same one Better Auth trusts.
   app.use('/api/v1', requireTrustedOrigin([env.BETTER_AUTH_URL]));
 
+  const notifier = createBookingNotifier({
+    db,
+    sender: emailSender,
+    webOrigin: env.BETTER_AUTH_URL,
+  });
+
+  // Gateway webhooks (ADR-0005 part 5) read their raw body for the signature, so they come
+  // before express.json(). PayMongo sends no Origin and no cookie, which the check above allows.
+  app.use('/api/v1/webhooks', webhooksRouter({ db, keysKey: payments.keysKey, notifier }));
+
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api/v1/health', healthRouter(checkDatabase));
@@ -107,7 +119,7 @@ export function createApp({
     publicRouter({
       db,
       authSecret: env.BETTER_AUTH_SECRET,
-      emailSender,
+      notifier,
       webOrigin: env.BETTER_AUTH_URL,
       payments,
     }),

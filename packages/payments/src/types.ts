@@ -63,6 +63,29 @@ export interface CreatedCheckout {
   url: string;
 }
 
+/** How a gateway payment was made, in AGOVA's terms (the PaymentMethod enum). */
+export type GatewayPaymentMethod = 'CARD' | 'GCASH' | 'MAYA' | 'BANK_TRANSFER' | 'OTHER';
+
+/** A webhook event, after its signature was verified (part 5). */
+export interface GatewayEvent {
+  /** The provider's event id: each is processed once. */
+  id: string;
+  type: string;
+  livemode: boolean;
+  /** Set for a paid checkout; null for other events. */
+  paidCheckout: {
+    checkoutId: string;
+    /** The payment that succeeded; null when the event names none. */
+    payment: {
+      id: string;
+      amount: number;
+      currency: string;
+      paidAt: Date | null;
+      method: GatewayPaymentMethod;
+    } | null;
+  } | null;
+}
+
 /** What AGOVA needs from a gateway account to connect it (part 2). */
 export interface PaymentGatewayClient {
   /** Checks the keys with the provider; resolves when they work, else throws GatewayError. */

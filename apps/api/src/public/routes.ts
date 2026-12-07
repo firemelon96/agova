@@ -1,5 +1,4 @@
 import type { PrismaClient } from '@agova/db';
-import type { EmailSender } from '@agova/notifications';
 import type { PaymentGatewayClient } from '@agova/payments';
 import {
   bookingLookupRequestSchema,
@@ -29,7 +28,7 @@ import {
   listPublicDepartures,
   type PublicOrganizationContext,
 } from './catalog';
-import { notifyNewOnlineBooking } from './notify';
+import { notifyNewOnlineBooking, type BookingNotifier } from './notify';
 import {
   clientKey,
   FixedWindowLimiter,
@@ -45,8 +44,7 @@ export const GUEST_BOOKINGS_PER_10_MINUTES = 10;
 /** Lookups per client, and per booking reference, per 15 minutes. */
 export const LOOKUPS_PER_CLIENT_PER_15_MINUTES = 10;
 export const LOOKUPS_PER_REFERENCE_PER_15_MINUTES = 5;
-/** New online booking emails per organization per hour (security review, 2026-12-07). */
-export const BOOKING_NOTICES_PER_ORGANIZATION_PER_HOUR = 30;
+export { BOOKING_NOTICES_PER_ORGANIZATION_PER_HOUR } from './notify';
 
 const NOT_FOUND = 'Booking page not found';
 const BOOKING_NOT_FOUND = 'Booking not found';
@@ -59,15 +57,15 @@ export const LOOKUP_NOT_FOUND = 'We could not find a booking with these details.
 export function publicRouter({
   db,
   authSecret,
-  emailSender,
+  notifier,
   webOrigin,
   payments,
 }: {
   db: PrismaClient;
   /** BETTER_AUTH_SECRET: booking links are signed with a key derived from it. */
   authSecret: string;
-  /** Tells the business of new online bookings. */
-  emailSender: EmailSender;
+  /** Tells the business of new online bookings (shared with the payment webhook). */
+  notifier: BookingNotifier;
   /** The web app's origin, for links in those emails and back from checkout. */
   webOrigin: string;
   /** Online deposits (ADR-0005): the gateway client and the key from PAYMENT_KEYS_SECRET. */
@@ -76,15 +74,6 @@ export function publicRouter({
   const router = Router();
   const linkKey = bookingLinkKey(authSecret);
   const reads = new FixedWindowLimiter({ max: PUBLIC_READS_PER_MINUTE, windowMs: 60_000 });
-  const notifier = {
-    db,
-    sender: emailSender,
-    webOrigin,
-    limiter: new FixedWindowLimiter({
-      max: BOOKING_NOTICES_PER_ORGANIZATION_PER_HOUR,
-      windowMs: 3_600_000,
-    }),
-  };
   const bookings = new FixedWindowLimiter({
     max: GUEST_BOOKINGS_PER_10_MINUTES,
     windowMs: 10 * 60_000,

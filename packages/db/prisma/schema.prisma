@@ -515,7 +515,8 @@ model WebhookEvent {
   receivedAt     DateTime        @default(now()) @db.Timestamptz(3)
   processedAt    DateTime?       @db.Timestamptz(3)
 
-  @@unique([provider, eventId])
-  @@index([organizationId])
+  /// Once per organization: two organizations on one PayMongo account each receive the same
+  /// event at their own address, and each must handle it (ADR-0005 part 5).
+  @@unique([organizationId, provider, eventId])
   @@map("webhook_event")
 }

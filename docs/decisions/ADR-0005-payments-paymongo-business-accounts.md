@@ -77,7 +77,8 @@ Trade-offs:
 3. **Webhook:** AGOVA registers it through PayMongo's API at
    `/api/v1/webhooks/paymongo/<organizationId>`.
    - **Signature:** each organization's own secret checks the signature, against the raw body and
-     in constant time, refusing old timestamps.
+     in constant time. Old timestamps are not refused (changed in part 5, see below): the event
+     id stored once is the replay guard.
    - **Events:** each event id is stored once (`webhook_event`), so a repeated or replayed event
      changes nothing.
 4. **Booking with a deposit:**
@@ -204,8 +205,47 @@ Data (migration `20261207150000_paymongo_gateway`):
         failed abandon is only logged today; the sweep cannot see it (no row).
       - **To verify with test keys:** PayMongo's minimum amount (a tiny deposit may be refused:
         guests then see "contact the business") and the methods enabled on the account.
-- [ ] Part 5: webhooks (signatures, events stored once, confirmation, late payments; the business
-      email moves to confirmation).
+- [x] Part 5 (2026-12-07): webhooks at `POST /api/v1/webhooks/paymongo/<organizationId>`, read as
+      raw bytes before `express.json()` (256 KB at most).
+      - **Trust:** the organization comes from the path and is proven by its own webhook secret;
+        the payment is found by the checkout session id within that organization. The event's
+        metadata is never read. A test event for a live account (or the reverse) is answered 200
+        and not stored.
+      - **Signature:** both forms PayMongo's documentation shows are accepted: a bare hex
+        HMAC-SHA256 of the raw body, and `t=…,te=…,li=…` over `<t>.<raw body>` (`te` compared
+        for a test account, `li` for a live one). **Changed from the decision above:** old
+        timestamps are not refused, because PayMongo's retries (up to 12) may carry the original
+        timestamp and refusing them could lose a payment. Replays change nothing: the event id is
+        stored once and a payment becomes `SUCCEEDED` once. The `Paymongo-Signature` header is
+        redacted from logs.
+      - **In one transaction:** the event id is stored once per organization (a repeat answers
+        200 and stops; two organizations on one PayMongo account each handle it), the
+        booking is locked, then the payment; the amount and currency must match, else nothing
+        changes and it is logged as an error for staff. The payment becomes `SUCCEEDED` (method,
+        time, PayMongo payment id). `PENDING` → `CONFIRMED`. `EXPIRED` → seats taken again if
+        free (`CONFIRMED`, with a history reason; a private trip only while the departure is empty, and
+        it becomes private again), otherwise it stays expired and the money shows
+        as owed back (`OVERPAID`). `CANCELLED` stays cancelled, money owed back. Logged as
+        errors so staff can refund; there is no refund action through PayMongo yet.
+      - **Answers:** 200 once handled or deliberately ignored, and also for a signed body AGOVA
+        cannot read (logged as an error: a retry brings the same bytes, and PayMongo disables a
+        webhook after three events exhaust their retries); 401 a bad signature or an
+        organization without PayMongo, alike; 404 a malformed address; 503 payments off on this
+        server. Only fields AGOVA uses are checked strictly; an unreadable payment entry is
+        skipped. No rate limit: a 429 to PayMongo's own addresses risks the same disabling.
+      - **The business email** is sent on confirmation (also a late one), after the answer, once.
+      - **Checked** through the web proxy on side ports with a PayMongo stand-in: the body
+        arrives byte for byte, both forms verify, a tampered body is refused, one email.
+      - **Security review (2026-12-07), fixed:** events were stored once across organizations,
+        so one organization on a shared PayMongo account could swallow another's payment (now
+        per organization, migration `20261207180000_webhook_event_per_organization`); a late
+        private trip did not become private again; a signed but unreadable event answered 400.
+      - **Part 6 must also** be the backstop for every webhook that never arrives (disabled
+        webhook, a run of 500s, retries signed with the previous secret after the owner
+        reconnects): before releasing a hold, ask PayMongo whether its checkout was paid.
+      - **To verify with test keys:** the signature form PayMongo actually sends, the event's
+        shape (`data.attributes.data` is the checkout session with its `payments`), and whether
+        one account sends the same event id to each of its webhooks.
 - [ ] Part 6: expiry of holds, checking PayMongo first.
 - [ ] Part 7: web pages (guest checkout, booking link states, Payments settings, staff views).
 - [ ] Part 8: docs (ADR-0004 slice 3, ADR-0009 checklist, PROGRESS).

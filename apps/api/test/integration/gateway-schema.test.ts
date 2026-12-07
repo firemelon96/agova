@@ -245,11 +245,12 @@ describe('webhook events', () => {
       },
     });
 
-  it('stores each event once', async () => {
+  it('stores each event once per organization', async () => {
     const id = `evt_${randomUUID()}`;
     await event(id);
     await expect(event(id)).rejects.toThrow(/eventId|Unique/);
-    await expect(event(id, { organizationId: orgB })).rejects.toThrow(/eventId|Unique/);
+    // Two organizations on one PayMongo account each receive the same event (ADR-0005 part 5).
+    await expect(event(id, { organizationId: orgB })).resolves.toBeDefined();
   });
 
   it('refuses a manual provider and an empty id', async () => {

@@ -828,7 +828,7 @@ export interface LockedBooking {
 /** Locks the booking row for the rest of the transaction; null when not in this organization. */
 export async function lockBooking(
   tx: Tx,
-  organization: BookingOrganization,
+  organization: Pick<BookingOrganization, 'id'>,
   bookingId: string,
 ): Promise<LockedBooking | null> {
   const [row] = await tx.$queryRaw<LockedBooking[]>`

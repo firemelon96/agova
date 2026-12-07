@@ -3,7 +3,10 @@ import { EmailSendError, type EmailSender } from '@agova/notifications';
 import type { BookingDetail } from '@agova/validation';
 import type { Logger } from 'pino';
 import { newOnlineBookingEmail } from '../bookings/emails';
-import type { FixedWindowLimiter } from './rate-limit';
+import { FixedWindowLimiter } from './rate-limit';
+
+/** New online booking emails per organization per hour (security review, 2026-12-07). */
+export const BOOKING_NOTICES_PER_ORGANIZATION_PER_HOUR = 30;
 
 export interface BookingNotifier {
   db: PrismaClient;
@@ -15,6 +18,17 @@ export interface BookingNotifier {
    * flood an organization's inboxes or use up the email quota that sign-in emails share.
    */
   limiter: FixedWindowLimiter;
+}
+
+/** One notifier per app: the public page and the payment webhook share its limit. */
+export function createBookingNotifier(deps: Omit<BookingNotifier, 'limiter'>): BookingNotifier {
+  return {
+    ...deps,
+    limiter: new FixedWindowLimiter({
+      max: BOOKING_NOTICES_PER_ORGANIZATION_PER_HOUR,
+      windowMs: 3_600_000,
+    }),
+  };
 }
 
 /**

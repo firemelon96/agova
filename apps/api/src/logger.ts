@@ -5,6 +5,8 @@ import type { Env } from './env';
 export const REDACT_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
+  // A webhook's signature: not a secret, but no use in logs (ADR-0005 part 5).
+  'req.headers["paymongo-signature"]',
   'res.headers["set-cookie"]',
   '*.password',
   '*.token',
