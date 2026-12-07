@@ -203,11 +203,16 @@ Order of work:
         payment whose reference, note or received time differs, is now refused (409) instead
         of returning the first one. Known gap: the received time of a payment is not editable
         in the web form yet (it is the time of saving; the API accepts one up to a year back).
-  - [ ] Slice 3 (gateway) must: let `receivedAt` and `method` be empty, or add methods, for
+  - [x] Slice 3 (gateway) must: let `receivedAt` and `method` be empty, or add methods, for
         gateway attempts not yet paid; count pending refunds against what was paid and tie a
         gateway refund to its charge; add a unique `(provider, providerReference)` for
         webhook idempotency, with server-made idempotency keys for webhook-created rows; add
-        the provider to `payment_provider`.
+        the provider to `payment_provider`. Done in ADR-0005 part 1 (2026-12-07): `PAYMONGO`
+        and `CARD` added, `method` and `receivedAt` empty only until paid (database checks),
+        unique `(provider, providerReference)`; webhook events are stored once per organization
+        in `webhook_event` (part 5). Moved to a later plan: gateway refunds are made in
+        PayMongo's dashboard and recorded as manual refunds, so no refund is tied to its charge
+        and no pending refunds exist to count.
   - [ ] Before any user account can be deleted: keep who recorded, voided or created money and
         booking records (today `SET NULL`; no path deletes a user yet).
 - [x] Plan and build slice 2, the public booking page (planned and completed 2026-12-07). It must refuse draft
@@ -272,7 +277,10 @@ Order of work:
         it. Checked in headless Chrome, desktop and mobile, with no CSP violations.
   - [x] Part 5 (2026-12-07): slice closed. Known gaps, accepted for the pilot:
         - seat hoarding: an online booking costs nothing, so someone can book seats they never
-          use; rate limits slow it and staff cancel by hand. Slice 3 holds and deposits fix it;
+          use; rate limits slow it and staff cancel by hand. Slice 3 holds and deposits fix it
+          for services with a deposit (an unpaid hold ends after 15 minutes); services without
+          one can still be booked for free, and holds themselves can be repeated (open owner
+          decision, ADR-0005);
         - no emails: the business is not told of a new online booking (staff see it in the
           manifest as "Online") and the guest gets no confirmation, only the link page and
           "Find my booking". Confirmation emails come with slice 3 (React Email). The business
@@ -307,11 +315,13 @@ Order of work:
         a durable queue (SAD FR-NOT-01 asks for queued delivery), so an email is lost if the
         API stops between saving and sending; move it into a background job when slice 3 adds
         one. No opt-out until there are notification settings.
-- [ ] Plan and build slice 3, payments and holds (planned 2026-12-07): PayMongo on each
-      business's own account (PD-005, PD-006 decided 2026-12-07; [ADR-0005](ADR-0005-payments-paymongo-business-accounts.md)),
+- [x] Plan and build slice 3, payments and holds (planned and completed 2026-12-07): PayMongo on
+      each business's own account (PD-005, PD-006 decided 2026-12-07; [ADR-0005](ADR-0005-payments-paymongo-business-accounts.md)),
       deposits per service, 15-minute holds released inside the API, verified webhooks. On-request
       approvals, private trips online, guest confirmation emails and gateway refunds come in later
-      plans. Parts and their status are tracked in ADR-0005.
+      plans. The eight parts, their reviews and known gaps are in ADR-0005; setup in
+      [paymongo.md](../paymongo.md). Before real money: verify against PayMongo with test keys,
+      confirm PayMongo's platform terms, decide on repeated holds, and choose hosting (PD-007).
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).

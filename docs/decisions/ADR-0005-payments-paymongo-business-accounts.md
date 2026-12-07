@@ -310,7 +310,15 @@ Data (migration `20261207150000_paymongo_gateway`):
         paying lost the pay link; the secret key and password managers or an early submit.
         Recorded: PayMongo keeps the booking link (with its token) as the return address; the
         business sees the booking anyway.
-- [ ] Part 8: docs (ADR-0004 slice 3, ADR-0009 checklist, PROGRESS).
+- [x] Part 8 (2026-12-07): docs. ADR-0004 slice 3 ticked (with its gateway data item), the
+      ADR-0009 production checklist extended for payments, PROGRESS, and a setup guide
+      ([paymongo.md](../paymongo.md)): server settings, a tunnel and test keys for development,
+      what to verify with real test keys, and going live.
+- [ ] Verify with PayMongo test keys (the stand-in only follows the documentation): the webhook
+      signature form and event shape, event ids across businesses, checkout expiry and reading,
+      and the hosted checkout flow end to end ([paymongo.md](../paymongo.md#3-what-to-check-with-real-test-keys)).
+- [ ] Owner decision before a shared environment: repeated unpaid holds can keep seats taken
+      (a party-size cap, or a limit on pending holds per contact or address).
 - [ ] Before going live: confirm PayMongo's platform terms, and give webhooks a public HTTPS
       address (PD-007).
 
