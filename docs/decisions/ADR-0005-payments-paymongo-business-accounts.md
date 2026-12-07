@@ -331,10 +331,17 @@ Data (migration `20261207150000_paymongo_gateway`):
       - **QR Ph** payments were recorded as `OTHER`: new method `QRPH` (migration
         `20261207220000_payment_method_qrph`), reported by the gateway only, like `CARD`; the two
         rows already recorded stay `OTHER`.
+- [x] Second run with real test keys (2026-12-07, owner, after the fix above):
+      - **Expiry:** an unpaid booking expired 6 seconds after its hold ended; its seats came
+        back, its attempt became `EXPIRED`, and its checkout was closed at PayMongo.
+      - **Late webhook:** with the tunnel down while paying (QR Ph), PayMongo retried, and the
+        retry confirmed the booking 9 minutes after payment, before the hold ended. The hold
+        sweep confirming a paid checkout was seen in the first run.
 - [ ] Still to verify with test keys ([paymongo.md](../paymongo.md#3-what-to-check-with-real-test-keys)):
-      checkout expiry (an unpaid checkout closed at its hold's end), a late webhook (tunnel
-      stopped while paying), back and cancel on PayMongo's page, and a phone. Event ids across
-      two businesses need a second organization on the same account.
+      back and cancel on PayMongo's page, and a phone (the app's address must then be the
+      tunnel's: the API refuses writes from any other origin, and PayMongo returns guests to
+      that address). Event ids across two businesses need a second organization on the same
+      account.
 - [ ] Owner decision before a shared environment: repeated unpaid holds can keep seats taken
       (a party-size cap, or a limit on pending holds per contact or address).
 - [ ] Before going live: confirm PayMongo's platform terms, and give webhooks a public HTTPS
