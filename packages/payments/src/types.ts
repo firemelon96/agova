@@ -64,7 +64,7 @@ export interface CreatedCheckout {
 }
 
 /** How a gateway payment was made, in AGOVA's terms (the PaymentMethod enum). */
-export type GatewayPaymentMethod = 'CARD' | 'GCASH' | 'MAYA' | 'BANK_TRANSFER' | 'OTHER';
+export type GatewayPaymentMethod = 'CARD' | 'GCASH' | 'MAYA' | 'QRPH' | 'BANK_TRANSFER' | 'OTHER';
 
 /** A payment that succeeded on a checkout. */
 export interface GatewayPaidPayment {

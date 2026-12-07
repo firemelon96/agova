@@ -105,7 +105,10 @@ export function createApp({
 
   // Gateway webhooks (ADR-0005 part 5) read their raw body for the signature, so they come
   // before express.json(). PayMongo sends no Origin and no cookie, which the check above allows.
-  app.use('/api/v1/webhooks', webhooksRouter({ db, keysKey: payments.keysKey, notifier }));
+  app.use(
+    '/api/v1/webhooks',
+    webhooksRouter({ db, keysKey: payments.keysKey, client: payments.client, notifier }),
+  );
 
   app.use(express.json({ limit: '100kb' }));
 

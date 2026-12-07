@@ -131,6 +131,7 @@ function paidEvent(
     status = 'paid',
     paymentId = `pay_${short}`,
     paidAt = 1765000000,
+    withPayment = true,
   } = {},
 ) {
   return JSON.stringify({
@@ -145,19 +146,21 @@ function paidEvent(
           type: 'checkout_session',
           attributes: {
             metadata: {},
-            payments: [
-              {
-                id: paymentId,
-                type: 'payment',
-                attributes: {
-                  amount,
-                  currency,
-                  status,
-                  paid_at: paidAt,
-                  source: { type: 'gcash' },
-                },
-              },
-            ],
+            payments: withPayment
+              ? [
+                  {
+                    id: paymentId,
+                    type: 'payment',
+                    attributes: {
+                      amount,
+                      currency,
+                      status,
+                      paid_at: paidAt,
+                      source: { type: 'gcash' },
+                    },
+                  },
+                ]
+              : [],
           },
         },
       },
@@ -389,6 +392,97 @@ describe('what is refused or ignored', () => {
     }
     expect((await state(b.id)).status).toBe('PENDING');
     expect(await db.webhookEvent.count({ where: { organizationId: orgA.id } })).toBe(before + 2);
+  });
+
+  it('asks PayMongo when a paid event comes without its payment, and confirms if it is paid', async () => {
+    // Seen with real test keys (2026-12-07): the hold sweep confirmed that booking 12 minutes later.
+    const b = await pendingBooking(orgA);
+    const before = sentTo(orgA.ownerEmail);
+    gateway.pay(b.checkoutId, { id: `pay_asked_${short}`, method: 'QRPH' });
+    const body = paidEvent(b.checkoutId, { withPayment: false });
+    expect((await deliver(orgA.id, body, sign(orgA.secret, body))).status).toBe(200);
+    const after = await state(b.id);
+    expect(after.status).toBe('CONFIRMED');
+    expect(after.payments).toMatchObject([
+      { status: 'SUCCEEDED', method: 'QRPH', reference: `pay_asked_${short}` },
+    ]);
+    const eventId = (JSON.parse(body) as { data: { id: string } }).data.id;
+    const lines = logs()
+      .split('\n')
+      .filter((line) => line.includes(eventId));
+    expect(
+      lines.some((l) => l.includes('"webhook.checkout_read"') && l.includes('"paid":true')),
+    ).toBe(true);
+    expect(lines.some((l) => l.includes('"outcome":"CONFIRMED"'))).toBe(true);
+    await expect.poll(() => sentTo(orgA.ownerEmail)).toBe(before + 1);
+  });
+
+  it('keeps the booking pending when PayMongo says unpaid or cannot be asked, storing the event', async () => {
+    const unpaid = await pendingBooking(orgA);
+    const body = paidEvent(unpaid.checkoutId, { withPayment: false });
+    expect((await deliver(orgA.id, body, sign(orgA.secret, body))).status).toBe(200);
+    expect((await state(unpaid.id)).status).toBe('PENDING');
+
+    const down = await pendingBooking(orgA);
+    gateway.pay(down.checkoutId);
+    gateway.fail.getCheckout = 'UNAVAILABLE';
+    try {
+      const again = paidEvent(down.checkoutId, { withPayment: false });
+      expect((await deliver(orgA.id, again, sign(orgA.secret, again))).status).toBe(200);
+      // Still pending: the hold sweep asks PayMongo again before releasing the seats.
+      expect((await state(down.id)).status).toBe('PENDING');
+      const eventId = (JSON.parse(again) as { data: { id: string } }).data.id;
+      expect(await db.webhookEvent.count({ where: { organizationId: orgA.id, eventId } })).toBe(1);
+      expect(
+        logs()
+          .split('\n')
+          .some((l) => l.includes(eventId) && l.includes('"webhook.checkout_read_failed"')),
+      ).toBe(true);
+    } finally {
+      delete gateway.fail.getCheckout;
+    }
+  });
+
+  it('asks PayMongo once per new event, only for its own unpaid checkout, and never waits long', async () => {
+    const original = gateway.client.getCheckout.bind(gateway.client);
+    let calls = 0;
+    let hang = false;
+    gateway.client.getCheckout = (key, id) => {
+      calls += 1;
+      return hang ? new Promise(() => undefined) : original(key, id);
+    };
+    try {
+      const b = await pendingBooking(orgA);
+      const body = paidEvent(b.checkoutId, { withPayment: false });
+      expect((await deliver(orgA.id, body, sign(orgA.secret, body))).status).toBe(200);
+      expect(calls).toBe(1);
+      // The same event again: a duplicate, no call with the business's key.
+      expect((await deliver(orgA.id, body, sign(orgA.secret, body))).status).toBe(200);
+      expect(calls).toBe(1);
+      // A checkout this organization has no attempt for: no call.
+      const madeUp = paidEvent(`cs_made_up_${short}`, { withPayment: false });
+      expect((await deliver(orgA.id, madeUp, sign(orgA.secret, madeUp))).status).toBe(200);
+      expect(calls).toBe(1);
+      // PayMongo silent: answered within the read's limit, the booking left to the hold sweep.
+      hang = true;
+      const slow = paidEvent(b.checkoutId, { withPayment: false });
+      const started = Date.now();
+      expect((await deliver(orgA.id, slow, sign(orgA.secret, slow))).status).toBe(200);
+      expect(Date.now() - started).toBeLessThan(8000);
+      expect(calls).toBe(2);
+      expect((await state(b.id)).status).toBe('PENDING');
+    } finally {
+      gateway.client.getCheckout = original;
+    }
+  }, 15_000);
+
+  it("asks only with the organization's own key: another's paid checkout is never applied", async () => {
+    const theirs = await pendingBooking(orgB);
+    gateway.pay(theirs.checkoutId);
+    // Signed by A, naming B's checkout: A's key cannot read it, and A has no such payment.
+    const body = paidEvent(theirs.checkoutId, { withPayment: false });
+    expect((await deliver(orgA.id, body, sign(orgA.secret, body))).status).toBe(200);
+    expect((await state(theirs.id)).status).toBe('PENDING');
   });
 
   it('answers 200 to a signed body it cannot read (logged as an error), and 413 to an oversized one', async () => {

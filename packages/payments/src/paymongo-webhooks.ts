@@ -58,6 +58,7 @@ const METHODS: Record<string, GatewayPaymentMethod> = {
   card: 'CARD',
   gcash: 'GCASH',
   paymaya: 'MAYA',
+  qrph: 'QRPH',
   dob: 'BANK_TRANSFER',
   dob_ubp: 'BANK_TRANSFER',
   brankas_bdo: 'BANK_TRANSFER',

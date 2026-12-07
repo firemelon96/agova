@@ -42,7 +42,7 @@ Tests and browser checks use a PayMongo stand-in through `PAYMONGO_API_URL`. Thi
 
 The code follows PayMongo's documentation. These points were checked only against a stand-in (ADR-0005) and need a run with real test keys:
 
-- **Webhook signature and event shape:** a paid test checkout confirms the booking within seconds. If it stays "confirming", look in the API log for `webhook.bad_signature`, `webhook.unreadable` or `webhook.mode_mismatch`; a working one logs `webhook.processed`.
+- **Webhook signature and event shape** (checked 2026-12-07 with card and QR Ph): a paid test checkout confirms the booking within seconds. A paid event that arrives without its payment makes AGOVA ask PayMongo at once (`webhook.checkout_read` in the log). If it stays "confirming", look in the API log for `webhook.bad_signature`, `webhook.unreadable` or `webhook.mode_mismatch`; a working one logs `webhook.processed`.
 - **Event ids:** if the same event id arrives on two businesses' webhooks, each one is processed once.
 - **Expiry:** leave a test checkout unpaid for 15 minutes. The booking becomes `EXPIRED`, its seats come back, and the checkout page no longer accepts payment.
 - **Late webhook:** pay, then stop the tunnel before the webhook arrives. When the hold ends, the sweep should confirm the booking.

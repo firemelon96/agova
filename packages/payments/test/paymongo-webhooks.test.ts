@@ -107,7 +107,7 @@ describe('parsePayMongoEvent', () => {
     ['card', 'CARD'],
     ['paymaya', 'MAYA'],
     ['dob', 'BANK_TRANSFER'],
-    ['qrph', 'OTHER'],
+    ['qrph', 'QRPH'],
     ['something_new', 'OTHER'],
   ])('maps source %s to %s', (source, method) => {
     expect(

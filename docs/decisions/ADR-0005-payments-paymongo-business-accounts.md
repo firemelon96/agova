@@ -314,9 +314,27 @@ Data (migration `20261207150000_paymongo_gateway`):
       ADR-0009 production checklist extended for payments, PROGRESS, and a setup guide
       ([paymongo.md](../paymongo.md)): server settings, a tunnel and test keys for development,
       what to verify with real test keys, and going live.
-- [ ] Verify with PayMongo test keys (the stand-in only follows the documentation): the webhook
-      signature form and event shape, event ids across businesses, checkout expiry and reading,
-      and the hosted checkout flow end to end ([paymongo.md](../paymongo.md#3-what-to-check-with-real-test-keys)).
+- [x] First run with real PayMongo test keys (2026-12-07, owner, through an ngrok tunnel): keys
+      connected and the webhook registered by AGOVA; three deposit bookings paid (card twice, QR
+      Ph once) and confirmed; signatures verified, test mode matched, amounts and currency
+      accepted. Found and fixed:
+      - **A paid event without its payment.** One `checkout_session.payment.paid` event came
+        with no paid payment in it (half the size of the others); the booking was confirmed 12
+        minutes later by the hold sweep. The webhook now asks PayMongo for the checkout at once
+        (`getCheckout`, the organization's own key, the event's checkout id) and confirms it
+        when the answer shows the payment. A failure keeps the event as it came, logged
+        (`webhook.checkout_read_failed`); the hold sweep still asks before releasing.
+        Security review (2026-12-07), fixed: PayMongo is asked only for a new event naming a
+        checkout the organization has an unpaid attempt for (a replayed or made-up signed event
+        costs no call with the business's key), within 4 seconds; the webhook transaction limit
+        went from 25 to 22 seconds so the answer reaches PayMongo within its 30.
+      - **QR Ph** payments were recorded as `OTHER`: new method `QRPH` (migration
+        `20261207220000_payment_method_qrph`), reported by the gateway only, like `CARD`; the two
+        rows already recorded stay `OTHER`.
+- [ ] Still to verify with test keys ([paymongo.md](../paymongo.md#3-what-to-check-with-real-test-keys)):
+      checkout expiry (an unpaid checkout closed at its hold's end), a late webhook (tunnel
+      stopped while paying), back and cancel on PayMongo's page, and a phone. Event ids across
+      two businesses need a second organization on the same account.
 - [ ] Owner decision before a shared environment: repeated unpaid holds can keep seats taken
       (a party-size cap, or a limit on pending holds per contact or address).
 - [ ] Before going live: confirm PayMongo's platform terms, and give webhooks a public HTTPS

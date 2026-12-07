@@ -9,7 +9,13 @@ import type { Logger } from 'pino';
 import { loadDetail } from '../bookings/bookings';
 import { notifyNewOnlineBooking, type BookingNotifier } from '../public/notify';
 import { secretKeyContext } from './gateway';
-import { applyPaidCheckout, confirmedNow, settleLogLevel, type SettleResult } from './settle';
+import {
+  applyPaidCheckout,
+  confirmedNow,
+  gatewayFailure as failure,
+  settleLogLevel,
+  type SettleResult,
+} from './settle';
 
 // Hold expiry (ADR-0005 part 6). Every minute, inside the API: a PENDING booking whose 15-minute
 // hold has ended is settled with PayMongo before its seats go back.
@@ -99,11 +105,6 @@ async function closeCheckout(
 
 /** One run stops taking new items after this, so a slow PayMongo never stretches it for long. */
 const SWEEP_BUDGET_MS = 45_000;
-
-const failure = (err: unknown) =>
-  err instanceof GatewayError
-    ? { errorName: err.name, kind: err.kind, status: err.status, providerCode: err.providerCode }
-    : { errorName: err instanceof Error ? err.name : typeof err };
 
 /** Runs both steps once. Each booking and checkout is handled on its own; one failure is logged. */
 export async function sweepHolds(deps: HoldSweepDeps): Promise<HoldSweepReport> {

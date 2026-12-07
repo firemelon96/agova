@@ -102,9 +102,10 @@ const METHOD_LABELS: Record<PaymentMethod, string> = {
   MAYA: 'Maya',
   BANK_TRANSFER: 'Bank transfer',
   CARD: 'Card',
+  QRPH: 'QR Ph',
   OTHER: 'Other',
 };
-/** The methods staff can record; card payments come only through the gateway (ADR-0005). */
+/** The methods staff can record; card and QR Ph payments come only through the gateway (ADR-0005). */
 export const PAYMENT_METHODS = recordablePaymentMethodSchema.options;
 /** A payment's method; null is an online payment not made yet (ADR-0005). */
 export function paymentMethodLabel(method: PaymentMethod | null): string {

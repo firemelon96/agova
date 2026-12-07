@@ -37,8 +37,15 @@ export const recordablePaymentMethodSchema = z.enum([
   'OTHER',
 ]);
 export type RecordablePaymentMethod = z.infer<typeof recordablePaymentMethodSchema>;
-/** Any payment's method: recorded ones, plus CARD, which only the gateway reports (ADR-0005). */
-export const paymentMethodSchema = z.enum([...recordablePaymentMethodSchema.options, 'CARD']);
+/**
+ * Any payment's method: recorded ones, plus CARD and QRPH (QR Ph), which only the gateway reports
+ * (ADR-0005).
+ */
+export const paymentMethodSchema = z.enum([
+  ...recordablePaymentMethodSchema.options,
+  'CARD',
+  'QRPH',
+]);
 export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
 
 /**

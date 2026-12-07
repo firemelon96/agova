@@ -1,19 +1,23 @@
 import type { PrismaClient } from '@agova/db';
 import {
+  GatewayError,
   openSecret,
   parsePayMongoEvent,
   verifyPayMongoSignature,
   type GatewayEvent,
+  type PaymentGatewayClient,
 } from '@agova/payments';
+import type { Logger } from 'pino';
 import { organizationIdSchema } from '@agova/validation';
 import express, { Router } from 'express';
 import { loadDetail } from '../bookings/bookings';
 import { sendError } from '../errors';
 import { notifyNewOnlineBooking, type BookingNotifier } from '../public/notify';
-import { webhookSecretContext } from './gateway';
+import { secretKeyContext, webhookSecretContext } from './gateway';
 import {
   applyPaidCheckout,
   confirmedNow,
+  gatewayFailure,
   LATE_CONFIRMATION_REASON,
   settleLogLevel,
   type SettleOutcome,
@@ -70,24 +74,107 @@ export async function applyGatewayEvent(
       });
       return result;
     },
-    // The hold sweep may hold the booking while it asks PayMongo (up to its own timeout);
-    // PayMongo waits 30 seconds for an answer.
+    // The hold sweep may hold the booking while it asks PayMongo; PayMongo waits 30 seconds
+    // for an answer: a checkout read (4 s), waiting for a connection (2 s) and this.
     { timeout: WEBHOOK_TRANSACTION_MS },
   );
 }
 
 /** Longer than the default 5 seconds: see applyGatewayEvent. */
-const WEBHOOK_TRANSACTION_MS = 25_000;
+const WEBHOOK_TRANSACTION_MS = 22_000;
+
+/** The read of a checkout (below); with the transaction, inside PayMongo's 30-second wait. */
+const CHECKOUT_READ_MS = 4_000;
+
+/** The promise's answer, or UNAVAILABLE after `ms` (the call itself ends on its own timeout). */
+function withinMs<T>(ms: number, promise: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new GatewayError('UNAVAILABLE', 'PayMongo did not answer in time.')),
+      ms,
+    );
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * A paid-checkout event can come without a paid payment in it: PayMongo sent one with test keys
+ * (2026-12-07), and the hold sweep found that checkout paid 12 minutes later. So AGOVA asks
+ * PayMongo for the checkout at once, with the organization's own key, and uses the answer when it
+ * shows the payment. The id asked for is the event's (the client checks the answer's), and the
+ * organization is the one the signature proved. Any failure keeps the event as it came: the hold
+ * sweep still asks PayMongo before releasing the seats.
+ *
+ * PayMongo is asked only for a new event naming a checkout this organization has an unpaid
+ * attempt for, so a replayed or made-up event costs no call with the business's key (the
+ * signature's timestamp is not checked). The checkout id asked for is then one AGOVA stored from
+ * PayMongo. The read has its own short limit: with the transaction after it, the answer must
+ * reach PayMongo within its 30 seconds.
+ */
+async function withPaymentFromPayMongo(
+  db: PrismaClient,
+  organizationId: string,
+  client: PaymentGatewayClient,
+  openSecretKey: () => string,
+  event: GatewayEvent,
+  log: Logger,
+  logFields: Record<string, unknown>,
+): Promise<GatewayEvent> {
+  const sent = event.paidCheckout;
+  if (!sent || sent.payment) return event;
+  const [seen, attempt] = await Promise.all([
+    db.webhookEvent.findUnique({
+      where: {
+        organizationId_provider_eventId: {
+          organizationId,
+          provider: 'PAYMONGO',
+          eventId: event.id,
+        },
+      },
+      select: { id: true },
+    }),
+    db.payment.findFirst({
+      where: {
+        organizationId,
+        provider: 'PAYMONGO',
+        providerReference: sent.checkoutId,
+        status: { not: 'SUCCEEDED' },
+      },
+      select: { id: true },
+    }),
+  ]);
+  if (seen || !attempt) return event;
+  try {
+    const checkout = await withinMs(
+      CHECKOUT_READ_MS,
+      client.getCheckout(openSecretKey(), sent.checkoutId),
+    );
+    log.info(
+      { ...logFields, event: 'webhook.checkout_read', paid: checkout.payment !== null },
+      'Paid event without its payment: asked PayMongo',
+    );
+    return checkout.payment ? { ...event, paidCheckout: checkout } : event;
+  } catch (err) {
+    log.warn(
+      { ...logFields, event: 'webhook.checkout_read_failed', ...gatewayFailure(err) },
+      'Paid event without its payment: PayMongo could not be asked',
+    );
+    return event;
+  }
+}
 
 export interface WebhooksRouterDeps {
   db: PrismaClient;
   /** From PAYMENT_KEYS_SECRET; null: payments are off and no webhook can be verified. */
   keysKey: Buffer | null;
+  /** Asks PayMongo for a checkout when a paid event comes without its payment. */
+  client: PaymentGatewayClient;
   notifier: BookingNotifier;
 }
 
 /** Mounted before express.json(): the signature covers the raw body, byte for byte. */
-export function webhooksRouter({ db, keysKey, notifier }: WebhooksRouterDeps): Router {
+export function webhooksRouter({ db, keysKey, client, notifier }: WebhooksRouterDeps): Router {
   const router = Router();
 
   router.post(
@@ -109,6 +196,7 @@ export function webhooksRouter({ db, keysKey, notifier }: WebhooksRouterDeps): R
         select: {
           mode: true,
           webhookSecretCiphertext: true,
+          secretKeyCiphertext: true,
           organization: { select: { id: true, name: true, timezone: true, currency: true } },
         },
       });
@@ -164,7 +252,16 @@ export function webhooksRouter({ db, keysKey, notifier }: WebhooksRouterDeps): R
         return;
       }
 
-      const result = await applyGatewayEvent(db, orgId, event);
+      const complete = await withPaymentFromPayMongo(
+        db,
+        orgId,
+        client,
+        () => openSecret(keysKey, gateway.secretKeyCiphertext, secretKeyContext(orgId)),
+        event,
+        req.log,
+        log,
+      );
+      const result = await applyGatewayEvent(db, orgId, complete);
       const level = settleLogLevel(result.outcome);
       req.log[level]({ ...log, event: 'webhook.processed', ...result }, 'Webhook processed');
       res.status(200).json({ received: true });

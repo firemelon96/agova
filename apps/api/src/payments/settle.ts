@@ -1,4 +1,4 @@
-import type { GatewayCheckout } from '@agova/payments';
+import { GatewayError, type GatewayCheckout } from '@agova/payments';
 import { lockBooking, type Tx } from '../bookings/bookings';
 
 // Applying a paid checkout to its payment and booking (ADR-0005). Shared by the webhook (part 5)
@@ -20,6 +20,12 @@ export interface SettleResult {
   bookingId?: string;
   paymentId?: string;
 }
+
+/** A failed gateway call, for the log: its kind and PayMongo's code, never its message. */
+export const gatewayFailure = (err: unknown) =>
+  err instanceof GatewayError
+    ? { errorName: err.name, kind: err.kind, status: err.status, providerCode: err.providerCode }
+    : { errorName: err instanceof Error ? err.name : typeof err };
 
 export const LATE_CONFIRMATION_REASON = 'Deposit paid after the hold ended; seats taken again.';
 

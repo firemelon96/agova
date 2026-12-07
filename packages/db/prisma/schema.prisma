@@ -465,6 +465,7 @@ enum PaymentMethod {
   BANK_TRANSFER
   OTHER
   CARD
+  QRPH
 
   @@map("payment_method")
 }
