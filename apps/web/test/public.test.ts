@@ -40,6 +40,8 @@ const catalog: PublicCatalogResponse = {
       childPrice: null,
       infantPrice: null,
       privatePrice: null,
+      depositPercent: null,
+      bookableOnline: true,
       fees: [],
     },
   ],

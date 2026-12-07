@@ -95,6 +95,17 @@ export type FeeCollection = z.infer<typeof feeCollectionSchema>;
 
 export const serviceIdSchema = z.uuid();
 
+/** Deposit guests pay online when booking, as a share of the price (ADR-0005; checked in the DB). */
+export const DEPOSIT_PERCENT_MIN = 1;
+export const DEPOSIT_PERCENT_MAX = 100;
+
+/** Null: no deposit; guests pay on the day. */
+export const depositPercentSchema = z
+  .int('Enter a whole percentage.')
+  .min(DEPOSIT_PERCENT_MIN, `Use at least ${DEPOSIT_PERCENT_MIN}%.`)
+  .max(DEPOSIT_PERCENT_MAX, `Use at most ${DEPOSIT_PERCENT_MAX}%.`)
+  .nullable();
+
 export const serviceNameSchema = z
   .string()
   .trim()
@@ -127,6 +138,11 @@ const serviceFields = {
   infantPrice: moneySchema.nullable(),
   /** Null: no private option. Otherwise one group's price for every seat of a departure. */
   privatePrice: moneySchema.nullable(),
+  /**
+   * Null: no deposit. Otherwise the share of the price (not fees paid on the day) guests pay
+   * online when booking, rounded up (ADR-0005). Needs a connected PayMongo account.
+   */
+  depositPercent: depositPercentSchema,
 };
 
 /** POST /api/v1/organizations/:organizationId/services */
@@ -137,6 +153,7 @@ export const createServiceRequestSchema = z.object({
   childPrice: serviceFields.childPrice.default(null),
   infantPrice: serviceFields.infantPrice.default(null),
   privatePrice: serviceFields.privatePrice.default(null),
+  depositPercent: serviceFields.depositPercent.default(null),
 });
 export type CreateServiceRequest = z.input<typeof createServiceRequestSchema>;
 
@@ -184,6 +201,7 @@ export const serviceSchema = z.object({
   childPrice: z.int().nullable(),
   infantPrice: z.int().nullable(),
   privatePrice: z.int().nullable(),
+  depositPercent: z.int().nullable(),
   fees: z.array(serviceFeeSchema),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),

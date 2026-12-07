@@ -167,6 +167,13 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
           'For one group that takes every seat of a departure. Empty: no private option.',
         )}
       />
+      <FormField
+        control={form.control}
+        name="depositPercent"
+        label="Deposit (%)"
+        inputMode="numeric"
+        hint="The share of the price guests pay online when they book, from 1 to 100; fees paid on the day are not included. Empty: everything is paid on the day. Online payment is not open yet: until it is, guests are asked to contact you for trips with a deposit."
+      />
       <Controller
         control={form.control}
         name="confirmationMode"

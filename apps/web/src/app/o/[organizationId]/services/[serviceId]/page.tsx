@@ -173,6 +173,12 @@ function ServiceDetails({ service, currency }: { service: Service; currency: str
     ['Infant', money(service.infantPrice, 'No infants')],
     ['Private trip', money(service.privatePrice, 'No private option')],
     ['Guest bookings', confirmationModeLabel(service.confirmationMode)],
+    [
+      'Deposit',
+      service.depositPercent === null
+        ? 'None: paid on the day'
+        : `${service.depositPercent}% of the price, paid online when booking`,
+    ],
   ];
   return (
     <Card>

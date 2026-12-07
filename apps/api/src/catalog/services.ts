@@ -25,6 +25,7 @@ const SELECT = {
   childPrice: true,
   infantPrice: true,
   privatePrice: true,
+  depositPercent: true,
   createdAt: true,
   updatedAt: true,
   fees: {

@@ -162,7 +162,11 @@ Data (migration `20261207150000_paymongo_gateway`):
       - Known and accepted: the connect limit is in memory (single instance); an interrupted
         connect can leave an unused webhook on the PayMongo account (its events fail
         verification); changing `PAYMENT_KEYS_SECRET` disconnects everyone (no key rotation yet).
-- [ ] Part 3: service deposits in the services API and form; the public catalog shows them.
+- [x] Part 3 (2026-12-07): `depositPercent` (1–100, or none) in the services API, the service form
+      and the staff details; the public catalog shows it and a `bookableOnline` flag decided by
+      the API. Until checkout opens (part 4), a service with a deposit is not bookable online:
+      the page asks guests to contact the business, and the guest booking refuses it (409) under
+      the service lock. Staff bookings are unchanged: the deposit applies to online bookings.
 - [ ] Part 4: guest checkout (pending holds, checkout sessions, repeated requests, PayMongo
       unreachable).
 - [ ] Part 5: webhooks (signatures, events stored once, confirmation, late payments; the business

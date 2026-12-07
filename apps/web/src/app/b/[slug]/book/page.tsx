@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { formatLocalDate } from '@/lib/departures';
 import { getPublicDepartures } from '@/lib/public';
 import { loadCatalog, publicContext } from '../data';
+import { notBookableMessage } from '../price-list';
 import { GuestBookingForm } from './guest-booking-form';
 
 export const metadata: Metadata = { title: 'Book your trip' };
@@ -54,10 +55,8 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
   if (!departure || !service) {
     return unavailable('This departure is no longer open for booking. Please pick another time.');
   }
-  if (service.confirmationMode !== 'INSTANT') {
-    return unavailable(
-      `This trip is booked on request. Contact ${catalog.organization.name} to book it.`,
-    );
+  if (!service.bookableOnline) {
+    return unavailable(notBookableMessage(service, catalog.organization.name));
   }
   if (departure.seatsLeft === 0) {
     return unavailable('This departure is full. Please pick another time.');

@@ -47,6 +47,8 @@ export type NewBookingInput = Omit<z.output<typeof createBookingRequestSchema>, 
 
 export const ON_REQUEST_MESSAGE =
   'This trip is booked on request. Please contact the business to book it.';
+export const DEPOSIT_UNAVAILABLE_MESSAGE =
+  'This trip needs a deposit, and online payment is not open yet. Please contact the business to book it.';
 export const GUEST_PRIVATE_MESSAGE =
   'Private trips are booked with the business. Please contact them to book one.';
 
@@ -477,6 +479,7 @@ async function insertBooking(
       name: true,
       status: true,
       confirmationMode: true,
+      depositPercent: true,
       adultPrice: true,
       childPrice: true,
       infantPrice: true,
@@ -494,6 +497,10 @@ async function insertBooking(
     // On-request bookings wait for the business's approval: slice 3 (owner decision, 2026-12-07).
     if (service.confirmationMode !== 'INSTANT') {
       throw new DomainError('CONFLICT', ON_REQUEST_MESSAGE);
+    }
+    // A deposit is paid through checkout, which opens in ADR-0005 part 4 (rule 9).
+    if (service.depositPercent !== null) {
+      throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);
     }
   } else if (service.status === 'ARCHIVED') {
     throw new DomainError('CONFLICT', 'This service is archived. Publish it again to book it.');

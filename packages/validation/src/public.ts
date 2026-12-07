@@ -34,6 +34,14 @@ export const publicServiceSchema = z.object({
   childPrice: z.int().nullable(),
   infantPrice: z.int().nullable(),
   privatePrice: z.int().nullable(),
+  /** Share of the price paid online when booking (ADR-0005); null: everything on the day. */
+  depositPercent: z.int().nullable(),
+  /**
+   * Whether guests can book this service on the page. False for ON_REQUEST services, and for
+   * services with a deposit until online payment is open (ADR-0005 rule 9): guests contact the
+   * business instead.
+   */
+  bookableOnline: z.boolean(),
   fees: z.array(z.object({ name: z.string(), amount: z.int(), collection: feeCollectionSchema })),
 });
 export type PublicService = z.infer<typeof publicServiceSchema>;

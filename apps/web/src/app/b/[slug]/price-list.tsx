@@ -2,6 +2,13 @@ import type { PublicService } from '@agova/validation';
 import { formatMoney } from '@/lib/services';
 
 /** A service's prices and fees, as guests see them before booking (ADR-0004: the full cost). */
+/** Why guests cannot book this service on the page; the API decides `bookableOnline`. */
+export function notBookableMessage(service: PublicService, businessName: string): string {
+  return service.confirmationMode === 'ON_REQUEST'
+    ? `This trip is booked on request. Contact ${businessName} to book it.`
+    : `This trip needs a deposit, and online payment is not open yet. Contact ${businessName} to book it.`;
+}
+
 export function PriceList({ service, currency }: { service: PublicService; currency: string }) {
   const money = (minor: number) => (minor === 0 ? 'Free' : formatMoney(minor, currency));
   return (
@@ -30,6 +37,11 @@ export function PriceList({ service, currency }: { service: PublicService; curre
             </li>
           ))}
         </ul>
+      )}
+      {service.depositPercent !== null && (
+        <p data-testid="deposit">
+          Deposit: {service.depositPercent}% of the price, paid online when you book.
+        </p>
       )}
       {service.childPrice === null && (
         <p className="text-muted-foreground">This trip does not take children.</p>

@@ -35,6 +35,7 @@ const service: Service = {
   childPrice: null,
   infantPrice: 0,
   privatePrice: null,
+  depositPercent: null,
   fees: [],
   createdAt: '2026-12-06T00:00:00.000Z',
   updatedAt: '2026-12-06T00:00:00.000Z',

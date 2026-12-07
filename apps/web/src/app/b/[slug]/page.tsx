@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDuration } from '@/lib/services';
 import { loadCatalog } from './data';
-import { PriceList } from './price-list';
+import { notBookableMessage, PriceList } from './price-list';
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -81,10 +81,8 @@ function ServiceCard({
           <p className="text-sm break-words whitespace-pre-line">{service.description}</p>
         )}
         <PriceList service={service} currency={currency} />
-        {onRequest ? (
-          <p className="text-sm">
-            This trip is booked on request. Contact {businessName} to book it.
-          </p>
+        {!service.bookableOnline ? (
+          <p className="text-sm">{notBookableMessage(service, businessName)}</p>
         ) : (
           <div>
             <Button asChild>

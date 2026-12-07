@@ -9,7 +9,11 @@ import {
 import request from 'supertest';
 import { EmailSendError } from '@agova/notifications';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { GUEST_PRIVATE_MESSAGE, ON_REQUEST_MESSAGE } from '../../src/bookings/bookings';
+import {
+  DEPOSIT_UNAVAILABLE_MESSAGE,
+  GUEST_PRIVATE_MESSAGE,
+  ON_REQUEST_MESSAGE,
+} from '../../src/bookings/bookings';
 import { createOrganization } from '../../src/organizations/service';
 import {
   GUEST_BOOKINGS_PER_10_MINUTES,
@@ -255,7 +259,7 @@ describe('guest booking', () => {
     expect(await seats(departureId)).toEqual({ seatsTaken: 0 });
   });
 
-  it('refuses draft and archived services as unknown, and on-request ones with a reason', async () => {
+  it('refuses draft and archived services as unknown, and on-request or deposit ones with a reason', async () => {
     const cases: [string, number, string][] = [
       [await departure(await service(orgA, { status: 'DRAFT' })), 404, 'Departure not found'],
       [await departure(await service(orgA, { status: 'ARCHIVED' })), 404, 'Departure not found'],
@@ -264,6 +268,11 @@ describe('guest booking', () => {
         409,
         ON_REQUEST_MESSAGE,
       ],
+      [
+        await departure(await service(orgA, { depositPercent: 100 })),
+        409,
+        DEPOSIT_UNAVAILABLE_MESSAGE,
+      ],
       [randomUUID(), 404, 'Departure not found'],
     ];
     for (const [departureId, status, message] of cases) {
@@ -271,7 +280,7 @@ describe('guest booking', () => {
       expect(res.status, message).toBe(status);
       expect(errorOf(res).message).toBe(message);
     }
-    for (const [departureId] of cases.slice(0, 3)) {
+    for (const [departureId] of cases.slice(0, 4)) {
       expect(await seats(departureId)).toEqual({ seatsTaken: 0 });
     }
   });

@@ -148,7 +148,10 @@ describe('creating services', () => {
       childPrice: null,
       infantPrice: null,
       privatePrice: null,
+      depositPercent: null,
     });
+    const withDeposit = await create(owner, { ...islandTour, depositPercent: 30 });
+    expect(withDeposit.depositPercent).toBe(30);
   });
 
   it('refuses staff (403) and other organizations (404)', async () => {
@@ -182,6 +185,10 @@ describe('creating services', () => {
     [{ ...islandTour, description: 'Price \u202E000,1 PHP' }, 'control and invisible'],
     [{ ...islandTour, description: 'Isolate \u2066x\u2069' }, 'control and invisible'],
     [{ ...islandTour, confirmationMode: 'LATER' }, ''],
+    [{ ...islandTour, depositPercent: 0 }, 'at least 1%'],
+    [{ ...islandTour, depositPercent: 101 }, 'at most 100%'],
+    [{ ...islandTour, depositPercent: 12.5 }, 'whole percentage'],
+    [{ ...islandTour, depositPercent: '30' }, ''],
   ])('refuses invalid input %#', async (body, message) => {
     const res = await write('post', owner, '', body);
     expect(res.status).toBe(400);
@@ -306,6 +313,20 @@ describe('changing services', () => {
     });
     expect(Date.parse(updated.updatedAt)).toBeGreaterThanOrEqual(Date.parse(service.updatedAt));
     expect((await write('patch', admin, `/${service.id}`, {})).status).toBe(400);
+  });
+
+  it('sets and removes the deposit; the database refuses one out of range', async () => {
+    const service = await create(admin);
+    const set = await write('patch', admin, `/${service.id}`, { depositPercent: 100 });
+    expect(serviceResponseSchema.parse(set.body).service.depositPercent).toBe(100);
+    const cleared = await write('patch', admin, `/${service.id}`, { depositPercent: null });
+    expect(serviceResponseSchema.parse(cleared.body).service.depositPercent).toBeNull();
+    expect((await write('patch', staff, `/${service.id}`, { depositPercent: 50 })).status).toBe(
+      403,
+    );
+    await expect(
+      db.service.update({ where: { id: service.id }, data: { depositPercent: 0 } }),
+    ).rejects.toThrow();
   });
 
   it('refuses staff and other organizations, and changes nothing', async () => {

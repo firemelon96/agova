@@ -160,6 +160,15 @@ describe('GET /api/v1/public/organizations/:slug', () => {
         },
         {
           organizationId: orgA,
+          name: 'E deposit',
+          status: 'PUBLISHED',
+          depositPercent: 30,
+          durationMinutes: 60,
+          defaultCapacity: 5,
+          adultPrice: 3000,
+        },
+        {
+          organizationId: orgA,
           name: 'A draft',
           status: 'DRAFT',
           durationMinutes: 60,
@@ -204,10 +213,15 @@ describe('GET /api/v1/public/organizations/:slug', () => {
       timezone: 'Asia/Manila',
       currency: 'PHP',
     });
-    expect(body.services.map((s) => [s.name, s.confirmationMode])).toEqual([
-      ['A with fees', 'INSTANT'],
-      ['B published', 'INSTANT'],
-      ['C on request', 'ON_REQUEST'],
+    // Guests book online only instant services without a deposit (ADR-0005 rule 9, until
+    // checkout opens).
+    expect(
+      body.services.map((s) => [s.name, s.confirmationMode, s.depositPercent, s.bookableOnline]),
+    ).toEqual([
+      ['A with fees', 'INSTANT', null, true],
+      ['B published', 'INSTANT', null, true],
+      ['C on request', 'ON_REQUEST', null, false],
+      ['E deposit', 'INSTANT', 30, false],
     ]);
     expect(body.services[0]).toEqual({
       id: withFees,
@@ -219,6 +233,8 @@ describe('GET /api/v1/public/organizations/:slug', () => {
       childPrice: 100000,
       infantPrice: 0,
       privatePrice: 900000,
+      depositPercent: null,
+      bookableOnline: true,
       fees: [
         { name: 'First', amount: 20000, collection: 'PAY_ON_DAY' },
         { name: 'Second', amount: 5000, collection: 'INCLUDED' },

@@ -2,6 +2,9 @@ import { z } from 'zod';
 import {
   CAPACITY_MAX,
   confirmationModeSchema,
+  DEPOSIT_PERCENT_MAX,
+  DEPOSIT_PERCENT_MIN,
+  depositPercentSchema,
   feeCollectionSchema,
   feeNameSchema,
   moneySchema,
@@ -63,6 +66,8 @@ function wholeNumber(message: string) {
     .transform(Number);
 }
 
+const DEPOSIT_HINT = `Enter a whole percentage from ${DEPOSIT_PERCENT_MIN} to ${DEPOSIT_PERCENT_MAX}, or leave it empty.`;
+
 const durationMessage = `Use between 1 minute and ${SERVICE_DURATION_MAX_MINUTES / 60} hours.`;
 
 /** The create and edit form of a service. Its output is the API's request body. */
@@ -85,6 +90,20 @@ export const serviceFormSchema = z
     infantPrice: money(false),
     privatePrice: money(false),
     confirmationMode: confirmationModeSchema,
+    /** Empty: no deposit. "30" or "30%": 30 percent. */
+    depositPercent: z
+      .string()
+      .trim()
+      .transform((value, ctx) => {
+        const text = value.replace(/\s*%$/, '');
+        if (text === '') return null;
+        if (!/^\d{1,3}$/.test(text)) {
+          ctx.addIssue({ code: 'custom', message: DEPOSIT_HINT });
+          return z.NEVER;
+        }
+        return Number(text);
+      })
+      .pipe(depositPercentSchema),
   })
   .superRefine(({ durationHours, durationMinutes }, ctx) => {
     const total = durationHours * 60 + durationMinutes;
@@ -111,6 +130,7 @@ export const EMPTY_SERVICE_FORM: ServiceFormValues = {
   infantPrice: '',
   privatePrice: '',
   confirmationMode: 'INSTANT',
+  depositPercent: '',
 };
 
 /** An existing service as form values, for editing. */
@@ -126,6 +146,7 @@ export function serviceToFormValues(service: Service): ServiceFormValues {
     infantPrice: formatMoneyInput(service.infantPrice),
     privatePrice: formatMoneyInput(service.privatePrice),
     confirmationMode: service.confirmationMode,
+    depositPercent: service.depositPercent === null ? '' : String(service.depositPercent),
   };
 }
 

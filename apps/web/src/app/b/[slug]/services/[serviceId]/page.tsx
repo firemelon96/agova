@@ -8,7 +8,7 @@ import { addDays, formatLocalDate, todayIn } from '@/lib/departures';
 import { getPublicDepartures } from '@/lib/public';
 import { formatDuration } from '@/lib/services';
 import { loadCatalog, publicContext } from '../../data';
-import { PriceList } from '../../price-list';
+import { notBookableMessage, PriceList } from '../../price-list';
 
 /** Days of departures shown at once. */
 const DAYS_SHOWN = 7;
@@ -55,7 +55,7 @@ export default async function PublicServicePage({ params, searchParams }: Props)
 
   const base = `/b/${slug}/services/${service.id}`;
   const weekLink = (date: string) => `${base}?${new URLSearchParams({ from: date })}`;
-  const onRequest = service.confirmationMode === 'ON_REQUEST';
+  const bookable = service.bookableOnline;
   const days =
     result.state === 'ok'
       ? Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(from, i)).map((date) => ({
@@ -106,11 +106,7 @@ export default async function PublicServicePage({ params, searchParams }: Props)
             )}
           </div>
         </div>
-        {onRequest && (
-          <Notice tone="info">
-            This trip is booked on request. Contact {organization.name} to book it.
-          </Notice>
-        )}
+        {!bookable && <Notice tone="info">{notBookableMessage(service, organization.name)}</Notice>}
         {result.state !== 'ok' ? (
           <Notice tone="error">
             We could not load the dates right now. Please try again shortly.
@@ -135,7 +131,7 @@ export default async function PublicServicePage({ params, searchParams }: Props)
                               : `${d.seatsLeft} ${d.seatsLeft === 1 ? 'seat' : 'seats'} left`}
                           </p>
                         </div>
-                        {!onRequest && d.seatsLeft > 0 && (
+                        {bookable && d.seatsLeft > 0 && (
                           <Button asChild size="sm">
                             <Link
                               href={`/b/${slug}/book?${new URLSearchParams({ departure: d.id, date: d.localDate })}`}

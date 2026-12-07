@@ -67,8 +67,19 @@ describe('serviceFormSchema', () => {
       infantPrice: 0,
       privatePrice: null,
       confirmationMode: 'INSTANT',
+      depositPercent: null,
     });
     expect(createServiceRequestSchema.parse(output)).toEqual(output);
+  });
+
+  it.each([
+    ['30', 30],
+    [' 30 % ', 30],
+    ['1', 1],
+    ['100%', 100],
+    ['', null],
+  ])('reads the deposit %j as %j', (depositPercent, expected) => {
+    expect(serviceFormSchema.parse({ ...filled, depositPercent }).depositPercent).toBe(expected);
   });
 
   it.each([
@@ -81,6 +92,11 @@ describe('serviceFormSchema', () => {
     [{ durationHours: '1.5' }, 'durationHours', 'whole hours'],
     [{ defaultCapacity: '0' }, 'defaultCapacity', 'at least 1'],
     [{ defaultCapacity: '' }, 'defaultCapacity', 'whole number'],
+    [{ depositPercent: '0' }, 'depositPercent', 'at least 1%'],
+    [{ depositPercent: '101' }, 'depositPercent', 'at most 100%'],
+    [{ depositPercent: '12.5' }, 'depositPercent', 'whole percentage'],
+    [{ depositPercent: '-5' }, 'depositPercent', 'whole percentage'],
+    [{ depositPercent: '1000' }, 'depositPercent', 'whole percentage'],
   ])('refuses %j', (change, path, message) => {
     const result = serviceFormSchema.safeParse({ ...filled, ...change });
     expect(result.success).toBe(false);
@@ -101,6 +117,7 @@ describe('serviceFormSchema', () => {
       childPrice: null,
       infantPrice: 0,
       privatePrice: 900000,
+      depositPercent: 30,
       fees: [
         {
           id: '019a0000-0000-7000-8000-000000000002',
@@ -118,6 +135,7 @@ describe('serviceFormSchema', () => {
       durationMinutes: '30',
       adultPrice: '1400.50',
       childPrice: '',
+      depositPercent: '30',
     });
     expect(serviceFormSchema.parse(values)).toMatchObject({
       adultPrice: 140050,
@@ -125,6 +143,7 @@ describe('serviceFormSchema', () => {
       infantPrice: 0,
       privatePrice: 900000,
       durationMinutes: 510,
+      depositPercent: 30,
     });
     expect(serviceFeesFormSchema.parse(feesToFormValues(service))).toEqual({
       fees: [{ name: 'Eco fee', amount: 40000, collection: 'PAY_ON_DAY' }],
