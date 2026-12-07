@@ -7,7 +7,8 @@ import {
   guestBookingResponseSchema,
 } from '@agova/validation';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { EmailSendError } from '@agova/notifications';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GUEST_PRIVATE_MESSAGE, ON_REQUEST_MESSAGE } from '../../src/bookings/bookings';
 import { createOrganization } from '../../src/organizations/service';
 import {
@@ -22,7 +23,7 @@ import { integrationDb } from './db';
 // Guest bookings on the public page (ADR-0004 slice 2) against real PostgreSQL: booking, the
 // signed booking link, and finding a booking again. Two organizations with public addresses.
 const db = integrationDb();
-const { app, auth, logs } = buildTestApp({ db });
+const { app, auth, logs, emails } = buildTestApp({ db });
 const tag = randomUUID();
 const short = tag.slice(0, 8);
 const password = `Pw-${randomUUID()}`;
@@ -548,5 +549,132 @@ describe('rate limits', () => {
       const res = await lookup(slugA, { reference: booking.reference, contact: '0917 123 4567' });
       expect(res.status).toBe(200);
     }
+  });
+});
+
+describe('the business is emailed about new online bookings (owner decisions, 2026-12-07)', () => {
+  const slugC = `gc-${short}`;
+  let orgC: string;
+  let departureC: string;
+  let ownerCookie: string;
+  const addr = (who: string) => `notify-${who}-${tag}@example.test`;
+
+  async function user(who: string, emailVerified: boolean) {
+    const email = addr(who);
+    userEmails.push(email);
+    return (await createCredentialUser(auth, { email, password, name: who, emailVerified })).id;
+  }
+  const sentTo = (reference: string) =>
+    emails.sent
+      .filter((m) => m.subject.includes(`(${reference})`))
+      .map((m) => m.to)
+      .sort();
+  const notified = () =>
+    logs()
+      .split('\n')
+      .filter((l) => l.includes('"booking.notified"')).length;
+
+  beforeAll(async () => {
+    const owner = await user('owner', true);
+    const admin = await user('admin', true);
+    const pendingAdmin = await user('pending-admin', false);
+    const staff = await user('staff', true);
+    orgC = (
+      await createOrganization(db, {
+        name: `C ${tag}`,
+        timezone: 'Asia/Manila',
+        slug: slugC,
+        ownerUserId: owner,
+      })
+    ).id;
+    orgIds.push(orgC);
+    await db.membership.createMany({
+      data: [
+        { organizationId: orgC, userId: admin, role: 'ADMIN' },
+        { organizationId: orgC, userId: pendingAdmin, role: 'ADMIN' },
+        { organizationId: orgC, userId: staff, role: 'STAFF' },
+      ],
+    });
+    departureC = await departure(await service(orgC), { org: orgC });
+    const res = await request(app)
+      .post('/api/auth/sign-in/email')
+      .set('x-forwarded-for', nextClientIp())
+      .set('origin', WEB_ORIGIN)
+      .send({ email: addr('owner'), password });
+    const setCookie = res.headers['set-cookie'] as unknown as string[];
+    ownerCookie = (setCookie.find((h) => h.startsWith('better-auth.session_token=')) ?? '').split(
+      ';',
+    )[0]!;
+  });
+
+  it('emails the verified owner and admins once, with the guest and a link to the booking', async () => {
+    const body = guestBody(departureC);
+    const { booking } = await booked(slugC, body);
+    await vi.waitFor(() => expect(sentTo(booking.reference)).toHaveLength(2));
+    // Not staff, not the admin who has not accepted, not the other organizations' owner.
+    expect(sentTo(booking.reference)).toEqual([addr('admin'), addr('owner')].sort());
+    const row = await db.booking.findFirstOrThrow({
+      where: { organizationId: orgC, reference: booking.reference },
+      select: { id: true },
+    });
+    const message = emails.sent.find((m) => m.subject.includes(`(${booking.reference})`))!;
+    expect(message.text).toContain('Guest: Juan Dela Cruz');
+    expect(message.text).toContain('Phone: 0917 123 4567');
+    expect(message.text).toContain(`${WEB_ORIGIN}/o/${orgC}/bookings/${row.id}`);
+    expect(message.text).not.toContain('Vegetarian');
+    expect(message.text).not.toContain('?t=');
+
+    // The same request again returns the same booking and sends nothing more.
+    const before = notified();
+    const again = await book(slugC, body);
+    expect(again.status).toBe(200);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sentTo(booking.reference)).toHaveLength(2);
+    expect(notified()).toBe(before);
+  });
+
+  it('sends nothing for a booking staff enter', async () => {
+    const before = emails.sent.length;
+    const res = await request(app)
+      .post(`/api/v1/organizations/${orgC}/bookings`)
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', ownerCookie)
+      .send({
+        idempotencyKey: randomUUID(),
+        departureId: departureC,
+        adults: 1,
+        source: 'WALK_IN',
+        guest: { name: 'Walk In', phone: '0917 000 0000' },
+      });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(emails.sent.length).toBe(before);
+  });
+
+  it('a failed email does not undo the booking, and the log has no guest details', async () => {
+    const failing = buildTestApp({
+      db,
+      emailSender: {
+        send: () => Promise.reject(new EmailSendError('Email provider answered 500', 500)),
+      },
+    });
+    const res = await request(failing.app)
+      .post(`/api/v1/public/organizations/${slugC}/bookings`)
+      .set('origin', WEB_ORIGIN)
+      .set('x-forwarded-for', nextClientIp())
+      .send(guestBody(departureC, { guest: { name: 'Maria Santos', phone: '0918 765 4321' } }));
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const { booking, token } = guestBookingResponseSchema.parse(res.body);
+    expect(token.length).toBeGreaterThan(0);
+    expect(booking.status).toBe('CONFIRMED');
+    await vi.waitFor(() => expect(failing.logs()).toContain('"booking.notification_failed"'));
+    const line = failing
+      .logs()
+      .split('\n')
+      .find((l) => l.includes('"booking.notification_failed"'))!;
+    expect(line).toContain('"failed":2');
+    expect(line).toContain('Email provider answered 500');
+    expect(failing.logs()).not.toContain('Maria');
+    expect(failing.logs()).not.toContain('0918');
   });
 });

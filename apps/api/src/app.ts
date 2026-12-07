@@ -25,7 +25,10 @@ export interface AppDependencies {
   checkDatabase: DatabaseCheck;
   auth: Auth;
   db: PrismaClient;
-  /** Sends organization emails (ADR-0012); account emails go through Better Auth. */
+  /**
+   * Sends organization emails (ADR-0012) and new online booking emails (ADR-0004); account
+   * emails go through Better Auth.
+   */
   emailSender: EmailSender;
 }
 
@@ -88,7 +91,15 @@ export function createApp({
   app.use('/api/v1/session', sessionRouter(auth));
   app.use('/api/v1/auth/providers', authProvidersRouter(auth));
   // The public booking page (ADR-0004 slice 2): no session, rate-limited per client IP.
-  app.use('/api/v1/public', publicRouter({ db, authSecret: env.BETTER_AUTH_SECRET }));
+  app.use(
+    '/api/v1/public',
+    publicRouter({
+      db,
+      authSecret: env.BETTER_AUTH_SECRET,
+      emailSender,
+      webOrigin: env.BETTER_AUTH_URL,
+    }),
+  );
   app.use(
     '/api/v1/organizations',
     organizationsRouter({ auth, db, emailSender, webOrigin: env.BETTER_AUTH_URL }),

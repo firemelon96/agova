@@ -275,7 +275,8 @@ Order of work:
           use; rate limits slow it and staff cancel by hand. Slice 3 holds and deposits fix it;
         - no emails: the business is not told of a new online booking (staff see it in the
           manifest as "Online") and the guest gets no confirmation, only the link page and
-          "Find my booking". Confirmation emails come with slice 3 (React Email);
+          "Find my booking". Confirmation emails come with slice 3 (React Email). The business
+          notice was added the same day (below);
         - the rate limits live in the API's memory: one instance only, reset on restart
           (ADR-0009 checklist);
         - a leaked booking link cannot be revoked alone (see part 3); it is view only;
@@ -291,6 +292,21 @@ Order of work:
         member sees the full address on the overview, with Open, Copy link and Share (where the
         browser can share). Known gap: a changed address breaks links already shared, booking
         links included; there are no redirects from old addresses.
+  - [x] New online booking email (2026-12-07, owner decisions): each new online booking emails
+        the organization's owner and admins with a verified address (staff and invitees who
+        have not accepted get nothing), in plain text: trip, local date and time, party, the
+        guest's name and phone (and email if given), what is left to pay on the day, and a link
+        to the booking. Guest notes are only flagged, never quoted; guest-written values are
+        put on one line and shortened, and a name that looks like a web address is replaced by
+        "open the booking to see the name"; the booking-link token is never in it. At most 30
+        such emails per organization per hour (in memory); past that they are skipped and
+        logged, so bookings from many addresses cannot flood inboxes or use up the email quota
+        that sign-in emails share. Staff bookings
+        and replays send nothing. Sent after the guest's answer, best effort: a failure is
+        logged with ids and the error kind only and never undoes the booking. Known gaps: not
+        a durable queue (SAD FR-NOT-01 asks for queued delivery), so an email is lost if the
+        API stops between saving and sending; move it into a background job when slice 3 adds
+        one. No opt-out until there are notification settings.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).

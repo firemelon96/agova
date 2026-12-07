@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@agova/db';
+import type { EmailSender } from '@agova/notifications';
 import {
   bookingLookupRequestSchema,
   bookingReferenceSchema,
@@ -26,6 +27,7 @@ import {
   listPublicDepartures,
   type PublicOrganizationContext,
 } from './catalog';
+import { notifyNewOnlineBooking } from './notify';
 import {
   clientKey,
   FixedWindowLimiter,
@@ -41,6 +43,8 @@ export const GUEST_BOOKINGS_PER_10_MINUTES = 10;
 /** Lookups per client, and per booking reference, per 15 minutes. */
 export const LOOKUPS_PER_CLIENT_PER_15_MINUTES = 10;
 export const LOOKUPS_PER_REFERENCE_PER_15_MINUTES = 5;
+/** New online booking emails per organization per hour (security review, 2026-12-07). */
+export const BOOKING_NOTICES_PER_ORGANIZATION_PER_HOUR = 30;
 
 const NOT_FOUND = 'Booking page not found';
 const BOOKING_NOT_FOUND = 'Booking not found';
@@ -53,14 +57,29 @@ export const LOOKUP_NOT_FOUND = 'We could not find a booking with these details.
 export function publicRouter({
   db,
   authSecret,
+  emailSender,
+  webOrigin,
 }: {
   db: PrismaClient;
   /** BETTER_AUTH_SECRET: booking links are signed with a key derived from it. */
   authSecret: string;
+  /** Tells the business of new online bookings. */
+  emailSender: EmailSender;
+  /** The web app's origin, for links in those emails. */
+  webOrigin: string;
 }): Router {
   const router = Router();
   const linkKey = bookingLinkKey(authSecret);
   const reads = new FixedWindowLimiter({ max: PUBLIC_READS_PER_MINUTE, windowMs: 60_000 });
+  const notifier = {
+    db,
+    sender: emailSender,
+    webOrigin,
+    limiter: new FixedWindowLimiter({
+      max: BOOKING_NOTICES_PER_ORGANIZATION_PER_HOUR,
+      windowMs: 3_600_000,
+    }),
+  };
   const bookings = new FixedWindowLimiter({
     max: GUEST_BOOKINGS_PER_10_MINUTES,
     windowMs: 10 * 60_000,
@@ -156,6 +175,9 @@ export function publicRouter({
         'Guest booking created',
       );
       res.status(201).json(body);
+      // After the answer: the guest never waits for email, and a failed one never undoes the
+      // booking. A replay (above) sends nothing again.
+      notifyNewOnlineBooking(notifier, organization, booking, req.log).catch(() => undefined);
     }),
   );
 
