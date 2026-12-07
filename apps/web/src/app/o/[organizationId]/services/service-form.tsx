@@ -172,7 +172,7 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
         name="depositPercent"
         label="Deposit (%)"
         inputMode="numeric"
-        hint="The share of the price guests pay online when they book, from 1 to 100; fees paid on the day are not included. Empty: everything is paid on the day. Online payment is not open yet: until it is, guests are asked to contact you for trips with a deposit."
+        hint="The share of the price guests pay online when they book, from 1 to 100; fees paid on the day are not included. Empty: everything is paid on the day. Guests pay it through your PayMongo account, which the owner connects; until then, guests are asked to contact you."
       />
       <Controller
         control={form.control}

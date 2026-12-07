@@ -35,20 +35,23 @@ export async function findPublicOrganization(
  * Whether guests may book a published service online. The guest booking checks the same rules
  * under its lock; this only tells the page whether to offer the form.
  * - ON_REQUEST services wait for the business's approval (owner decision, 2026-12-07).
- * - A deposit is paid through PayMongo checkout, which is not open yet (ADR-0005 parts 4-7), so
- *   such services are not bookable online for now (rule 9).
+ * - A deposit is paid online, so it needs the organization's PayMongo account (ADR-0005 rule 9).
  */
-export function bookableOnline(service: {
-  confirmationMode: 'INSTANT' | 'ON_REQUEST';
-  depositPercent: number | null;
-}): boolean {
-  return service.confirmationMode === 'INSTANT' && service.depositPercent === null;
+export function bookableOnline(
+  service: { confirmationMode: 'INSTANT' | 'ON_REQUEST'; depositPercent: number | null },
+  onlinePayments: boolean,
+): boolean {
+  return (
+    service.confirmationMode === 'INSTANT' && (service.depositPercent === null || onlinePayments)
+  );
 }
 
 /** The organization's published services, by name. Drafts and archived services are not shown. */
 export async function getPublicCatalog(
   db: PrismaClient,
   organization: PublicOrganizationContext,
+  /** Whether the organization takes deposits online now (onlinePaymentsOpen). */
+  onlinePayments: boolean,
 ): Promise<PublicCatalogResponse> {
   const services = await db.service.findMany({
     where: { organizationId: organization.id, status: 'PUBLISHED' },
@@ -73,7 +76,10 @@ export async function getPublicCatalog(
   const { id: _id, ...publicOrganization } = organization;
   return {
     organization: publicOrganization,
-    services: services.map((service) => ({ ...service, bookableOnline: bookableOnline(service) })),
+    services: services.map((service) => ({
+      ...service,
+      bookableOnline: bookableOnline(service, onlinePayments),
+    })),
   };
 }
 

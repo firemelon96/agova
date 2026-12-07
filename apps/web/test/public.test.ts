@@ -124,6 +124,7 @@ describe('getGuestBooking', () => {
       currency: 'PHP',
       price: { lines: [], payOnDayAmount: 0, totalAmount: 280000 },
       toPayAmount: 280000,
+      deposit: null,
     },
   };
 

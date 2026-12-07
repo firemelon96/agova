@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
   GatewayError,
+  type CheckoutRequest,
+  type CreatedCheckout,
   type GatewayKeys,
   type GatewayMode,
   type PaymentGatewayClient,
@@ -38,6 +40,19 @@ const webhookSchema = z.object({
 });
 const oneWebhookSchema = z.object({ data: webhookSchema });
 const webhookListSchema = z.object({ data: z.array(webhookSchema) });
+/**
+ * How guests may pay on PayMongo's hosted checkout: cards, GCash, Maya and QR Ph. Each needs to
+ * be activated on the business's account; verify with test keys before going live (ADR-0005).
+ */
+export const PAYMONGO_PAYMENT_METHODS = ['card', 'gcash', 'paymaya', 'qrph'] as const;
+
+const checkoutSchema = z.object({
+  data: z.object({
+    id: z.string().min(1).max(200),
+    attributes: z.object({ checkout_url: z.url({ protocol: /^https$/ }).max(2000) }),
+  }),
+});
+
 const errorBodySchema = z.object({
   errors: z.array(z.object({ code: z.string().max(100) })).min(1),
 });
@@ -129,6 +144,42 @@ export function createPayMongoClient({
       return parse(webhookListSchema, json)
         .data.filter((w) => w.attributes.url === url && w.attributes.status === 'enabled')
         .map((w) => w.id);
+    },
+
+    async createCheckout(secretKey, request: CheckoutRequest): Promise<CreatedCheckout> {
+      const { json } = await call(secretKey, 'POST', '/v1/checkout_sessions', {
+        data: {
+          attributes: {
+            line_items: [
+              {
+                amount: request.amount,
+                currency: request.currency,
+                name: request.name,
+                quantity: 1,
+              },
+            ],
+            payment_method_types: PAYMONGO_PAYMENT_METHODS,
+            description: request.description,
+            reference_number: request.referenceNumber,
+            success_url: request.successUrl,
+            cancel_url: request.cancelUrl,
+            metadata: request.metadata,
+            send_email_receipt: false,
+            show_description: true,
+            show_line_items: true,
+          },
+        },
+      });
+      const { data } = parse(checkoutSchema, json);
+      return { id: data.id, url: data.attributes.checkout_url };
+    },
+
+    async expireCheckout(secretKey, checkoutId): Promise<void> {
+      await call(
+        secretKey,
+        'POST',
+        `/v1/checkout_sessions/${encodeURIComponent(checkoutId)}/expire`,
+      );
     },
 
     async disableWebhook(secretKey, webhookId): Promise<void> {

@@ -41,6 +41,7 @@ function booking(overrides: Partial<BookingDetail> = {}): BookingDetail {
       totalAmount: 440000,
       overrideReason: null,
     },
+    depositAmount: null,
     payment: {
       amountDue: 440000,
       paidAmount: 0,

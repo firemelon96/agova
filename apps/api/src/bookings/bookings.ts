@@ -1,13 +1,16 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import {
   ATTENDANCE_STATUSES,
   CANCELLABLE_STATUSES,
+  depositFor,
   paymentSummary,
   priceBooking,
   seatsFor,
 } from '@agova/booking';
 import type { PrismaClient } from '@agova/db';
+import type { CreatedCheckout } from '@agova/payments';
 import {
+  BOOKING_HOLD_MINUTES,
   BOOKINGS_LIST_MAX,
   bookingPriceSchema,
   type Booking,
@@ -38,7 +41,37 @@ export interface BookingOrganization {
  * slice 2). Guests book only published services that confirm at once, never set a price, and
  * their bookings carry no creator.
  */
-export type BookingChannel = { kind: 'STAFF'; actorId: string } | { kind: 'GUEST' };
+export type BookingChannel =
+  | { kind: 'STAFF'; actorId: string }
+  | {
+      kind: 'GUEST';
+      /** The organization's online checkout; absent when it has none (ADR-0005 rule 9). */
+      checkout?: GuestCheckout;
+    };
+
+/** A booking about to be saved that needs its deposit paid online. */
+export interface DepositDraft {
+  bookingId: string;
+  reference: string;
+  amount: number;
+  serviceName: string;
+  startsAt: Date;
+}
+
+/** Opens and closes hosted checkouts for guest deposits (ADR-0005 part 4). */
+export interface GuestCheckout {
+  provider: 'PAYMONGO';
+  /** Opens the checkout before the booking is saved; throws DomainError when it cannot. */
+  start(draft: DepositDraft): Promise<CreatedCheckout>;
+  /** Closes a checkout whose booking was not saved. Best effort: never throws. */
+  abandon(checkoutId: string): Promise<void>;
+}
+
+interface DepositPlan extends DepositDraft {
+  percent: number;
+  checkout: CreatedCheckout;
+  provider: 'PAYMONGO';
+}
 
 /** A new booking: the staff request, or a guest's mapped to it (source ONLINE, no override). */
 export type NewBookingInput = Omit<z.output<typeof createBookingRequestSchema>, 'source'> & {
@@ -48,7 +81,9 @@ export type NewBookingInput = Omit<z.output<typeof createBookingRequestSchema>, 
 export const ON_REQUEST_MESSAGE =
   'This trip is booked on request. Please contact the business to book it.';
 export const DEPOSIT_UNAVAILABLE_MESSAGE =
-  'This trip needs a deposit, and online payment is not open yet. Please contact the business to book it.';
+  'This trip needs a deposit paid online, which this business has not set up. Please contact them to book it.';
+export const PRICE_CHANGED_MESSAGE =
+  'The price of this trip just changed. Please check it and book again.';
 export const GUEST_PRIVATE_MESSAGE =
   'Private trips are booked with the business. Please contact them to book one.';
 
@@ -80,6 +115,7 @@ const SELECT = {
   payOnDayAmount: true,
   totalAmount: true,
   overrideReason: true,
+  depositAmount: true,
   createdAt: true,
   createdBy: { select: { id: true, name: true } },
   departure: {
@@ -146,6 +182,7 @@ interface BookingRow {
   payOnDayAmount: number;
   totalAmount: number;
   overrideReason: string | null;
+  depositAmount: number | null;
   createdAt: Date;
   createdBy: { id: string; name: string } | null;
   departure: { id: string; serviceId: string; startsAt: Date; service: { name: string } };
@@ -248,6 +285,7 @@ function toBooking(row: BookingRow, timezone: string, sums: PaymentSums): Bookin
       totalAmount: row.totalAmount,
       overrideReason: row.overrideReason,
     },
+    depositAmount: row.depositAmount,
     payment: paymentSummary(row, sums.paid, sums.refunded),
     createdAt: row.createdAt.toISOString(),
     createdBy: row.createdBy,
@@ -318,7 +356,7 @@ function isUniqueViolation(err: unknown, field: string): boolean {
 
 /** Why a guarded seat update changed nothing, from the departure as it is now. */
 async function seatRefusal(
-  tx: Tx,
+  tx: Tx | PrismaClient,
   departureId: string,
   isPrivate: boolean,
   people: number,
@@ -438,6 +476,39 @@ export async function createBooking(
   };
   const earlier = await replay();
   if (earlier) return earlier;
+
+  // A deposit: the checkout opens first, so nothing is held while the gateway is down, and the
+  // booking is saved with it in one transaction (ADR-0005 part 4).
+  const draft = channel.kind === 'GUEST' ? await draftDeposit(db, organization, input) : null;
+  if (draft) {
+    if (channel.kind !== 'GUEST' || !channel.checkout) {
+      throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);
+    }
+    const checkout = await channel.checkout.start(draft.draft);
+    const plan: DepositPlan = {
+      ...draft.draft,
+      percent: draft.percent,
+      checkout,
+      provider: channel.checkout.provider,
+    };
+    try {
+      const booking = await db.$transaction((tx) =>
+        insertBooking(tx, organization, channel, input, plan),
+      );
+      return { booking, replayed: false };
+    } catch (err) {
+      // The commit may have succeeded with only its answer lost: then the checkout belongs to a
+      // saved booking and must stay open.
+      const saved = await db.payment.count({
+        where: { provider: plan.provider, providerReference: checkout.id },
+      });
+      if (saved === 0) await channel.checkout.abandon(checkout.id);
+      const made = await replay();
+      if (made) return made;
+      throw err;
+    }
+  }
+
   for (let attempt = 1; ; attempt++) {
     try {
       const booking = await db.$transaction((tx) =>
@@ -457,11 +528,91 @@ export async function createBooking(
   }
 }
 
+/**
+ * For a guest booking whose service takes a deposit: the amount and a new booking's id and
+ * reference, read outside any transaction (the insert checks them again under its lock). Null
+ * when no deposit applies, or when the booking would be refused anyway: the insert then gives
+ * the reason. A departure without enough seats is refused here, before opening a checkout.
+ */
+async function draftDeposit(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  input: NewBookingInput,
+): Promise<{ draft: DepositDraft; percent: number } | null> {
+  const departure = await db.departure.findFirst({
+    where: { id: input.departureId, organizationId: organization.id },
+    select: {
+      id: true,
+      startsAt: true,
+      status: true,
+      isPrivate: true,
+      capacity: true,
+      seatsTaken: true,
+      service: {
+        select: {
+          name: true,
+          status: true,
+          confirmationMode: true,
+          depositPercent: true,
+          adultPrice: true,
+          childPrice: true,
+          infantPrice: true,
+          privatePrice: true,
+          fees: {
+            select: { name: true, amount: true, collection: true },
+            orderBy: { position: 'asc' },
+          },
+        },
+      },
+    },
+  });
+  const service = departure?.service;
+  if (
+    !departure ||
+    !service ||
+    service.status !== 'PUBLISHED' ||
+    service.confirmationMode !== 'INSTANT' ||
+    service.depositPercent === null
+  ) {
+    return null;
+  }
+  const party = {
+    adults: input.adults,
+    children: input.children,
+    infants: input.infants,
+    isPrivate: input.isPrivate,
+  };
+  const priced = priceBooking(service, party);
+  if (!priced.ok) return null;
+  const amount = depositFor(priced.price.priceAmount, service.depositPercent);
+  if (amount === null) return null;
+  const people = party.adults + party.children + party.infants;
+  if (
+    departure.status !== 'SCHEDULED' ||
+    departure.startsAt <= new Date() ||
+    departure.isPrivate ||
+    departure.seatsTaken + people > departure.capacity
+  ) {
+    throw await seatRefusal(db, departure.id, false, people);
+  }
+  return {
+    percent: service.depositPercent,
+    draft: {
+      bookingId: randomUUID(),
+      reference: newReference(),
+      amount,
+      serviceName: service.name,
+      startsAt: departure.startsAt,
+    },
+  };
+}
+
 async function insertBooking(
   tx: Tx,
   organization: BookingOrganization,
   channel: BookingChannel,
   input: NewBookingInput,
+  deposit: DepositPlan | null = null,
 ): Promise<BookingDetail> {
   const actorId = channel.kind === 'STAFF' ? channel.actorId : null;
   const departure = await tx.departure.findFirst({
@@ -498,10 +649,6 @@ async function insertBooking(
     if (service.confirmationMode !== 'INSTANT') {
       throw new DomainError('CONFLICT', ON_REQUEST_MESSAGE);
     }
-    // A deposit is paid through checkout, which opens in ADR-0005 part 4 (rule 9).
-    if (service.depositPercent !== null) {
-      throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);
-    }
   } else if (service.status === 'ARCHIVED') {
     throw new DomainError('CONFLICT', 'This service is archived. Publish it again to book it.');
   }
@@ -515,6 +662,18 @@ async function insertBooking(
   const priced = priceBooking(service, party, input.priceOverride);
   if (!priced.ok) throw new DomainError('BAD_REQUEST', priced.message);
   const { price } = priced;
+  // Guests pay the deposit online; staff bookings take none (ADR-0005). Checked under the share
+  // lock: a deposit set or a price changed since the checkout opened refuses the booking.
+  const depositAmount =
+    channel.kind === 'GUEST' ? depositFor(price.priceAmount, service.depositPercent) : null;
+  if (depositAmount !== null && deposit === null) {
+    throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);
+  }
+  if (deposit !== null && depositAmount !== deposit.amount) {
+    throw new DomainError('CONFLICT', PRICE_CHANGED_MESSAGE);
+  }
+  const holdExpiresAt = deposit ? new Date(Date.now() + BOOKING_HOLD_MINUTES * 60 * 1000) : null;
+  const status = deposit ? 'PENDING' : 'CONFIRMED';
   const people = party.adults + party.children + party.infants;
 
   // The guarded seat update: scheduled, not started, in this organization, and room for the
@@ -541,11 +700,14 @@ async function insertBooking(
 
   const booking = await tx.booking.create({
     data: {
+      ...(deposit ? { id: deposit.bookingId } : {}),
       organizationId: organization.id,
       departureId: departure.id,
       idempotencyKey: input.idempotencyKey,
-      reference: newReference(),
-      status: 'CONFIRMED',
+      reference: deposit ? deposit.reference : newReference(),
+      status,
+      holdExpiresAt,
+      depositAmount,
       adults: party.adults,
       children: party.children,
       infants: party.infants,
@@ -571,13 +733,32 @@ async function insertBooking(
       statusChanges: {
         create: {
           fromStatus: null,
-          toStatus: 'CONFIRMED',
+          toStatus: status,
           changedById: actorId,
         },
       },
     },
     select: { id: true },
   });
+  if (deposit) {
+    // The gateway attempt: pending until the verified webhook (part 5), closed with the hold.
+    await tx.payment.create({
+      data: {
+        organizationId: organization.id,
+        bookingId: booking.id,
+        // Its own key: a later attempt for the same booking (a new pay link) gets another.
+        idempotencyKey: randomUUID(),
+        kind: 'PAYMENT',
+        status: 'PENDING',
+        provider: deposit.provider,
+        providerReference: deposit.checkout.id,
+        amount: deposit.amount,
+        currency: organization.currency,
+        checkoutUrl: deposit.checkout.url,
+        expiresAt: holdExpiresAt,
+      },
+    });
+  }
   return loadDetail(tx, organization, booking.id);
 }
 
@@ -717,6 +898,18 @@ export async function cancelBooking(
           "updatedAt" = now()
       WHERE id = ${locked.departureId}::uuid AND "organizationId" = ${organization.id}::uuid`;
     if (released !== 1) throw new Error('Departure of a booking was not found');
+    // A deposit not paid yet will not be: its attempt closes with the booking. The gateway's
+    // session is expired by the hold sweep (ADR-0005 part 6), and a payment arriving anyway is
+    // handled as a late payment (part 5).
+    await tx.payment.updateMany({
+      where: {
+        organizationId: organization.id,
+        bookingId,
+        status: 'PENDING',
+        provider: { not: 'MANUAL' },
+      },
+      data: { status: 'CANCELLED' },
+    });
     return { booking: await loadDetail(tx, organization, bookingId), changed: true };
   });
 }

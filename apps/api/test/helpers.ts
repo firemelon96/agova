@@ -5,6 +5,7 @@ import { createMemorySender, type EmailSender } from '@agova/notifications';
 import {
   GatewayError,
   paymentKeysKey,
+  type CheckoutRequest,
   type GatewayKeys,
   type PaymentGatewayClient,
 } from '@agova/payments';
@@ -18,6 +19,14 @@ export const TEST_PAYMENT_KEYS_SECRET = 'test-only-payment-keys-secret-at-least-
 export const WEBHOOK_BASE = 'https://hooks.agova.test';
 
 let lastClientOctet = 0;
+
+export interface FakeCheckout {
+  id: string;
+  url: string;
+  secretKey: string;
+  request: CheckoutRequest;
+  status: 'active' | 'expired';
+}
 
 interface FakeWebhook {
   id: string;
@@ -33,6 +42,7 @@ interface FakeWebhook {
  */
 export function fakeGatewayClient() {
   const webhooks: FakeWebhook[] = [];
+  const checkouts: FakeCheckout[] = [];
   const revoked = new Set<string>();
   const fail: Partial<Record<keyof PaymentGatewayClient, GatewayError['kind']>> = {};
   let next = 0;
@@ -73,9 +83,33 @@ export function fakeGatewayClient() {
       if (hook) hook.enabled = false;
       await Promise.resolve();
     },
+    async createCheckout(secretKey, request) {
+      check('createCheckout', secretKey);
+      await Promise.resolve();
+      next += 1;
+      const checkout: FakeCheckout = {
+        id: `cs_fake_${next}`,
+        url: `https://checkout.paymongo.test/cs_fake_${next}`,
+        secretKey,
+        request,
+        status: 'active',
+      };
+      checkouts.push(checkout);
+      return { id: checkout.id, url: checkout.url };
+    },
+    async expireCheckout(secretKey, checkoutId) {
+      check('expireCheckout', secretKey);
+      await Promise.resolve();
+      const checkout = checkouts.find((c) => c.id === checkoutId && c.secretKey === secretKey);
+      if (!checkout || checkout.status === 'expired') {
+        throw new GatewayError('REJECTED', 'fake cannot expire', 400, 'resource_failed_state');
+      }
+      checkout.status = 'expired';
+    },
   };
   return {
     client,
+    checkouts,
     webhooks,
     fail,
     revoke: (secretKey: string) => revoked.add(secretKey),

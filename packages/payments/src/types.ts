@@ -38,6 +38,31 @@ export interface RegisteredWebhook {
   secret: string;
 }
 
+/** A hosted checkout for one amount (ADR-0005 part 4). */
+export interface CheckoutRequest {
+  /** Minor units, at least 1. */
+  amount: number;
+  /** ISO 4217; PayMongo takes PHP only. */
+  currency: string;
+  /** The line the guest sees, for example "Deposit: Tour A, 12 Dec 08:00". */
+  name: string;
+  description: string;
+  /** The booking reference, shown in the provider's dashboard. */
+  referenceNumber: string;
+  /** Where the guest returns after paying, or when leaving the checkout. Not proof of payment. */
+  successUrl: string;
+  cancelUrl: string;
+  /** Ids only: they come back in webhooks. */
+  metadata: Record<string, string>;
+}
+
+export interface CreatedCheckout {
+  /** The provider's id (PayMongo: `cs_…`), stored as the payment's provider reference. */
+  id: string;
+  /** The hosted page the guest pays on. */
+  url: string;
+}
+
 /** What AGOVA needs from a gateway account to connect it (part 2). */
 export interface PaymentGatewayClient {
   /** Checks the keys with the provider; resolves when they work, else throws GatewayError. */
@@ -52,4 +77,11 @@ export interface PaymentGatewayClient {
   listWebhooks(secretKey: string, url: string): Promise<string[]>;
   /** Stops a webhook. An unknown or already disabled one is not an error. */
   disableWebhook(secretKey: string, webhookId: string): Promise<void>;
+  /** Opens a hosted checkout (part 4). */
+  createCheckout(secretKey: string, request: CheckoutRequest): Promise<CreatedCheckout>;
+  /**
+   * Closes a checkout so it can no longer be paid. Throws GatewayError REJECTED when the provider
+   * refuses: already expired, or paid or being paid (the caller must then check, never assume).
+   */
+  expireCheckout(secretKey: string, checkoutId: string): Promise<void>;
 }

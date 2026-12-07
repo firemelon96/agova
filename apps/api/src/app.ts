@@ -109,6 +109,7 @@ export function createApp({
       authSecret: env.BETTER_AUTH_SECRET,
       emailSender,
       webOrigin: env.BETTER_AUTH_URL,
+      payments,
     }),
   );
   app.use(

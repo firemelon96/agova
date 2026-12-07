@@ -199,3 +199,78 @@ describe('webhooks', () => {
     ).toBe('UNAVAILABLE');
   });
 });
+
+describe('checkout sessions', () => {
+  const request = {
+    amount: 45000,
+    currency: 'PHP',
+    name: 'Deposit: Tour A',
+    description: 'Booking ABCD2345',
+    referenceNumber: 'ABCD2345',
+    successUrl: 'https://agova.test/b/x/bookings/ABCD2345?t=tok',
+    cancelUrl: 'https://agova.test/b/x/bookings/ABCD2345?t=tok',
+    metadata: { bookingId: 'b1', organizationId: 'o1' },
+  };
+
+  it('creates one with the deposit as its only line and returns its id and page', async () => {
+    const { gateway, calls } = client(() => ({
+      status: 200,
+      body: {
+        data: {
+          id: 'cs_123',
+          type: 'checkout_session',
+          attributes: { checkout_url: 'https://checkout.paymongo.com/cs_123_client#abc' },
+        },
+      },
+    }));
+    expect(await gateway.createCheckout(sk, request)).toEqual({
+      id: 'cs_123',
+      url: 'https://checkout.paymongo.com/cs_123_client#abc',
+    });
+    expect(calls[0]!.url).toBe('https://pm.test/v1/checkout_sessions');
+    expect(calls[0]!.method).toBe('POST');
+    expect(calls[0]!.body).toEqual({
+      data: {
+        attributes: {
+          line_items: [{ amount: 45000, currency: 'PHP', name: 'Deposit: Tour A', quantity: 1 }],
+          payment_method_types: ['card', 'gcash', 'paymaya', 'qrph'],
+          description: 'Booking ABCD2345',
+          reference_number: 'ABCD2345',
+          success_url: request.successUrl,
+          cancel_url: request.cancelUrl,
+          metadata: { bookingId: 'b1', organizationId: 'o1' },
+          send_email_receipt: false,
+          show_description: true,
+          show_line_items: true,
+        },
+      },
+    });
+  });
+
+  it('treats a non-https checkout page or a missing id as an unexpected answer', async () => {
+    for (const data of [
+      { id: 'cs_1', attributes: { checkout_url: 'http://checkout.paymongo.com/x' } },
+      { id: 'cs_1', attributes: { checkout_url: 'javascript:alert(1)' } },
+      { attributes: { checkout_url: 'https://checkout.paymongo.com/x' } },
+    ]) {
+      const err = await errorOf(
+        client(() => ({ status: 200, body: { data } })).gateway.createCheckout(sk, request),
+      );
+      expect(err.kind).toBe('UNAVAILABLE');
+    }
+  });
+
+  it('expires one, and reports a refusal (paid or already expired) as REJECTED', async () => {
+    const ok = client(() => ({ status: 200, body: { data: {} } }));
+    await ok.gateway.expireCheckout(sk, 'cs_1');
+    expect(ok.calls[0]!.url).toBe('https://pm.test/v1/checkout_sessions/cs_1/expire');
+    expect(ok.calls[0]!.method).toBe('POST');
+    const refused = await errorOf(
+      client(() => ({
+        status: 400,
+        body: { errors: [{ code: 'resource_failed_state' }] },
+      })).gateway.expireCheckout(sk, 'cs_1'),
+    );
+    expect(refused.kind).toBe('REJECTED');
+  });
+});

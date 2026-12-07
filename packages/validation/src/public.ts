@@ -18,6 +18,9 @@ import {
 // The public booking page (ADR-0004 slice 2): what anyone with the link may read, without an
 // account. Only what a guest needs: no statuses, seat counts taken, staff or timestamps.
 
+/** How long an online booking holds its seats while the guest pays the deposit (PD-003). */
+export const BOOKING_HOLD_MINUTES = 15;
+
 /** Longest date range one public departures request may cover, in days. */
 export const PUBLIC_DEPARTURE_RANGE_MAX_DAYS = 31;
 /** Most departures one public response returns; `truncated` says when there were more. */
@@ -38,8 +41,8 @@ export const publicServiceSchema = z.object({
   depositPercent: z.int().nullable(),
   /**
    * Whether guests can book this service on the page. False for ON_REQUEST services, and for
-   * services with a deposit until online payment is open (ADR-0005 rule 9): guests contact the
-   * business instead.
+   * services with a deposit while the business cannot take payments online (no connected
+   * PayMongo account, or not in pesos; ADR-0005 rule 9): guests contact the business instead.
    */
   bookableOnline: z.boolean(),
   fees: z.array(z.object({ name: z.string(), amount: z.int(), collection: feeCollectionSchema })),
@@ -169,6 +172,18 @@ export const guestBookingSchema = z.object({
   }),
   /** What is still to pay: 0 once paid, cancelled or expired. */
   toPayAmount: z.int(),
+  /** The deposit paid online (ADR-0005); null when the booking takes none. */
+  deposit: z
+    .object({
+      amount: z.int(),
+      /** True once the payment is confirmed by the gateway (never by the browser's return). */
+      paid: z.boolean(),
+      /** PayMongo's page to pay on, while the booking is PENDING and its hold lasts. */
+      payUrl: z.url().nullable(),
+      /** When the seats are released if the deposit is not paid. */
+      holdExpiresAt: z.iso.datetime().nullable(),
+    })
+    .nullable(),
 });
 export type GuestBooking = z.infer<typeof guestBookingSchema>;
 

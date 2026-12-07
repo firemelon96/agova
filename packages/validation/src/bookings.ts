@@ -206,6 +206,8 @@ export const bookingSchema = z.object({
   notes: z.string(),
   currency: z.string(),
   price: bookingPriceSchema,
+  /** What the guest pays online when booking (ADR-0005); null when nothing is paid online. */
+  depositAmount: z.int().nullable(),
   /** Calculated from the booking's payments; kept apart from its status (SAD §12.2). */
   payment: bookingPaymentSummarySchema,
   createdAt: z.iso.datetime(),

@@ -67,6 +67,7 @@ const booking: BookingDetail = {
     totalAmount: 100000,
     overrideReason: null,
   },
+  depositAmount: null,
   payment: summary({}),
   createdAt: '2027-02-01T00:00:00.000Z',
   createdBy: { id: 'u1', name: 'Owner' },

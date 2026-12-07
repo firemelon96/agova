@@ -104,6 +104,7 @@ function booking(
       totalAmount: 0,
       overrideReason: null,
     },
+    depositAmount: null,
     payment: { amountDue: 0, paidAmount: 0, refundedAmount: 0, balanceAmount: 0, status: 'PAID' },
     createdAt: `2026-12-01T00:00:0${id.length}.000Z`,
     createdBy: null,

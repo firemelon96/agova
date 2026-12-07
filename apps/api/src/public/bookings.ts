@@ -42,10 +42,46 @@ export function maskEmail(email: string): string {
   return `${email.slice(0, 1)}•••${email.slice(at)}`;
 }
 
+/**
+ * The page to pay the deposit on, while the booking is PENDING, its hold lasts and its gateway
+ * attempt is still open; null otherwise.
+ */
+export async function pendingPayUrl(
+  db: PrismaClient,
+  organizationId: string,
+  booking: Pick<BookingDetail, 'id' | 'status' | 'holdExpiresAt'>,
+  now = new Date(),
+): Promise<string | null> {
+  if (booking.status !== 'PENDING' || booking.holdExpiresAt === null) return null;
+  if (new Date(booking.holdExpiresAt) <= now) return null;
+  const attempt = await db.payment.findFirst({
+    where: {
+      organizationId,
+      bookingId: booking.id,
+      status: 'PENDING',
+      provider: { not: 'MANUAL' },
+      expiresAt: { gt: now },
+    },
+    select: { checkoutUrl: true },
+    orderBy: { createdAt: 'desc' },
+  });
+  return attempt?.checkoutUrl ?? null;
+}
+
+/** The guest's view, with the deposit's pay link looked up. */
+export async function guestView(
+  db: PrismaClient,
+  booking: BookingDetail,
+  organization: PublicOrganizationContext,
+): Promise<GuestBooking> {
+  return toGuestBooking(booking, organization, await pendingPayUrl(db, organization.id, booking));
+}
+
 /** The booking as its guest sees it: no payments, history, notes, source or staff. */
 export function toGuestBooking(
   booking: BookingDetail,
   organization: PublicOrganizationContext,
+  payUrl: string | null = null,
 ): GuestBooking {
   const { price } = booking;
   return {
@@ -73,6 +109,17 @@ export function toGuestBooking(
       totalAmount: price.totalAmount,
     },
     toPayAmount: Math.max(0, booking.payment.balanceAmount),
+    deposit:
+      booking.depositAmount === null
+        ? null
+        : {
+            amount: booking.depositAmount,
+            // Only payments the gateway confirmed count (part 5); a browser return never does.
+            paid:
+              booking.payment.paidAmount - booking.payment.refundedAmount >= booking.depositAmount,
+            payUrl,
+            holdExpiresAt: booking.status === 'PENDING' ? booking.holdExpiresAt : null,
+          },
   };
 }
 
@@ -95,7 +142,7 @@ export async function findGuestBooking(
     row?.id ?? '00000000-0000-0000-0000-000000000000',
   );
   if (!tokenMatches(expected, token) || !row) return null;
-  return toGuestBooking(await loadDetail(db, organization, row.id), organization);
+  return guestView(db, await loadDetail(db, organization, row.id), organization);
 }
 
 /**

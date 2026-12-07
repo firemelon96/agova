@@ -167,8 +167,43 @@ Data (migration `20261207150000_paymongo_gateway`):
       the API. Until checkout opens (part 4), a service with a deposit is not bookable online:
       the page asks guests to contact the business, and the guest booking refuses it (409) under
       the service lock. Staff bookings are unchanged: the deposit applies to online bookings.
-- [ ] Part 4: guest checkout (pending holds, checkout sessions, repeated requests, PayMongo
-      unreachable).
+- [x] Part 4 (2026-12-07): guest checkout, API only.
+      - **Order:** the deposit is worked out and the seats checked (read only), then the PayMongo
+        Checkout Session is opened, then one transaction saves the `PENDING` booking (15-minute
+        hold, `depositAmount`) with a `PENDING` gateway payment pointing at the session. So
+        nothing is held while PayMongo is down (503, retry with the same key works), and a
+        booking never exists without its checkout.
+      - **Under the service lock** the deposit is checked again: a price changed meanwhile, or a
+        deposit added, refuses the booking (409) and the opened session is expired.
+      - **Bookable online** only with `PAYMENT_KEYS_SECRET`, a connected account and pesos
+        (PayMongo takes PHP only). Refused keys or a refused session: "contact the business".
+      - **Guest view:** a `deposit` block (amount, paid, pay link while the hold lasts). The
+        checkout returns the guest to their booking link; that proves nothing (part 5 confirms).
+      - **Methods offered:** card, GCash, Maya, QR Ph; to verify with test keys.
+      - **The business email** waits for confirmation (part 5); a free booking (price 0) of a
+        deposit service confirms at once. Staff bookings take no deposit.
+      - **For part 6:** PayMongo sessions never expire by themselves; AGOVA must expire them when
+        the hold ends. A session whose booking failed to save is expired at once (logged if
+        PayMongo refuses).
+      - **Security review (2026-12-07), fixed:** staff cancelling a `PENDING` booking closes its
+        gateway attempt (`CANCELLED`); a checkout is expired only if no saved payment points at
+        it (a lost commit answer keeps it open); each payment attempt has its own idempotency
+        key.
+      - **Open, owner decision:** one guest request may hold every seat of a departure for 15
+        minutes without paying (rate limits only: 10 bookings per IP per 10 minutes). Options: a
+        party size cap for online bookings, or a limit of pending holds per departure or
+        organization. Deposit services must not be offered in any shared environment before
+        part 6 releases holds.
+      - **Part 5 must:** find the organization from the webhook path and its secret, never from
+        metadata; find the payment by `(provider, providerReference)` within that organization;
+        check amount, currency and `livemode`; handle a payment for a `CANCELLED` or `EXPIRED`
+        booking as late (refund due, never a silent confirmation).
+      - **Part 6 must:** ask PayMongo first, expire the session before releasing seats, close
+        the pending payment, also expire sessions of cancelled attempts, and lock rows (`FOR
+        UPDATE SKIP LOCKED`) so the sweep and a webhook never act on one booking together. A
+        failed abandon is only logged today; the sweep cannot see it (no row).
+      - **To verify with test keys:** PayMongo's minimum amount (a tiny deposit may be refused:
+        guests then see "contact the business") and the methods enabled on the account.
 - [ ] Part 5: webhooks (signatures, events stored once, confirmation, late payments; the business
       email moves to confirmation).
 - [ ] Part 6: expiry of holds, checking PayMongo first.

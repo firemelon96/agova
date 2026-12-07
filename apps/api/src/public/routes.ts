@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@agova/db';
 import type { EmailSender } from '@agova/notifications';
+import type { PaymentGatewayClient } from '@agova/payments';
 import {
   bookingLookupRequestSchema,
   bookingReferenceSchema,
@@ -14,12 +15,13 @@ import { Router, type Request, type Response } from 'express';
 import { sendError } from '../errors';
 import { createBooking } from '../bookings/bookings';
 import { handle, parseBody } from '../http';
+import { guestCheckout, onlinePaymentsOpen } from '../payments/checkout';
 import {
   bookingLinkKey,
   bookingToken,
   findGuestBooking,
+  guestView,
   lookUpBooking,
-  toGuestBooking,
 } from './bookings';
 import {
   findPublicOrganization,
@@ -59,14 +61,17 @@ export function publicRouter({
   authSecret,
   emailSender,
   webOrigin,
+  payments,
 }: {
   db: PrismaClient;
   /** BETTER_AUTH_SECRET: booking links are signed with a key derived from it. */
   authSecret: string;
   /** Tells the business of new online bookings. */
   emailSender: EmailSender;
-  /** The web app's origin, for links in those emails. */
+  /** The web app's origin, for links in those emails and back from checkout. */
   webOrigin: string;
+  /** Online deposits (ADR-0005): the gateway client and the key from PAYMENT_KEYS_SECRET. */
+  payments: { client: PaymentGatewayClient; keysKey: Buffer | null };
 }): Router {
   const router = Router();
   const linkKey = bookingLinkKey(authSecret);
@@ -114,7 +119,11 @@ export function publicRouter({
     handle(async (req, res) => {
       const organization = await organizationOf(req, res);
       if (!organization) return;
-      const body: PublicCatalogResponse = await getPublicCatalog(db, organization);
+      const body: PublicCatalogResponse = await getPublicCatalog(
+        db,
+        organization,
+        await onlinePaymentsOpen({ db, keysKey: payments.keysKey }, organization),
+      );
       res.json(body);
     }),
   );
@@ -147,14 +156,20 @@ export function publicRouter({
       if (!organization) return;
       const input = parseBody(guestBookingRequestSchema, req, res);
       if (!input) return;
+      const checkout = await guestCheckout(
+        { db, ...payments },
+        organization,
+        { webOrigin, linkKey },
+        req.log,
+      );
       const { booking, replayed } = await createBooking(
         db,
         organization,
-        { kind: 'GUEST' },
+        { kind: 'GUEST', ...(checkout ? { checkout } : {}) },
         { ...input, source: 'ONLINE', sourceNote: '' },
       );
       const body: GuestBookingResponse = {
-        booking: toGuestBooking(booking, organization),
+        booking: await guestView(db, booking, organization),
         token: bookingToken(linkKey, organization.id, booking.id),
       };
       if (replayed) {
@@ -171,13 +186,18 @@ export function publicRouter({
           departureId: booking.departure.id,
           seatsHeld: booking.seatsHeld,
           isPrivate: booking.isPrivate,
+          status: booking.status,
+          depositAmount: booking.depositAmount,
         },
         'Guest booking created',
       );
       res.status(201).json(body);
       // After the answer: the guest never waits for email, and a failed one never undoes the
-      // booking. A replay (above) sends nothing again.
-      notifyNewOnlineBooking(notifier, organization, booking, req.log).catch(() => undefined);
+      // booking. A replay (above) sends nothing again. A booking waiting for its deposit is
+      // announced once paid (part 5).
+      if (booking.status === 'CONFIRMED') {
+        notifyNewOnlineBooking(notifier, organization, booking, req.log).catch(() => undefined);
+      }
     }),
   );
 

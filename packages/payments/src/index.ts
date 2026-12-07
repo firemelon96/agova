@@ -1,4 +1,6 @@
 export {
+  type CheckoutRequest,
+  type CreatedCheckout,
   GatewayError,
   type GatewayErrorKind,
   type GatewayKeys,
@@ -10,6 +12,7 @@ export { openSecret, paymentKeysKey, sealSecret, SecretError } from './secrets';
 export {
   createPayMongoClient,
   PAYMONGO_API_URL,
+  PAYMONGO_PAYMENT_METHODS,
   payMongoKeyMode,
   type PayMongoClientOptions,
 } from './paymongo';

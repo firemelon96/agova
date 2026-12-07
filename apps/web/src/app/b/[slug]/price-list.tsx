@@ -6,7 +6,7 @@ import { formatMoney } from '@/lib/services';
 export function notBookableMessage(service: PublicService, businessName: string): string {
   return service.confirmationMode === 'ON_REQUEST'
     ? `This trip is booked on request. Contact ${businessName} to book it.`
-    : `This trip needs a deposit, and online payment is not open yet. Contact ${businessName} to book it.`;
+    : `This trip needs a deposit paid online, which ${businessName} has not set up. Contact them to book it.`;
 }
 
 export function PriceList({ service, currency }: { service: PublicService; currency: string }) {
