@@ -35,6 +35,7 @@ import {
   apiRequest,
 } from '@/lib/api-client';
 import { formatInstant, PAYMENT_METHODS, paymentMethodLabel } from '@/lib/bookings';
+import { onlinePaymentStatus } from '@/lib/payments';
 import { formatMoney } from '@/lib/services';
 
 interface PaymentsPanelProps {
@@ -111,49 +112,62 @@ export function PaymentsPanel({
 
       {booking.payments.length > 0 && (
         <ul className="grid divide-y text-sm" data-testid="payments">
-          {booking.payments.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
-              <div className={p.voided ? 'min-w-0 text-muted-foreground' : 'min-w-0'}>
-                <p className="font-medium">
-                  <span className={p.voided ? 'line-through' : ''}>
-                    {p.kind === 'REFUND' ? 'Refund' : 'Payment'} {formatMoney(p.amount, p.currency)}
-                  </span>{' '}
-                  · {paymentMethodLabel(p.method)}
-                  {p.reference ? ` · ${p.reference}` : ''}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {formatInstant(p.receivedAt ?? p.createdAt, timezone)}
-                  {p.recordedBy ? ` · ${p.recordedBy.name}` : ''}
-                </p>
-                {p.note && <p className="text-xs break-words whitespace-pre-line">{p.note}</p>}
-                {p.voided && (
-                  <p className="text-xs">
-                    Voided {formatInstant(p.voided.at, timezone)}
-                    {p.voided.by ? ` by ${p.voided.by.name}` : ''}: {p.voided.reason}
+          {booking.payments.map((p) => {
+            const online = onlinePaymentStatus(p);
+            return (
+              <li key={p.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
+                <div className={p.voided ? 'min-w-0 text-muted-foreground' : 'min-w-0'}>
+                  <p className="font-medium">
+                    <span className={p.voided ? 'line-through' : ''}>
+                      {p.kind === 'REFUND' ? 'Refund' : 'Payment'}{' '}
+                      {formatMoney(p.amount, p.currency)}
+                    </span>{' '}
+                    ·{' '}
+                    {online
+                      ? p.method
+                        ? `${paymentMethodLabel(p.method)} via PayMongo`
+                        : 'PayMongo'
+                      : paymentMethodLabel(p.method)}
+                    {p.reference ? ` · ${p.reference}` : ''}
                   </p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatInstant(p.receivedAt ?? p.createdAt, timezone)}
+                    {p.recordedBy ? ` · ${p.recordedBy.name}` : ''}
+                  </p>
+                  {p.note && <p className="text-xs break-words whitespace-pre-line">{p.note}</p>}
+                  {p.voided && (
+                    <p className="text-xs">
+                      Voided {formatInstant(p.voided.at, timezone)}
+                      {p.voided.by ? ` by ${p.voided.by.name}` : ''}: {p.voided.reason}
+                    </p>
+                  )}
+                </div>
+                {online ? (
+                  <Badge variant={online.tone} data-testid="online-payment-status">
+                    {online.label}
+                  </Badge>
+                ) : p.voided ? (
+                  <Badge variant="secondary">Voided</Badge>
+                ) : (
+                  canAdjust &&
+                  p.provider === 'MANUAL' && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setMessage(null);
+                        setVoiding(p);
+                      }}
+                      aria-label={`Void ${p.kind === 'REFUND' ? 'refund' : 'payment'} of ${formatMoney(p.amount, p.currency)}`}
+                    >
+                      Void
+                    </Button>
+                  )
                 )}
-              </div>
-              {p.voided ? (
-                <Badge variant="secondary">Voided</Badge>
-              ) : (
-                canAdjust &&
-                p.provider === 'MANUAL' && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setMessage(null);
-                      setVoiding(p);
-                    }}
-                    aria-label={`Void ${p.kind === 'REFUND' ? 'refund' : 'payment'} of ${formatMoney(p.amount, p.currency)}`}
-                  >
-                    Void
-                  </Button>
-                )
-              )}
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
 

@@ -235,7 +235,7 @@ describe('booking with a deposit', () => {
     });
     expect(checkout.request.name).toMatch(/^Deposit: Tour /);
     const back = `${WEB_ORIGIN}/b/${paid.slug}/bookings/${booking.reference}?t=${token}`;
-    expect(checkout.request.successUrl).toBe(back);
+    expect(checkout.request.successUrl).toBe(`${back}&checkout=done`);
     expect(checkout.request.cancelUrl).toBe(back);
     expect(JSON.stringify(checkout.request)).not.toMatch(/Juan|0917|juan@/);
 

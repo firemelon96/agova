@@ -1,0 +1,293 @@
+'use client';
+
+import {
+  connectGatewayRequestSchema,
+  gatewayResponseSchema,
+  type ConnectGatewayRequest,
+  type ConnectedGateway,
+} from '@agova/validation';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useRouter } from 'next/navigation';
+import { useState, useSyncExternalStore } from 'react';
+import { useForm } from 'react-hook-form';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { FormField } from '@/components/form-field';
+import { Notice } from '@/components/notice';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { API_NETWORK_ERROR, apiError, apiRequest } from '@/lib/api-client';
+import { formatInstant } from '@/lib/bookings';
+
+interface PaymentsSettingsProps {
+  organizationId: string;
+  timezone: string;
+  gateway: ConnectedGateway | null;
+}
+
+type Problem = { kind: 'error' | 'reauth'; message: string };
+
+/** Nothing to subscribe to: true in the browser, false while rendering on the server. */
+const noSubscription = () => () => undefined;
+
+const UNREACHABLE =
+  'PayMongo could not be reached. Nothing was changed; please try again in a few minutes.';
+
+/** The failure of a gateway call, in words; 503 means PayMongo itself did not answer. */
+async function problemOf(res: Response): Promise<Problem> {
+  if (res.status === 503) return { kind: 'error', message: UNREACHABLE };
+  const { code, message } = await apiError(res);
+  return { kind: code === 'REAUTH_REQUIRED' ? 'reauth' : 'error', message };
+}
+
+/**
+ * The owner's PayMongo account (ADR-0005 part 7). Keys go to the API once and never come back:
+ * the page shows the public key and the secret key's last 4 characters. The API checks the keys
+ * with PayMongo, asks for a recent sign-in and registers the webhook.
+ */
+export function PaymentsSettings({
+  organizationId,
+  timezone,
+  gateway: loaded,
+}: PaymentsSettingsProps) {
+  const router = useRouter();
+  // Hidden at once on disconnect, before the refreshed page arrives.
+  const [removed, setRemoved] = useState(false);
+  const gateway = removed ? null : loaded;
+  const [editing, setEditing] = useState(gateway === null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(false);
+  // Until React runs, a submit would post the keys to the page itself: keep the button off.
+  const ready = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+  const path =
+    `/api/v1/organizations/${encodeURIComponent(organizationId)}/payment-gateway` as const;
+
+  const form = useForm<ConnectGatewayRequest>({
+    resolver: zodResolver(connectGatewayRequestSchema),
+    defaultValues: { publicKey: '', secretKey: '' },
+  });
+
+  async function connect(values: ConnectGatewayRequest) {
+    setProblem(null);
+    setMessage(null);
+    try {
+      const res = await apiRequest(path, 'PUT', values);
+      if (!res.ok) {
+        setProblem(await problemOf(res));
+        return;
+      }
+      const parsed = gatewayResponseSchema.safeParse(await res.json());
+      form.reset({ publicKey: '', secretKey: '' });
+      setRemoved(false);
+      setEditing(false);
+      setMessage(
+        parsed.success && parsed.data.gateway?.mode === 'TEST'
+          ? 'PayMongo connected in test mode: no real money moves. Connect live keys when you are ready.'
+          : 'PayMongo connected. Guests can now pay deposits online.',
+      );
+      router.refresh();
+    } catch {
+      setProblem({ kind: 'error', message: API_NETWORK_ERROR });
+    }
+  }
+
+  async function disconnect() {
+    setPending(true);
+    setProblem(null);
+    try {
+      const res = await apiRequest(path, 'DELETE');
+      if (!res.ok) {
+        setProblem(await problemOf(res));
+        return;
+      }
+      setConfirming(false);
+      setRemoved(true);
+      setEditing(true);
+      setMessage('PayMongo disconnected. Services with a deposit can no longer be booked online.');
+      router.refresh();
+    } catch {
+      setProblem({ kind: 'error', message: API_NETWORK_ERROR });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function signInAgain() {
+    setPending(true);
+    try {
+      const res = await fetch('/api/auth/sign-out', { method: 'POST' });
+      if (!res.ok) {
+        setProblem({ kind: 'reauth', message: 'Sign-out failed. Please try again.' });
+        return;
+      }
+      router.push('/sign-in?reauth=1');
+      router.refresh();
+    } catch {
+      setProblem({ kind: 'reauth', message: API_NETWORK_ERROR });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const submitting = form.formState.isSubmitting;
+  const problemNotice = problem && (
+    <Notice tone="error">
+      <span className="grid gap-2">
+        <span>{problem.message}</span>
+        {problem.kind === 'reauth' && (
+          <span>
+            <Button type="button" size="sm" disabled={pending} onClick={() => void signInAgain()}>
+              Sign out and sign in again
+            </Button>
+          </span>
+        )}
+      </span>
+    </Notice>
+  );
+
+  return (
+    <div className="grid gap-6">
+      {message && <Notice tone="success">{message}</Notice>}
+
+      {gateway && (
+        <section
+          aria-labelledby="account-heading"
+          className="grid gap-3 rounded-lg border p-4"
+          data-testid="gateway-connected"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="account-heading" className="font-semibold">
+              PayMongo account
+            </h2>
+            <Badge variant={gateway.mode === 'LIVE' ? 'success' : 'warning'}>
+              {gateway.mode === 'LIVE' ? 'Live' : 'Test mode'}
+            </Badge>
+          </div>
+          {gateway.mode === 'TEST' && (
+            <p className="text-sm text-warning-text">
+              Test mode: guests can go through checkout, but no real money is taken. Do not share
+              your booking page with real guests until you connect live keys.
+            </p>
+          )}
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-muted-foreground">Public key</dt>
+              <dd className="font-mono break-all">{gateway.publicKey}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Secret key</dt>
+              <dd className="font-mono">•••• {gateway.secretKeyLast4}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Connected</dt>
+              <dd>
+                {formatInstant(gateway.connectedAt, timezone)}
+                {gateway.connectedBy ? ` by ${gateway.connectedBy.name}` : ''}
+              </dd>
+            </div>
+          </dl>
+          {!editing && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => (setMessage(null), setProblem(null), setEditing(true))}
+              >
+                Replace keys
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => (setMessage(null), setProblem(null), setConfirming(true))}
+              >
+                Disconnect
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {editing && (
+        <section aria-labelledby="connect-heading" className="grid gap-4 rounded-lg border p-4">
+          <div className="grid gap-1">
+            <h2 id="connect-heading" className="font-semibold">
+              {gateway ? 'Replace your PayMongo keys' : 'Connect your PayMongo account'}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Guests pay deposits into your own PayMongo account. In your PayMongo dashboard, open
+              Developers, then API keys, and copy both keys. Start with test keys (pk_test_ and
+              sk_test_) to try a booking without real money.
+            </p>
+          </div>
+          <form
+            method="post"
+            noValidate
+            onSubmit={(e) => void form.handleSubmit(connect)(e)}
+            aria-busy={submitting}
+            aria-label="PayMongo keys"
+            className="grid gap-4"
+          >
+            <FormField
+              control={form.control}
+              name="publicKey"
+              label="Public key"
+              autoComplete="off"
+              spellCheck={false}
+              required
+            />
+            <FormField
+              control={form.control}
+              name="secretKey"
+              label="Secret key"
+              type="password"
+              autoComplete="new-password"
+              data-1p-ignore
+              data-lpignore="true"
+              spellCheck={false}
+              required
+              hint="Stored encrypted and never shown again. Only you, the owner, can change it."
+            />
+            {!confirming && problemNotice}
+            <div className="flex flex-wrap justify-end gap-2">
+              {gateway && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={submitting}
+                  onClick={() => {
+                    form.reset({ publicKey: '', secretKey: '' });
+                    setProblem(null);
+                    setEditing(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+              )}
+              <Button type="submit" disabled={submitting || !ready}>
+                {submitting ? 'Checking with PayMongo…' : 'Connect PayMongo'}
+              </Button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {!editing && !confirming && problemNotice}
+
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Disconnect PayMongo?"
+        description="Your keys are deleted from AGOVA and PayMongo stops notifying it. Services with a deposit can no longer be booked online until you connect again. Bookings already paid stay paid."
+        confirmLabel="Disconnect"
+        pending={pending}
+        onConfirm={() => void disconnect()}
+        error={confirming ? problem?.message : undefined}
+      />
+    </div>
+  );
+}

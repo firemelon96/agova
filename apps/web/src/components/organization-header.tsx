@@ -7,7 +7,7 @@ interface OrganizationHeaderProps {
   organization: { id: string; name: string };
   organizations: OrganizationSummary[];
   permissions: OrganizationAction[];
-  current: 'overview' | 'bookings' | 'departures' | 'services' | 'members';
+  current: 'overview' | 'bookings' | 'departures' | 'services' | 'members' | 'payments';
 }
 
 /**
@@ -36,6 +36,12 @@ export function OrganizationHeader({
       label: 'Members',
       href: `${base}/members`,
       show: permissions.includes('members:view'),
+    },
+    {
+      key: 'payments',
+      label: 'Payments',
+      href: `${base}/payments`,
+      show: permissions.includes('gateway:manage'),
     },
   ].filter((s) => s.show);
 

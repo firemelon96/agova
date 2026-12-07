@@ -4,11 +4,13 @@ import Link from 'next/link';
 import { Notice } from '@/components/notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { bookingStatusLabel, partyLabel } from '@/lib/bookings';
+import { bookingStatusLabel, formatInstant, partyLabel } from '@/lib/bookings';
 import { formatLocalDate } from '@/lib/departures';
+import { depositState } from '@/lib/payments';
 import { getGuestBooking } from '@/lib/public';
 import { formatMoney } from '@/lib/services';
 import { isSlugShape, loadCatalog, publicContext } from '../../data';
+import { RefreshWhileConfirming } from './refresh-while-confirming';
 
 // The link carries the booking's token: never send it as a referrer, never index the page.
 // next.config.ts also sends Referrer-Policy: no-referrer for these pages.
@@ -23,12 +25,18 @@ interface Props {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-/** The guest's booking, from the link they got when booking (ADR-0004 slice 2). View only. */
+/**
+ * The guest's booking, from the link they got when booking (ADR-0004 slice 2). View only. With a
+ * deposit (ADR-0005) it shows the hold and PayMongo's page while it lasts, "confirming" while
+ * PayMongo's confirmation is on its way (it is also where PayMongo sends the guest back), and
+ * what became of the deposit.
+ */
 export default async function GuestBookingPage({ params, searchParams }: Props) {
   const { slug, reference } = await params;
   const catalog = await loadCatalog(slug);
   if (catalog.state !== 'ok') return null;
-  const t = (await searchParams)['t'];
+  const query = await searchParams;
+  const t = query['t'];
   const token = typeof t === 'string' ? t : null;
   // Only a well-formed reference reaches the API, so the path cannot be steered elsewhere.
   const ref = bookingReferenceSchema.safeParse(reference);
@@ -56,14 +64,24 @@ export default async function GuestBookingPage({ params, searchParams }: Props) 
   }
 
   const { booking } = result;
+  const timezone = catalog.organization.timezone;
   const cancelled = booking.status === 'CANCELLED' || booking.status === 'EXPIRED';
+  const deposit = depositState(booking, query['checkout'] === 'done');
+  const heading =
+    booking.status === 'EXPIRED'
+      ? 'Booking expired'
+      : booking.status === 'CANCELLED'
+        ? 'Booking cancelled'
+        : booking.status === 'PENDING'
+          ? 'Your booking is not confirmed yet'
+          : 'Your booking';
   return (
     <div className="grid gap-6">
       <section aria-labelledby="booking-heading" className="grid gap-4 rounded-lg border p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="grid gap-1">
             <h2 id="booking-heading" className="text-xl font-semibold tracking-tight">
-              {cancelled ? 'Booking cancelled' : 'Your booking'}
+              {heading}
             </h2>
             <p className="text-sm text-muted-foreground">
               Reference{' '}
@@ -78,7 +96,13 @@ export default async function GuestBookingPage({ params, searchParams }: Props) 
           <Badge
             data-testid="booking-status"
             variant={
-              cancelled ? 'danger' : booking.status === 'CONFIRMED' ? 'success' : 'secondary'
+              cancelled
+                ? 'danger'
+                : booking.status === 'CONFIRMED'
+                  ? 'success'
+                  : booking.status === 'PENDING'
+                    ? 'warning'
+                    : 'secondary'
             }
           >
             {bookingStatusLabel(booking.status)}
@@ -112,6 +136,70 @@ export default async function GuestBookingPage({ params, searchParams }: Props) 
         </dl>
       </section>
 
+      {deposit.kind === 'to-pay' && (
+        <section
+          aria-labelledby="deposit-heading"
+          className="grid gap-3 rounded-lg border border-warning/40 bg-warning-subtle p-4"
+          data-testid="deposit-to-pay"
+        >
+          <h3 id="deposit-heading" className="font-semibold">
+            Pay your deposit of {formatMoney(deposit.amount, booking.currency)}
+          </h3>
+          <p className="text-sm">
+            Your seats are held
+            {deposit.holdExpiresAt
+              ? ` until ${formatInstant(deposit.holdExpiresAt, timezone)}`
+              : ' for a short while'}
+            . Pay on PayMongo&apos;s secure page to confirm your booking; if the deposit is not paid
+            by then, the seats are released.
+          </p>
+          <div>
+            <Button asChild>
+              <a href={deposit.payUrl} rel="noreferrer">
+                Pay deposit
+              </a>
+            </Button>
+          </div>
+        </section>
+      )}
+      {deposit.kind === 'confirming' && (
+        <>
+          <RefreshWhileConfirming />
+          <Notice tone="info">
+            <span data-testid="deposit-confirming">
+              Waiting for PayMongo to confirm your deposit of{' '}
+              {formatMoney(deposit.amount, booking.currency)}. This page updates by itself; it
+              usually takes less than a minute. If you did not pay, the seats are released when the
+              hold ends.
+            </span>
+          </Notice>
+          {deposit.payUrl && (
+            <p className="text-sm">
+              Did not finish paying?{' '}
+              <a href={deposit.payUrl} rel="noreferrer" className="font-medium underline">
+                Pay the deposit
+              </a>
+            </p>
+          )}
+        </>
+      )}
+      {deposit.kind === 'expired' && (
+        <Notice tone="info">
+          <span data-testid="deposit-expired">
+            The deposit was not paid in time, so the seats were released. You can book again if
+            seats are left.
+          </span>
+        </Notice>
+      )}
+      {deposit.kind === 'refund-due' && (
+        <Notice tone="info">
+          <span data-testid="deposit-refund">
+            Your deposit of {formatMoney(deposit.amount, booking.currency)} was received, but this
+            booking is no longer active. Contact {booking.businessName} about getting it back.
+          </span>
+        </Notice>
+      )}
+
       <section aria-labelledby="price-heading" className="grid gap-2 rounded-lg border p-4">
         <h3 id="price-heading" className="font-semibold">
           Price
@@ -137,11 +225,28 @@ export default async function GuestBookingPage({ params, searchParams }: Props) 
             {formatMoney(booking.price.totalAmount, booking.currency)}
           </span>
         </p>
+        {deposit.kind === 'paid' && (
+          <p className="flex justify-between gap-3 text-sm" data-testid="deposit-paid">
+            <span>Deposit paid online</span>
+            <span className="tabular-nums">{formatMoney(deposit.amount, booking.currency)}</span>
+          </p>
+        )}
+        {(deposit.kind === 'to-pay' || deposit.kind === 'confirming') && (
+          <p className="flex justify-between gap-3 text-sm">
+            <span>Deposit, paid online</span>
+            <span className="tabular-nums">{formatMoney(deposit.amount, booking.currency)}</span>
+          </p>
+        )}
         {!cancelled && (
           <p className="flex justify-between gap-3 text-sm" data-testid="to-pay">
             <span>To pay on the day</span>
             <span className="tabular-nums">
-              {formatMoney(booking.toPayAmount, booking.currency)}
+              {formatMoney(
+                deposit.kind === 'to-pay' || deposit.kind === 'confirming'
+                  ? Math.max(0, booking.toPayAmount - deposit.amount)
+                  : booking.toPayAmount,
+                booking.currency,
+              )}
             </span>
           </p>
         )}

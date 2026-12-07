@@ -118,7 +118,9 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
                   ? 'danger'
                   : b.status === 'CONFIRMED'
                     ? 'success'
-                    : 'secondary'
+                    : b.status === 'PENDING'
+                      ? 'warning'
+                      : 'secondary'
               }
             >
               {bookingStatusLabel(b.status)}
@@ -128,6 +130,15 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
             </Badge>
           </div>
         </div>
+        {b.status === 'PENDING' && b.depositAmount !== null && (
+          <p className="text-sm text-warning-text" data-testid="hold">
+            Waiting for the guest&apos;s online deposit of{' '}
+            {formatMoney(b.depositAmount, b.currency)}.
+            {b.holdExpiresAt
+              ? ` The seats are held until ${formatInstant(b.holdExpiresAt, timezone)}, then released if it is not paid.`
+              : ''}
+          </p>
+        )}
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted-foreground">Departure</dt>

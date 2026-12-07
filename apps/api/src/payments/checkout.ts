@@ -96,7 +96,8 @@ export async function guestCheckout(
               255,
             ),
           referenceNumber: draft.reference,
-          successUrl: back,
+          // `checkout=done` only changes the words on the page ("confirming" rather than "pay").
+          successUrl: `${back}&checkout=done`,
           cancelUrl: back,
           metadata: {
             organizationId: organization.id,

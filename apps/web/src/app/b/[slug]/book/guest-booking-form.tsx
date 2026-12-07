@@ -1,7 +1,8 @@
 'use client';
 
-import { priceBooking } from '@agova/booking';
+import { depositFor, priceBooking } from '@agova/booking';
 import {
+  BOOKING_HOLD_MINUTES,
   emptyGuestBookingForm,
   guestBookingFormSchema,
   guestBookingResponseSchema,
@@ -26,6 +27,7 @@ import {
   apiRequest,
 } from '@/lib/api-client';
 import { bookingLinkPath } from '@/lib/booking-link';
+import { safePayUrl } from '@/lib/payments';
 import { formatMoney } from '@/lib/services';
 
 interface GuestBookingFormProps {
@@ -41,7 +43,8 @@ function count(value: string | undefined): number {
 
 /**
  * The guest's booking form (ADR-0004 slice 2). The total is worked out as the guest types, with
- * the API's own rules (packages/booking); the API's price is the one saved. Paid on the day.
+ * the API's own rules (packages/booking); the API's price is the one saved. Paid on the day, or
+ * for a service with a deposit (ADR-0005), the deposit on PayMongo's page and the rest on the day.
  */
 export function GuestBookingForm({ slug, currency, service, departure }: GuestBookingFormProps) {
   const router = useRouter();
@@ -61,6 +64,7 @@ export function GuestBookingForm({ slug, currency, service, departure }: GuestBo
     isPrivate: false,
   };
   const quote = priceBooking(service, party);
+  const deposit = quote.ok ? depositFor(quote.price.priceAmount, service.depositPercent) : null;
   const people = party.adults + party.children + party.infants;
   const seatsWarning =
     people > departure.seatsLeft
@@ -84,7 +88,17 @@ export function GuestBookingForm({ slug, currency, service, departure }: GuestBo
         setError(API_GENERIC_ERROR);
         return;
       }
-      router.push(bookingLinkPath(slug, parsed.data.booking.reference, parsed.data.token));
+      const link = bookingLinkPath(slug, parsed.data.booking.reference, parsed.data.token);
+      const payUrl = safePayUrl(parsed.data.booking.deposit?.payUrl);
+      if (payUrl) {
+        // PayMongo's hosted page: the seats are held while the guest pays there. The form's
+        // history entry becomes the booking link first, so "back" from PayMongo shows the
+        // booking (reference, hold, Pay deposit) rather than a new form that would book again.
+        window.history.replaceState(null, '', link);
+        window.location.assign(payUrl);
+        return;
+      }
+      router.push(link);
     } catch {
       setError(API_NETWORK_ERROR);
     }
@@ -181,9 +195,29 @@ export function GuestBookingForm({ slug, currency, service, departure }: GuestBo
                 {formatMoney(quote.price.totalAmount, currency)}
               </span>
             </p>
-            <p className="text-xs text-muted-foreground">
-              Nothing to pay now: you pay the business on the day.
-            </p>
+            {deposit === null ? (
+              <p className="text-xs text-muted-foreground">
+                Nothing to pay now: you pay the business on the day.
+              </p>
+            ) : (
+              <>
+                <p className="flex justify-between gap-3 text-sm" data-testid="deposit-now">
+                  <span>Deposit to pay now</span>
+                  <span className="tabular-nums">{formatMoney(deposit, currency)}</span>
+                </p>
+                <p className="flex justify-between gap-3 text-sm">
+                  <span>To pay on the day</span>
+                  <span className="tabular-nums">
+                    {formatMoney(quote.price.totalAmount - deposit, currency)}
+                  </span>
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Next you pay the deposit on PayMongo&apos;s secure page (card, GCash, Maya or QR
+                  Ph). Your seats are held for {BOOKING_HOLD_MINUTES} minutes while you pay; the
+                  booking is confirmed once PayMongo tells us the deposit is paid.
+                </p>
+              </>
+            )}
           </>
         )}
         {seatsWarning && <p className="text-sm text-warning-text">{seatsWarning}</p>}
@@ -192,7 +226,7 @@ export function GuestBookingForm({ slug, currency, service, departure }: GuestBo
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex justify-end">
         <Button type="submit" disabled={pending}>
-          {pending ? 'Please wait…' : 'Book now'}
+          {pending ? 'Please wait…' : deposit !== null ? 'Book and pay deposit' : 'Book now'}
         </Button>
       </div>
     </form>

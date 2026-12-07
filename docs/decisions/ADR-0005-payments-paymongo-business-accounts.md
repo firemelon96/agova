@@ -284,7 +284,32 @@ Data (migration `20261207150000_paymongo_gateway`):
         sweep holds may time out and is retried by PayMongo.
       - **Checked** in the built server with a PayMongo stand-in: a hold whose end passed was
         released within a minute, its checkout closed first.
-- [ ] Part 7: web pages (guest checkout, booking link states, Payments settings, staff views).
+- [x] Part 7 (2026-12-07): web pages.
+      - **Guest form:** for a service with a deposit, the deposit now and the rest on the day
+        (`depositFor`, the API's rule), "Book and pay deposit", then PayMongo's hosted page. The
+        form's history entry becomes the booking link first, so "back" from PayMongo shows the
+        booking instead of a new form that would hold more seats.
+      - **Booking link:** the hold and a Pay deposit button while it lasts; "confirming" (the
+        page refreshes itself every 10 seconds for 3 minutes, and at once when the tab is seen
+        again) while PayMongo's webhook is on its way; then the deposit paid and the rest on the
+        day. Expired and "contact the business about your deposit" (paid but no longer active)
+        too. PayMongo returns the guest with `checkout=done`, which only changes the words
+        ("confirming" rather than "pay"); only the webhook marks a deposit paid. Only an https
+        page is ever opened as the place to pay.
+      - **Payments (owner only, `gateway:manage`):** connect, replace and disconnect PayMongo; test
+        mode is marked and explained; the secret key is a password field kept out of password
+        managers and never shown again (last 4 only); a sign-in-again path when the API asks
+        for a recent sign-in.
+      - **Staff:** a pending booking says it waits for its deposit and until when; online
+        attempts show "Paid online" (method via PayMongo), "Waiting for payment", "Not paid in
+        time" or "Not paid: booking cancelled"; money owed back shows as "Refund due".
+      - **Checked** in headless Chrome, desktop and mobile, with a PayMongo stand-in (PayMongo's
+        page answered inside Chrome): 28 checks, no CSP violations.
+      - **Security review (2026-12-07), fixed:** back from PayMongo could book again; the guest
+        saw no reference before paying; refresh load and hidden tabs; a guest back without
+        paying lost the pay link; the secret key and password managers or an early submit.
+        Recorded: PayMongo keeps the booking link (with its token) as the return address; the
+        business sees the booking anyway.
 - [ ] Part 8: docs (ADR-0004 slice 3, ADR-0009 checklist, PROGRESS).
 - [ ] Before going live: confirm PayMongo's platform terms, and give webhooks a public HTTPS
       address (PD-007).
