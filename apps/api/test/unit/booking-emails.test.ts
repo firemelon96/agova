@@ -12,6 +12,7 @@ import { bookingLinkKey, bookingToken } from '../../src/public/bookings';
 import {
   notifyBookingConfirmed,
   notifyGuestConfirmation,
+  GUEST_CONFIRMATIONS_PER_DAY,
   inboxKey,
   notifyNewOnlineBooking,
   type BookingNotifier,
@@ -73,11 +74,12 @@ const url = 'https://app.example.test/o/org-1/bookings/booking-1';
 const linkKey = bookingLinkKey('unit-test-link-secret-unit-test-link-secret');
 
 /** The guest-email parts of a notifier, with generous limits unless given. */
-function guestLimits(perOrganization = 30, perAddress = 3) {
+function guestLimits(perOrganization = 30, perAddress = 3, perDay = 50) {
   return {
     linkKey,
     guestLimiter: new FixedWindowLimiter({ max: perOrganization, windowMs: 3_600_000 }),
     guestAddressLimiter: new FixedWindowLimiter({ max: perAddress, windowMs: 3_600_000 }),
+    guestDailyLimiter: new FixedWindowLimiter({ max: perDay, windowMs: 24 * 3_600_000 }),
   };
 }
 
@@ -477,5 +479,60 @@ describe('inboxKey', () => {
       await notifyGuestConfirmation(n, org, to(`spam+${i}@gmail.com`), log);
     await notifyGuestConfirmation(n, org, to('real-guest@example.test'), log);
     expect(sender.sent.map((m) => m.to)).toEqual(['spam+0@gmail.com', 'real-guest@example.test']);
+  });
+});
+
+describe('the daily cap on guest emails (owner decision, 2026-12-08)', () => {
+  it('is 50 a day across all organizations', () => {
+    expect(GUEST_CONFIRMATIONS_PER_DAY).toBe(50);
+  });
+
+  it('stops guest emails from every organization once reached, logged as an error', async () => {
+    const sender = createMemorySender();
+    const lines: string[] = [];
+    const log = pino({ level: 'info' }, { write: (l: string) => void lines.push(l) });
+    const n: BookingNotifier = {
+      db: {
+        organization: {
+          findUniqueOrThrow: () =>
+            Promise.resolve({ name: 'Tours', slug: 'tours', timezone: 'Asia/Manila' }),
+        },
+      } as unknown as PrismaClient,
+      sender,
+      webOrigin: 'https://app.example.test',
+      limiter: new FixedWindowLimiter({ max: 30, windowMs: 3_600_000 }),
+      ...guestLimits(30, 3, 2),
+    };
+    const to = (email: string) => booking({ guest: { ...booking().guest, email } });
+    await notifyGuestConfirmation(n, { id: 'org-1' }, to('a@example.test'), log);
+    await notifyGuestConfirmation(n, { id: 'org-2' }, to('b@example.test'), log);
+    await notifyGuestConfirmation(n, { id: 'org-3' }, to('c@example.test'), log);
+    expect(sender.sent.map((m) => m.to)).toEqual(['a@example.test', 'b@example.test']);
+    expect(lines.join('')).toMatch(/"level":50[^\n]*"reason":"daily limit"/);
+  });
+
+  it('the business email is not limited by it', async () => {
+    const sender = createMemorySender();
+    const log = pino({ level: 'silent' });
+    const n: BookingNotifier = {
+      db: {
+        organization: {
+          findUniqueOrThrow: () =>
+            Promise.resolve({ name: 'Tours', slug: 'tours', timezone: 'Asia/Manila' }),
+        },
+        membership: {
+          findMany: () => Promise.resolve([{ user: { email: 'owner@example.test' } }]),
+        },
+      } as unknown as PrismaClient,
+      sender,
+      webOrigin: 'https://app.example.test',
+      limiter: new FixedWindowLimiter({ max: 30, windowMs: 3_600_000 }),
+      ...guestLimits(30, 3, 1),
+    };
+    // The day's one guest email is used by another organization's guest.
+    await notifyGuestConfirmation(n, { id: 'org-2' }, booking(), log);
+    sender.clear();
+    await notifyBookingConfirmed(n, { id: 'org-1', name: 'A' }, booking(), log);
+    expect(sender.sent.map((m) => m.to)).toEqual(['owner@example.test']);
   });
 });

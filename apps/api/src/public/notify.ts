@@ -16,6 +16,12 @@ export const BOOKING_NOTICES_PER_ORGANIZATION_PER_HOUR = 30;
  */
 export const GUEST_CONFIRMATIONS_PER_ORGANIZATION_PER_HOUR = 30;
 export const GUEST_CONFIRMATIONS_PER_ADDRESS_PER_HOUR = 3;
+/**
+ * Guest confirmation emails per day across all organizations (owner decision, 2026-12-08): well
+ * below the email provider's daily quota, which sign-in and password-reset emails share.
+ */
+export const GUEST_CONFIRMATIONS_PER_DAY = 50;
+const ALL = 'all';
 
 export interface BookingNotifier {
   db: PrismaClient;
@@ -32,11 +38,16 @@ export interface BookingNotifier {
   /** Guest confirmations per organization, and per address (lowercased). */
   guestLimiter: FixedWindowLimiter;
   guestAddressLimiter: FixedWindowLimiter;
+  /** Guest confirmations across all organizations, per day. */
+  guestDailyLimiter: FixedWindowLimiter;
 }
 
 /** One notifier per app: the public page, the payment webhook and the hold sweep share its limits. */
 export function createBookingNotifier(
-  deps: Omit<BookingNotifier, 'limiter' | 'guestLimiter' | 'guestAddressLimiter'>,
+  deps: Omit<
+    BookingNotifier,
+    'limiter' | 'guestLimiter' | 'guestAddressLimiter' | 'guestDailyLimiter'
+  >,
 ): BookingNotifier {
   const hourly = (max: number) => new FixedWindowLimiter({ max, windowMs: 3_600_000 });
   return {
@@ -44,6 +55,10 @@ export function createBookingNotifier(
     limiter: hourly(BOOKING_NOTICES_PER_ORGANIZATION_PER_HOUR),
     guestLimiter: hourly(GUEST_CONFIRMATIONS_PER_ORGANIZATION_PER_HOUR),
     guestAddressLimiter: hourly(GUEST_CONFIRMATIONS_PER_ADDRESS_PER_HOUR),
+    guestDailyLimiter: new FixedWindowLimiter({
+      max: GUEST_CONFIRMATIONS_PER_DAY,
+      windowMs: 24 * 3_600_000,
+    }),
   };
 }
 
@@ -138,7 +153,15 @@ export async function notifyNewOnlineBooking(
  * the error kind only, never the address) and never undoes the booking. Never throws.
  */
 export async function notifyGuestConfirmation(
-  { db, sender, webOrigin, linkKey, guestLimiter, guestAddressLimiter }: BookingNotifier,
+  {
+    db,
+    sender,
+    webOrigin,
+    linkKey,
+    guestLimiter,
+    guestAddressLimiter,
+    guestDailyLimiter,
+  }: BookingNotifier,
   organization: { id: string },
   booking: BookingDetail,
   log: Logger,
@@ -172,8 +195,17 @@ export async function notifyGuestConfirmation(
       );
       return;
     }
+    if (guestDailyLimiter.blockedFor(ALL) !== null) {
+      // An error, not a warning: real guests are missing their email until the day's window ends.
+      log.error(
+        { ...context, event: 'booking.guest_not_emailed', reason: 'daily limit' },
+        'Daily limit of guest confirmation emails reached; not sent',
+      );
+      return;
+    }
     guestAddressLimiter.hit(inbox);
     guestLimiter.hit(organization.id);
+    guestDailyLimiter.hit(ALL);
     const token = bookingToken(linkKey, organization.id, booking.id);
     const url = new URL(
       `/b/${details.slug}/bookings/${encodeURIComponent(booking.reference)}?t=${encodeURIComponent(token)}`,

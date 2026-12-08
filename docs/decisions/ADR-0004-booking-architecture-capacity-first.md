@@ -333,9 +333,11 @@ Order of work:
       it if you did not book. At most 30 per organization and 3 per inbox an hour (case, `+tags`
       and Gmail dots count as one inbox; a refusal for one inbox does not use the
       organization's allowance; in memory, reset on restart, like the other limits); past that
-      it is skipped and logged. Security review (2026-12-08), accepted for the pilot: no cap
-      across all organizations yet (owner decision pending), so one address can still get 30 an
-      hour from each business, each needing a real confirmed booking; organization and service
+      it is skipped and logged. At most 50 a day across all organizations (owner decision,
+      2026-12-08), well below the email provider's daily quota that sign-in and reset emails
+      share; reaching it is logged as an error. Security review (2026-12-08), accepted for the
+      pilot: within that cap, one address can get 3 an hour from each business, each needing a
+      real confirmed booking; organization and service
       names are not checked for links (only the operator creates organizations); the link
       cannot be revoked for one booking and does not expire. Best effort after the confirmation, like the business's email: never undoes it,
       logged without the address. Same layout as every email (ADR-0010).
