@@ -132,7 +132,10 @@ inside its box instead of widening the page.
 shadcn/ui components are copied into `apps/web/src/components/ui` and are ours to edit. Add
 more with `pnpm dlx shadcn@<version> add <name>` from `apps/web`, then check the result:
 imports must use `@/lib/utils` (the CLI once pointed them at an unrelated npm package),
-lint must pass, and new text colours must meet AA in both themes.
+lint must pass, and new text colours must meet AA in both themes. The registry now lists a `cn`
+npm package as a dependency and the CLI adds it to `package.json`: revert that, our `cn` is
+local. The CLI also stops at its "overwrite?" prompt for files we already have; to take only
+new files, print them with `pnpm dlx shadcn@<version> view <name>` and copy them in.
 
 | Component     | Conventions                                                                                                   |
 | ------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -144,6 +147,22 @@ lint must pass, and new text colours must meet AA in both themes.
 | Table         | Wrap in a card with `py-0` and an `overflow-x-auto` box; status in badges; row hover is built in.             |
 | Dialog, menus | Surfaces use `popover`; the destructive menu item uses `destructive-text`.                                    |
 | Icons         | Lucide only, 16px (`size-4`), `aria-hidden` when next to text; icon-only buttons need `aria-label`.           |
+
+### App shell (2026-12-08)
+
+The signed-in app (`/account` and `/o/<id>/...`) uses shadcn's sidebar in the sidebar-07 layout:
+[`AppShell`](../apps/web/src/components/app-shell/app-shell.tsx), set by the `account` and
+`o/[organizationId]` layouts. The sidebar has the organization switcher (always a menu: the user's organizations, then
+"Add organization", disabled while only AGOVA creates them), the organization's sections (shown by role, from
+[`organization-sections.ts`](../apps/web/src/lib/organization-sections.ts); the API still
+refuses what a role cannot do), and the user menu (Account, System status, Sign out). On `/account` it shows the
+organization last opened (ADR-0012). After sign-in, `/start` opens the user's organization or
+lets them choose one. It
+collapses to icons on desktop (remembered in shadcn's `sidebar_state` cookie) and opens as a
+sheet on phones, closing when a link is followed. A slim top bar has the menu button and a
+breadcrumb (organization / section). Pages keep their own `<main>` and their page title. Public
+booking pages, sign-in pages and the home page keep the site header and footer (`SiteChrome`).
+Sidebar colours are the card surface and the brand accents (`--sidebar-*` in `globals.css`).
 
 App-level pieces: [`AuthCard`](../apps/web/src/components/auth-card.tsx),
 [`SubmitButton`](../apps/web/src/components/submit-button.tsx),

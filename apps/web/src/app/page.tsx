@@ -16,8 +16,8 @@ export default function HomePage() {
         <Link href="/sign-in" className={buttonVariants({ size: 'lg' })}>
           Sign in
         </Link>
-        <Link href="/account" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-          Account
+        <Link href="/start" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+          Open AGOVA
         </Link>
       </div>
     </main>

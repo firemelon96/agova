@@ -1,0 +1,309 @@
+'use client';
+
+import type { OrganizationAction, OrganizationSummary } from '@agova/validation';
+import {
+  Building2,
+  CalendarCheck,
+  CalendarClock,
+  Check,
+  ChevronsUpDown,
+  CircleUser,
+  CreditCard,
+  Globe,
+  LayoutDashboard,
+  LogOut,
+  Map,
+  Plus,
+  Activity,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { Wordmark } from '@/components/wordmark';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+  useSidebar,
+} from '@/components/ui/sidebar';
+import {
+  activeSection,
+  initials,
+  organizationSections,
+  type OrganizationSectionKey,
+} from '@/lib/organization-sections';
+
+const SECTION_ICONS: Record<OrganizationSectionKey, LucideIcon> = {
+  overview: LayoutDashboard,
+  bookings: CalendarCheck,
+  departures: CalendarClock,
+  services: Map,
+  'public-page': Globe,
+  members: Users,
+  payments: CreditCard,
+};
+
+export interface AppSidebarProps {
+  user: { name: string; email: string };
+  organizations: OrganizationSummary[];
+  /** The organization shown (viewed, or last opened on /account); null when there is none. */
+  current: { organization: { id: string; name: string }; permissions: OrganizationAction[] } | null;
+}
+
+/**
+ * The signed-in app's sidebar (shadcn sidebar-07 layout): the organization switcher, the
+ * organization's sections, and the account menu. It collapses to icons on desktop and opens as a
+ * sheet on phones. Navigation only: every page and the API check membership again.
+ */
+export function AppSidebar({ user, organizations, current }: AppSidebarProps) {
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarHeader>
+        <OrganizationSwitcher
+          organizations={organizations}
+          current={current?.organization ?? null}
+        />
+      </SidebarHeader>
+      <SidebarContent>
+        {current && (
+          <OrganizationNav
+            organizationId={current.organization.id}
+            permissions={current.permissions}
+          />
+        )}
+      </SidebarContent>
+      <SidebarFooter>
+        <UserMenu user={user} />
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
+/** Closes the phone sheet after a link is followed, so the page is not hidden behind it. */
+function useCloseOnNavigate() {
+  const { isMobile, setOpenMobile } = useSidebar();
+  return () => {
+    if (isMobile) setOpenMobile(false);
+  };
+}
+
+function OrganizationSwitcher({
+  organizations,
+  current,
+}: {
+  organizations: OrganizationSummary[];
+  current: { id: string; name: string } | null;
+}) {
+  const close = useCloseOnNavigate();
+  const label =
+    current?.name ?? (organizations.length ? 'Choose an organization' : 'No organization');
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton
+              size="lg"
+              tooltip="Switch organization"
+              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+              data-testid="organization-switcher"
+            >
+              <div className="flex aspect-square size-8 items-center justify-center rounded-md bg-brand text-brand-foreground">
+                <Building2 className="size-4" aria-hidden="true" />
+              </div>
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-medium" data-testid="sidebar-organization">
+                  {label}
+                </span>
+                <span className="truncate text-xs text-muted-foreground">
+                  <Wordmark className="text-xs" />
+                </span>
+              </div>
+              <ChevronsUpDown className="ml-auto" aria-hidden="true" />
+              <span className="sr-only">Switch organization</span>
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            side="bottom"
+            className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
+          >
+            <DropdownMenuLabel>Your organizations</DropdownMenuLabel>
+            {organizations.map((organization) => {
+              const isCurrent = organization.id === current?.id;
+              return (
+                <DropdownMenuItem key={organization.id} asChild>
+                  <Link
+                    href={`/o/${organization.id}`}
+                    aria-current={isCurrent ? 'page' : undefined}
+                    onClick={close}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span className="truncate">{organization.name}</span>
+                    {isCurrent && <Check aria-hidden="true" className="size-4" />}
+                  </Link>
+                </DropdownMenuItem>
+              );
+            })}
+            {organizations.length === 0 && (
+              <p className="px-2 py-1.5 text-sm text-muted-foreground">None yet.</p>
+            )}
+            <DropdownMenuSeparator />
+            {/* Only AGOVA creates organizations for now (ADR-0012); shown so owners know where it
+                will be. */}
+            <DropdownMenuItem disabled className="items-start">
+              <Plus aria-hidden="true" className="mt-0.5" />
+              <span className="grid">
+                <span>Add organization</span>
+                <span className="text-xs text-muted-foreground">
+                  Coming later. AGOVA sets up new businesses for now.
+                </span>
+              </span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
+function OrganizationNav({
+  organizationId,
+  permissions,
+}: {
+  organizationId: string;
+  permissions: OrganizationAction[];
+}) {
+  const pathname = usePathname();
+  const close = useCloseOnNavigate();
+  const sections = organizationSections(organizationId, permissions);
+  const active = activeSection(pathname, sections);
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>Organization</SidebarGroupLabel>
+      <nav aria-label="Organization">
+        <SidebarMenu>
+          {sections.map((section) => {
+            const Icon = SECTION_ICONS[section.key];
+            const isActive = section.key === active;
+            return (
+              <SidebarMenuItem key={section.key}>
+                <SidebarMenuButton asChild isActive={isActive} tooltip={section.label}>
+                  <Link
+                    href={section.href}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={close}
+                  >
+                    <Icon aria-hidden="true" />
+                    <span>{section.label}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            );
+          })}
+        </SidebarMenu>
+      </nav>
+    </SidebarGroup>
+  );
+}
+
+function UserMenu({ user }: { user: { name: string; email: string } }) {
+  const router = useRouter();
+  const close = useCloseOnNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      // Same-origin request; the browser sends the session cookie and Origin header.
+      const res = await fetch('/api/auth/sign-out', { method: 'POST' });
+      if (res.ok) {
+        router.push('/sign-in');
+        router.refresh();
+        return;
+      }
+    } catch {
+      // Falls through: the account page has a sign-out button that reports errors.
+    }
+    setSigningOut(false);
+    router.push('/account');
+  }
+
+  const who = (
+    <>
+      <Avatar className="size-8 rounded-md">
+        <AvatarFallback className="rounded-md">{initials(user.name)}</AvatarFallback>
+      </Avatar>
+      <div className="grid flex-1 text-left text-sm leading-tight">
+        <span className="truncate font-medium">{user.name}</span>
+        <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+      </div>
+    </>
+  );
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton
+              size="lg"
+              tooltip="Account"
+              className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+              data-testid="user-menu"
+            >
+              {who}
+              <ChevronsUpDown className="ml-auto size-4" aria-hidden="true" />
+              <span className="sr-only">Account menu</span>
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            side="top"
+            className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
+          >
+            <DropdownMenuLabel className="p-0 font-normal">
+              <div className="flex items-center gap-2 px-1 py-1.5">{who}</div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link href="/account" onClick={close}>
+                <CircleUser aria-hidden="true" />
+                Account
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/status" onClick={close}>
+                <Activity aria-hidden="true" />
+                System status
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={signingOut} onSelect={() => void signOut()}>
+              <LogOut aria-hidden="true" />
+              {signingOut ? 'Signing out…' : 'Sign out'}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}

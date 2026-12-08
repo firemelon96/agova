@@ -7,7 +7,7 @@ import { Notice } from '@/components/notice';
 import { OrganizationHeader } from '@/components/organization-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { getOrganization, getOrganizations } from '@/lib/organizations';
+import { getOrganization } from '@/lib/organizations';
 import { formatDuration, formatMoney, getServices, serviceStatusLabel } from '@/lib/services';
 import { getServerEnv } from '../../../../env';
 
@@ -32,9 +32,8 @@ export default async function ServicesPage({ params }: ServicesPageProps) {
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
-  const [current, all, services] = await Promise.all([
+  const [current, services] = await Promise.all([
     getOrganization(apiBaseUrl, cookieHeader, organizationId),
-    getOrganizations(apiBaseUrl, cookieHeader),
     getServices(apiBaseUrl, cookieHeader, organizationId),
   ]);
 
@@ -61,12 +60,7 @@ export default async function ServicesPage({ params }: ServicesPageProps) {
 
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
-      <OrganizationHeader
-        organization={current.organization}
-        organizations={all.state === 'ok' ? all.organizations : []}
-        permissions={current.permissions}
-        current="services"
-      />
+      <OrganizationHeader organization={current.organization} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">Services</h2>
         {canManage && (

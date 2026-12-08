@@ -9,7 +9,7 @@ import { OrganizationHeader } from '@/components/organization-header';
 import { Button } from '@/components/ui/button';
 import { monthOf, parseMonth } from '@/lib/calendar';
 import { addDays, todayIn } from '@/lib/departures';
-import { getOrganization, getOrganizations } from '@/lib/organizations';
+import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../env';
 import { DayView } from './day-view';
 import { MonthView } from './month-view';
@@ -37,10 +37,7 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
-  const [current, all] = await Promise.all([
-    getOrganization(apiBaseUrl, cookieHeader, organizationId),
-    getOrganizations(apiBaseUrl, cookieHeader),
-  ]);
+  const [current] = await Promise.all([getOrganization(apiBaseUrl, cookieHeader, organizationId)]);
   if (current.state === 'signed-out') redirect('/sign-in');
   if (current.state === 'not-found') notFound();
   if (current.state === 'unavailable') {
@@ -53,14 +50,7 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
       </main>
     );
   }
-  const header = (
-    <OrganizationHeader
-      organization={current.organization}
-      organizations={all.state === 'ok' ? all.organizations : []}
-      permissions={current.permissions}
-      current="bookings"
-    />
-  );
+  const header = <OrganizationHeader organization={current.organization} />;
   if (!current.permissions.includes('bookings:manage')) {
     return (
       <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">

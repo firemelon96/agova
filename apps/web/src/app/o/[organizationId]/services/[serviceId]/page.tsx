@@ -7,7 +7,7 @@ import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { todayIn } from '@/lib/departures';
-import { getOrganization, getOrganizations } from '@/lib/organizations';
+import { getOrganization } from '@/lib/organizations';
 import {
   confirmationModeLabel,
   feeCollectionLabel,
@@ -39,9 +39,8 @@ export default async function ServicePage({ params }: ServicePageProps) {
   ) {
     notFound();
   }
-  const [current, all, result] = await Promise.all([
+  const [current, result] = await Promise.all([
     getOrganization(apiBaseUrl, cookieHeader, organizationId),
-    getOrganizations(apiBaseUrl, cookieHeader),
     getService(apiBaseUrl, cookieHeader, organizationId, serviceId),
   ]);
 
@@ -66,12 +65,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
 
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
-      <OrganizationHeader
-        organization={current.organization}
-        organizations={all.state === 'ok' ? all.organizations : []}
-        permissions={current.permissions}
-        current="services"
-      />
+      <OrganizationHeader organization={current.organization} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 data-testid="service-name" className="text-lg font-semibold break-words">
           {service.name}

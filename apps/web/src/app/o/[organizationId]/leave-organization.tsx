@@ -36,7 +36,7 @@ export function LeaveOrganization({
         setError(await apiErrorMessage(res));
         return;
       }
-      router.push('/account');
+      router.push('/start');
       router.refresh();
     } catch {
       setError(API_NETWORK_ERROR);

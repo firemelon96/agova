@@ -15,7 +15,7 @@ import {
   sourceLabel,
 } from '@/lib/bookings';
 import { formatLocalDate } from '@/lib/departures';
-import { getOrganization, getOrganizations } from '@/lib/organizations';
+import { getOrganization } from '@/lib/organizations';
 import { formatMoney } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
 import { BookingActions } from './booking-actions';
@@ -35,9 +35,8 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
   const { organizationId, bookingId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
   if (!bookingIdSchema.safeParse(bookingId).success) notFound();
-  const [current, all, result] = await Promise.all([
+  const [current, result] = await Promise.all([
     getOrganization(apiBaseUrl, cookieHeader, organizationId),
-    getOrganizations(apiBaseUrl, cookieHeader),
     getBooking(apiBaseUrl, cookieHeader, organizationId, bookingId),
   ]);
   if (current.state === 'signed-out' || result.state === 'signed-out') redirect('/sign-in');
@@ -52,14 +51,7 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
       </main>
     );
   }
-  const header = (
-    <OrganizationHeader
-      organization={current.organization}
-      organizations={all.state === 'ok' ? all.organizations : []}
-      permissions={current.permissions}
-      current="bookings"
-    />
-  );
+  const header = <OrganizationHeader organization={current.organization} />;
   if (!current.permissions.includes('bookings:manage')) {
     return (
       <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">

@@ -6,7 +6,7 @@ import { OrganizationHeader } from '@/components/organization-header';
 import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { getOrganization, getOrganizations, roleLabel } from '@/lib/organizations';
+import { getOrganization, roleLabel } from '@/lib/organizations';
 import { gatewayOwnerNotice, getGateway } from '@/lib/payments';
 import { getServerEnv } from '../../../env';
 import { LeaveOrganization } from './leave-organization';
@@ -29,10 +29,7 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
   const { organizationId } = await params;
   // Only a well-formed id reaches the API URL (no dot segments or other path tricks).
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
-  const [current, all] = await Promise.all([
-    getOrganization(apiBaseUrl, cookieHeader, organizationId),
-    getOrganizations(apiBaseUrl, cookieHeader),
-  ]);
+  const [current] = await Promise.all([getOrganization(apiBaseUrl, cookieHeader, organizationId)]);
 
   if (current.state === 'signed-out') redirect('/sign-in');
   if (current.state === 'not-found') notFound();
@@ -54,12 +51,7 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
         </>
       ) : (
         <>
-          <OrganizationHeader
-            organization={current.organization}
-            organizations={all.state === 'ok' ? all.organizations : []}
-            permissions={current.permissions}
-            current="overview"
-          />
+          <OrganizationHeader organization={current.organization} />
           {ownerNotice && (
             <Notice tone="info">
               {ownerNotice}{' '}

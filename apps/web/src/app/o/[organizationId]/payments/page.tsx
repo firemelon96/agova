@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { OrganizationHeader } from '@/components/organization-header';
-import { getOrganization, getOrganizations } from '@/lib/organizations';
+import { getOrganization } from '@/lib/organizations';
 import { getGateway } from '@/lib/payments';
 import { getServerEnv } from '../../../../env';
 import { PaymentsSettings } from './payments-settings';
@@ -21,9 +21,8 @@ export default async function PaymentsPage({ params }: PaymentsPageProps) {
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
-  const [current, all, gateway] = await Promise.all([
+  const [current, gateway] = await Promise.all([
     getOrganization(apiBaseUrl, cookieHeader, organizationId),
-    getOrganizations(apiBaseUrl, cookieHeader),
     getGateway(apiBaseUrl, cookieHeader, organizationId),
   ]);
 
@@ -41,12 +40,7 @@ export default async function PaymentsPage({ params }: PaymentsPageProps) {
         </>
       ) : (
         <>
-          <OrganizationHeader
-            organization={current.organization}
-            organizations={all.state === 'ok' ? all.organizations : []}
-            permissions={current.permissions}
-            current="payments"
-          />
+          <OrganizationHeader organization={current.organization} />
           {gateway.state === 'forbidden' ? (
             <Notice tone="info">
               Only the owner of an organization can set up online payments.

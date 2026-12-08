@@ -7,6 +7,7 @@ import {
   type OrganizationRole,
   type OrganizationSummary,
 } from '@agova/validation';
+import { cache } from 'react';
 
 const TIMEOUT_MS = 3000;
 
@@ -64,7 +65,8 @@ export async function getJson(
  * The signed-in user's organizations, by forwarding the browser's cookie to the API. The API
  * decides membership (ADR-0012); the web app only displays the answer.
  */
-export async function getOrganizations(
+// Cached per request: the signed-in app's layout and the page both use it.
+export const getOrganizations = cache(async function getOrganizations(
   apiBaseUrl: string,
   cookieHeader: string | null,
   fetchImpl: typeof fetch = fetch,
@@ -77,10 +79,11 @@ export async function getOrganizations(
   return parsed.success
     ? { state: 'ok', organizations: parsed.data.organizations }
     : { state: 'unavailable' };
-}
+});
 
 /** One organization and the user's role in it. Not a member, or no such organization: not-found. */
-export async function getOrganization(
+// Cached per request: the signed-in app's layout and the page both use it.
+export const getOrganization = cache(async function getOrganization(
   apiBaseUrl: string,
   cookieHeader: string | null,
   organizationId: string,
@@ -97,7 +100,7 @@ export async function getOrganization(
   if (result.status === 404) return { state: 'not-found' };
   const parsed = organizationResponseSchema.safeParse(result.body);
   return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
-}
+});
 
 export type MembersResult =
   | { state: 'ok'; members: Member[] }

@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { addDays, getDepartures, todayIn } from '@/lib/departures';
-import { getOrganization, getOrganizations } from '@/lib/organizations';
+import { getOrganization } from '@/lib/organizations';
 import { getServices } from '@/lib/services';
 import { getServerEnv } from '../../../../env';
 import { DeparturesList } from './departures-list';
@@ -42,9 +42,8 @@ export default async function DeparturesPage({ params, searchParams }: Departure
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
-  const [current, all, services] = await Promise.all([
+  const [current, services] = await Promise.all([
     getOrganization(apiBaseUrl, cookieHeader, organizationId),
-    getOrganizations(apiBaseUrl, cookieHeader),
     getServices(apiBaseUrl, cookieHeader, organizationId),
   ]);
   if (current.state === 'signed-out') redirect('/sign-in');
@@ -99,12 +98,7 @@ export default async function DeparturesPage({ params, searchParams }: Departure
 
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
-      <OrganizationHeader
-        organization={current.organization}
-        organizations={all.state === 'ok' ? all.organizations : []}
-        permissions={current.permissions}
-        current="departures"
-      />
+      <OrganizationHeader organization={current.organization} />
       <form
         method="get"
         action={base}

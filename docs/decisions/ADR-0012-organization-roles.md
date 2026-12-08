@@ -176,6 +176,22 @@ whose host looks like AGOVA is now refused (the name rule applied to them), Face
 pages (`/l.php`, `/flx`) and dead goo.gl links are refused, and the page links an email only when
 it is a plain address.
 
+### Choosing an organization after sign-in (owner decisions, 2026-12-08)
+
+Signing in (password or Google) leads to `/start`: someone with one organization goes straight
+into it; someone with two or more chooses, with the one last opened marked; someone with none is
+told that AGOVA sets up each business for its owner, who then invites the team. "Create an
+organization" is shown there, and "Add organization" in the sidebar's switcher, both disabled:
+creating organizations stays the operator's (decision 6 above) until self-service sign-up is
+decided. Leaving an organization also leads to `/start`.
+
+The signed-in app remembers the organization last opened in a cookie (`agova_last_org`, its id
+only, a year, `SameSite=Lax`), written by the organization pages once they have opened (not by
+the proxy: Next.js hides link prefetches from it, and a menu of organizations prefetches each).
+It is a preference, never access: an organization the user no longer belongs to is ignored, and
+every page and the API check membership. The account page's sidebar shows that organization and
+its sections.
+
 ## Consequences
 
 ### Positive

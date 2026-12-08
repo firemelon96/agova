@@ -152,7 +152,7 @@ export function MembersPanel({
       }
       setRemoving(null);
       if (member.isYou) {
-        router.push('/account');
+        router.push('/start');
       } else {
         setFeedback({ tone: 'success', text: `${member.name} was removed.` });
       }

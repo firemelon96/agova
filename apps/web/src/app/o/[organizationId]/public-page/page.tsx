@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { OrganizationHeader } from '@/components/organization-header';
-import { getOrganization, getOrganizations } from '@/lib/organizations';
+import { getOrganization } from '@/lib/organizations';
 import { getOrganizationProfile } from '@/lib/profile';
 import { getServerEnv } from '../../../../env';
 import { PublicPageLink } from '../public-page-link';
@@ -25,9 +25,8 @@ export default async function PublicPageSettings({ params }: PublicPageSettingsP
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
-  const [current, all, profile] = await Promise.all([
+  const [current, profile] = await Promise.all([
     getOrganization(apiBaseUrl, cookieHeader, organizationId),
-    getOrganizations(apiBaseUrl, cookieHeader),
     getOrganizationProfile(apiBaseUrl, cookieHeader, organizationId),
   ]);
 
@@ -45,12 +44,7 @@ export default async function PublicPageSettings({ params }: PublicPageSettingsP
         </>
       ) : (
         <>
-          <OrganizationHeader
-            organization={current.organization}
-            organizations={all.state === 'ok' ? all.organizations : []}
-            permissions={current.permissions}
-            current="public-page"
-          />
+          <OrganizationHeader organization={current.organization} />
           <section className="grid gap-2">
             <h2 className="text-lg font-semibold">Public page</h2>
             <p className="text-sm text-muted-foreground">

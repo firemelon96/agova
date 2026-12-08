@@ -34,5 +34,10 @@ export function contentSecurityPolicy({ nonce, dev }: { nonce: string; dev: bool
 
 /** Pages that need a session, where the proxy passes on a refreshed cookie (review L2). */
 export function isSignedInPage(pathname: string): boolean {
-  return pathname === '/account' || pathname.startsWith('/account/') || pathname.startsWith('/o/');
+  return (
+    pathname === '/account' ||
+    pathname.startsWith('/account/') ||
+    pathname === '/start' ||
+    pathname.startsWith('/o/')
+  );
 }

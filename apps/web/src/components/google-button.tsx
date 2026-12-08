@@ -92,7 +92,7 @@ export function GoogleSignInButton() {
   return (
     <GoogleRedirectButton
       path="sign-in/social"
-      body={{ callbackURL: '/account', errorCallbackURL: '/sign-in' }}
+      body={{ callbackURL: '/start', errorCallbackURL: '/sign-in' }}
       label="Continue with Google"
       failedMessage={GOOGLE_FAILED}
     />

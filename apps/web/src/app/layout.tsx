@@ -4,6 +4,7 @@ import { Inter, Space_Grotesk } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { ClientSetup } from '@/components/client-setup';
 import { SiteFooter } from '@/components/site-footer';
+import { SiteChrome } from '@/components/site-chrome';
 import { SiteHeader } from '@/components/site-header';
 import './globals.css';
 
@@ -28,9 +29,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`}>
       <body className="flex min-h-dvh flex-col">
         <ClientSetup />
-        <SiteHeader />
+        {/* The signed-in app (/account, /o/...) has its own sidebar instead. */}
+        <SiteChrome>
+          <SiteHeader />
+        </SiteChrome>
         <div className="flex flex-1 flex-col">{children}</div>
-        <SiteFooter />
+        <SiteChrome>
+          <SiteFooter />
+        </SiteChrome>
       </body>
     </html>
   );

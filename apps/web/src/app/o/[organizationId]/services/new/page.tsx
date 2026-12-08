@@ -5,7 +5,7 @@ import { Notice } from '@/components/notice';
 import { OrganizationHeader } from '@/components/organization-header';
 import { TextLink } from '@/components/text-link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { getOrganization, getOrganizations } from '@/lib/organizations';
+import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../../env';
 import { ServiceForm } from '../service-form';
 
@@ -21,10 +21,7 @@ export default async function NewServicePage({ params }: NewServicePageProps) {
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
-  const [current, all] = await Promise.all([
-    getOrganization(apiBaseUrl, cookieHeader, organizationId),
-    getOrganizations(apiBaseUrl, cookieHeader),
-  ]);
+  const [current] = await Promise.all([getOrganization(apiBaseUrl, cookieHeader, organizationId)]);
 
   if (current.state === 'signed-out') redirect('/sign-in');
   if (current.state === 'not-found') notFound();
@@ -40,12 +37,7 @@ export default async function NewServicePage({ params }: NewServicePageProps) {
         </>
       ) : (
         <>
-          <OrganizationHeader
-            organization={current.organization}
-            organizations={all.state === 'ok' ? all.organizations : []}
-            permissions={current.permissions}
-            current="services"
-          />
+          <OrganizationHeader organization={current.organization} />
           {current.permissions.includes('services:manage') ? (
             <Card>
               <CardHeader>

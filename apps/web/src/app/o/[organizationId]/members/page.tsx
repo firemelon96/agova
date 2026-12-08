@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { OrganizationHeader } from '@/components/organization-header';
-import { getMembers, getOrganization, getOrganizations } from '@/lib/organizations';
+import { getMembers, getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../env';
 import { MembersPanel } from './members-panel';
 
@@ -20,9 +20,8 @@ export default async function MembersPage({ params }: MembersPageProps) {
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
-  const [current, all, members] = await Promise.all([
+  const [current, members] = await Promise.all([
     getOrganization(apiBaseUrl, cookieHeader, organizationId),
-    getOrganizations(apiBaseUrl, cookieHeader),
     getMembers(apiBaseUrl, cookieHeader, organizationId),
   ]);
 
@@ -40,12 +39,7 @@ export default async function MembersPage({ params }: MembersPageProps) {
         </>
       ) : (
         <>
-          <OrganizationHeader
-            organization={current.organization}
-            organizations={all.state === 'ok' ? all.organizations : []}
-            permissions={current.permissions}
-            current="members"
-          />
+          <OrganizationHeader organization={current.organization} />
           {members.state === 'forbidden' ? (
             <Notice tone="info">
               Only owners and admins can see the members of an organization.

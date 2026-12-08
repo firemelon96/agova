@@ -1,4 +1,5 @@
 import { meResponseSchema, type MeResponse } from '@agova/validation';
+import { cache } from 'react';
 
 export type CurrentUser =
   | { state: 'signed-in'; user: MeResponse['user']; signInMethods: MeResponse['signInMethods'] }
@@ -11,7 +12,8 @@ const TIMEOUT_MS = 3000;
  * Asks the API who the current user is by forwarding the browser's cookie header. The API
  * verifies the session against PostgreSQL (ADR-0009); the web app never inspects the token.
  */
-export async function getCurrentUser(
+// Cached per request: the signed-in app's layout and the page both use it.
+export const getCurrentUser = cache(async function getCurrentUser(
   apiBaseUrl: string,
   cookieHeader: string | null,
   fetchImpl: typeof fetch = fetch,
@@ -46,4 +48,4 @@ export async function getCurrentUser(
   } catch {
     return { state: 'unavailable' };
   }
-}
+});

@@ -49,13 +49,36 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
   return (
     <main className="mx-auto grid w-full max-w-2xl gap-6 px-4 py-10 sm:px-6">
       <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
+      {current.state !== 'unavailable' && (
+        <nav aria-label="Account sections">
+          <ul className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+            {[
+              ['#profile', 'Profile'],
+              ['#organizations', 'Organizations'],
+              ...(providers.google || googleAccountId
+                ? [['#connected-accounts', 'Connected accounts'] as const]
+                : []),
+              ['#password', 'Password'],
+            ].map(([href, label]) => (
+              <li key={href}>
+                <a
+                  href={href}
+                  className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
       {current.state === 'unavailable' ? (
         <Notice tone="error">
           We could not load your account right now. Please try again shortly.
         </Notice>
       ) : (
         <>
-          <Card>
+          <Card id="profile" className="scroll-mt-20">
             <CardHeader>
               <CardTitle>
                 <h2>Profile</h2>
@@ -80,17 +103,23 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
               <SignOutButton />
             </CardContent>
           </Card>
-          <OrganizationsCard
-            organizations={organizations.state === 'ok' ? organizations.organizations : null}
-          />
-          {(providers.google || googleAccountId) && (
-            <ConnectedAccounts
-              googleAccountId={googleAccountId}
-              hasPassword={hasPassword}
-              notice={notice}
+          <div id="organizations" className="scroll-mt-20">
+            <OrganizationsCard
+              organizations={organizations.state === 'ok' ? organizations.organizations : null}
             />
+          </div>
+          {(providers.google || googleAccountId) && (
+            <div id="connected-accounts" className="scroll-mt-20">
+              <ConnectedAccounts
+                googleAccountId={googleAccountId}
+                hasPassword={hasPassword}
+                notice={notice}
+              />
+            </div>
           )}
-          {hasPassword ? <ChangePasswordForm /> : <AddPasswordCard email={current.user.email} />}
+          <div id="password" className="scroll-mt-20">
+            {hasPassword ? <ChangePasswordForm /> : <AddPasswordCard email={current.user.email} />}
+          </div>
         </>
       )}
     </main>

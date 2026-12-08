@@ -32,7 +32,7 @@ export function SignInForm() {
         setError(await authErrorMessage(res));
         return;
       }
-      router.push('/account');
+      router.push('/start');
       router.refresh();
     } catch {
       setError('Network error. Please try again.');
