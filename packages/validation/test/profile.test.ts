@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_ORGANIZATION_PROFILE,
+  looksLikeAgova,
+  organizationProfileFormSchema,
+  profileToFormValues,
   organizationProfileFieldsSchema,
   updateOrganizationProfileRequestSchema,
 } from '../src/index';
@@ -149,5 +152,67 @@ describe('updateOrganizationProfileRequestSchema', () => {
     expect(
       updateOrganizationProfileRequestSchema.safeParse({ name: ' Island Tours ' }).data,
     ).toEqual({ name: 'Island Tours', ...EMPTY_ORGANIZATION_PROFILE });
+  });
+});
+
+describe('looksLikeAgova (owner decision, 2026-12-08)', () => {
+  it('catches AGOVA in any disguise', () => {
+    for (const name of [
+      'AGOVA',
+      'AGOVA Support',
+      'Agova Security Team',
+      'A.G.O.V.A',
+      'A G O V A Help',
+      'AG0VA',
+      '4GOVA',
+      'Ágová Tours',
+      'Ａｇｏｖａ', // full-width letters
+      '\u0430g\u043Eva', // Cyrillic a and o
+      'myagovatours',
+      'AGO VA Help',
+      'AGØVA Support',
+      'ᴀɢᴏᴠᴀ',
+      'ΛGOVΛ',
+      'ɑgova',
+      '\u13AA\u13C0\u13EB\u13D9\u13AA', // Cherokee look-alikes
+      'AG()VA',
+      'AGO\\/A',
+      'AGꙨVA', // a character not in the list still reads as AGOVA
+    ]) {
+      expect(looksLikeAgova(name), name).toBe(true);
+    }
+  });
+
+  it('leaves ordinary names alone', () => {
+    for (const name of [
+      'Island Tours',
+      'Saga Vacations',
+      'Yoga Vacation El Nido',
+      'Agos Tours',
+      'Santiago Van Rentals',
+      'Bago Valley Resort',
+      'Lago Vacations',
+      'Santiago Valdez Tours',
+      'Iago Vargas Travel',
+      'Tour 4 Go Van',
+      'Отель Палаван', // another script, nothing like AGOVA
+    ]) {
+      expect(looksLikeAgova(name), name).toBe(false);
+    }
+  });
+});
+
+describe('the settings form', () => {
+  it('starts from the saved settings, empty for what is not set', () => {
+    const values = profileToFormValues('Island Tours', {
+      ...EMPTY_ORGANIZATION_PROFILE,
+      slogan: 'Since 2010',
+    });
+    expect(values).toMatchObject({ name: 'Island Tours', slogan: 'Since 2010', address: '' });
+    expect(organizationProfileFormSchema.parse(values)).toEqual({
+      name: 'Island Tours',
+      ...EMPTY_ORGANIZATION_PROFILE,
+      slogan: 'Since 2010',
+    });
   });
 });

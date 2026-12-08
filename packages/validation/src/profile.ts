@@ -173,3 +173,33 @@ export const organizationProfileResponseSchema = z.object({
   profile: organizationProfileSchema,
 });
 export type OrganizationProfileResponse = z.infer<typeof organizationProfileResponseSchema>;
+
+/** The settings form's values: every field as typed, empty when not set. */
+export type OrganizationProfileFormValues = { name: string } & Record<
+  keyof OrganizationProfile,
+  string
+>;
+
+/** The form's starting values from the saved settings. */
+export function profileToFormValues(
+  name: string,
+  profile: OrganizationProfile,
+): OrganizationProfileFormValues {
+  return {
+    name,
+    ...(Object.fromEntries(
+      ORGANIZATION_PROFILE_FIELDS.map((field) => [field, profile[field] ?? '']),
+    ) as Record<keyof OrganizationProfile, string>),
+  };
+}
+
+/**
+ * The settings form's schema: the request schema itself, typed for a form whose fields are all
+ * strings. The request schema accepts any input (blank becomes null), so this narrows only the
+ * type, never the checks.
+ */
+export const organizationProfileFormSchema =
+  updateOrganizationProfileRequestSchema as unknown as z.ZodType<
+    z.output<typeof updateOrganizationProfileRequestSchema>,
+    OrganizationProfileFormValues
+  >;

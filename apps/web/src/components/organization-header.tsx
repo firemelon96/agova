@@ -7,7 +7,8 @@ interface OrganizationHeaderProps {
   organization: { id: string; name: string };
   organizations: OrganizationSummary[];
   permissions: OrganizationAction[];
-  current: 'overview' | 'bookings' | 'departures' | 'services' | 'members' | 'payments';
+  current:
+    'overview' | 'bookings' | 'departures' | 'services' | 'members' | 'payments' | 'public-page';
 }
 
 /**
@@ -31,6 +32,8 @@ export function OrganizationHeader({
     },
     { key: 'departures', label: 'Departures', href: `${base}/departures`, show: true },
     { key: 'services', label: 'Services', href: `${base}/services`, show: true },
+    // Every member may read the public page settings; the owner and admins edit them.
+    { key: 'public-page', label: 'Public page', href: `${base}/public-page`, show: true },
     {
       key: 'members',
       label: 'Members',

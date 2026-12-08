@@ -54,6 +54,98 @@ export const organizationNameSchema = z
   .max(200, 'Use at most 200 characters.')
   .refine((value) => !UNSAFE_NAME_CHARACTERS.test(value), NO_LINE_BREAKS);
 
+// Characters that pass for a, g, o or v, after lowercasing and NFKD: digits and symbols, and
+// look-alikes from other scripts, small capitals and "fancy text" (security review, 2026-12-08).
+const LOOK_ALIKES: Record<string, string> = {
+  '4': 'a',
+  '@': 'a',
+  а: 'a', // Cyrillic a
+  α: 'a', // Greek alpha
+  λ: 'a', // Greek lambda, as in a stylised Λ
+  ɑ: 'a', // Latin alpha
+  ᴀ: 'a', // small capital A
+  ꭺ: 'a', // Cherokee A
+  '6': 'g',
+  '9': 'g',
+  ɡ: 'g', // Latin script g
+  ɢ: 'g', // small capital G
+  ǥ: 'g', // g with stroke
+  ԍ: 'g', // Cyrillic komi sje
+  ց: 'g', // Armenian co
+  ꮐ: 'g', // Cherokee G
+  '0': 'o',
+  о: 'o', // Cyrillic o
+  ο: 'o', // Greek omicron
+  օ: 'o', // Armenian oh
+  ø: 'o', // o with stroke
+  ɵ: 'o', // barred o
+  ᴏ: 'o', // small capital O
+  ꮻ: 'o', // Cherokee O
+  ν: 'v', // Greek nu
+  ѵ: 'v', // Cyrillic izhitsa
+  ʋ: 'v', // v with hook
+  ᴠ: 'v', // small capital V
+  ꮩ: 'v', // Cherokee V
+};
+
+const AGOVA = 'agova';
+
+/**
+ * Whether five letters read as "agova": each is that letter, or a letter from another script
+ * that could stand for it ("?"), with at least three real ones, so a disguise using a
+ * character not listed above is still caught.
+ */
+function readsAsAgova(letters: string): boolean {
+  if (letters.length !== AGOVA.length) return false;
+  let real = 0;
+  for (let i = 0; i < AGOVA.length; i += 1) {
+    if (letters[i] === AGOVA[i]) real += 1;
+    else if (letters[i] !== '?') return false;
+  }
+  return real >= 3;
+}
+
+/** The name's words, folded: accents removed, look-alikes mapped, other scripts' letters "?". */
+function foldedWords(name: string): string[] {
+  const folded = name
+    .replace(/\(\)/g, 'o')
+    .replace(/\\\//g, 'v')
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/\p{M}/gu, '');
+  return [...folded]
+    .map((c) => LOOK_ALIKES[c] ?? c)
+    .map((c) => (/[a-z]/.test(c) ? c : /\p{L}/u.test(c) ? '?' : ' '))
+    .join('')
+    .split(' ')
+    .filter((word) => word !== '');
+}
+
+/**
+ * Whether a business name looks like AGOVA (owner decision, 2026-12-08; ADR-0012): a word that
+ * contains it ("AGOVA Support", "myagovatours", "AG0VA", "AGØVA"), or words that spell exactly
+ * it when run together ("A G O V A", "A.G.O.V.A", "AGO VA"). Words that only share letters across
+ * a space ("Santiago Van Rentals") are fine. A business named so would pass for AGOVA in
+ * AGOVA-branded emails. No list catches every disguise; renames are logged with both names.
+ */
+export function looksLikeAgova(name: string): boolean {
+  const words = foldedWords(name);
+  for (const word of words) {
+    for (let i = 0; i + AGOVA.length <= word.length; i += 1) {
+      if (readsAsAgova(word.slice(i, i + AGOVA.length))) return true;
+    }
+  }
+  for (let start = 0; start < words.length; start += 1) {
+    let joined = '';
+    for (let end = start; end < words.length && joined.length < AGOVA.length; end += 1) {
+      joined += words[end];
+      if (end > start && readsAsAgova(joined)) return true;
+    }
+  }
+  return false;
+}
+export const AGOVA_LOOK_ALIKE_NAME = 'Choose a name that does not look like AGOVA.';
+
 export const organizationIdSchema = z.uuid();
 
 export const ORGANIZATION_SLUG_MIN_LENGTH = 3;

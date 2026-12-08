@@ -147,11 +147,25 @@ refuses every invisible formatting character except zero-width joiners (this als
 booking and payment notes). Security review (2026-12-08): nothing Critical or High; its link,
 text, rename-race and Maps findings are fixed.
 
-Still to decide or build: whether names that look like AGOVA or its support ("AGOVA Support") are
-refused, now that owners rename businesses that appear in AGOVA-branded emails; the contact email
-is not verified, so the next parts present contact details as provided by the business, show
-each link's site, render links with `rel="noopener noreferrer nofollow ugc"`, and keep the
-website link out of emails.
+Names that look like AGOVA are refused (owner decision, 2026-12-08): a rename to a name with a
+word containing "agova", or words spelling exactly it when run together ("AGOVA Support",
+"A.G.O.V.A", "AG0VA", "AGØVA", small capitals and Cyrillic, Greek or Cherokee look-alikes; a
+letter from another script counts as a possible match when at least three real ones line up) gets
+400 and saves nothing. Only a new name is checked, so a name the operator chose stays savable;
+words that only share letters across a space ("Santiago Van Rentals") are fine. No list catches
+every disguise; renames are logged with both names for the operator. Other fields (slogan,
+description) are not checked.
+
+Part 2 (dashboard, 2026-12-08): a "Public page" tab at `/o/<id>/public-page` for every member;
+the owner and admins edit the whole form, the name only by the owner (read-only with the reason
+for admins), staff see it read-only. Links show in their stored form after saving. Checked in
+headless Chrome as owner (desktop), admin and staff (mobile). Security review: nothing High; its
+look-alike findings (missed disguises, refused names across words) are fixed.
+
+Still to build (part 3): the public pages show the profile, presenting contact details as
+provided by the business, showing each link's site, rendering links with `rel="noopener
+noreferrer nofollow ugc"`; the guest confirmation email gives the contact phone and email, not
+the website link. The contact email is not verified.
 
 ## Consequences
 

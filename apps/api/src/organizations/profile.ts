@@ -1,6 +1,8 @@
 import type { PrismaClient } from '@agova/db';
 import {
+  AGOVA_LOOK_ALIKE_NAME,
   EMPTY_ORGANIZATION_PROFILE,
+  looksLikeAgova,
   ORGANIZATION_PROFILE_FIELDS,
   type OrganizationProfile,
   type OrganizationProfileResponse,
@@ -56,6 +58,9 @@ export async function updateOrganizationProfile(
   const { name, ...profile } = input;
   const renamed = name !== organization.name;
   if (renamed && role !== 'OWNER') throw new DomainError('FORBIDDEN', NAME_NEEDS_OWNER);
+  // Only a new name is checked: a name the operator chose stays savable (owner decision,
+  // 2026-12-08).
+  if (renamed && looksLikeAgova(name)) throw new DomainError('BAD_REQUEST', AGOVA_LOOK_ALIKE_NAME);
   return db.$transaction(async (tx) => {
     const before = await tx.organizationProfile.findUnique({
       where: { organizationId: organization.id },

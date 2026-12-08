@@ -211,6 +211,26 @@ describe('the business name (owner decision, 2026-12-08)', () => {
   });
 });
 
+describe('names that look like AGOVA (owner decision, 2026-12-08)', () => {
+  it('cannot be chosen, and nothing else is saved with the attempt', async () => {
+    const before = (await get(owner)).body as unknown;
+    const res = await put(owner, { name: `AG0VA Support ${short}`, ...settings, slogan: 'X' });
+    expect(res.status).toBe(400);
+    expect((res.body as { error: { message: string } }).error.message).toBe(
+      'Choose a name that does not look like AGOVA.',
+    );
+    expect((await get(owner)).body).toEqual(before);
+  });
+
+  it('do not stop a business that already has one from saving its settings', async () => {
+    const operatorName = `Agova Demo ${tag}`;
+    await db.organization.update({ where: { id: orgA }, data: { name: operatorName } });
+    const res = await put(admin, { name: operatorName, ...settings });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    await db.organization.update({ where: { id: orgA }, data: { name: nameA } });
+  });
+});
+
 describe('the public page', () => {
   it('carries the settings in the public catalog', async () => {
     await put(owner, { name: nameA, ...settings });
