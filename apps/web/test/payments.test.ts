@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { depositState, getGateway, onlinePaymentStatus, safePayUrl } from '../src/lib/payments';
+import {
+  depositState,
+  gatewayOwnerNotice,
+  getGateway,
+  onlinePaymentStatus,
+  safePayUrl,
+} from '../src/lib/payments';
 
 const BASE = 'http://api.test';
 const COOKIE = 'better-auth.session_token=abc.def';
@@ -30,9 +36,20 @@ describe('getGateway', () => {
         BASE,
         COOKIE,
         ORG_ID,
-        respondWith(200, { gateway, available: true, testKeysAllowed: false }),
+        respondWith(200, {
+          gateway,
+          available: true,
+          testKeysAllowed: false,
+          connectedByYou: true,
+        }),
       ),
-    ).toEqual({ state: 'ok', gateway, available: true, testKeysAllowed: false });
+    ).toEqual({
+      state: 'ok',
+      gateway,
+      available: true,
+      testKeysAllowed: false,
+      connectedByYou: true,
+    });
   });
 
   it('maps refusals and failures', async () => {
@@ -50,6 +67,31 @@ describe('getGateway', () => {
     ).toEqual({ state: 'unavailable' });
     const offline: typeof fetch = () => Promise.reject(new Error('down'));
     expect(await getGateway(BASE, COOKIE, ORG_ID, offline)).toEqual({ state: 'unavailable' });
+  });
+});
+
+describe('gatewayOwnerNotice', () => {
+  const gateway = {
+    provider: 'PAYMONGO' as const,
+    mode: 'LIVE' as const,
+    publicKey: 'pk_live_abcdefgh',
+    secretKeyLast4: 'wxyz',
+    connectedAt: '2026-12-07T01:00:00.000Z',
+    connectedBy: { id: 'u1', name: 'Ana' },
+  };
+
+  it('warns the owner when someone else connected the account', () => {
+    expect(gatewayOwnerNotice({ gateway, connectedByYou: false })).toBe(
+      'PayMongo was connected by Ana, not you. Online deposits go to their PayMongo account until you replace the keys with your own or disconnect.',
+    );
+    expect(
+      gatewayOwnerNotice({ gateway: { ...gateway, connectedBy: null }, connectedByYou: false }),
+    ).toContain('connected by someone who is no longer in AGOVA');
+  });
+
+  it('says nothing when the owner connected it, or nothing is connected', () => {
+    expect(gatewayOwnerNotice({ gateway, connectedByYou: true })).toBeNull();
+    expect(gatewayOwnerNotice({ gateway: null, connectedByYou: false })).toBeNull();
   });
 });
 

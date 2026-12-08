@@ -7,6 +7,7 @@ import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { getOrganization, getOrganizations, roleLabel } from '@/lib/organizations';
+import { gatewayOwnerNotice, getGateway } from '@/lib/payments';
 import { getServerEnv } from '../../../env';
 import { LeaveOrganization } from './leave-organization';
 import { PublicPageLink } from './public-page-link';
@@ -35,6 +36,12 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
 
   if (current.state === 'signed-out') redirect('/sign-in');
   if (current.state === 'not-found') notFound();
+  // The owner only (`gateway:manage`): is PayMongo still someone else's account (ADR-0005)?
+  const gateway =
+    current.state === 'ok' && current.permissions.includes('gateway:manage')
+      ? await getGateway(apiBaseUrl, cookieHeader, organizationId)
+      : null;
+  const ownerNotice = gateway?.state === 'ok' ? gatewayOwnerNotice(gateway) : null;
 
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
@@ -53,6 +60,12 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
             permissions={current.permissions}
             current="overview"
           />
+          {ownerNotice && (
+            <Notice tone="info">
+              {ownerNotice}{' '}
+              <TextLink href={`/o/${current.organization.id}/payments`}>Open Payments</TextLink>
+            </Notice>
+          )}
           <Card>
             <CardHeader>
               <CardTitle>

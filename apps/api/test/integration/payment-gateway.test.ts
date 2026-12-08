@@ -170,6 +170,7 @@ describe('connecting', () => {
       gateway: null,
       available: true,
       testKeysAllowed: true,
+      connectedByYou: false,
     });
   });
 
@@ -322,6 +323,34 @@ describe('connecting', () => {
     expect(output).not.toMatch(/sk_(test|live)_S/);
     expect(output).not.toContain('whsk_');
     expect(output).not.toContain('v1.');
+  });
+});
+
+describe('after an ownership transfer (owner decision, 2026-12-07)', () => {
+  it("tells the new owner the account is the previous owner's, until they connect their own", async () => {
+    const o = await newOrg();
+    expect((await put(o.owner, o.id, keys())).status).toBe(200);
+    const mine = gatewayResponseSchema.parse((await get(o.owner, o.id)).body);
+    expect(mine.connectedByYou).toBe(true);
+
+    // The admin becomes the owner (the owner becomes an admin), as a transfer does.
+    await db.membership.update({
+      where: { organizationId_userId: { organizationId: o.id, userId: o.owner.id } },
+      data: { role: 'ADMIN' },
+    });
+    await db.membership.update({
+      where: { organizationId_userId: { organizationId: o.id, userId: o.admin.id } },
+      data: { role: 'OWNER' },
+    });
+    const theirs = gatewayResponseSchema.parse((await get(o.admin, o.id)).body);
+    expect(theirs.connectedByYou).toBe(false);
+    expect(theirs.gateway?.connectedBy).toEqual({ id: o.owner.id, name: 'owner person' });
+    // The former owner can no longer see or change it.
+    expect((await get(o.owner, o.id)).status).toBe(403);
+
+    const replaced = await put(o.admin, o.id, keys());
+    expect(gatewayResponseSchema.parse(replaced.body).connectedByYou).toBe(true);
+    expect(gatewayResponseSchema.parse((await get(o.admin, o.id)).body).connectedByYou).toBe(true);
   });
 });
 
@@ -506,6 +535,7 @@ describe('server settings and limits', () => {
       gateway: null,
       available: false,
       testKeysAllowed: true,
+      connectedByYou: false,
     });
     const k = keys();
     const refused = await put(fresh.owner, fresh.id, k, off.app);

@@ -205,13 +205,17 @@ Data (migration `20261207150000_paymongo_gateway`):
         disconnecting needs no recent sign-in; there is no AGOVA support contact to name yet.
       - **After an ownership transfer:** payments keep working; the new owner is told on the
         overview and Payments page that the account was connected by someone else, with Replace
-        keys, and the transfer dialog warns about it.
+        keys, and the transfer dialog warns about it. **Done (2026-12-08):** the gateway answer
+        carries `connectedByYou` (whether the person asking connected the account); the overview
+        and Payments page show the notice, with a link to Payments, to an owner who did not
+        connect it; the transfer dialog says deposits keep going to the account connected now.
+        Checked in headless Chrome, desktop and mobile.
 - [ ] Open from the part 2 security review (decided above, except the accepted items):
       - Tell the owner and admins by email when PayMongo is connected, replaced or disconnected
         (a phished password plus a fresh sign-in can swap the account today; only logs record it),
         and keep a durable record of the change.
-      - After an ownership transfer, the account stays the previous owner's: prompt the new owner,
-        or disconnect on transfer.
+      - After an ownership transfer, the account stays the previous owner's: decided above (prompt
+        the new owner; done 2026-12-08).
       - TEST keys are accepted in production: decided above (refused; done 2026-12-08). Part 5
         rejects events whose `livemode` does not match the stored mode either way.
       - Known and accepted: the connect limit is in memory (single instance); an interrupted

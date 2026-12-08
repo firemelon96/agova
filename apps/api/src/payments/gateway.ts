@@ -134,6 +134,7 @@ function refusal(err: unknown, step: 'keys' | 'webhook'): never {
 export async function getGateway(
   { db, keysKey, liveKeysOnly }: Pick<GatewayDeps, 'db' | 'keysKey' | 'liveKeysOnly'>,
   organizationId: string,
+  viewerId: string,
 ): Promise<GatewayResponse> {
   const row = await db.organizationGateway.findUnique({
     where: { organizationId },
@@ -143,6 +144,7 @@ export async function getGateway(
     gateway: row ? toConnectedGateway(row) : null,
     available: keysKey !== null,
     testKeysAllowed: !liveKeysOnly,
+    connectedByYou: row?.connectedBy?.id === viewerId,
   };
 }
 
@@ -278,6 +280,7 @@ export async function connectGateway(
       gateway: toConnectedGateway(row),
       available: true,
       testKeysAllowed: !liveKeysOnly,
+      connectedByYou: true,
     },
     webhookId: hook.id,
     change,

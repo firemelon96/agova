@@ -38,6 +38,19 @@ export async function getGateway(
 }
 
 /**
+ * For the owner, when the PayMongo account was connected by someone else (after an ownership
+ * transfer, deposits still go to the previous owner's account; owner decision, ADR-0005). Null
+ * when there is nothing to say.
+ */
+export function gatewayOwnerNotice(
+  answer: Pick<GatewayResponse, 'gateway' | 'connectedByYou'>,
+): string | null {
+  if (!answer.gateway || answer.connectedByYou) return null;
+  const who = answer.gateway.connectedBy?.name ?? 'someone who is no longer in AGOVA';
+  return `PayMongo was connected by ${who}, not you. Online deposits go to their PayMongo account until you replace the keys with your own or disconnect.`;
+}
+
+/**
  * How an online (gateway) payment attempt stands, for staff. Recorded payments return null:
  * their method and reference say enough.
  */

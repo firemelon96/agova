@@ -56,5 +56,10 @@ export const gatewayResponseSchema = z.object({
   available: z.boolean(),
   /** False on a production server, which takes live keys only (owner decision, ADR-0005). */
   testKeysAllowed: z.boolean(),
+  /**
+   * Whether the person asking connected the account. False after an ownership transfer: the
+   * deposits still go to the previous owner's account (owner decision, 2026-12-07; ADR-0005).
+   */
+  connectedByYou: z.boolean(),
 });
 export type GatewayResponse = z.infer<typeof gatewayResponseSchema>;

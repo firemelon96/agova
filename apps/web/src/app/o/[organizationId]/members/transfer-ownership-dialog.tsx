@@ -109,7 +109,9 @@ export function TransferOwnershipDialog({
           <DialogTitle>Make {member?.name ?? 'this member'} the owner?</DialogTitle>
           <DialogDescription>
             They take over billing, admins and the organization itself. You become an admin and
-            cannot undo this yourself: only the new owner can give ownership back.
+            cannot undo this yourself: only the new owner can give ownership back. If PayMongo is
+            connected, online deposits keep going to the account connected now until the new owner
+            connects their own on the Payments page.
           </DialogDescription>
         </DialogHeader>
         <form

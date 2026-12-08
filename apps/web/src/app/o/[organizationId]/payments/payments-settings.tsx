@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { API_NETWORK_ERROR, apiError, apiRequest } from '@/lib/api-client';
 import { formatInstant } from '@/lib/bookings';
+import { gatewayOwnerNotice } from '@/lib/payments';
 
 interface PaymentsSettingsProps {
   organizationId: string;
@@ -24,6 +25,8 @@ interface PaymentsSettingsProps {
   gateway: ConnectedGateway | null;
   /** False on a production server: live keys only (ADR-0005). */
   testKeysAllowed: boolean;
+  /** False after an ownership transfer: the account is the previous owner's. */
+  connectedByYou: boolean;
 }
 
 type Problem = { kind: 'error' | 'reauth'; message: string };
@@ -51,6 +54,7 @@ export function PaymentsSettings({
   timezone,
   gateway: loaded,
   testKeysAllowed,
+  connectedByYou,
 }: PaymentsSettingsProps) {
   const router = useRouter();
   // Hidden at once on disconnect, before the refreshed page arrives.
@@ -138,6 +142,7 @@ export function PaymentsSettings({
   }
 
   const submitting = form.formState.isSubmitting;
+  const ownerNotice = gatewayOwnerNotice({ gateway, connectedByYou });
   const problemNotice = problem && (
     <Notice tone="error">
       <span className="grid gap-2">
@@ -156,6 +161,7 @@ export function PaymentsSettings({
   return (
     <div className="grid gap-6">
       {message && <Notice tone="success">{message}</Notice>}
+      {ownerNotice && <Notice tone="info">{ownerNotice}</Notice>}
 
       {gateway && (
         <section

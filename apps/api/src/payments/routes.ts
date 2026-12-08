@@ -52,7 +52,11 @@ export function gatewayRouter(
   router.get(
     '/',
     handle(async (_req, res) => {
-      const body: GatewayResponse = await getGateway(deps, getMembership(res).organization.id);
+      const body: GatewayResponse = await getGateway(
+        deps,
+        getMembership(res).organization.id,
+        getSession(res).user.id,
+      );
       res.json(body);
     }),
   );
