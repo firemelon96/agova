@@ -322,6 +322,23 @@ Order of work:
       plans. The eight parts, their reviews and known gaps are in ADR-0005; setup in
       [paymongo.md](../paymongo.md). Before real money: verify against PayMongo with test keys,
       confirm PayMongo's platform terms, decide on repeated holds, and choose hosting (PD-007).
+- [x] Guest confirmation email (2026-12-08, owner decisions): when an online booking is confirmed
+      (at once for an instant booking; when its deposit is paid, by webhook or by the hold sweep),
+      a guest who gave an email address gets the trip, local time with the timezone, party, what
+      was paid and what is left to pay on the day, their own view-only booking link (kept
+      private, the email says so) and "to change or cancel, contact <business>": organizations
+      have no contact details yet. Staff bookings send nothing; nor does an organization without
+      a public page (the link lives there). Anyone can type any address, so the email may reach a
+      stranger: it carries nothing the booker wrote (no name, phone or notes) and says to ignore
+      it if you did not book. At most 30 per organization and 3 per inbox an hour (case, `+tags`
+      and Gmail dots count as one inbox; a refusal for one inbox does not use the
+      organization's allowance; in memory, reset on restart, like the other limits); past that
+      it is skipped and logged. Security review (2026-12-08), accepted for the pilot: no cap
+      across all organizations yet (owner decision pending), so one address can still get 30 an
+      hour from each business, each needing a real confirmed booking; organization and service
+      names are not checked for links (only the operator creates organizations); the link
+      cannot be revoked for one booking and does not expire. Best effort after the confirmation, like the business's email: never undoes it,
+      logged without the address. Same layout as every email (ADR-0010).
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).

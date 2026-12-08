@@ -96,3 +96,58 @@ export function newOnlineBookingEmail(
     ],
   });
 }
+
+/**
+ * Sent to the guest when their online booking is confirmed: at once for an instant booking, or
+ * when the deposit is paid (owner decisions, 2026-12-08). Anyone booking can type any address, so
+ * the email may reach a stranger: it carries nothing the booker wrote (no name, phone or notes),
+ * and it says to ignore it if they did not book. The link is the guest's own
+ * view-only booking link (owner decision), so the email says to keep it private.
+ */
+export function guestConfirmationEmail(
+  to: string,
+  {
+    organizationName,
+    timezone,
+    booking,
+    url,
+  }: { organizationName: string; timezone: string; booking: BookingDetail; url: string },
+): EmailMessage {
+  organizationName = singleLine(organizationName);
+  const serviceName = singleLine(booking.departure.serviceName);
+  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  const paid = booking.payment.paidAmount - booking.payment.refundedAmount;
+  return composeEmail({
+    to,
+    subject: `Booking confirmed: ${serviceName}, ${when} (${booking.reference})`,
+    blocks: [
+      // Never the guest's name: anyone can type any address, and the name is the one thing a
+      // stranger would read that the booker wrote (security review, 2026-12-08).
+      { kind: 'paragraph', text: 'Hello,' },
+      { kind: 'paragraph', text: `Your booking with ${organizationName} is confirmed.` },
+      {
+        kind: 'details',
+        rows: [
+          ['Reference', booking.reference],
+          ['Trip', serviceName],
+          ['When', `${when} (${timezone} time)`],
+          ['Party', party(booking)],
+          ...(paid > 0 ? [['Paid', emailMoney(paid, booking.currency)] as const] : []),
+          ['To pay on the day', emailMoney(booking.payment.balanceAmount, booking.currency)],
+        ],
+      },
+      {
+        kind: 'link',
+        intro:
+          'Your booking page shows these details and what is left to pay. Keep this link private: anyone with it can see your booking.',
+        url,
+        label: 'View your booking',
+      },
+      { kind: 'paragraph', text: `To change or cancel, contact ${organizationName}.` },
+      {
+        kind: 'paragraph',
+        text: `You received this email because this address was given when booking with ${organizationName} on AGOVA. If you did not make this booking, you can ignore this email.`,
+      },
+    ],
+  });
+}

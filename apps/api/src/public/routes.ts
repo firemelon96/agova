@@ -28,7 +28,7 @@ import {
   listPublicDepartures,
   type PublicOrganizationContext,
 } from './catalog';
-import { notifyNewOnlineBooking, type BookingNotifier } from './notify';
+import { notifyBookingConfirmed, type BookingNotifier } from './notify';
 import {
   clientKey,
   FixedWindowLimiter,
@@ -185,7 +185,7 @@ export function publicRouter({
       // booking. A replay (above) sends nothing again. A booking waiting for its deposit is
       // announced once paid (part 5).
       if (booking.status === 'CONFIRMED') {
-        notifyNewOnlineBooking(notifier, organization, booking, req.log).catch(() => undefined);
+        notifyBookingConfirmed(notifier, organization, booking, req.log).catch(() => undefined);
       }
     }),
   );

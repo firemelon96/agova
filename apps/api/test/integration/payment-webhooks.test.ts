@@ -73,7 +73,7 @@ async function org(prefix: string): Promise<Org> {
   return { id, slug, secret, ownerEmail, ownerId };
 }
 
-async function pendingBooking(o: Org, capacity = 10) {
+async function pendingBooking(o: Org, capacity = 10, guestEmail?: string) {
   const service = await db.service.create({
     data: {
       organizationId: o.id,
@@ -101,7 +101,11 @@ async function pendingBooking(o: Org, capacity = 10) {
       idempotencyKey: randomUUID(),
       departureId: departure.id,
       adults: 2,
-      guest: { name: 'Ana Reyes', phone: '0917 123 4567' },
+      guest: {
+        name: 'Ana Reyes',
+        phone: '0917 123 4567',
+        ...(guestEmail ? { email: guestEmail } : {}),
+      },
     });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   const view = guestBookingResponseSchema.parse(res.body);
@@ -226,6 +230,26 @@ afterAll(async () => {
 });
 
 describe('a paid checkout', () => {
+  it('emails the guest their confirmation once the deposit is paid, not while it is held (owner decisions, 2026-12-08)', async () => {
+    const guestEmail = `webhook-guest-${short}@example.test`;
+    const b = await pendingBooking(orgA, 10, guestEmail);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(sentTo(guestEmail)).toBe(0);
+    const body = paidEvent(b.checkoutId);
+    expect((await deliver(orgA.id, body, sign(orgA.secret, body))).status).toBe(200);
+    await expect.poll(() => sentTo(guestEmail)).toBe(1);
+    const message = emails.sent.find((m) => m.to === guestEmail)!;
+    expect(message.subject).toContain(`Booking confirmed:`);
+    expect(message.text).toContain('Paid: PHP 900.00');
+    expect(message.text.split('\n')).toContain(
+      `${WEB_ORIGIN}/b/${orgA.slug}/bookings/${b.reference}?t=${encodeURIComponent(b.token)}`,
+    );
+    // The same event again confirms nothing new and sends nothing more.
+    expect((await deliver(orgA.id, body, sign(orgA.secret, body))).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(sentTo(guestEmail)).toBe(1);
+  });
+
   it('confirms the booking, records the payment and tells the business once', async () => {
     const b = await pendingBooking(orgA);
     const before = sentTo(orgA.ownerEmail);

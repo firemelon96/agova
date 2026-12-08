@@ -3,8 +3,19 @@ import type { PrismaClient } from '@agova/db';
 import { createMemorySender, type EmailSender } from '@agova/notifications';
 import { pino } from 'pino';
 import { describe, expect, it } from 'vitest';
-import { emailMoney, newOnlineBookingEmail } from '../../src/bookings/emails';
-import { notifyNewOnlineBooking, type BookingNotifier } from '../../src/public/notify';
+import {
+  emailMoney,
+  guestConfirmationEmail,
+  newOnlineBookingEmail,
+} from '../../src/bookings/emails';
+import { bookingLinkKey, bookingToken } from '../../src/public/bookings';
+import {
+  notifyBookingConfirmed,
+  notifyGuestConfirmation,
+  inboxKey,
+  notifyNewOnlineBooking,
+  type BookingNotifier,
+} from '../../src/public/notify';
 import { FixedWindowLimiter } from '../../src/public/rate-limit';
 
 function booking(overrides: Partial<BookingDetail> = {}): BookingDetail {
@@ -58,6 +69,17 @@ function booking(overrides: Partial<BookingDetail> = {}): BookingDetail {
 }
 
 const url = 'https://app.example.test/o/org-1/bookings/booking-1';
+
+const linkKey = bookingLinkKey('unit-test-link-secret-unit-test-link-secret');
+
+/** The guest-email parts of a notifier, with generous limits unless given. */
+function guestLimits(perOrganization = 30, perAddress = 3) {
+  return {
+    linkKey,
+    guestLimiter: new FixedWindowLimiter({ max: perOrganization, windowMs: 3_600_000 }),
+    guestAddressLimiter: new FixedWindowLimiter({ max: perAddress, windowMs: 3_600_000 }),
+  };
+}
 
 describe('newOnlineBookingEmail', () => {
   it('has the shared layout: details as rows, a button to the booking, guest text escaped', () => {
@@ -197,6 +219,7 @@ describe('notifyNewOnlineBooking', () => {
       sender,
       webOrigin: 'https://app.example.test',
       limiter: new FixedWindowLimiter({ max, windowMs: 3_600_000 }),
+      ...guestLimits(),
     };
   }
 
@@ -223,6 +246,7 @@ describe('notifyNewOnlineBooking', () => {
       sender: createMemorySender(),
       webOrigin: 'https://app.example.test',
       limiter: new FixedWindowLimiter({ max: 30, windowMs: 3_600_000 }),
+      ...guestLimits(),
     };
     await expect(
       notifyNewOnlineBooking(broken, organization, booking(), log),
@@ -241,5 +265,217 @@ describe('notifyNewOnlineBooking', () => {
     // Another organization has its own allowance.
     await notifyNewOnlineBooking(n, { id: 'org-2', name: 'Coron Tours' }, booking(), log);
     expect(sender.sent).toHaveLength(6);
+  });
+});
+
+describe('guestConfirmationEmail (owner decisions, 2026-12-08)', () => {
+  const guestUrl = 'https://app.example.test/b/el-nido/bookings/ABCD2345?t=token123';
+  const email = (b: BookingDetail = booking()) =>
+    guestConfirmationEmail('ana@example.test', {
+      organizationName: 'El Nido Tours',
+      timezone: 'Asia/Manila',
+      booking: b,
+      url: guestUrl,
+    });
+
+  it('confirms the trip, the time with its timezone, the party, what is left to pay, and links to the booking', () => {
+    const message = email();
+    expect(message.to).toBe('ana@example.test');
+    expect(message.subject).toBe(
+      'Booking confirmed: Island Hopping Tour A, 8 Dec 2026, 08:00 (ABCD2345)',
+    );
+    expect(message.text.startsWith('Hello,\n')).toBe(true);
+    expect(message.text).not.toContain('Ana Reyes');
+    expect(message.text).toContain('Your booking with El Nido Tours is confirmed.');
+    expect(message.text).toContain('Reference: ABCD2345');
+    expect(message.text).toContain('When: 8 Dec 2026, 08:00 (Asia/Manila time)');
+    expect(message.text).toContain('Party: 2 adults, 1 child');
+    expect(message.text).toContain('To pay on the day: PHP 4,400.00');
+    expect(message.text).not.toContain('Paid:');
+    expect(message.text.split('\n')).toContain(guestUrl);
+    expect(message.text).toContain('Keep this link private');
+    expect(message.text).toContain('To change or cancel, contact El Nido Tours.');
+    expect(message.text).toContain('If you did not make this booking, you can ignore this email.');
+    expect(message.html).toContain('View your booking');
+    expect(message.html).toContain(
+      'href="https://app.example.test/b/el-nido/bookings/ABCD2345?t=token123"',
+    );
+  });
+
+  it('shows the deposit paid, less refunds, when there is one', () => {
+    const message = email(
+      booking({
+        payment: {
+          amountDue: 440000,
+          paidAmount: 110000,
+          refundedAmount: 10000,
+          balanceAmount: 340000,
+          status: 'PARTIAL',
+        },
+      }),
+    );
+    expect(message.text).toContain('Paid: PHP 1,000.00');
+    expect(message.text).toContain('To pay on the day: PHP 3,400.00');
+  });
+
+  it('never carries what the booker wrote: no name, phone or notes', () => {
+    const message = email(
+      booking({
+        guest: { name: 'Win a prize at evil.example', phone: '0917 123 4567', email: 'a@b.test' },
+        notes: 'secret notes',
+      }),
+    );
+    expect(message.text).not.toContain('prize');
+    expect(message.text).not.toContain('evil.example');
+    expect(message.html).not.toContain('evil.example');
+    expect(message.text).not.toContain('0917');
+    expect(message.text).not.toContain('secret notes');
+  });
+});
+
+describe('notifyGuestConfirmation (owner decisions, 2026-12-08)', () => {
+  const organization = { id: 'org-1', name: 'El Nido Tours' };
+
+  function deps(
+    sender: EmailSender,
+    {
+      slug = 'el-nido',
+      perOrganization = 30,
+      perAddress = 3,
+      members = [],
+    }: {
+      slug?: string | null;
+      perOrganization?: number;
+      perAddress?: number;
+      members?: { user: { email: string } }[];
+    } = {},
+  ): BookingNotifier {
+    return {
+      db: {
+        organization: {
+          findUniqueOrThrow: () =>
+            Promise.resolve({ name: 'El Nido Tours', slug, timezone: 'Asia/Manila' }),
+        },
+        membership: { findMany: () => Promise.resolve(members) },
+      } as unknown as PrismaClient,
+      sender,
+      webOrigin: 'https://app.example.test',
+      limiter: new FixedWindowLimiter({ max: 30, windowMs: 3_600_000 }),
+      ...guestLimits(perOrganization, perAddress),
+    };
+  }
+
+  function logger() {
+    const lines: string[] = [];
+    const log = pino({ level: 'info' }, { write: (line: string) => void lines.push(line) });
+    return { log, logs: () => lines.join('') };
+  }
+
+  it("emails the guest their own signed booking link on the organization's public page", async () => {
+    const sender = createMemorySender();
+    const { log, logs } = logger();
+    await notifyGuestConfirmation(deps(sender), organization, booking(), log);
+    expect(sender.sent).toHaveLength(1);
+    const token = bookingToken(linkKey, 'org-1', booking().id);
+    expect(sender.sent[0]!.to).toBe('ana@example.test');
+    expect(sender.sent[0]!.text.split('\n')).toContain(
+      `https://app.example.test/b/el-nido/bookings/ABCD2345?t=${encodeURIComponent(token)}`,
+    );
+    expect(logs()).toContain('"booking.guest_emailed"');
+    expect(logs()).not.toContain('ana@example.test');
+    expect(logs()).not.toContain(token);
+  });
+
+  it('sends nothing without an address, for staff or unconfirmed bookings, or without a public page', async () => {
+    const sender = createMemorySender();
+    const { log } = logger();
+    const guest = booking().guest;
+    await notifyGuestConfirmation(
+      deps(sender),
+      organization,
+      booking({ guest: { ...guest, email: null } }),
+      log,
+    );
+    await notifyGuestConfirmation(deps(sender), organization, booking({ source: 'WALK_IN' }), log);
+    await notifyGuestConfirmation(deps(sender), organization, booking({ status: 'PENDING' }), log);
+    await notifyGuestConfirmation(deps(sender, { slug: null }), organization, booking(), log);
+    expect(sender.sent).toHaveLength(0);
+  });
+
+  it('limits emails per organization and per inbox (case, +tags, Gmail dots), and logs no address', async () => {
+    const sender = createMemorySender();
+    const { log, logs } = logger();
+    const n = deps(sender, { perOrganization: 30, perAddress: 2 });
+    const to = (email: string) => booking({ guest: { ...booking().guest, email } });
+    await notifyGuestConfirmation(n, organization, to('ana@gmail.com'), log);
+    await notifyGuestConfirmation(n, organization, to('a.n.a+1@gmail.com'), log);
+    await notifyGuestConfirmation(n, organization, to('ANA+x@googlemail.com'), log);
+    expect(sender.sent).toHaveLength(2);
+    // Refused for that inbox: the organization's allowance was not used by the refusal.
+    expect(logs()).toContain('"reason":"address limit"');
+    expect(logs()).not.toMatch(/ana@|a\.n\.a/i);
+    // Per organization: another address, past the organization's allowance.
+    const tight = deps(sender, { perOrganization: 1 });
+    await notifyGuestConfirmation(tight, organization, to('ben@example.test'), log);
+    await notifyGuestConfirmation(tight, organization, to('cy@example.test'), log);
+    expect(sender.sent).toHaveLength(3);
+    expect(logs()).toContain('"reason":"organization limit"');
+  });
+
+  it('never throws when sending fails, and logs no address', async () => {
+    const { log, logs } = logger();
+    const sender: EmailSender = {
+      send: () => Promise.reject(new Error('provider down for ana@example.test')),
+    };
+    await expect(
+      notifyGuestConfirmation(deps(sender), organization, booking(), log),
+    ).resolves.toBeUndefined();
+    expect(logs()).toContain('"booking.guest_email_failed"');
+    expect(logs()).not.toContain('ana@example.test');
+  });
+
+  it('notifyBookingConfirmed sends the business email and the guest email', async () => {
+    const sender = createMemorySender();
+    const { log } = logger();
+    const n = deps(sender, { members: [{ user: { email: 'owner@example.test' } }] });
+    await notifyBookingConfirmed(n, organization, booking(), log);
+    expect(sender.sent.map((m) => m.to).sort()).toEqual(['ana@example.test', 'owner@example.test']);
+  });
+});
+
+describe('inboxKey', () => {
+  it('maps the spellings of one inbox to one key, and keeps different inboxes apart', () => {
+    expect(inboxKey('Ana@Example.test')).toBe('ana@example.test');
+    expect(inboxKey('ana+trip@example.test')).toBe('ana@example.test');
+    expect(inboxKey('a.n.a+1@GMail.com')).toBe('ana@gmail.com');
+    expect(inboxKey('ana@googlemail.com')).toBe('ana@gmail.com');
+    // Dots matter outside Gmail; a leading "+" is not a tag.
+    expect(inboxKey('a.na@example.test')).toBe('a.na@example.test');
+    expect(inboxKey('+ana@example.test')).toBe('+ana@example.test');
+  });
+
+  it("does not let refusals for one inbox use up the organization's allowance", async () => {
+    // Covered above through notifyGuestConfirmation; here the order of the two limits directly.
+    const sender = createMemorySender();
+    const lines: string[] = [];
+    const log = pino({ level: 'info' }, { write: (l: string) => void lines.push(l) });
+    const n: BookingNotifier = {
+      db: {
+        organization: {
+          findUniqueOrThrow: () =>
+            Promise.resolve({ name: 'El Nido Tours', slug: 'el-nido', timezone: 'Asia/Manila' }),
+        },
+      } as unknown as PrismaClient,
+      sender,
+      webOrigin: 'https://app.example.test',
+      limiter: new FixedWindowLimiter({ max: 30, windowMs: 3_600_000 }),
+      ...guestLimits(2, 1),
+    };
+    const to = (email: string) => booking({ guest: { ...booking().guest, email } });
+    const org = { id: 'org-1', name: 'El Nido Tours' };
+    for (let i = 0; i < 5; i++)
+      await notifyGuestConfirmation(n, org, to(`spam+${i}@gmail.com`), log);
+    await notifyGuestConfirmation(n, org, to('real-guest@example.test'), log);
+    expect(sender.sent.map((m) => m.to)).toEqual(['spam+0@gmail.com', 'real-guest@example.test']);
   });
 });

@@ -16,6 +16,7 @@ import {
   sweepHolds,
   type HoldSweepDeps,
 } from '../../src/payments/holds';
+import { bookingLinkKey } from '../../src/public/bookings';
 import { createBookingNotifier } from '../../src/public/notify';
 import { buildTestApp, nextClientIp, TEST_PAYMENT_KEYS_SECRET, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
@@ -42,7 +43,12 @@ const log = createLogger(
   }),
 );
 const logs = () => lines.join('');
-const notifier = createBookingNotifier({ db, sender, webOrigin: WEB_ORIGIN });
+const notifier = createBookingNotifier({
+  db,
+  sender,
+  webOrigin: WEB_ORIGIN,
+  linkKey: bookingLinkKey('hold-expiry-test-link-secret'),
+});
 const deps: HoldSweepDeps = {
   db,
   client: gateway.client,

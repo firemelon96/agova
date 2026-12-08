@@ -12,7 +12,7 @@ import { organizationIdSchema } from '@agova/validation';
 import express, { Router } from 'express';
 import { loadDetail } from '../bookings/bookings';
 import { sendError } from '../errors';
-import { notifyNewOnlineBooking, type BookingNotifier } from '../public/notify';
+import { notifyBookingConfirmed, type BookingNotifier } from '../public/notify';
 import { secretKeyContext, webhookSecretContext } from './gateway';
 import {
   applyPaidCheckout,
@@ -290,7 +290,7 @@ export function webhooksRouter({
         // After the answer, like the public page: email never delays or undoes a confirmation.
         const organization = gateway.organization;
         loadDetail(db, organization, result.bookingId)
-          .then((booking) => notifyNewOnlineBooking(notifier, organization, booking, req.log))
+          .then((booking) => notifyBookingConfirmed(notifier, organization, booking, req.log))
           .catch((err: unknown) =>
             req.log.warn(
               {

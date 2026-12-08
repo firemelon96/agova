@@ -7,7 +7,7 @@ import {
 } from '@agova/payments';
 import type { Logger } from 'pino';
 import { loadDetail } from '../bookings/bookings';
-import { notifyNewOnlineBooking, type BookingNotifier } from '../public/notify';
+import { notifyBookingConfirmed, type BookingNotifier } from '../public/notify';
 import { secretKeyContext } from './gateway';
 import {
   applyPaidCheckout,
@@ -434,7 +434,7 @@ async function notifyIfConfirmed(
       select: { id: true, name: true, timezone: true, currency: true },
     });
     const booking = await loadDetail(db, organization, settled.bookingId);
-    await notifyNewOnlineBooking(notifier, organization, booking, log);
+    await notifyBookingConfirmed(notifier, organization, booking, log);
   } catch (err) {
     log.warn(
       { event: 'hold.notify_failed', organizationId, ...failure(err) },

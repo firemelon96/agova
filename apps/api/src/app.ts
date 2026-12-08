@@ -14,6 +14,7 @@ import { errorHandler, notFoundHandler } from './errors';
 import { organizationsRouter } from './organizations/routes';
 import { requireTrustedOrigin } from './origin-check';
 import { createBookingNotifier, type BookingNotifier } from './public/notify';
+import { bookingLinkKey } from './public/bookings';
 import { publicRouter } from './public/routes';
 import { webhooksRouter } from './payments/webhooks';
 import { requestLogSerializers } from './redact';
@@ -62,7 +63,12 @@ export function createApp({
   db,
   emailSender,
   payments,
-  notifier = createBookingNotifier({ db, sender: emailSender, webOrigin: env.BETTER_AUTH_URL }),
+  notifier = createBookingNotifier({
+    db,
+    sender: emailSender,
+    webOrigin: env.BETTER_AUTH_URL,
+    linkKey: bookingLinkKey(env.BETTER_AUTH_SECRET),
+  }),
 }: AppDependencies): Express {
   const app = express();
   const allowedOrigins = new Set(env.CORS_ALLOWED_ORIGINS);

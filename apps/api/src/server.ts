@@ -8,6 +8,7 @@ import { createLogger } from './logger';
 import { startEmailOutbox } from './outbox/outbox';
 import { startHoldSweeper } from './payments/holds';
 import { createBookingNotifier } from './public/notify';
+import { bookingLinkKey } from './public/bookings';
 
 let env: Env;
 try {
@@ -54,7 +55,12 @@ const payments = {
   // Test mode moves no money: a production server takes live keys only (ADR-0005).
   liveKeysOnly: env.NODE_ENV === 'production',
 };
-const notifier = createBookingNotifier({ db, sender: emailSender, webOrigin: env.BETTER_AUTH_URL });
+const notifier = createBookingNotifier({
+  db,
+  sender: emailSender,
+  webOrigin: env.BETTER_AUTH_URL,
+  linkKey: bookingLinkKey(env.BETTER_AUTH_SECRET),
+});
 
 const app = createApp({
   env,

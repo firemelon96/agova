@@ -565,6 +565,8 @@ describe('the business is emailed about new online bookings (owner decisions, 20
   const slugC = `gc-${short}`;
   let orgC: string;
   let departureC: string;
+  /** Guest email tests book here, so they leave departureC's online share alone. */
+  let departureG: string;
   let ownerCookie: string;
   const addr = (who: string) => `notify-${who}-${tag}@example.test`;
 
@@ -573,11 +575,17 @@ describe('the business is emailed about new online bookings (owner decisions, 20
     userEmails.push(email);
     return (await createCredentialUser(auth, { email, password, name: who, emailVerified })).id;
   }
-  const sentTo = (reference: string) =>
+  const staffSentTo = (reference: string) =>
     emails.sent
-      .filter((m) => m.subject.includes(`(${reference})`))
+      .filter(
+        (m) => m.subject.startsWith('New online booking') && m.subject.includes(`(${reference})`),
+      )
       .map((m) => m.to)
       .sort();
+  const guestEmails = (reference: string) =>
+    emails.sent.filter(
+      (m) => m.subject.startsWith('Booking confirmed') && m.subject.includes(`(${reference})`),
+    );
   const notified = () =>
     logs()
       .split('\n')
@@ -605,6 +613,7 @@ describe('the business is emailed about new online bookings (owner decisions, 20
       ],
     });
     departureC = await departure(await service(orgC), { org: orgC });
+    departureG = await departure(await service(orgC), { org: orgC, capacity: 20 });
     const res = await request(app)
       .post('/api/auth/sign-in/email')
       .set('x-forwarded-for', nextClientIp())
@@ -619,9 +628,9 @@ describe('the business is emailed about new online bookings (owner decisions, 20
   it('emails the verified owner and admins once, with the guest and a link to the booking', async () => {
     const body = guestBody(departureC);
     const { booking } = await booked(slugC, body);
-    await vi.waitFor(() => expect(sentTo(booking.reference)).toHaveLength(2));
+    await vi.waitFor(() => expect(staffSentTo(booking.reference)).toHaveLength(2));
     // Not staff, not the admin who has not accepted, not the other organizations' owner.
-    expect(sentTo(booking.reference)).toEqual([addr('admin'), addr('owner')].sort());
+    expect(staffSentTo(booking.reference)).toEqual([addr('admin'), addr('owner')].sort());
     const row = await db.booking.findFirstOrThrow({
       where: { organizationId: orgC, reference: booking.reference },
       select: { id: true },
@@ -638,8 +647,44 @@ describe('the business is emailed about new online bookings (owner decisions, 20
     const again = await book(slugC, body);
     expect(again.status).toBe(200);
     await new Promise((r) => setTimeout(r, 300));
-    expect(sentTo(booking.reference)).toHaveLength(2);
+    expect(staffSentTo(booking.reference)).toHaveLength(2);
     expect(notified()).toBe(before);
+  });
+
+  it('emails the guest once, with a link that opens their booking (owner decisions, 2026-12-08)', async () => {
+    const guestEmail = `guest-${tag}@example.test`;
+    const body = guestBody(departureG, {
+      guest: { name: 'Juan Dela Cruz', phone: '0917 123 4567', email: guestEmail },
+    });
+    const { booking, token } = await booked(slugC, body);
+    await vi.waitFor(() => expect(guestEmails(booking.reference)).toHaveLength(1));
+    const message = guestEmails(booking.reference)[0]!;
+    expect(message.to).toBe(guestEmail);
+    expect(message.html).toContain('View your booking');
+    expect(message.text).not.toContain('Vegetarian');
+    expect(message.text).not.toContain('0917');
+    const link = message.text.split('\n').find((l) => l.includes('/bookings/'))!;
+    const parsed = new URL(link);
+    expect(`${parsed.origin}${parsed.pathname}`).toBe(
+      `${WEB_ORIGIN}/b/${slugC}/bookings/${booking.reference}`,
+    );
+    expect(parsed.searchParams.get('t')).toBe(token);
+    const opened = await view(slugC, booking.reference, parsed.searchParams.get('t')!);
+    expect(opened.status).toBe(200);
+    // A replay sends no second email.
+    expect((await book(slugC, body)).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(guestEmails(booking.reference)).toHaveLength(1);
+  });
+
+  it('emails no guest who gave no address', async () => {
+    const { booking } = await booked(
+      slugC,
+      guestBody(departureG, { guest: { name: 'No Email', phone: '0917 222 3333' } }),
+    );
+    await vi.waitFor(() => expect(staffSentTo(booking.reference)).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(guestEmails(booking.reference)).toHaveLength(0);
   });
 
   it('sends nothing for a booking staff enter', async () => {
