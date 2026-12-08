@@ -6,6 +6,7 @@ import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { addDays, formatLocalDate, todayIn } from '@/lib/departures';
 import { getPublicDepartures } from '@/lib/public';
+import { departureAvailability } from '@/lib/public-availability';
 import { formatDuration } from '@/lib/services';
 import { loadCatalog, publicContext } from '../../data';
 import { notBookableMessage, PriceList } from '../../price-list';
@@ -121,28 +122,27 @@ export default async function PublicServicePage({ params, searchParams }: Props)
                 <li key={day.date} className="grid gap-2">
                   <h4 className="text-sm font-medium">{formatLocalDate(day.date)}</h4>
                   <ul className="grid divide-y rounded-lg border">
-                    {day.departures.map((d) => (
-                      <li key={d.id} className="flex items-center justify-between gap-3 p-3">
-                        <div>
-                          <p className="font-semibold tabular-nums">{d.localTime}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {d.seatsLeft === 0
-                              ? 'Full'
-                              : `${d.seatsLeft} ${d.seatsLeft === 1 ? 'seat' : 'seats'} left`}
-                          </p>
-                        </div>
-                        {bookable && d.seatsLeft > 0 && (
-                          <Button asChild size="sm">
-                            <Link
-                              href={`/b/${slug}/book?${new URLSearchParams({ departure: d.id, date: d.localDate })}`}
-                              aria-label={`Book ${service.name} on ${formatLocalDate(d.localDate)} at ${d.localTime}`}
-                            >
-                              Book
-                            </Link>
-                          </Button>
-                        )}
-                      </li>
-                    ))}
+                    {day.departures.map((d) => {
+                      const availability = departureAvailability(d);
+                      return (
+                        <li key={d.id} className="flex items-center justify-between gap-3 p-3">
+                          <div>
+                            <p className="font-semibold tabular-nums">{d.localTime}</p>
+                            <p className="text-sm text-muted-foreground">{availability.label}</p>
+                          </div>
+                          {bookable && availability.bookable && (
+                            <Button asChild size="sm">
+                              <Link
+                                href={`/b/${slug}/book?${new URLSearchParams({ departure: d.id, date: d.localDate })}`}
+                                aria-label={`Book ${service.name} on ${formatLocalDate(d.localDate)} at ${d.localTime}`}
+                              >
+                                Book
+                              </Link>
+                            </Button>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </li>
               ))}

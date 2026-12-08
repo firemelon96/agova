@@ -96,6 +96,12 @@ export const publicDepartureSchema = z.object({
    * sent, so seats sold cannot be worked out; when a private trip is possible, every seat is free.
    */
   seatsLeft: z.int(),
+  /**
+   * Seats a guest can book online right now, at most `seatsLeft`. Fewer for a service with a
+   * deposit, whose unpaid holds together take at most half of the departure (ADR-0005); 0 means
+   * only the business can book the seats left. The same rule refuses a booking.
+   */
+  onlineSeatsLeft: z.int(),
   /** The service offers a private trip and no seat is taken yet. */
   privateAvailable: z.boolean(),
 });

@@ -180,7 +180,10 @@ Data (migration `20261207150000_paymongo_gateway`):
         refusal tells whoever types a phone number or email that it had an unpaid hold on that
         departure in the last hour, and a wrong guess opens a real hold, which makes probing
         costly); the public page does not say when only staff can
-        book; a hold kept past its end (PayMongo unreachable, an amount mismatch) still counts.
+        book (done 2026-12-08: each public departure carries `onlineSeatsLeft`, from the
+        rule that refuses a booking; the page says "8 seats left · 3 can be booked online now",
+        or "Contact the business to book" without a Book button when none can, and the booking
+        form names the online limit; checked in headless Chrome, desktop and mobile); a hold kept past its end (PayMongo unreachable, an amount mismatch) still counts.
         Accepted: the refusal says how many seats are left for holds, so the total held can be
         inferred, never who holds them.
       - **Test keys in production:** refused; production accepts live keys only. **Done

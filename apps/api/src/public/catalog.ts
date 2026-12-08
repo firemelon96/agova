@@ -7,6 +7,7 @@ import {
   type publicDeparturesQuerySchema,
 } from '@agova/validation';
 import type { z } from 'zod';
+import { holdLimit } from '../bookings/bookings';
 import { localRange, toLocal } from '../departures/local-time';
 
 // What the public booking page reads (ADR-0004 slice 2). The organization comes only from its
@@ -107,24 +108,45 @@ export async function listPublicDepartures(
       startsAt: true,
       capacity: true,
       seatsTaken: true,
-      service: { select: { privatePrice: true } },
+      service: { select: { privatePrice: true, depositPercent: true } },
     },
     orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     take: PUBLIC_DEPARTURES_LIST_MAX + 1,
   });
+  const listed = rows.slice(0, PUBLIC_DEPARTURES_LIST_MAX);
+  const held = await heldSeatsOf(
+    db,
+    listed.filter((row) => row.service.depositPercent !== null).map((row) => row.id),
+  );
   return {
-    departures: rows.slice(0, PUBLIC_DEPARTURES_LIST_MAX).map((row) => {
+    departures: listed.map((row) => {
       const local = toLocal(row.startsAt, organization.timezone);
+      const seatsLeft = Math.max(0, row.capacity - row.seatsTaken);
       return {
         id: row.id,
         serviceId: row.serviceId,
         startsAt: row.startsAt.toISOString(),
         localDate: local.date,
         localTime: local.time,
-        seatsLeft: Math.max(0, row.capacity - row.seatsTaken),
+        seatsLeft,
+        onlineSeatsLeft:
+          row.service.depositPercent === null
+            ? seatsLeft
+            : Math.min(seatsLeft, Math.max(0, holdLimit(row.capacity) - (held.get(row.id) ?? 0))),
         privateAvailable: row.service.privatePrice !== null && row.seatsTaken === 0,
       };
     }),
     truncated: rows.length > PUBLIC_DEPARTURES_LIST_MAX,
   };
+}
+
+/** Seats held by unpaid bookings, per departure (PENDING bookings; each has a hold). */
+async function heldSeatsOf(db: PrismaClient, departureIds: string[]): Promise<Map<string, number>> {
+  if (departureIds.length === 0) return new Map();
+  const groups = await db.booking.groupBy({
+    by: ['departureId'],
+    where: { departureId: { in: departureIds }, status: 'PENDING' },
+    _sum: { seatsHeld: true },
+  });
+  return new Map(groups.map((g) => [g.departureId, g._sum.seatsHeld ?? 0]));
 }

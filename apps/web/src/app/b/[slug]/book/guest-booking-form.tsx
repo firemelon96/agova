@@ -29,6 +29,7 @@ import {
 import { bookingLinkPath } from '@/lib/booking-link';
 import { safePayUrl } from '@/lib/payments';
 import { formatMoney } from '@/lib/services';
+import { partyTooLarge } from '@/lib/public-availability';
 
 interface GuestBookingFormProps {
   slug: string;
@@ -66,10 +67,7 @@ export function GuestBookingForm({ slug, currency, service, departure }: GuestBo
   const quote = priceBooking(service, party);
   const deposit = quote.ok ? depositFor(quote.price.priceAmount, service.depositPercent) : null;
   const people = party.adults + party.children + party.infants;
-  const seatsWarning =
-    people > departure.seatsLeft
-      ? `Only ${departure.seatsLeft} ${departure.seatsLeft === 1 ? 'seat is' : 'seats are'} left.`
-      : null;
+  const seatsWarning = partyTooLarge(departure, people);
 
   async function onSubmit(request: GuestBookingFormOutput) {
     setError(null);

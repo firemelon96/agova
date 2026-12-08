@@ -5,6 +5,7 @@ import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { formatLocalDate } from '@/lib/departures';
 import { getPublicDepartures } from '@/lib/public';
+import { departureAvailability } from '@/lib/public-availability';
 import { loadCatalog, publicContext } from '../data';
 import { notBookableMessage } from '../price-list';
 import { GuestBookingForm } from './guest-booking-form';
@@ -61,6 +62,11 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
   if (departure.seatsLeft === 0) {
     return unavailable('This departure is full. Please pick another time.');
   }
+  if (departure.onlineSeatsLeft <= 0) {
+    return unavailable(
+      `The seats left on this departure can only be booked with ${catalog.organization.name} right now. Please contact them or pick another time.`,
+    );
+  }
 
   return (
     <div className="grid gap-6">
@@ -78,8 +84,8 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
           {service.name}
         </h2>
         <p className="text-sm text-muted-foreground">
-          {formatLocalDate(departure.localDate)} at {departure.localTime} · {departure.seatsLeft}{' '}
-          {departure.seatsLeft === 1 ? 'seat' : 'seats'} left
+          {formatLocalDate(departure.localDate)} at {departure.localTime} ·{' '}
+          {departureAvailability(departure).label}
         </p>
       </section>
       <GuestBookingForm

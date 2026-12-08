@@ -294,6 +294,8 @@ describe('GET /api/v1/public/organizations/:slug/departures', () => {
     expect(res.headers['cache-control']).toBe('no-store');
     const body = publicDeparturesResponseSchema.parse(res.body);
     expect(body.truncated).toBe(false);
+    // No deposit on these services: every seat left can be booked online.
+    expect(body.departures.every((d) => d.onlineSeatsLeft === d.seatsLeft)).toBe(true);
     expect(body.departures.map((d) => [d.id, d.seatsLeft, d.privateAvailable])).toEqual([
       [open, 10, true],
       [partial, 6, false],
@@ -309,6 +311,7 @@ describe('GET /api/v1/public/organizations/:slug/departures', () => {
         'id',
         'localDate',
         'localTime',
+        'onlineSeatsLeft',
         'privateAvailable',
         'seatsLeft',
         'serviceId',

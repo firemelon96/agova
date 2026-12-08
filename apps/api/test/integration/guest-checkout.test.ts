@@ -6,6 +6,7 @@ import {
   errorResponseSchema,
   guestBookingResponseSchema,
   publicCatalogResponseSchema,
+  publicDeparturesResponseSchema,
 } from '@agova/validation';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -612,6 +613,32 @@ describe('unpaid holds take at most half of a departure (owner decision, 2026-12
       db.departure.update({ where: { id: dep }, data: { seatsTaken: { decrement: 5 } } }),
     ]);
     expect((await book(paid.slug, guestBody(dep, party(1)))).status).toBe(201);
+  });
+
+  it('shows guests how many seats can be booked online, by the rule that refuses them', async () => {
+    const serviceId = await service(paid.id);
+    const dep = await departure(paid.id, serviceId, 10); // 5 for holds
+    const listed = async () => {
+      const res = await request(app)
+        .get(`/api/v1/public/organizations/${paid.slug}/departures`)
+        .set('x-forwarded-for', nextClientIp())
+        .query({
+          serviceId,
+          from: new Date(Date.now() + 6 * DAY).toISOString().slice(0, 10),
+          to: new Date(Date.now() + 8 * DAY).toISOString().slice(0, 10),
+        });
+      const found = publicDeparturesResponseSchema
+        .parse(res.body)
+        .departures.find((d) => d.id === dep);
+      return [found?.seatsLeft, found?.onlineSeatsLeft];
+    };
+    expect(await listed()).toEqual([10, 5]);
+    expect((await book(paid.slug, guestBody(dep, party(3)))).status).toBe(201);
+    expect(await listed()).toEqual([7, 2]);
+    // One more than shown is refused; what is shown is booked.
+    expect((await book(paid.slug, guestBody(dep, party(3)))).status).toBe(409);
+    expect((await book(paid.slug, guestBody(dep, party(2)))).status).toBe(201);
+    expect(await listed()).toEqual([5, 0]);
   });
 
   it('lets only one of several simultaneous holds through the limit, closing the others', async () => {
