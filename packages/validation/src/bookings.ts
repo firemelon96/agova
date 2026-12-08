@@ -280,6 +280,19 @@ export type BookingsResponse = z.infer<typeof bookingsResponseSchema>;
 export const cancelBookingRequestSchema = z.object({ reason: cancelReasonSchema });
 export type CancelBookingRequest = z.input<typeof cancelBookingRequestSchema>;
 
+/** POST .../bookings/:bookingId/approve: a guest's request (ADR-0004 decision 3). */
+export const approveRequestSchema = z.strictObject({});
+export type ApproveRequest = z.input<typeof approveRequestSchema>;
+
+/**
+ * POST .../bookings/:bookingId/decline. The note stays with the business: the guest is told only
+ * that the request was declined (owner decision, 2026-12-08).
+ */
+export const declineRequestSchema = z.strictObject({
+  note: oneLine(BOOKING_REASON_MAX_LENGTH).optional(),
+});
+export type DeclineRequest = z.input<typeof declineRequestSchema>;
+
 /** POST .../bookings/:bookingId/status: after the departure starts. */
 export const setBookingStatusRequestSchema = z.object({
   status: z.enum(['COMPLETED', 'NO_SHOW']),

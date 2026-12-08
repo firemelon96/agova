@@ -13,6 +13,7 @@ import {
   BOOKING_HOLD_MINUTES,
   BOOKINGS_LIST_MAX,
   REQUEST_CUTOFF_HOURS,
+  REQUEST_PAY_HOURS,
   REQUEST_REPLY_HOURS,
   bookingPriceSchema,
   type Booking,
@@ -92,6 +93,11 @@ const HOUR_MS = 60 * 60 * 1000;
  */
 export function requestReplyBy(now: Date, startsAt: Date): Date {
   return new Date(Math.min(now.getTime() + REQUEST_REPLY_HOURS * HOUR_MS, startsAt.getTime()));
+}
+
+/** When an approved request's deposit must be paid: REQUEST_PAY_HOURS, capped at the start. */
+export function requestPayBy(now: Date, startsAt: Date): Date {
+  return new Date(Math.min(now.getTime() + REQUEST_PAY_HOURS * HOUR_MS, startsAt.getTime()));
 }
 export const DEPOSIT_UNAVAILABLE_MESSAGE =
   'This trip needs a deposit paid online, which this business has not set up. Please contact them to book it.';
@@ -879,26 +885,69 @@ async function insertBooking(
     },
     select: { id: true },
   });
-  if (deposit) {
-    // The gateway attempt: pending until the verified webhook (part 5), closed with the hold.
-    await tx.payment.create({
-      data: {
-        organizationId: organization.id,
-        bookingId: booking.id,
-        // Its own key: a later attempt for the same booking (a new pay link) gets another.
-        idempotencyKey: randomUUID(),
-        kind: 'PAYMENT',
-        status: 'PENDING',
-        provider: deposit.provider,
-        providerReference: deposit.checkout.id,
-        amount: deposit.amount,
-        currency: organization.currency,
-        checkoutUrl: deposit.checkout.url,
-        expiresAt: holdExpiresAt,
-      },
-    });
+  if (deposit && holdExpiresAt) {
+    await createDepositAttempt(tx, organization, booking.id, deposit, holdExpiresAt);
   }
   return loadDetail(tx, organization, booking.id);
+}
+
+/**
+ * Saves a deposit's gateway attempt: pending until the verified webhook (ADR-0005 part 5), and
+ * closed with the hold at `expiresAt`.
+ */
+export async function createDepositAttempt(
+  tx: Tx,
+  organization: Pick<BookingOrganization, 'id' | 'currency'>,
+  bookingId: string,
+  deposit: { provider: 'PAYMONGO'; checkout: CreatedCheckout; amount: number },
+  expiresAt: Date,
+): Promise<void> {
+  await tx.payment.create({
+    data: {
+      organizationId: organization.id,
+      bookingId,
+      // Its own key: a later attempt for the same booking (a new pay link) gets another.
+      idempotencyKey: randomUUID(),
+      kind: 'PAYMENT',
+      status: 'PENDING',
+      provider: deposit.provider,
+      providerReference: deposit.checkout.id,
+      amount: deposit.amount,
+      currency: organization.currency,
+      checkoutUrl: deposit.checkout.url,
+      expiresAt,
+    },
+  });
+}
+
+/**
+ * Guests' requests waiting for the business (ADR-0004 decision 3), the one to answer soonest
+ * first. A request whose reply time ended is left out: the hold sweep expires it.
+ */
+export async function listRequests(
+  db: PrismaClient,
+  organization: BookingOrganization,
+): Promise<{ bookings: Booking[]; truncated: boolean }> {
+  const rows = await db.booking.findMany({
+    where: {
+      organizationId: organization.id,
+      isRequest: true,
+      status: 'PENDING',
+      approvedAt: null,
+      holdExpiresAt: { gt: new Date() },
+    },
+    select: SELECT,
+    orderBy: [{ holdExpiresAt: 'asc' }, { id: 'asc' }],
+    take: BOOKINGS_LIST_MAX + 1,
+  });
+  // Nothing is paid before approval.
+  const none = { paid: 0, refunded: 0 };
+  return {
+    bookings: rows
+      .slice(0, BOOKINGS_LIST_MAX)
+      .map((row) => toBooking(row, organization.timezone, none)),
+    truncated: rows.length > BOOKINGS_LIST_MAX,
+  };
 }
 
 /** Bookings whose departure starts on the local dates `from` to `to`, earliest first. */
@@ -991,6 +1040,21 @@ export function isOneOf<T extends string>(value: string, list: readonly T[]): va
   return (list as readonly string[]).includes(value);
 }
 
+/** Gives back exactly the seats a booking held; a private booking frees the whole departure. */
+export async function releaseSeats(
+  tx: Tx,
+  organizationId: string,
+  booking: { departureId: string; seatsHeld: number; isPrivate: boolean },
+): Promise<void> {
+  const released = await tx.$executeRaw`
+    UPDATE departure
+    SET "seatsTaken" = "seatsTaken" - ${booking.seatsHeld},
+        "isPrivate" = "isPrivate" AND NOT ${booking.isPrivate},
+        "updatedAt" = now()
+    WHERE id = ${booking.departureId}::uuid AND "organizationId" = ${organizationId}::uuid`;
+  if (released !== 1) throw new Error('Departure of a booking was not found');
+}
+
 /**
  * Cancels a pending or confirmed booking and gives its seats back to the departure, in one
  * transaction. Cancelling a cancelled booking changes nothing.
@@ -1029,14 +1093,7 @@ export async function cancelBooking(
         },
       },
     });
-    // Give back exactly the seats it held; a private booking frees the whole departure.
-    const released = await tx.$executeRaw`
-      UPDATE departure
-      SET "seatsTaken" = "seatsTaken" - ${locked.seatsHeld},
-          "isPrivate" = "isPrivate" AND NOT ${locked.isPrivate},
-          "updatedAt" = now()
-      WHERE id = ${locked.departureId}::uuid AND "organizationId" = ${organization.id}::uuid`;
-    if (released !== 1) throw new Error('Departure of a booking was not found');
+    await releaseSeats(tx, organization.id, locked);
     // A deposit not paid yet will not be: its attempt closes with the booking. The gateway's
     // session is expired by the hold sweep (ADR-0005 part 6), and a payment arriving anyway is
     // handled as a late payment (part 5).

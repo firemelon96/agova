@@ -46,6 +46,8 @@ export interface OrganizationsRouterDeps {
   emailSender: EmailSender;
   /** The web app's public origin (BETTER_AUTH_URL), for links in emails. */
   webOrigin: string;
+  /** Signs guests' booking links (bookingLinkKey), for the return from a request's checkout. */
+  linkKey: Buffer;
   /** AGOVA's support contact for security emails (SUPPORT_CONTACT_*), when set. */
   support?: SupportContact;
   /**
@@ -75,6 +77,7 @@ export function organizationsRouter({
   db,
   emailSender,
   webOrigin,
+  linkKey,
   support,
   payments,
 }: OrganizationsRouterDeps): Router {
@@ -110,7 +113,7 @@ export function organizationsRouter({
 
   router.use('/:organizationId/services', servicesRouter({ db }));
   router.use('/:organizationId/departures', departuresRouter({ db }));
-  router.use('/:organizationId/bookings', bookingsRouter({ db }));
+  router.use('/:organizationId/bookings', bookingsRouter({ db, payments, webOrigin, linkKey }));
   router.use(
     '/:organizationId/payment-gateway',
     requirePermission('gateway:manage'),

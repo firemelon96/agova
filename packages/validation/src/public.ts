@@ -30,6 +30,11 @@ export const BOOKING_HOLD_MINUTES = 15;
 export const REQUEST_REPLY_HOURS = 24;
 /** Requests close this many hours before the departure, so the business has time to reply. */
 export const REQUEST_CUTOFF_HOURS = 2;
+/**
+ * Once a request with a deposit is approved, the guest has this many hours to pay it, and never
+ * past the departure's start (owner decision, 2026-12-08).
+ */
+export const REQUEST_PAY_HOURS = 24;
 
 /** Longest date range one public departures request may cover, in days. */
 export const PUBLIC_DEPARTURE_RANGE_MAX_DAYS = 31;

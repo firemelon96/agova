@@ -4,9 +4,12 @@ import { createCredentialUser } from '@agova/auth';
 import { createMemorySender } from '@agova/notifications';
 import { paymentKeysKey, sealSecret } from '@agova/payments';
 import {
+  bookingResponseSchema,
+  bookingsResponseSchema,
   errorResponseSchema,
   guestBookingResponseSchema,
   publicCatalogResponseSchema,
+  REQUEST_PAY_HOURS,
   REQUEST_REPLY_HOURS,
 } from '@agova/validation';
 import request from 'supertest';
@@ -20,6 +23,15 @@ import {
   REQUEST_EMAIL_MESSAGE,
 } from '../../src/bookings/bookings';
 import { createLogger } from '../../src/logger';
+import {
+  APPROVE_NEEDS_PAYMENTS_MESSAGE,
+  NOT_A_REQUEST_MESSAGE,
+  REQUEST_APPROVED_MESSAGE,
+  REQUEST_APPROVED_REASON,
+  REQUEST_CLOSED_MESSAGE,
+  REQUEST_DECLINED_REASON,
+  REQUEST_EXPIRED_MESSAGE,
+} from '../../src/bookings/requests';
 import { createOrganization } from '../../src/organizations/service';
 import { secretKeyContext } from '../../src/payments/gateway';
 import { HOLD_EXPIRED_REASON, REQUEST_EXPIRED_REASON, sweepHolds } from '../../src/payments/holds';
@@ -32,7 +44,7 @@ import { integrationDb } from './db';
 // seats unpaid until the business answers, or expires.
 const db = integrationDb();
 const sender = createMemorySender();
-const { app, gateway, auth } = buildTestApp({ db, emailSender: sender });
+const { app, gateway, auth, logs } = buildTestApp({ db, emailSender: sender });
 const keysKey = paymentKeysKey(TEST_PAYMENT_KEYS_SECRET);
 const tag = randomUUID();
 const short = tag.slice(0, 8);
@@ -175,22 +187,56 @@ const sweepDeps = () => ({
   organizationIds: orgIds,
 });
 
-beforeAll(async () => {
-  const email = `requests-owner-${tag}@example.test`;
+interface Person {
+  id: string;
+  cookie: string;
+}
+
+async function person(prefix: string): Promise<Person> {
+  const email = `requests-${prefix}-${tag}@example.test`;
   userEmails.push(email);
-  staffId = (
-    await createCredentialUser(auth, {
-      email,
-      password: `Pw-${randomUUID()}`,
-      name: 'Owner',
-      emailVerified: true,
-    })
-  ).id;
+  const password = `Pw-${randomUUID()}`;
+  const { id } = await createCredentialUser(auth, {
+    email,
+    password,
+    name: `${prefix} Person`,
+    emailVerified: true,
+  });
+  const res = await request(app)
+    .post('/api/auth/sign-in/email')
+    .set('x-forwarded-for', nextClientIp())
+    .set('origin', WEB_ORIGIN)
+    .send({ email, password });
+  const setCookie = res.headers['set-cookie'] as unknown as string[];
+  const cookie = setCookie.find((h) => h.startsWith('better-auth.session_token='));
+  if (!cookie) throw new Error('No session cookie');
+  return { id, cookie: cookie.split(';')[0] ?? '' };
+}
+
+let owner: Person, staff: Person, ownerB: Person, outsider: Person;
+/** Another business, owned by ownerB. */
+let other: { id: string; slug: string };
+
+beforeAll(async () => {
+  [owner, staff, ownerB, outsider] = (await Promise.all(
+    ['owner', 'staff', 'ownerb', 'outsider'].map(person),
+  )) as [Person, Person, Person, Person];
+  staffId = owner.id;
   connected = await org('rq', true);
   plain = await org('rp', false);
+  staffId = ownerB.id;
+  other = await org('ro', false);
+  staffId = owner.id;
+  await db.membership.createMany({
+    data: [
+      { organizationId: connected.id, userId: staff.id, role: 'STAFF' },
+      { organizationId: plain.id, userId: staff.id, role: 'STAFF' },
+    ],
+  });
 });
 
 afterAll(async () => {
+  await db.payment.deleteMany({ where: { organizationId: { in: orgIds } } });
   await db.booking.deleteMany({ where: { organizationId: { in: orgIds } } });
   await db.organization.deleteMany({ where: { id: { in: orgIds } } });
   await db.user.deleteMany({ where: { email: { in: userEmails } } });
@@ -387,5 +433,323 @@ describe('database checks', () => {
         data: { approvedById: staffId },
       }),
     ).rejects.toThrow();
+  });
+});
+
+// Answering requests (part 2): staff with bookings:manage approve or decline.
+
+function answer(
+  who: Person,
+  orgId: string,
+  bookingId: string,
+  action: 'approve' | 'decline',
+  body: object = {},
+  origin = WEB_ORIGIN,
+) {
+  return request(app)
+    .post(`/api/v1/organizations/${orgId}/bookings/${bookingId}/${action}`)
+    .set('origin', origin)
+    .set('cookie', who.cookie)
+    .send(body);
+}
+
+const guestView = async (slug: string, reference: string, token: string) =>
+  guestBookingResponseSchema.parse(
+    (
+      await request(app)
+        .get(`/api/v1/public/organizations/${slug}/bookings/${reference}`)
+        .query({ t: token })
+    ).body,
+  ).booking;
+
+/** A new request on a new departure: its id, reference, link token and departure. */
+async function newRequest(o: { id: string; slug: string }, extra: object = {}) {
+  const dep = await departure(o.id, await service(o.id, extra));
+  const { booking, token } = await requested(o.slug, guestBody(dep));
+  const { id } = await row(booking.reference);
+  return { id, reference: booking.reference, token, dep };
+}
+
+const payments = (bookingId: string) =>
+  db.payment.findMany({
+    where: { bookingId },
+    select: {
+      status: true,
+      amount: true,
+      expiresAt: true,
+      checkoutUrl: true,
+      providerReference: true,
+    },
+  });
+
+describe('approving a request', () => {
+  it('without a deposit, confirms it, and says who approved it', async () => {
+    const r = await newRequest(plain);
+    const res = await answer(staff, plain.id, r.id, 'approve');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const { booking } = bookingResponseSchema.parse(res.body);
+    expect(booking.status).toBe('CONFIRMED');
+    expect(booking.holdExpiresAt).toBeNull();
+    expect(booking.request).toEqual({
+      approvedAt: expect.any(String) as string,
+      approvedBy: { id: staff.id, name: 'staff Person' },
+    });
+    expect(booking.history.at(-1)).toMatchObject({
+      fromStatus: 'PENDING',
+      toStatus: 'CONFIRMED',
+      reason: REQUEST_APPROVED_REASON,
+      changedBy: { id: staff.id },
+    });
+    expect(await seatsOf(r.dep)).toBe(2);
+    expect((await guestView(plain.slug, r.reference, r.token)).request).toEqual({
+      approved: true,
+      replyBy: null,
+    });
+
+    // Again: nothing changes.
+    const again = await answer(owner, plain.id, r.id, 'approve');
+    expect(again.status).toBe(200);
+    expect(bookingResponseSchema.parse(again.body).booking).toEqual(booking);
+  });
+
+  it('with a deposit, opens a checkout and gives the guest 24 hours to pay', async () => {
+    const r = await newRequest(connected, { depositPercent: 30 });
+    const before = Date.now();
+    const res = await answer(owner, connected.id, r.id, 'approve');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const { booking } = bookingResponseSchema.parse(res.body);
+    // Confirmed only by the verified payment, never by the approval.
+    expect(booking.status).toBe('PENDING');
+    expect(booking.request?.approvedBy).toEqual({ id: owner.id, name: 'owner Person' });
+    const payBy = new Date(booking.holdExpiresAt!).getTime();
+    expect(payBy).toBeGreaterThanOrEqual(before + REQUEST_PAY_HOURS * HOUR);
+    expect(payBy).toBeLessThanOrEqual(Date.now() + REQUEST_PAY_HOURS * HOUR);
+    const [attempt] = await payments(r.id);
+    expect(attempt).toMatchObject({ status: 'PENDING', amount: 90000 });
+    expect(attempt?.expiresAt?.toISOString()).toBe(booking.holdExpiresAt);
+    const checkout = gateway.checkouts.find((c) => c.id === attempt?.providerReference)!;
+    expect(checkout.request).toMatchObject({ amount: 90000, referenceNumber: r.reference });
+    expect(checkout.request.successUrl).toContain(
+      `/b/${connected.slug}/bookings/${r.reference}?t=${r.token}`,
+    );
+    const view = await guestView(connected.slug, r.reference, r.token);
+    expect(view.request).toEqual({ approved: true, replyBy: null });
+    expect(view.deposit).toEqual({
+      amount: 90000,
+      paid: false,
+      payUrl: checkout.url,
+      holdExpiresAt: booking.holdExpiresAt,
+    });
+
+    // The guest pays; the payment confirms it (here found by the sweep, as a webhook would).
+    gateway.pay(checkout.id);
+    await db.booking.update({
+      where: { id: r.id },
+      data: { holdExpiresAt: new Date(Date.now() - 1000) },
+    });
+    await sweepHolds(sweepDeps());
+    expect((await row(r.reference)).status).toBe('CONFIRMED');
+    expect(await seatsOf(r.dep)).toBe(2);
+  });
+
+  it('with a deposit left unpaid, expires when the pay time ends', async () => {
+    const r = await newRequest(connected, { depositPercent: 30 });
+    expect((await answer(owner, connected.id, r.id, 'approve')).status).toBe(200);
+    await db.booking.update({
+      where: { id: r.id },
+      data: { holdExpiresAt: new Date(Date.now() - 1000) },
+    });
+    await sweepHolds(sweepDeps());
+    const saved = await row(r.reference);
+    expect(saved.status).toBe('EXPIRED');
+    expect(saved.statusChanges.at(-1)?.reason).toBe(HOLD_EXPIRED_REASON);
+    expect(await payments(r.id)).toMatchObject([{ status: 'EXPIRED', checkoutUrl: null }]);
+    expect(await seatsOf(r.dep)).toBe(0);
+  });
+
+  it('changes nothing while PayMongo is down, and closes nothing it did not open', async () => {
+    const r = await newRequest(connected, { depositPercent: 30 });
+    gateway.fail.createCheckout = 'UNAVAILABLE';
+    try {
+      const res = await answer(owner, connected.id, r.id, 'approve');
+      expect(res.status).toBe(503);
+    } finally {
+      delete gateway.fail.createCheckout;
+    }
+    expect(await row(r.reference)).toMatchObject({ status: 'PENDING', approvedAt: null });
+    expect(await payments(r.id)).toEqual([]);
+    expect((await answer(owner, connected.id, r.id, 'approve')).status).toBe(200);
+  });
+
+  it('with a deposit, needs online payments at the time of approval', async () => {
+    const o = await org('rg', true);
+    const r = await newRequest(o, { depositPercent: 30 });
+    await db.organizationGateway.delete({ where: { organizationId: o.id } });
+    const res = await answer(owner, o.id, r.id, 'approve');
+    expect(res.status).toBe(409);
+    expect(errorOf(res).message).toBe(APPROVE_NEEDS_PAYMENTS_MESSAGE);
+    expect(await row(r.reference)).toMatchObject({ status: 'PENDING', approvedAt: null });
+  });
+
+  it('is refused once the reply time ended, swept or not, and for other bookings', async () => {
+    const r = await newRequest(plain);
+    await db.booking.update({
+      where: { id: r.id },
+      data: { holdExpiresAt: new Date(Date.now() - 1000) },
+    });
+    for (const action of ['approve', 'decline'] as const) {
+      const res = await answer(owner, plain.id, r.id, action);
+      expect(res.status).toBe(409);
+      expect(errorOf(res).message).toBe(REQUEST_EXPIRED_MESSAGE);
+    }
+    expect(await seatsOf(r.dep)).toBe(2);
+    await sweepHolds(sweepDeps());
+    const swept = await answer(owner, plain.id, r.id, 'approve');
+    expect(errorOf(swept).message).toBe(REQUEST_EXPIRED_MESSAGE);
+    expect(await seatsOf(r.dep)).toBe(0);
+
+    const dep = await departure(plain.id, await service(plain.id, { confirmationMode: 'INSTANT' }));
+    const { booking } = await requested(plain.slug, guestBody(dep));
+    const { id } = await row(booking.reference);
+    const res = await answer(owner, plain.id, id, 'approve');
+    expect(res.status).toBe(409);
+    expect(errorOf(res).message).toBe(NOT_A_REQUEST_MESSAGE);
+  });
+});
+
+describe('declining a request', () => {
+  it('cancels it and gives its seats back; the note stays with the business', async () => {
+    const r = await newRequest(plain);
+    const res = await answer(staff, plain.id, r.id, 'decline', { note: 'Boat in repair' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const { booking } = bookingResponseSchema.parse(res.body);
+    expect(booking.status).toBe('CANCELLED');
+    expect(booking.history.at(-1)).toMatchObject({
+      toStatus: 'CANCELLED',
+      reason: `${REQUEST_DECLINED_REASON} Boat in repair`,
+      changedBy: { id: staff.id },
+    });
+    expect(await seatsOf(r.dep)).toBe(0);
+    expect(logs()).not.toContain('Boat in repair');
+    const view = await guestView(plain.slug, r.reference, r.token);
+    expect(view.status).toBe('CANCELLED');
+    expect(JSON.stringify(view)).not.toContain('Boat in repair');
+
+    // Again: nothing changes. Approving it now is refused.
+    const again = await answer(owner, plain.id, r.id, 'decline');
+    expect(again.status).toBe(200);
+    expect(await seatsOf(r.dep)).toBe(0);
+    const approve = await answer(owner, plain.id, r.id, 'approve');
+    expect(approve.status).toBe(409);
+    expect(errorOf(approve).message).toBe(REQUEST_CLOSED_MESSAGE);
+  });
+
+  it('is refused once approved: the booking is cancelled instead', async () => {
+    const r = await newRequest(connected, { depositPercent: 30 });
+    expect((await answer(owner, connected.id, r.id, 'approve')).status).toBe(200);
+    const res = await answer(owner, connected.id, r.id, 'decline');
+    expect(res.status).toBe(409);
+    expect(errorOf(res).message).toBe(REQUEST_APPROVED_MESSAGE);
+  });
+
+  it('refuses a body it does not know', async () => {
+    const r = await newRequest(plain);
+    expect((await answer(owner, plain.id, r.id, 'decline', { reason: 'x' })).status).toBe(400);
+    expect((await answer(owner, plain.id, r.id, 'approve', { status: 'CONFIRMED' })).status).toBe(
+      400,
+    );
+    expect((await row(r.reference)).status).toBe('PENDING');
+  });
+});
+
+describe('answers at the same moment', () => {
+  it('let exactly one of approve and decline win', async () => {
+    for (let i = 0; i < 5; i++) {
+      const r = await newRequest(plain);
+      const [a, d] = await Promise.all([
+        answer(owner, plain.id, r.id, 'approve'),
+        answer(staff, plain.id, r.id, 'decline'),
+      ]);
+      const statuses = [a.status, d.status].sort();
+      expect(statuses).toEqual([200, 409]);
+      const saved = await row(r.reference);
+      expect(saved.status).toBe(a.status === 200 ? 'CONFIRMED' : 'CANCELLED');
+      expect(await seatsOf(r.dep)).toBe(saved.status === 'CONFIRMED' ? 2 : 0);
+    }
+  });
+
+  it('open one checkout when approved twice at once', async () => {
+    const r = await newRequest(connected, { depositPercent: 30 });
+    const results = await Promise.all([
+      answer(owner, connected.id, r.id, 'approve'),
+      answer(staff, connected.id, r.id, 'approve'),
+    ]);
+    expect(results.map((x) => x.status)).toEqual([200, 200]);
+    const attempts = await payments(r.id);
+    expect(attempts).toHaveLength(1);
+    // The other checkout, if one was opened, is closed again.
+    const opened = gateway.checkouts.filter((c) => c.request.referenceNumber === r.reference);
+    expect(opened.filter((c) => c.status === 'active')).toHaveLength(1);
+  });
+});
+
+describe('who may answer', () => {
+  it('is not found for another business and outsiders, and refused cross-site', async () => {
+    const r = await newRequest(plain);
+    for (const who of [ownerB, outsider]) {
+      for (const action of ['approve', 'decline'] as const) {
+        expect((await answer(who, plain.id, r.id, action)).status).toBe(404);
+      }
+    }
+    // Another business's owner, through their own organization: the booking is not theirs.
+    expect((await answer(ownerB, other.id, r.id, 'approve')).status).toBe(404);
+    expect(
+      (await answer(owner, plain.id, r.id, 'approve', {}, 'https://evil.example')).status,
+    ).toBe(403);
+    expect(await row(r.reference)).toMatchObject({ status: 'PENDING', approvedAt: null });
+  });
+
+  it('never reaches another business’s request, deposit or not, nor opens a checkout for it', async () => {
+    const r = await newRequest(connected, { depositPercent: 30 });
+    const opened = gateway.checkouts.length;
+    for (const action of ['approve', 'decline'] as const) {
+      const res = await answer(ownerB, other.id, r.id, action);
+      expect(res.status, action).toBe(404);
+    }
+    expect(gateway.checkouts.length).toBe(opened);
+    expect(await row(r.reference)).toMatchObject({ status: 'PENDING', approvedAt: null });
+  });
+});
+
+describe('the requests list', () => {
+  it('shows the business its waiting requests, soonest to expire first', async () => {
+    const o = await org('rl', false);
+    await db.membership.create({ data: { organizationId: o.id, userId: staff.id, role: 'STAFF' } });
+    const late = await newRequest(o);
+    const soon = await newRequest(o);
+    await db.booking.update({
+      where: { id: soon.id },
+      data: { holdExpiresAt: new Date(Date.now() + HOUR) },
+    });
+    const answered = await newRequest(o);
+    await answer(owner, o.id, answered.id, 'approve');
+    const ended = await newRequest(o);
+    await db.booking.update({
+      where: { id: ended.id },
+      data: { holdExpiresAt: new Date(Date.now() - 1000) },
+    });
+    await newRequest(other);
+
+    const list = (who: Person, orgId = o.id) =>
+      request(app)
+        .get(`/api/v1/organizations/${orgId}/bookings/requests`)
+        .set('cookie', who.cookie);
+    const res = await list(staff);
+    expect(res.status).toBe(200);
+    const body = bookingsResponseSchema.parse(res.body);
+    expect(body.bookings.map((b) => b.id)).toEqual([soon.id, late.id]);
+    expect(body.truncated).toBe(false);
+    expect((await list(ownerB)).status).toBe(404);
+    expect((await list(outsider)).status).toBe(404);
   });
 });

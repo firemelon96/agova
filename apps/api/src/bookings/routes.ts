@@ -1,8 +1,11 @@
 import type { PrismaClient } from '@agova/db';
+import type { PaymentGatewayClient } from '@agova/payments';
 import {
+  approveRequestSchema,
   bookingIdSchema,
   cancelBookingRequestSchema,
   createBookingRequestSchema,
+  declineRequestSchema,
   listBookingsQuerySchema,
   paymentIdSchema,
   recordPaymentRequestSchema,
@@ -17,15 +20,27 @@ import { getSession } from '../auth/session';
 import { sendError } from '../errors';
 import { handle, parseBody, pathId } from '../http';
 import { getMembership, requirePermission } from '../organizations/membership';
+import { guestCheckout } from '../payments/checkout';
 import {
   cancelBooking,
   createBooking,
   getBooking,
   listBookings,
+  listRequests,
   setBookingStatus,
   type BookingOrganization,
 } from './bookings';
 import { recordPayment, voidPayment } from './payments';
+import { approveRequest, declineRequest } from './requests';
+
+export interface BookingsRouterDeps {
+  db: PrismaClient;
+  /** Online deposits (ADR-0005), for approving a request that takes one. */
+  payments: { client: PaymentGatewayClient; keysKey: Buffer | null; liveKeysOnly: boolean };
+  /** The web app's origin and the booking-link key: the guest returns from checkout to it. */
+  webOrigin: string;
+  linkKey: Buffer;
+}
 
 /**
  * Booking routes (ADR-0004), mounted at /api/v1/organizations/:organizationId/bookings after the
@@ -33,7 +48,7 @@ import { recordPayment, voidPayment } from './payments';
  * `bookings:manage`; voiding payments and recording refunds also need `payments:adjust`. Logs
  * carry ids and amounts only, never guest details.
  */
-export function bookingsRouter({ db }: { db: PrismaClient }): Router {
+export function bookingsRouter({ db, payments, webOrigin, linkKey }: BookingsRouterDeps): Router {
   const router = Router({ mergeParams: true });
   router.use(requirePermission('bookings:manage'));
 
@@ -91,6 +106,15 @@ export function bookingsRouter({ db }: { db: PrismaClient }): Router {
     }),
   );
 
+  // Guests' requests waiting for an answer (ADR-0004 decision 3), soonest to expire first.
+  router.get(
+    '/requests',
+    handle(async (_req, res) => {
+      const body: BookingsResponse = await listRequests(db, org(res));
+      res.json(body);
+    }),
+  );
+
   router.get(
     '/:bookingId',
     handle(async (req, res) => {
@@ -119,6 +143,71 @@ export function bookingsRouter({ db }: { db: PrismaClient }): Router {
         req.log.info(
           { event: 'booking.cancelled', organizationId: org(res).id, bookingId },
           'Booking cancelled',
+        );
+      }
+      const body: BookingResponse = { booking };
+      res.json(body);
+    }),
+  );
+
+  router.post(
+    '/:bookingId/approve',
+    handle(async (req, res) => {
+      const bookingId = bookingIdOf(req, res);
+      if (!bookingId) return;
+      if (!parseBody(approveRequestSchema, req, res)) return;
+      const { organization } = getMembership(res);
+      const checkout = organization.slug
+        ? await guestCheckout(
+            { db, ...payments },
+            { ...organization, slug: organization.slug },
+            { webOrigin, linkKey },
+            req.log,
+          )
+        : undefined;
+      const { booking, changed } = await approveRequest(
+        db,
+        organization,
+        actor(res),
+        bookingId,
+        checkout,
+      );
+      if (changed) {
+        req.log.info(
+          {
+            event: 'booking.request_approved',
+            organizationId: organization.id,
+            bookingId,
+            status: booking.status,
+            depositAmount: booking.depositAmount,
+          },
+          'Booking request approved',
+        );
+      }
+      const body: BookingResponse = { booking };
+      res.json(body);
+    }),
+  );
+
+  router.post(
+    '/:bookingId/decline',
+    handle(async (req, res) => {
+      const bookingId = bookingIdOf(req, res);
+      if (!bookingId) return;
+      const input = parseBody(declineRequestSchema, req, res);
+      if (!input) return;
+      const { booking, changed } = await declineRequest(
+        db,
+        org(res),
+        actor(res),
+        bookingId,
+        input.note,
+      );
+      if (changed) {
+        // The note may name the guest: never logged.
+        req.log.info(
+          { event: 'booking.request_declined', organizationId: org(res).id, bookingId },
+          'Booking request declined',
         );
       }
       const body: BookingResponse = { booking };
