@@ -202,7 +202,11 @@ Data (migration `20261207150000_paymongo_gateway`):
         decisions: the owner can remove or demote admins silently and without a recent sign-in,
         so a stolen password can make the owner the only one warned; the email is sent once,
         from memory (lost on a crash or provider outage; a durable outbox would retry it);
-        disconnecting needs no recent sign-in; there is no AGOVA support contact to name yet.
+        disconnecting needs no recent sign-in (decided 2026-12-08: it needs one, like
+        connecting; done 2026-12-08: a session older than 15 minutes gets 403 `REAUTH_REQUIRED`
+        before anything changes, and the disconnect dialog offers sign out and sign in again;
+        checked in headless Chrome, desktop and mobile); there is no AGOVA support contact to name
+        yet.
       - **After an ownership transfer:** payments keep working; the new owner is told on the
         overview and Payments page that the account was connected by someone else, with Replace
         keys, and the transfer dialog warns about it. **Done (2026-12-08):** the gateway answer

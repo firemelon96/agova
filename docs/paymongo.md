@@ -28,7 +28,7 @@ PayMongo cannot deliver webhooks to `localhost`. You need a tunnel that gives th
 
 1. Start the tunnel and set `WEBHOOK_BASE_URL` to its https origin, with no path or trailing slash. Restart the API.
 2. In the PayMongo dashboard, stay in **test mode** and copy the test keys (`pk_test_…` and `sk_test_…`). The Payments page tells owners where they are: Developers, then API keys.
-3. Sign in to AGOVA as the organization's owner. Open **Payments** and connect the keys. The API checks them with PayMongo, registers a webhook for `checkout_session.payment.paid` at the address above, and stores the keys encrypted. You must have signed in within the last 15 minutes.
+3. Sign in to AGOVA as the organization's owner. Open **Payments** and connect the keys. The API checks them with PayMongo, registers a webhook for `checkout_session.payment.paid` at the address above, and stores the keys encrypted. Connecting, replacing and disconnecting all need a sign-in within the last 15 minutes.
 4. Give a published, instant service a deposit (1–100%) in its service settings.
 5. Book it from the public page (`/b/<slug>`) and pay with one of PayMongo's test cards or test e-wallet flows.
 

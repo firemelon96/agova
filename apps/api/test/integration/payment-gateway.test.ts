@@ -374,6 +374,23 @@ describe('disconnecting', () => {
     expect((await del(fresh.owner, fresh.id)).status).toBe(204);
     expect(await db.organizationGateway.count({ where: { organizationId: fresh.id } })).toBe(0);
   });
+
+  it('needs a recent sign-in, and changes nothing without one (owner decision, 2026-12-08)', async () => {
+    const fresh = await newOrg();
+    const k = keys();
+    expect((await put(fresh.owner, fresh.id, k)).status).toBe(200);
+    await makeStale(fresh.owner);
+    const res = await del(fresh.owner, fresh.id);
+    expect(res.status).toBe(403);
+    expect(codeOf(res)).toBe('REAUTH_REQUIRED');
+    expect(errorResponseSchema.parse(res.body).error.message).toMatch(/then disconnect PayMongo/);
+    // Still connected, its webhook still on, and no record of a disconnect.
+    expect(await db.organizationGateway.count({ where: { organizationId: fresh.id } })).toBe(1);
+    expect(gateway.enabled().filter((w) => w.secretKey === k.secretKey)).toHaveLength(1);
+    expect(
+      await db.gatewayChange.count({ where: { organizationId: fresh.id, action: 'DISCONNECTED' } }),
+    ).toBe(0);
+  });
 });
 
 describe('a record and an email for each change (owner decision, 2026-12-07)', () => {

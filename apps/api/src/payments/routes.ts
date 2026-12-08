@@ -107,11 +107,13 @@ export function gatewayRouter(
     '/',
     handle(async (req, res) => {
       const organization = getMembership(res).organization;
-      const { user } = getSession(res);
-      const result = await disconnectGateway(withLog(req), organization.id, {
-        id: user.id,
-        name: user.name,
-      });
+      const { user, session } = getSession(res);
+      const result = await disconnectGateway(
+        withLog(req),
+        organization.id,
+        { id: user.id, name: user.name },
+        session.createdAt,
+      );
       if (result.disconnected) {
         req.log.info(
           { event: 'gateway.disconnected', organizationId: organization.id },

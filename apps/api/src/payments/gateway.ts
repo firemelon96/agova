@@ -149,8 +149,8 @@ export async function getGateway(
 }
 
 /**
- * Connects the account, or replaces the connected one. `signedInAt` is when the owner's session
- * was created: a stolen session older than RECENT_SIGN_IN_SECONDS cannot redirect payments.
+ * Connects the account, or replaces the connected one. Needs a recent sign-in (`signedInAt`, see
+ * requireRecentSignIn).
  *
  * Order: check the keys, register the webhook, save; then disable webhooks that no longer apply
  * (the previous account's, and older ones of ours at the same address). If saving fails, the new
@@ -165,12 +165,7 @@ export async function connectGateway(
 ): Promise<{ response: GatewayResponse; webhookId: string; change: GatewayChangeRecord }> {
   const { db, client, keysKey, webhookBaseUrl, liveKeysOnly, onCleanupError } = deps;
   if (keysKey === null) throw new GatewayServiceError('UNAVAILABLE', NOT_AVAILABLE);
-  if (Date.now() - signedInAt.getTime() > RECENT_SIGN_IN_SECONDS * 1000) {
-    throw new GatewayServiceError(
-      'REAUTH_REQUIRED',
-      'For your security, sign out and sign in again, then connect PayMongo.',
-    );
-  }
+  requireRecentSignIn(signedInAt, 'connect');
   const publicKey = input.publicKey.trim();
   const secretKey = input.secretKey.trim();
   // The adapter's rule, so the two cannot drift apart; anything not plainly live counts as test.
@@ -288,14 +283,31 @@ export async function connectGateway(
 }
 
 /**
+ * `signedInAt` is when the owner's session was created. Changing the account needs a sign-in
+ * within RECENT_SIGN_IN_SECONDS: a stolen older session can neither redirect payments (connect)
+ * nor stop them (disconnect; owner decision, ADR-0005).
+ */
+function requireRecentSignIn(signedInAt: Date, action: 'connect' | 'disconnect'): void {
+  if (Date.now() - signedInAt.getTime() > RECENT_SIGN_IN_SECONDS * 1000) {
+    throw new GatewayServiceError(
+      'REAUTH_REQUIRED',
+      `For your security, sign out and sign in again, then ${action} PayMongo.`,
+    );
+  }
+}
+
+/**
  * Disconnects the account: the stored keys are deleted, and the webhook is disabled when it can
- * be (best effort: the keys may be revoked already). Online payments stop at once.
+ * be (best effort: the keys may be revoked already). Online payments stop at once. Needs a recent
+ * sign-in, checked before anything changes.
  */
 export async function disconnectGateway(
   { db, client, keysKey, onCleanupError }: GatewayDeps,
   organizationId: string,
   actor: GatewayActor,
+  signedInAt: Date,
 ): Promise<{ disconnected: false } | { disconnected: true; change: GatewayChangeRecord }> {
+  requireRecentSignIn(signedInAt, 'disconnect');
   // The deletion and its record together.
   const result = await db.$transaction(async (tx) => {
     await lockOrganization(tx, organizationId);
