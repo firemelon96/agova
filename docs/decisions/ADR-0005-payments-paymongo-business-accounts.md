@@ -166,7 +166,20 @@ Data (migration `20261207150000_paymongo_gateway`):
         seat left). Security review (2026-12-08): race-free and no bypass found. Remaining, for an owner
         decision: one unpaid booking as large as the online share still blocks online deposit
         bookings on that departure for its 15 minutes (the cost of blocking is now half the
-        seats, and staff seats stay free); the public page does not say when only staff can
+        seats, and staff seats stay free; decided and done 2026-12-08: after a hold ends unpaid,
+        the same phone number (last 10 digits) or email cannot place another hold on that
+        departure for 1 hour, checked before a checkout opens; "ended unpaid" is the hold
+        sweep's EXPIRED change, so staff cancellations do not count; repeating the block then
+        needs new contact details every 15 minutes, on top of 10 bookings per IP per 10
+        minutes. Chosen over a shorter hold for large parties. Security review (2026-12-08): no
+        High or Medium. Known limits: contact details are not verified, so new ones (no email,
+        plus-addressing, another number) get around it: it slows a repeat guest down, it does not
+        stop one; it looks only at holds that ended, not several open at once (those stay within
+        the shared limit); it is checked before the checkout, not again in the transaction; a
+        shared family phone is refused for the hour (the message points to the business); the
+        refusal tells whoever types a phone number or email that it had an unpaid hold on that
+        departure in the last hour, and a wrong guess opens a real hold, which makes probing
+        costly); the public page does not say when only staff can
         book; a hold kept past its end (PayMongo unreachable, an amount mismatch) still counts.
         Accepted: the refusal says how many seats are left for holds, so the total held can be
         inferred, never who holds them.

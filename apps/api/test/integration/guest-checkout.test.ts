@@ -13,7 +13,9 @@ import {
   cancelBooking,
   createBooking,
   DEPOSIT_UNAVAILABLE_MESSAGE,
+  HOLD_COOLDOWN_MESSAGE,
   holdLimitMessage,
+  phoneKey,
   PRICE_CHANGED_MESSAGE,
 } from '../../src/bookings/bookings';
 import { createOrganization } from '../../src/organizations/service';
@@ -631,5 +633,100 @@ describe('unpaid holds take at most half of a departure (owner decision, 2026-12
     for (const c of gateway.checkouts.slice(before)) {
       expect(c.status).toBe(c.id === saved[0]!.providerReference ? 'active' : 'expired');
     }
+  });
+});
+
+describe('a cooldown after a hold ends unpaid (owner decision, 2026-12-08)', () => {
+  const party = { adults: 4, children: 0 };
+  /** What the hold sweep writes when a hold ends unpaid, `minutesAgo` minutes ago. */
+  async function expireUnpaid(res: request.Response, minutesAgo = 1) {
+    const { reference } = guestBookingResponseSchema.parse(res.body).booking;
+    const booking = await db.booking.update({
+      where: { reference },
+      data: {
+        status: 'EXPIRED',
+        holdExpiresAt: null,
+        statusChanges: {
+          create: { fromStatus: 'PENDING', toStatus: 'EXPIRED', reason: 'test', changedById: null },
+        },
+      },
+      select: { id: true, departureId: true, seatsHeld: true },
+    });
+    await db.departure.update({
+      where: { id: booking.departureId },
+      data: { seatsTaken: { decrement: booking.seatsHeld } },
+    });
+    await db.bookingStatusChange.updateMany({
+      where: { bookingId: booking.id, toStatus: 'EXPIRED' },
+      data: { createdAt: new Date(Date.now() - minutesAgo * 60_000) },
+    });
+  }
+  const guest = (phone: string, email?: string) => ({
+    guest: { name: 'Repeat Guest', phone, ...(email ? { email } : {}) },
+  });
+
+  it('matches phone numbers by their last 10 digits', () => {
+    expect(phoneKey('+63 917 123 4567')).toBe(phoneKey('0917-123-4567'));
+    expect(phoneKey('+63 917 123 4567')).not.toBe(phoneKey('0917 123 4568'));
+  });
+
+  it('refuses the same phone or email on that departure for an hour, before any checkout', async () => {
+    const serviceId = await service(paid.id);
+    const dep = await departure(paid.id, serviceId, 10);
+    const first = await book(
+      paid.slug,
+      guestBody(dep, { ...party, ...guest('0917 555 0001', 'repeat@example.test') }),
+    );
+    expect(first.status).toBe(201);
+    await expireUnpaid(first);
+
+    const before = gateway.checkouts.length;
+    const samePhone = await book(
+      paid.slug,
+      guestBody(dep, { ...party, ...guest('+63 917 555 0001', 'other@example.test') }),
+    );
+    expect(samePhone.status).toBe(409);
+    expect(errorOf(samePhone).message).toBe(HOLD_COOLDOWN_MESSAGE);
+    const sameEmail = await book(
+      paid.slug,
+      guestBody(dep, { ...party, ...guest('0917 555 0002', 'Repeat@Example.test') }),
+    );
+    expect(sameEmail.status).toBe(409);
+    expect(gateway.checkouts.length).toBe(before);
+
+    // Someone else, or the same guest on another departure, books as usual.
+    expect(
+      (await book(paid.slug, guestBody(dep, { ...party, ...guest('0917 555 0003') }))).status,
+    ).toBe(201);
+    const other = await departure(paid.id, serviceId, 10);
+    expect(
+      (
+        await book(
+          paid.slug,
+          guestBody(other, { ...party, ...guest('0917 555 0001', 'repeat@example.test') }),
+        )
+      ).status,
+    ).toBe(201);
+  });
+
+  it('lets the guest book again after the hour', async () => {
+    const dep = await departure(paid.id, await service(paid.id), 10);
+    const first = await book(paid.slug, guestBody(dep, { ...party, ...guest('0917 555 0011') }));
+    await expireUnpaid(first, 61);
+    expect(
+      (await book(paid.slug, guestBody(dep, { ...party, ...guest('0917 555 0011') }))).status,
+    ).toBe(201);
+  });
+
+  it('does not count a booking staff cancelled', async () => {
+    const dep = await departure(paid.id, await service(paid.id), 10);
+    const first = await book(paid.slug, guestBody(dep, { ...party, ...guest('0917 555 0021') }));
+    const { reference } = guestBookingResponseSchema.parse(first.body).booking;
+    const row = await db.booking.findUniqueOrThrow({ where: { reference }, select: { id: true } });
+    const organization = (await findPublicOrganization(db, paid.slug))!;
+    await cancelBooking(db, organization, ownerId, row.id, 'Guest asked');
+    expect(
+      (await book(paid.slug, guestBody(dep, { ...party, ...guest('0917 555 0021') }))).status,
+    ).toBe(201);
   });
 });

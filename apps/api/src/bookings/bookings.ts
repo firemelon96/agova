@@ -117,6 +117,56 @@ async function checkHoldLimit(
   if (people > left) throw new DomainError('CONFLICT', holdLimitMessage(Math.max(0, left)));
 }
 
+/**
+ * After a hold on a departure ends unpaid, the same phone number or email cannot place another
+ * hold on it for this long (owner decision, 2026-12-08; ADR-0005): one guest cannot keep the
+ * online share blocked with one unpaid booking after another.
+ */
+export const HOLD_COOLDOWN_MS = 60 * 60 * 1000;
+
+export const HOLD_COOLDOWN_MESSAGE =
+  'A booking on this departure with these contact details ended unpaid less than an hour ago. Please try again later or contact the business.';
+
+/**
+ * The digits that identify a phone number: the last 10, so "+63 917 123 4567" and
+ * "0917 123 4567" match; all of them when there are fewer.
+ */
+export function phoneKey(phone: string): string {
+  return phone.replace(/\D/g, '').slice(-10);
+}
+
+/**
+ * Refuses a hold when a hold on the same departure with the same phone number or email ended
+ * unpaid within HOLD_COOLDOWN_MS. "Ended unpaid" is the hold sweep's EXPIRED change; cancellations
+ * by staff do not count.
+ */
+async function checkHoldCooldown(
+  db: Tx | PrismaClient,
+  organizationId: string,
+  departureId: string,
+  guest: { phone: string; email?: string | null | undefined },
+  now = new Date(),
+): Promise<void> {
+  const since = new Date(now.getTime() - HOLD_COOLDOWN_MS);
+  const phone = phoneKey(guest.phone);
+  const email = guest.email ? guest.email.trim().toLowerCase() : null;
+  const rows = await db.$queryRaw<{ found: boolean }[]>`
+    SELECT EXISTS (
+      SELECT 1 FROM booking b
+      JOIN booking_status_change c
+        ON c."bookingId" = b.id AND c."organizationId" = b."organizationId"
+      WHERE b."departureId" = ${departureId}::uuid
+        AND b."organizationId" = ${organizationId}::uuid
+        AND b.status = 'EXPIRED'
+        AND c."toStatus" = 'EXPIRED' AND c."createdAt" > ${since}
+        AND (
+          (${phone} <> '' AND right(regexp_replace(b."guestPhone", '[^0-9]', '', 'g'), 10) = ${phone})
+          OR (${email}::text IS NOT NULL AND lower(trim(b."guestEmail")) = ${email}::text)
+        )
+    ) AS found`;
+  if (rows[0]?.found) throw new DomainError('CONFLICT', HOLD_COOLDOWN_MESSAGE);
+}
+
 export const PRICE_CHANGED_MESSAGE =
   'The price of this trip just changed. Please check it and book again.';
 export const GUEST_PRIVATE_MESSAGE =
@@ -633,6 +683,7 @@ async function draftDeposit(
   // Before opening a checkout, so a refused guest leaves none behind; checked again under the
   // departure's lock when the booking is saved.
   await checkHoldLimit(db, departure.id, departure.capacity, people);
+  await checkHoldCooldown(db, organization.id, departure.id, input.guest);
   return {
     percent: service.depositPercent,
     draft: {
