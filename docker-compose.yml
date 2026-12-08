@@ -54,6 +54,9 @@ services:
       # needs an https WEBHOOK_BASE_URL.
       PAYMENT_KEYS_SECRET: ${PAYMENT_KEYS_SECRET:-}
       WEBHOOK_BASE_URL: ${WEBHOOK_BASE_URL:-}
+      # Named in security emails (ADR-0005); both or neither.
+      SUPPORT_CONTACT_NAME: ${SUPPORT_CONTACT_NAME:-}
+      SUPPORT_CONTACT_EMAIL: ${SUPPORT_CONTACT_EMAIL:-}
     ports:
       - '127.0.0.1:4000:4000'
 

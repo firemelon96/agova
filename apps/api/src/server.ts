@@ -70,6 +70,7 @@ const app = createApp({
   emailSender,
   payments,
   notifier,
+  ...(env.support ? { support: env.support } : {}),
   checkDatabase: async () => {
     await db.$queryRaw`SELECT 1`;
   },

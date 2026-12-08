@@ -1,7 +1,7 @@
 import { singleLine, type EmailMessage } from '@agova/notifications';
 import { localWhen } from '../bookings/emails';
 import { toLocal } from '../departures/local-time';
-import { emailName } from '../organizations/emails';
+import { emailName, supportLines, type SupportContact } from '../organizations/emails';
 import type { GatewayChangeRecord } from './gateway';
 
 /**
@@ -17,7 +17,14 @@ export function gatewayChangeEmail(
     timezone,
     change,
     url,
-  }: { organizationName: string; timezone: string; change: GatewayChangeRecord; url: string },
+    support,
+  }: {
+    organizationName: string;
+    timezone: string;
+    change: GatewayChangeRecord;
+    url: string;
+    support?: SupportContact;
+  },
 ): EmailMessage {
   const organization = singleLine(organizationName);
   const who = emailName(change.changedByName);
@@ -55,6 +62,7 @@ export function gatewayChangeEmail(
       url,
       '',
       'Owner: if this was not you, reset your password with "Forgot password" on the sign-in page (it signs out every session). Then, on the Payments page, connect your own PayMongo keys again or disconnect PayMongo: until you do, deposits go to the account above.',
+      ...supportLines(support).flatMap((line) => ['', line]),
     ].join('\n'),
   };
 }

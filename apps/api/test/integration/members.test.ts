@@ -23,7 +23,8 @@ import { integrationDb } from './db';
 // Managing members (ADR-0012 step 2) against real PostgreSQL.
 //   Org A: owner, admin, staff.   Org B: ownerB, staffB.   outsider: no organization.
 const db = integrationDb();
-const { app, auth, emails, logs } = buildTestApp({ db });
+const support = { name: 'AGOVA Support Test', email: 'support@example.test' };
+const { app, auth, emails, logs } = buildTestApp({ db, support });
 const tag = randomUUID();
 const password = `Pw-${randomUUID()}`;
 const userEmails: string[] = [];
@@ -413,6 +414,10 @@ describe('removing or demoting an admin (owner decision, 2026-12-08)', () => {
     expect(mail.text).toContain('(Asia/Manila)');
     expect(mail.text).toContain(`/o/${org}`);
     expect(mail.text).toContain(`contact ${boss.name} directly`);
+    // AGOVA's support contact, from the settings (owner decision, 2026-12-08).
+    expect(mail.text).toContain(
+      'If you need help, contact AGOVA support: AGOVA Support Test (support@example.test).',
+    );
     // Made admin again: no email for a promotion.
     expect((await patch(boss, await membershipOf(org, deputy), 'ADMIN', org)).status).toBe(200);
     await settle();

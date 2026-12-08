@@ -11,6 +11,7 @@ import type { ConnectedGateway, GatewayResponse } from '@agova/validation';
 import type { Tx } from '../bookings/bookings';
 import { DomainError } from '../http';
 import { RECENT_SIGN_IN_SECONDS } from '../organizations/ownership';
+import type { SupportContact } from '../organizations/emails';
 import { queueGatewayChangeEmails } from './notify';
 
 // An organization's own PayMongo account (ADR-0005 part 2, PD-006). The owner pastes its keys;
@@ -35,6 +36,8 @@ export interface GatewayDeps {
   liveKeysOnly: boolean;
   /** The web app's origin, for the link in the change emails. */
   webOrigin: string;
+  /** AGOVA's support contact, named in the change emails when set. */
+  support?: SupportContact;
   /**
    * Called when tidying up after a change fails: an old webhook could not be disabled, or a
    * stored secret could not be read. The change itself stands. Never receives a key.
@@ -172,7 +175,8 @@ export async function connectGateway(
   /** The change emails, saved with it: send them after the answer (deliverEmails). */
   emailIds: string[];
 }> {
-  const { db, client, keysKey, webhookBaseUrl, liveKeysOnly, webOrigin, onCleanupError } = deps;
+  const { db, client, keysKey, webhookBaseUrl, liveKeysOnly, webOrigin, support, onCleanupError } =
+    deps;
   if (keysKey === null) throw new GatewayServiceError('UNAVAILABLE', NOT_AVAILABLE);
   requireRecentSignIn(signedInAt, 'connect');
   const publicKey = input.publicKey.trim();
@@ -242,7 +246,13 @@ export async function connectGateway(
         select: changeSelect,
       });
       // The emails too: a crash or an email outage cannot lose the warning (ADR-0005).
-      const queued = await queueGatewayChangeEmails(tx, webOrigin, organizationId, recorded);
+      const queued = await queueGatewayChangeEmails(
+        tx,
+        webOrigin,
+        organizationId,
+        recorded,
+        support,
+      );
       return { row: saved, previous: before, change: recorded, emailIds: queued };
     }));
   } catch (err) {
@@ -315,7 +325,7 @@ function requireRecentSignIn(signedInAt: Date, action: 'connect' | 'disconnect')
  * sign-in, checked before anything changes.
  */
 export async function disconnectGateway(
-  { db, client, keysKey, webOrigin, onCleanupError }: GatewayDeps,
+  { db, client, keysKey, webOrigin, support, onCleanupError }: GatewayDeps,
   organizationId: string,
   actor: GatewayActor,
   signedInAt: Date,
@@ -348,7 +358,13 @@ export async function disconnectGateway(
       },
       select: changeSelect,
     });
-    const emailIds = await queueGatewayChangeEmails(tx, webOrigin, organizationId, recorded);
+    const emailIds = await queueGatewayChangeEmails(
+      tx,
+      webOrigin,
+      organizationId,
+      recorded,
+      support,
+    );
     return { removed, change: recorded, emailIds };
   });
   if (!result) return { disconnected: false };

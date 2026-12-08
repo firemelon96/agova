@@ -21,6 +21,22 @@ export function emailName(value: string): string {
     : flat;
 }
 
+/**
+ * Who people can reach at AGOVA about a security email (owner decision, 2026-12-08; ADR-0005).
+ * From SUPPORT_CONTACT_NAME and SUPPORT_CONTACT_EMAIL; without them the line is left out.
+ */
+export interface SupportContact {
+  name: string;
+  email: string;
+}
+
+/** The support line of a security email, or nothing when no contact is set. */
+export function supportLines(support: SupportContact | undefined): string[] {
+  return support
+    ? [`If you need help, contact AGOVA support: ${singleLine(support.name)} (${support.email}).`]
+    : [];
+}
+
 const ROLE_NAMES: Record<AssignableRole, string> = { ADMIN: 'an admin', STAFF: 'staff' };
 
 /** Sent to someone with an AGOVA account when a member adds them to an organization (ADR-0012). */
@@ -104,7 +120,8 @@ export function ownershipTransferredEmail(
     organizationName,
     newOwnerName,
     url,
-  }: { organizationName: string; newOwnerName: string; url: string },
+    support,
+  }: { organizationName: string; newOwnerName: string; url: string; support?: SupportContact },
 ): EmailMessage {
   name = emailName(name);
   organizationName = singleLine(organizationName);
@@ -124,6 +141,7 @@ export function ownershipTransferredEmail(
         kind: 'paragraph',
         text: `If you did not do this, someone may be using your account. Reset your password from the sign-in page, which signs you out everywhere, and ask ${newOwnerName} to transfer ownership back.`,
       },
+      ...supportLines(support).map((text) => ({ kind: 'paragraph' as const, text })),
     ],
   });
 }
@@ -143,6 +161,7 @@ export function adminChangedEmail(
     at,
     timezone,
     url,
+    support,
   }: {
     action: 'REMOVED' | 'DEMOTED';
     organizationName: string;
@@ -150,6 +169,7 @@ export function adminChangedEmail(
     at: Date;
     timezone: string;
     url: string;
+    support?: SupportContact;
   },
 ): EmailMessage {
   name = emailName(name);
@@ -178,6 +198,7 @@ export function adminChangedEmail(
       '',
       'If you expected this, there is nothing to do.',
       `If you did not, contact ${byName} directly, by phone or in person rather than by replying to an email: someone else may be using their AGOVA account. They should reset their password with "Forgot password" on the sign-in page, which signs out every session, then check the organization's Members and Payments pages.`,
+      ...supportLines(support).flatMap((line) => ['', line]),
     ].join('\n'),
   };
 }

@@ -199,3 +199,56 @@ describe('the HTML part', () => {
     expect(gateway.html).toBeUndefined();
   });
 });
+
+describe('the support contact in security emails (owner decision, 2026-12-08)', () => {
+  const url = 'http://localhost:3000/o/019a0000-0000-7000-8000-000000000001';
+  const at = new Date('2026-12-08T01:30:00Z');
+  const support = { name: 'Ana Support', email: 'help@example.test' };
+  const line = 'If you need help, contact AGOVA support: Ana Support (help@example.test).';
+  const change = {
+    action: 'DISCONNECTED' as const,
+    mode: 'LIVE' as const,
+    secretKeyLast4: 'abcd',
+    previousSecretKeyLast4: null,
+    changedByName: 'Ben',
+    createdAt: at,
+  };
+  const admin = (s?: typeof support) =>
+    adminChangedEmail('d@example.test', 'Dana', {
+      action: 'REMOVED',
+      organizationName: 'Island Tours',
+      byName: 'Ben',
+      at,
+      timezone: 'UTC',
+      url,
+      ...(s ? { support: s } : {}),
+    });
+  const gateway = (s?: typeof support) =>
+    gatewayChangeEmail('d@example.test', {
+      organizationName: 'Island Tours',
+      timezone: 'UTC',
+      change,
+      url,
+      ...(s ? { support: s } : {}),
+    });
+  const transferred = (s?: typeof support) =>
+    ownershipTransferredEmail('ben@example.test', 'Ben', {
+      organizationName: 'Island Tours',
+      newOwnerName: 'Ana',
+      url,
+      ...(s ? { support: s } : {}),
+    });
+
+  it('names the contact last, on its own line, in each security email when set', () => {
+    for (const email of [admin(support), gateway(support), transferred(support)]) {
+      expect(email.text.split('\n').at(-1)).toBe(line);
+    }
+    expect(transferred(support).html).toContain('help@example.test');
+  });
+
+  it('leaves the line out when no contact is set', () => {
+    for (const email of [admin(), gateway(), transferred()]) {
+      expect(email.text).not.toContain('AGOVA support');
+    }
+  });
+});

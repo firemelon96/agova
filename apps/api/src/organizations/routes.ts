@@ -20,6 +20,7 @@ import { servicesRouter } from '../catalog/routes';
 import { departuresRouter } from '../departures/routes';
 import { handle, parseBody, pathId } from '../http';
 import { deliverEmails } from '../outbox/outbox';
+import type { SupportContact } from './emails';
 import { gatewayRouter } from '../payments/routes';
 import {
   addMember,
@@ -42,6 +43,8 @@ export interface OrganizationsRouterDeps {
   emailSender: EmailSender;
   /** The web app's public origin (BETTER_AUTH_URL), for links in emails. */
   webOrigin: string;
+  /** AGOVA's support contact for security emails (SUPPORT_CONTACT_*), when set. */
+  support?: SupportContact;
   /**
    * Online payments (ADR-0005): the provider client, the key from PAYMENT_KEYS_SECRET (null when
    * unset), and the public origin webhooks are registered at.
@@ -69,10 +72,17 @@ export function organizationsRouter({
   db,
   emailSender,
   webOrigin,
+  support,
   payments,
 }: OrganizationsRouterDeps): Router {
   const router = Router();
-  const deps: MemberDeps = { db, auth, sender: emailSender, webOrigin };
+  const deps: MemberDeps = {
+    db,
+    auth,
+    sender: emailSender,
+    webOrigin,
+    ...(support ? { support } : {}),
+  };
 
   /** After the answer: the admin's saved email, sent now and retried by the outbox (ADR-0012). */
   function sendAdminChangeEmail(req: Request, { emailIds, notEmailed }: AdminChangeEmail) {
@@ -101,7 +111,13 @@ export function organizationsRouter({
   router.use(
     '/:organizationId/payment-gateway',
     requirePermission('gateway:manage'),
-    gatewayRouter({ db, ...payments, sender: emailSender, webOrigin }),
+    gatewayRouter({
+      db,
+      ...payments,
+      sender: emailSender,
+      webOrigin,
+      ...(support ? { support } : {}),
+    }),
   );
 
   router.get('/:organizationId', requirePermission('organization:view'), (_req, res) => {
@@ -236,6 +252,7 @@ export function organizationsRouter({
           db,
           sender: emailSender,
           webOrigin,
+          ...(support ? { support } : {}),
           // The error class only: provider messages can contain addresses.
           onEmailError: (err) =>
             req.log.warn(

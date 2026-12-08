@@ -243,6 +243,39 @@ describe('parseEnv', () => {
       expect(problems.join('\n')).not.toContain(RESEND_KEY);
     });
   });
+  describe('support contact settings (owner decision, 2026-12-08)', () => {
+    it('is none when neither is set, and both when both are', () => {
+      expect(parseEnv(valid).support).toBeUndefined();
+      expect(
+        parseEnv({
+          ...valid,
+          SUPPORT_CONTACT_NAME: ' Ana Support ',
+          SUPPORT_CONTACT_EMAIL: 'help@example.test',
+        }).support,
+      ).toEqual({ name: 'Ana Support', email: 'help@example.test' });
+    });
+
+    it('refuses only one of the two, a bad address, and a name on several lines', () => {
+      expect(problemsFor({ ...valid, SUPPORT_CONTACT_NAME: 'Ana' })).toEqual([
+        'SUPPORT_CONTACT_EMAIL: Set both SUPPORT_CONTACT_NAME and SUPPORT_CONTACT_EMAIL, or neither',
+      ]);
+      expect(
+        problemsFor({
+          ...valid,
+          SUPPORT_CONTACT_NAME: 'Ana',
+          SUPPORT_CONTACT_EMAIL: 'not-an-email',
+        }),
+      ).toEqual(['SUPPORT_CONTACT_EMAIL: Must be an email address']);
+      expect(
+        problemsFor({
+          ...valid,
+          SUPPORT_CONTACT_NAME: 'Ana\nhttps://evil.example',
+          SUPPORT_CONTACT_EMAIL: 'help@example.test',
+        }),
+      ).toEqual(['SUPPORT_CONTACT_NAME: Must be one line of plain text']);
+    });
+  });
+
   describe('Google sign-in settings', () => {
     const CLIENT_ID = '123-abc.apps.googleusercontent.com';
     const CLIENT_SECRET = 'GOCSPX-test-secret-value';

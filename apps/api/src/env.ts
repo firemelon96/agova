@@ -86,6 +86,19 @@ const baseSchema = z.object({
   // Public origin the gateway sends webhooks to; defaults to BETTER_AUTH_URL. Set it to a tunnel
   // to receive PayMongo test webhooks locally.
   WEBHOOK_BASE_URL: z.preprocess(emptyAsUnset, origin.optional()),
+  // AGOVA's support contact, named in security emails (owner decision, 2026-12-08; ADR-0005).
+  // Set both, or neither to leave the line out.
+  SUPPORT_CONTACT_NAME: z.preprocess(
+    emptyAsUnset,
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .regex(/^[^\p{Cc}\p{Cf}\u2028\u2029]+$/u, 'Must be one line of plain text')
+      .optional(),
+  ),
+  SUPPORT_CONTACT_EMAIL: z.preprocess(emptyAsUnset, z.email('Must be an email address').optional()),
   // PayMongo's API address, for tests and local stand-ins only; refused in production.
   PAYMONGO_API_URL: z.preprocess(emptyAsUnset, origin.optional()),
 });
@@ -134,6 +147,13 @@ const envSchema = baseSchema
         message: 'Must be an https:// origin in production when payments are on',
       });
     }
+    if (Boolean(env.SUPPORT_CONTACT_NAME) !== Boolean(env.SUPPORT_CONTACT_EMAIL)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [env.SUPPORT_CONTACT_NAME ? 'SUPPORT_CONTACT_EMAIL' : 'SUPPORT_CONTACT_NAME'],
+        message: 'Set both SUPPORT_CONTACT_NAME and SUPPORT_CONTACT_EMAIL, or neither',
+      });
+    }
     if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) {
       ctx.addIssue({
         code: 'custom',
@@ -150,6 +170,10 @@ const envSchema = baseSchema
     google:
       env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+        : undefined,
+    support:
+      env.SUPPORT_CONTACT_NAME && env.SUPPORT_CONTACT_EMAIL
+        ? { name: env.SUPPORT_CONTACT_NAME, email: env.SUPPORT_CONTACT_EMAIL }
         : undefined,
   }));
 

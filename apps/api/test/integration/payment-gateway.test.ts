@@ -28,7 +28,10 @@ import { integrationDb } from './db';
 // Connecting an organization's own PayMongo account (ADR-0005 part 2) against real PostgreSQL,
 // with a stand-in for PayMongo.
 const db = integrationDb();
-const built = buildTestApp({ db });
+const built = buildTestApp({
+  db,
+  support: { name: 'AGOVA Support Test', email: 'support@example.test' },
+});
 const { app, gateway, logs, emails } = built;
 const keysKey = paymentKeysKey(TEST_PAYMENT_KEYS_SECRET);
 const tag = randomUUID();
@@ -442,6 +445,10 @@ describe('a record and an email for each change (owner decision, 2026-12-07)', (
       `before, the secret key ended in ${first.secretKey.slice(-4)}`,
     );
     expect(disconnected!.subject).toMatch(/^PayMongo disconnected from /);
+    // AGOVA's support contact, from the settings (owner decision, 2026-12-08).
+    for (const m of [connected!, replaced!, disconnected!]) {
+      expect(m.text).toContain('contact AGOVA support: AGOVA Support Test (support@example.test).');
+    }
     // Never a key: only its last 4 characters.
     for (const m of [...mailTo(o.owner), ...mailTo(o.admin)]) {
       for (const k of [first, second]) {

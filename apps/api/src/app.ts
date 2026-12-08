@@ -13,6 +13,7 @@ import type { Env } from './env';
 import { errorHandler, notFoundHandler } from './errors';
 import { organizationsRouter } from './organizations/routes';
 import { requireTrustedOrigin } from './origin-check';
+import type { SupportContact } from './organizations/emails';
 import { createBookingNotifier, type BookingNotifier } from './public/notify';
 import { bookingLinkKey } from './public/bookings';
 import { publicRouter } from './public/routes';
@@ -50,6 +51,8 @@ export interface AppDependencies {
    * app also confirms bookings (the hold sweep), so both share one limit; else one is made.
    */
   notifier?: BookingNotifier;
+  /** AGOVA's support contact, named in security emails (SUPPORT_CONTACT_*); none when unset. */
+  support?: SupportContact;
 }
 
 // Accept a caller-supplied request ID only if it is short and safe to echo and log.
@@ -63,6 +66,7 @@ export function createApp({
   db,
   emailSender,
   payments,
+  support,
   notifier = createBookingNotifier({
     db,
     sender: emailSender,
@@ -148,6 +152,7 @@ export function createApp({
       db,
       emailSender,
       webOrigin: env.BETTER_AUTH_URL,
+      ...(support ? { support } : {}),
       payments: { ...payments, webhookBaseUrl: env.WEBHOOK_BASE_URL },
     }),
   );

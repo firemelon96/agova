@@ -11,7 +11,7 @@ import type { AddMemberRequest, AssignableRole, Member, OrganizationRole } from 
 import { DomainError, type DomainErrorCode } from '../http';
 import type { Tx } from '../bookings/bookings';
 import { queueEmails } from '../outbox/outbox';
-import { adminChangedEmail, memberAddedEmail } from './emails';
+import { adminChangedEmail, memberAddedEmail, type SupportContact } from './emails';
 import { can, canChangeRole, canManageRole, canRemove } from './permissions';
 import { isRecentSignIn } from './recent-sign-in';
 import type { MembershipWithOrganization } from './service';
@@ -45,6 +45,8 @@ export interface MemberDeps {
   sender: EmailSender;
   /** The web app's public origin, for links in emails. */
   webOrigin: string;
+  /** AGOVA's support contact, named in the admin warning when set. */
+  support?: SupportContact;
 }
 
 const memberSelect = {
@@ -105,6 +107,7 @@ async function queueAdminChangeEmail(
   actor: Actor,
   target: MemberRow,
   action: 'REMOVED' | 'DEMOTED',
+  support: SupportContact | undefined,
 ): Promise<AdminChangeEmail> {
   if (!target.user.emailVerified) return { emailIds: [], notEmailed: true };
   const { organization } = actor.membership;
@@ -115,6 +118,7 @@ async function queueAdminChangeEmail(
     at: new Date(),
     timezone: organization.timezone,
     url: new URL(`/o/${organization.id}`, webOrigin).toString(),
+    ...(support ? { support } : {}),
   });
   const emailIds = await queueEmails(tx, organization.id, 'ADMIN_CHANGE', [message]);
   return { emailIds, notEmailed: false };
@@ -290,7 +294,7 @@ export async function addMember(
 
 /** Changes a member between ADMIN and STAFF. Only roles the actor may manage, never the owner. */
 export async function changeMemberRole(
-  { db, webOrigin }: Pick<MemberDeps, 'db' | 'webOrigin'>,
+  { db, webOrigin, support }: Pick<MemberDeps, 'db' | 'webOrigin' | 'support'>,
   actor: Actor,
   membershipId: string,
   role: AssignableRole,
@@ -312,7 +316,7 @@ export async function changeMemberRole(
     if (count === 0)
       throw new MemberError('CONFLICT', 'This member just changed. Reload and try again.');
     return demotesAdmin
-      ? queueAdminChangeEmail(tx, webOrigin, actor, target, 'DEMOTED')
+      ? queueAdminChangeEmail(tx, webOrigin, actor, target, 'DEMOTED', support)
       : NO_ADMIN_CHANGE;
   });
   return { member: toMember({ ...target, role }, actor), adminEmail };
@@ -323,7 +327,7 @@ export async function changeMemberRole(
  * admin needs a recent sign-in; leaving never does.
  */
 export async function removeMember(
-  { db, webOrigin }: Pick<MemberDeps, 'db' | 'webOrigin'>,
+  { db, webOrigin, support }: Pick<MemberDeps, 'db' | 'webOrigin' | 'support'>,
   actor: Actor,
   membershipId: string,
   signedInAt: Date,
@@ -349,7 +353,7 @@ export async function removeMember(
     if (count === 0)
       throw new MemberError('CONFLICT', 'This member just changed. Reload and try again.');
     return removesAdmin
-      ? queueAdminChangeEmail(tx, webOrigin, actor, target, 'REMOVED')
+      ? queueAdminChangeEmail(tx, webOrigin, actor, target, 'REMOVED', support)
       : NO_ADMIN_CHANGE;
   });
   return { removedRole: target.role, left: isSelf, adminEmail };

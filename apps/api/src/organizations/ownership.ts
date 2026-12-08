@@ -1,7 +1,7 @@
 import { hasAcceptedInvitation } from '@agova/auth';
 import type { PrismaClient } from '@agova/db';
 import type { EmailMessage, EmailSender } from '@agova/notifications';
-import { ownershipReceivedEmail, ownershipTransferredEmail } from './emails';
+import { ownershipReceivedEmail, ownershipTransferredEmail, type SupportContact } from './emails';
 import { findMember, isUniqueViolation, MemberError, type Actor } from './members';
 import { can } from './permissions';
 import { RECENT_SIGN_IN_SECONDS } from './recent-sign-in';
@@ -13,6 +13,8 @@ export interface OwnershipDeps {
   sender: EmailSender;
   /** The web app's public origin, for links in emails. */
   webOrigin: string;
+  /** AGOVA's support contact, named in the former owner's email when set. */
+  support?: SupportContact;
   /** Called when an email fails after the transfer was saved. Never receives the message. */
   onEmailError?: (error: unknown) => void;
 }
@@ -29,7 +31,7 @@ const STALE = 'This member or the owner just changed. Reload and try again.';
  * has the role that was checked; otherwise nothing changes and the caller gets 409.
  */
 export async function transferOwnership(
-  { db, sender, webOrigin, onEmailError }: OwnershipDeps,
+  { db, sender, webOrigin, support, onEmailError }: OwnershipDeps,
   actor: Actor,
   membershipId: string,
   signedInAt: Date,
@@ -92,6 +94,7 @@ export async function transferOwnership(
         organizationName: organization.name,
         newOwnerName: target.user.name,
         url,
+        ...(support ? { support } : {}),
       }),
     ),
   ]);

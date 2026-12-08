@@ -1,5 +1,6 @@
 import { queueEmails } from '../outbox/outbox';
 import type { Tx } from '../bookings/bookings';
+import type { SupportContact } from '../organizations/emails';
 import { gatewayChangeEmail } from './emails';
 import type { GatewayChangeRecord } from './gateway';
 
@@ -14,6 +15,7 @@ export async function queueGatewayChangeEmails(
   webOrigin: string,
   organizationId: string,
   change: GatewayChangeRecord,
+  support?: SupportContact,
 ): Promise<string[]> {
   const organization = await tx.organization.findUniqueOrThrow({
     where: { id: organizationId },
@@ -35,6 +37,7 @@ export async function queueGatewayChangeEmails(
         timezone: organization.timezone,
         change,
         url,
+        ...(support ? { support } : {}),
       }),
     ),
   );

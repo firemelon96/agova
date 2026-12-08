@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { SupportContact } from '../src/organizations/emails';
 import { Writable } from 'node:stream';
 import { createAuth, type GoogleClient } from '@agova/auth';
 import { createDbClient, type PrismaClient } from '@agova/db';
@@ -183,6 +184,8 @@ interface BuildAppOptions {
   paymentsConfigured?: boolean;
   /** True: as in production, live PayMongo keys only. */
   liveKeysOnly?: boolean;
+  /** AGOVA's support contact for security emails; none by default. */
+  support?: SupportContact;
 }
 
 /** Builds the app with captured log output, mirroring server.ts wiring. */
@@ -194,6 +197,7 @@ export function buildTestApp({
   gateway = fakeGatewayClient(),
   paymentsConfigured = true,
   liveKeysOnly = false,
+  support,
 }: BuildAppOptions = {}) {
   const lines: string[] = [];
   const destination = new Writable({
@@ -231,6 +235,7 @@ export function buildTestApp({
       keysKey: paymentsConfigured ? paymentKeysKey(TEST_PAYMENT_KEYS_SECRET) : null,
       liveKeysOnly,
     },
+    ...(support ? { support } : {}),
   });
   return { app, auth, emails, emailErrors, gateway, logs: () => lines.join('') };
 }

@@ -94,6 +94,7 @@ One `.env` at the repository root is used for local development; [.env.example](
 | `RESEND_API_KEY` | apps/api | Resend API key with sending access only; required when the transport is `resend` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | apps/api | Google OAuth web client (ADR-0011). Set both to offer "Continue with Google", or neither. The secret is never committed. |
 | `PAYMENT_KEYS_SECRET` | apps/api | Encrypts businesses' PayMongo keys (ADR-0005; setup in [docs/paymongo.md](docs/paymongo.md)); at least 32 random characters. Unset: online payments are off. Changing it disconnects every business. |
+| `SUPPORT_CONTACT_NAME`, `SUPPORT_CONTACT_EMAIL` | apps/api | AGOVA's support contact, named at the end of security emails (PayMongo and admin changes, ownership transfers; ADR-0005). Set both, or neither to leave the line out. |
 | `WEBHOOK_BASE_URL` | apps/api | Public https origin PayMongo sends payment notifications to (default `BETTER_AUTH_URL`); required to be https in production when payments are on |
 | `PAYMONGO_API_URL` | apps/api | Development and tests only: a stand-in for `https://api.paymongo.com`. Refused in production. |
 | `API_INTERNAL_URL` | apps/web (server only) | Base URL the web server uses to reach the API |

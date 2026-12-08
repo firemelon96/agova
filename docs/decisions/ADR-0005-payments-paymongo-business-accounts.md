@@ -183,7 +183,7 @@ Data (migration `20261207150000_paymongo_gateway`):
         book (done 2026-12-08: each public departure carries `onlineSeatsLeft`, from the
         rule that refuses a booking; the page says "8 seats left · 3 can be booked online now",
         or "Contact the business to book" without a Book button when none can, and the booking
-        form names the online limit; checked in headless Chrome, desktop and mobile); a hold kept past its end (PayMongo unreachable, an amount mismatch) still counts.
+        form names the online limit; checked in headless Chrome, desktop and mobile); a hold kept past its end (PayMongo unreachable, an amount mismatch) still counts (decided 2026-12-08, owner, as recommended: it may be paid, so its seats stay with that guest; it only limits new unpaid holds, which cannot open while PayMongo is unreachable anyway; staff can cancel an amount mismatch to free its seats; not counting it would let unpaid holds pass half the seats during an outage).
         Accepted: the refusal says how many seats are left for holds, so the total held can be
         inferred, never who holds them.
       - **Test keys in production:** refused; production accepts live keys only. **Done
@@ -239,7 +239,11 @@ Data (migration `20261207150000_paymongo_gateway`):
         connecting; done 2026-12-08: a session older than 15 minutes gets 403 `REAUTH_REQUIRED`
         before anything changes, and the disconnect dialog offers sign out and sign in again;
         checked in headless Chrome, desktop and mobile); there is no AGOVA support contact to name
-        yet.
+        yet (decided 2026-12-08, owner: a setting, `SUPPORT_CONTACT_NAME` and
+        `SUPPORT_CONTACT_EMAIL`, set to the owner's own address for now and kept out of the
+        repository; done 2026-12-08: the PayMongo change, admin change and ownership transfer
+        emails end with "If you need help, contact AGOVA support: <name> (<email>)."; without
+        the settings the line is left out; both or neither, one line, a valid address).
       - **After an ownership transfer:** payments keep working; the new owner is told on the
         overview and Payments page that the account was connected by someone else, with Replace
         keys, and the transfer dialog warns about it. **Done (2026-12-08):** the gateway answer
