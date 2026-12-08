@@ -6,6 +6,7 @@ import {
   ownershipReceivedEmail,
   ownershipTransferredEmail,
 } from '../../src/organizations/emails';
+import { gatewayChangeEmail } from '../../src/payments/emails';
 
 describe('memberAddedEmail', () => {
   const url = 'http://localhost:3000/o/019a0000-0000-7000-8000-000000000001';
@@ -140,5 +141,61 @@ describe('adminChangedEmail (owner decision, 2026-12-08)', () => {
     });
     expect(email.subject).not.toMatch(/[\r\n]/);
     expect(email.text.split('\n')).not.toContain('https://evil.example');
+  });
+});
+
+describe('the HTML part', () => {
+  const url = 'http://localhost:3000/o/019a0000-0000-7000-8000-000000000001';
+
+  it('gives member and ownership emails the shared layout, with names escaped', () => {
+    const added = memberAddedEmail('ana@example.test', 'Ana', {
+      organizationName: 'Tours <script>x</script>',
+      inviterName: 'Ben',
+      role: 'STAFF',
+      url,
+    });
+    const received = ownershipReceivedEmail('ana@example.test', 'Ana', {
+      organizationName: 'Island Tours',
+      previousOwnerName: 'Ben',
+      url,
+    });
+    const transferred = ownershipTransferredEmail('ben@example.test', 'Ben', {
+      organizationName: 'Island Tours',
+      newOwnerName: 'Ana',
+      url,
+    });
+    for (const email of [added, received, transferred]) {
+      expect(email.html).toContain('>AGOVA<');
+      expect(email.html).toContain(`href="${url}"`);
+    }
+    expect(added.html).not.toContain('<script>');
+    expect(added.html).toContain('&lt;script&gt;');
+  });
+
+  it('keeps the security warnings saved in the outbox plain text (owner decision, 2026-12-08)', () => {
+    const at = new Date('2026-12-08T01:30:00Z');
+    const admin = adminChangedEmail('d@example.test', 'Dana', {
+      action: 'DEMOTED',
+      organizationName: 'Island Tours',
+      byName: 'Ben',
+      at,
+      timezone: 'UTC',
+      url,
+    });
+    const gateway = gatewayChangeEmail('d@example.test', {
+      organizationName: 'Island Tours',
+      timezone: 'UTC',
+      change: {
+        action: 'CONNECTED',
+        mode: 'TEST',
+        secretKeyLast4: 'abcd',
+        previousSecretKeyLast4: null,
+        changedByName: 'Ben',
+        createdAt: at,
+      },
+      url,
+    });
+    expect(admin.html).toBeUndefined();
+    expect(gateway.html).toBeUndefined();
   });
 });

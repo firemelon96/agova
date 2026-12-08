@@ -108,6 +108,7 @@ The rest of this section is the accepted design.
   - a Resend adapter, using plain `fetch`;
   - a test adapter that captures messages in memory;
   - a development adapter that writes messages to a git-ignored `.outbox/` folder, not to the logger.
+  - since 2026-12-08, one shared HTML layout (`composeEmail`, React Email components rendered with React's own `renderToStaticMarkup`; owner decision). An email is written once as blocks; its plain-text part, kept for every email, and its HTML part are both built from them. Seven emails use it: invitation, verification, password reset, member added, the two ownership emails, and new online booking. The security warnings saved in the email outbox (admin and PayMongo changes) stay plain text (owner decision). The header is a text wordmark, with no images or remote resources. It adds about 1.8 MB to the API bundle, 40 ms to startup and 2 ms per email.
 
   `packages/auth` receives the sender through `createAuth` options and never imports Resend.
 - **Sending without blocking:** the request does not wait for the send, as Better Auth recommends, to avoid timing differences. Failures are logged without the recipient's link or token. There is no retry queue yet (Redis and BullMQ are later); the user can request again.

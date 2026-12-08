@@ -89,3 +89,27 @@ describe('verificationEmail', () => {
     expect(email.text).toContain('If that was not you, reset your password');
   });
 });
+
+describe('the HTML part (shared layout)', () => {
+  const url = 'http://localhost:3000/api/auth/reset-password/abc?callbackURL=%2Freset-password';
+
+  it('gives every account email an HTML part with a button to the same link', () => {
+    for (const email of [
+      passwordResetEmail('person@example.test', url),
+      verificationEmail('person@example.test', url),
+      invitationEmail('person@example.test', 'Ana', url),
+    ]) {
+      expect(email.html).toContain('>AGOVA<');
+      expect(email.html).toContain(`href="${url}"`);
+    }
+  });
+
+  it("escapes the organization's and the inviter's names in the invitation", () => {
+    const { html } = invitationEmail('person@example.test', 'Ana <b>', url, {
+      organization: { name: '<script>x</script>', inviterName: '<img src=x>' },
+    });
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<img src=x>');
+    expect(html).toContain('&lt;script&gt;');
+  });
+});

@@ -302,7 +302,7 @@ Order of work:
         links included; there are no redirects from old addresses.
   - [x] New online booking email (2026-12-07, owner decisions): each new online booking emails
         the organization's owner and admins with a verified address (staff and invitees who
-        have not accepted get nothing), in plain text: trip, local date and time, party, the
+        have not accepted get nothing), with a plain-text part and, since 2026-12-08, an HTML part in the shared layout (ADR-0010): trip, local date and time, party, the
         guest's name and phone (and email if given), what is left to pay on the day, and a link
         to the booking. Guest notes are only flagged, never quoted; guest-written values are
         put on one line and shortened, and a name that looks like a web address is replaced by

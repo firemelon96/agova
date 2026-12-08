@@ -1,4 +1,4 @@
-import { singleLine, type EmailMessage } from '@agova/notifications';
+import { composeEmail, singleLine, type EmailMessage } from '@agova/notifications';
 import { GUEST_NAME_MAX_LENGTH, type BookingDetail } from '@agova/validation';
 
 /** Longest guest-written value, in characters, that goes into a business email. */
@@ -66,26 +66,33 @@ export function newOnlineBookingEmail(
   const serviceName = singleLine(booking.departure.serviceName);
   const when = localWhen(booking.departure.localDate, booking.departure.localTime);
   const email = booking.guest.email ? guestText(booking.guest.email) : null;
-  return {
+  return composeEmail({
     to,
     subject: `New online booking: ${serviceName}, ${when} (${booking.reference})`,
-    text: [
-      `A guest booked online with ${organizationName}.`,
-      '',
-      `Reference: ${booking.reference}`,
-      `Trip: ${serviceName}`,
-      `When: ${when}`,
-      `Party: ${party(booking)}`,
-      `Guest: ${guestName(booking.guest.name)}`,
-      `Phone: ${guestText(booking.guest.phone)}`,
-      ...(email ? [`Email: ${email}`] : []),
-      `To pay on the day: ${emailMoney(booking.payment.balanceAmount, booking.currency)}`,
+    blocks: [
+      { kind: 'paragraph', text: `A guest booked online with ${organizationName}.` },
+      {
+        kind: 'details',
+        rows: [
+          ['Reference', booking.reference],
+          ['Trip', serviceName],
+          ['When', when],
+          ['Party', party(booking)],
+          ['Guest', guestName(booking.guest.name)],
+          ['Phone', guestText(booking.guest.phone)],
+          ...(email ? [['Email', email] as const] : []),
+          ['To pay on the day', emailMoney(booking.payment.balanceAmount, booking.currency)],
+        ],
+      },
       ...(booking.notes.trim() === ''
         ? []
-        : ['', 'This guest added notes. Open the booking to read them.']),
-      '',
-      'Open the booking:',
-      url,
-    ].join('\n'),
-  };
+        : [
+            {
+              kind: 'paragraph' as const,
+              text: 'This guest added notes. Open the booking to read them.',
+            },
+          ]),
+      { kind: 'link', intro: 'Open the booking:', url, label: 'Open the booking' },
+    ],
+  });
 }

@@ -1,4 +1,4 @@
-import { singleLine, type EmailMessage } from '@agova/notifications';
+import { composeEmail, singleLine, type EmailMessage } from '@agova/notifications';
 
 /** Lifetime of password-reset links, in seconds (ADR-0010). */
 export const RESET_PASSWORD_TOKEN_TTL_SECONDS = 60 * 60;
@@ -37,33 +37,42 @@ export function invitationEmail(
     name: singleLine(organization.name),
     inviterName: singleLine(organization.inviterName),
   };
-  return {
+  return composeEmail({
     to,
     subject: org ? `Join ${org.name} on AGOVA` : "You're invited to AGOVA",
-    text: [
-      `Hello ${name},`,
-      '',
-      org
-        ? `${org.inviterName} invited you to join ${org.name} on AGOVA with this email address (${to}).`
-        : `You have been invited to AGOVA with this email address (${to}).`,
-      '',
-      'To set your password and sign in, open this link:',
-      url,
-      '',
-      'The link expires in 72 hours and works only once.',
+    blocks: [
+      { kind: 'paragraph', text: `Hello ${name},` },
+      {
+        kind: 'paragraph',
+        text: org
+          ? `${org.inviterName} invited you to join ${org.name} on AGOVA with this email address (${to}).`
+          : `You have been invited to AGOVA with this email address (${to}).`,
+      },
+      {
+        kind: 'link',
+        intro: 'To set your password and sign in, open this link:',
+        url,
+        label: 'Set your password',
+      },
+      { kind: 'paragraph', text: 'The link expires in 72 hours and works only once.' },
       ...(googleSignInURL
         ? [
-            '',
-            `If ${to} is a Google account, you can skip the password: choose "Continue with Google" on the sign-in page instead.`,
-            googleSignInURL,
+            {
+              kind: 'link' as const,
+              intro: `If ${to} is a Google account, you can skip the password: choose "Continue with Google" on the sign-in page instead.`,
+              url: googleSignInURL,
+              label: 'Open the sign-in page',
+            },
           ]
         : []),
-      '',
-      googleSignInURL
-        ? 'If you were not expecting this invitation, ignore this email.'
-        : 'If you were not expecting this invitation, ignore this email. No account access is possible without the link.',
-    ].join('\n'),
-  };
+      {
+        kind: 'paragraph',
+        text: googleSignInURL
+          ? 'If you were not expecting this invitation, ignore this email.'
+          : 'If you were not expecting this invitation, ignore this email. No account access is possible without the link.',
+      },
+    ],
+  });
 }
 
 /** Lifetime of email-verification links, in seconds (ADR-0010). */
@@ -74,34 +83,46 @@ export const EMAIL_VERIFICATION_TTL_SECONDS = 60 * 60;
  * password, so it doubles as a warning if the user did not sign in.
  */
 export function verificationEmail(to: string, url: string): EmailMessage {
-  return {
+  return composeEmail({
     to,
     subject: 'Verify your AGOVA email',
-    text: [
-      'Confirm that this is your email address to finish signing in to AGOVA:',
-      url,
-      '',
-      'The link expires in 1 hour. After verifying, sign in again.',
-      '',
-      'We sent this because someone signed in with your password. If that was not you, reset your password from the sign-in page.',
-    ].join('\n'),
-  };
+    blocks: [
+      {
+        kind: 'link',
+        intro: 'Confirm that this is your email address to finish signing in to AGOVA:',
+        url,
+        label: 'Verify email',
+      },
+      { kind: 'paragraph', text: 'The link expires in 1 hour. After verifying, sign in again.' },
+      {
+        kind: 'paragraph',
+        text: 'We sent this because someone signed in with your password. If that was not you, reset your password from the sign-in page.',
+      },
+    ],
+  });
 }
 
-/** The password-reset email. Plain text: the link is the only thing a reader needs. */
+/** The password-reset email. */
 export function passwordResetEmail(to: string, url: string): EmailMessage {
-  return {
+  return composeEmail({
     to,
     subject: 'Reset your AGOVA password',
-    text: [
-      'Someone asked to reset the password for your AGOVA account.',
-      '',
-      'To choose a new password, open this link:',
-      url,
-      '',
-      'The link expires in 1 hour and works only once. Resetting your password signs you out on every device.',
-      '',
-      'If you did not ask for this, ignore this email. Your password stays the same.',
-    ].join('\n'),
-  };
+    blocks: [
+      { kind: 'paragraph', text: 'Someone asked to reset the password for your AGOVA account.' },
+      {
+        kind: 'link',
+        intro: 'To choose a new password, open this link:',
+        url,
+        label: 'Choose a new password',
+      },
+      {
+        kind: 'paragraph',
+        text: 'The link expires in 1 hour and works only once. Resetting your password signs you out on every device.',
+      },
+      {
+        kind: 'paragraph',
+        text: 'If you did not ask for this, ignore this email. Your password stays the same.',
+      },
+    ],
+  });
 }

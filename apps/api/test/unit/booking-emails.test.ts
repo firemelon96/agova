@@ -60,6 +60,22 @@ function booking(overrides: Partial<BookingDetail> = {}): BookingDetail {
 const url = 'https://app.example.test/o/org-1/bookings/booking-1';
 
 describe('newOnlineBookingEmail', () => {
+  it('has the shared layout: details as rows, a button to the booking, guest text escaped', () => {
+    const { html } = newOnlineBookingEmail('owner@example.test', {
+      organizationName: 'El Nido Tours',
+      booking: booking({
+        guest: { name: 'Ana <script>x</script>', phone: '0917 123 4567', email: null },
+      }),
+      url,
+    });
+    expect(html).toContain('>AGOVA<');
+    expect(html).toContain('>Reference<');
+    expect(html).toContain('>ABCD2345<');
+    expect(html).toContain(`href="${url}"`);
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('Ana &lt;script&gt;');
+  });
+
   it('tells the business what was booked, by whom, and links to the booking', () => {
     const message = newOnlineBookingEmail('owner@example.test', {
       organizationName: 'El Nido Tours',

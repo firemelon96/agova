@@ -1,4 +1,4 @@
-import { singleLine, type EmailMessage } from '@agova/notifications';
+import { composeEmail, singleLine, type EmailMessage } from '@agova/notifications';
 import { PERSON_NAME_MAX_LENGTH, type AssignableRole } from '@agova/validation';
 import { localWhen } from '../bookings/emails';
 import { toLocal } from '../departures/local-time';
@@ -42,20 +42,22 @@ export function memberAddedEmail(
   name = emailName(name);
   organizationName = singleLine(organizationName);
   inviterName = emailName(inviterName);
-  return {
+  return composeEmail({
     to,
     subject: `You were added to ${organizationName} on AGOVA`,
-    text: [
-      `Hello ${name},`,
-      '',
-      `${inviterName} added you to ${organizationName} on AGOVA as ${ROLE_NAMES[role]}.`,
-      '',
-      'Sign in to open it:',
-      url,
-      '',
-      `If you do not know ${organizationName} or ${inviterName}, you can leave the organization from its page, or ignore this email.`,
-    ].join('\n'),
-  };
+    blocks: [
+      { kind: 'paragraph', text: `Hello ${name},` },
+      {
+        kind: 'paragraph',
+        text: `${inviterName} added you to ${organizationName} on AGOVA as ${ROLE_NAMES[role]}.`,
+      },
+      { kind: 'link', intro: 'Sign in to open it:', url, label: 'Open the organization' },
+      {
+        kind: 'paragraph',
+        text: `If you do not know ${organizationName} or ${inviterName}, you can leave the organization from its page, or ignore this email.`,
+      },
+    ],
+  });
 }
 
 /** Sent to the member who has just become the owner (ADR-0012 step 3). */
@@ -71,18 +73,24 @@ export function ownershipReceivedEmail(
   name = emailName(name);
   organizationName = singleLine(organizationName);
   previousOwnerName = emailName(previousOwnerName);
-  return {
+  return composeEmail({
     to,
     subject: `You are now the owner of ${organizationName} on AGOVA`,
-    text: [
-      `Hello ${name},`,
-      '',
-      `${previousOwnerName} made you the owner of ${organizationName} on AGOVA. ${previousOwnerName} is now an admin.`,
-      '',
-      'As the owner you manage admins, billing and the organization itself. Sign in to open it:',
-      url,
-    ].join('\n'),
-  };
+    blocks: [
+      { kind: 'paragraph', text: `Hello ${name},` },
+      {
+        kind: 'paragraph',
+        text: `${previousOwnerName} made you the owner of ${organizationName} on AGOVA. ${previousOwnerName} is now an admin.`,
+      },
+      {
+        kind: 'link',
+        intro:
+          'As the owner you manage admins, billing and the organization itself. Sign in to open it:',
+        url,
+        label: 'Open the organization',
+      },
+    ],
+  });
 }
 
 /**
@@ -101,18 +109,23 @@ export function ownershipTransferredEmail(
   name = emailName(name);
   organizationName = singleLine(organizationName);
   newOwnerName = emailName(newOwnerName);
-  return {
+  return composeEmail({
     to,
     subject: `You transferred ownership of ${organizationName} on AGOVA`,
-    text: [
-      `Hello ${name},`,
-      '',
-      `Ownership of ${organizationName} on AGOVA moved from you to ${newOwnerName}. You are now an admin.`,
-      url,
-      '',
-      `If you did not do this, someone may be using your account. Reset your password from the sign-in page, which signs you out everywhere, and ask ${newOwnerName} to transfer ownership back.`,
-    ].join('\n'),
-  };
+    blocks: [
+      { kind: 'paragraph', text: `Hello ${name},` },
+      {
+        kind: 'link',
+        intro: `Ownership of ${organizationName} on AGOVA moved from you to ${newOwnerName}. You are now an admin.`,
+        url,
+        label: 'Open the organization',
+      },
+      {
+        kind: 'paragraph',
+        text: `If you did not do this, someone may be using your account. Reset your password from the sign-in page, which signs you out everywhere, and ask ${newOwnerName} to transfer ownership back.`,
+      },
+    ],
+  });
 }
 
 /**
