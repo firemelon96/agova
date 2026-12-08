@@ -31,6 +31,7 @@ import {
   type BookingOrganization,
 } from './bookings';
 import { recordPayment, voidPayment } from './payments';
+import { notifyRequestAnswered, type BookingNotifier } from '../public/notify';
 import { approveRequest, declineRequest } from './requests';
 
 export interface BookingsRouterDeps {
@@ -40,6 +41,8 @@ export interface BookingsRouterDeps {
   /** The web app's origin and the booking-link key: the guest returns from checkout to it. */
   webOrigin: string;
   linkKey: Buffer;
+  /** Tells the guest the answer to their request (shared limits with the public page). */
+  notifier: BookingNotifier;
 }
 
 /**
@@ -48,7 +51,13 @@ export interface BookingsRouterDeps {
  * `bookings:manage`; voiding payments and recording refunds also need `payments:adjust`. Logs
  * carry ids and amounts only, never guest details.
  */
-export function bookingsRouter({ db, payments, webOrigin, linkKey }: BookingsRouterDeps): Router {
+export function bookingsRouter({
+  db,
+  payments,
+  webOrigin,
+  linkKey,
+  notifier,
+}: BookingsRouterDeps): Router {
   const router = Router({ mergeParams: true });
   router.use(requirePermission('bookings:manage'));
 
@@ -186,6 +195,10 @@ export function bookingsRouter({ db, payments, webOrigin, linkKey }: BookingsRou
       }
       const body: BookingResponse = { booking };
       res.json(body);
+      // After the answer, once: a repeated approval sends nothing.
+      if (changed) {
+        notifyRequestAnswered(notifier, organization, booking, req.log).catch(() => undefined);
+      }
     }),
   );
 
@@ -212,6 +225,9 @@ export function bookingsRouter({ db, payments, webOrigin, linkKey }: BookingsRou
       }
       const body: BookingResponse = { booking };
       res.json(body);
+      if (changed) {
+        notifyRequestAnswered(notifier, org(res), booking, req.log).catch(() => undefined);
+      }
     }),
   );
 

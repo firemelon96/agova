@@ -7,7 +7,11 @@ import {
 } from '@agova/payments';
 import type { Logger } from 'pino';
 import { loadDetail } from '../bookings/bookings';
-import { notifyBookingConfirmed, type BookingNotifier } from '../public/notify';
+import {
+  notifyBookingConfirmed,
+  notifyRequestExpired,
+  type BookingNotifier,
+} from '../public/notify';
 import { secretKeyContext } from './gateway';
 import {
   applyPaidCheckout,
@@ -237,7 +241,7 @@ async function releaseHold(
       | { kind: 'SKIPPED' }
       | { kind: 'KEPT'; error: unknown }
       | { kind: 'SETTLED'; settled: SettleResult }
-      | { kind: 'EXPIRED'; unclosed: number; testPaid: number }
+      | { kind: 'EXPIRED'; unclosed: number; testPaid: number; unanswered: boolean }
     > => {
       // Skipped when a webhook or another sweep holds it, or it changed since it was listed.
       const [hold] = await tx.$queryRaw<LockedHold[]>`
@@ -322,7 +326,7 @@ async function releaseHold(
         where: { organizationId, bookingId: booking.id, provider: 'PAYMONGO', status: 'PENDING' },
         data: { status: 'EXPIRED' },
       });
-      return { kind: 'EXPIRED', unclosed, testPaid };
+      return { kind: 'EXPIRED', unclosed, testPaid, unanswered: hold.unanswered };
     },
     { timeout: SWEEP_TRANSACTION_MS },
   );
@@ -352,6 +356,7 @@ async function releaseHold(
       } else {
         log.info({ event: 'hold.expired', ...logged }, 'Hold released');
       }
+      if (result.unanswered) await notifyUnanswered(deps, organizationId, booking.id);
       return 'expired';
     case 'SETTLED':
       if (result.settled.outcome === 'AMOUNT_MISMATCH') {
@@ -425,6 +430,27 @@ async function closeEndedCheckout(
   );
   await notifyIfConfirmed(deps, attempt.organizationId, settled);
   return true;
+}
+
+/** Tells the guest their request expired unanswered. Never throws. */
+async function notifyUnanswered(
+  { db, notifier, log }: HoldSweepDeps,
+  organizationId: string,
+  bookingId: string,
+): Promise<void> {
+  try {
+    const organization = await db.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { id: true, timezone: true, currency: true },
+    });
+    const booking = await loadDetail(db, organization, bookingId);
+    await notifyRequestExpired(notifier, organization, booking, log);
+  } catch (err) {
+    log.warn(
+      { event: 'hold.notify_failed', organizationId, ...failure(err) },
+      'Expired request email not sent',
+    );
+  }
 }
 
 async function notifyIfConfirmed(

@@ -153,6 +153,7 @@ export function createApp({
       emailSender,
       webOrigin: env.BETTER_AUTH_URL,
       linkKey: bookingLinkKey(env.BETTER_AUTH_SECRET),
+      notifier,
       ...(support ? { support } : {}),
       payments: { ...payments, webhookBaseUrl: env.WEBHOOK_BASE_URL },
     }),

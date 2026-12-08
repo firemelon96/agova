@@ -13,7 +13,7 @@ import {
   REQUEST_REPLY_HOURS,
 } from '@agova/validation';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createBooking,
   DEPOSIT_UNAVAILABLE_MESSAGE,
@@ -751,5 +751,94 @@ describe('the requests list', () => {
     expect(body.truncated).toBe(false);
     expect((await list(ownerB)).status).toBe(404);
     expect((await list(outsider)).status).toBe(404);
+  });
+});
+
+describe('emails about a request (part 3)', () => {
+  // Its own app and sender: the requests above count toward the shared daily guest limit.
+  const mailed = buildTestApp({ db });
+  const sentFor = (reference: string) =>
+    mailed.emails.sent
+      .filter((m) => m.subject.includes(`(${reference})`))
+      .map((m) => [m.to, m.subject.split(':')[0]]);
+  const post = (path: string, who: Person, body: object = {}) =>
+    request(mailed.app)
+      .post(path)
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', who.cookie)
+      .set('x-forwarded-for', nextClientIp())
+      .send(body);
+
+  async function mailedRequest() {
+    const dep = await departure(plain.id, await service(plain.id));
+    const body = guestBody(dep);
+    const res = await request(mailed.app)
+      .post(`/api/v1/public/organizations/${plain.slug}/bookings`)
+      .set('origin', WEB_ORIGIN)
+      .set('x-forwarded-for', nextClientIp())
+      .send(body);
+    expect(res.status).toBe(201);
+    const { booking } = guestBookingResponseSchema.parse(res.body);
+    const { id } = await row(booking.reference);
+    return { id, reference: booking.reference, email: body.guest.email };
+  }
+
+  it('asks the owner to answer, tells the guest, then tells the guest the approval', async () => {
+    const r = await mailedRequest();
+    await vi.waitFor(() =>
+      expect(sentFor(r.reference).sort()).toEqual([
+        [r.email, 'Booking request sent'],
+        [`requests-owner-${tag}@example.test`, 'New booking request'],
+      ]),
+    );
+    const res = await post(`/api/v1/organizations/${plain.id}/bookings/${r.id}/approve`, owner);
+    expect(res.status).toBe(200);
+    await vi.waitFor(() =>
+      expect(sentFor(r.reference)).toContainEqual([r.email, 'Booking confirmed']),
+    );
+    // Approving again sends nothing more.
+    await post(`/api/v1/organizations/${plain.id}/bookings/${r.id}/approve`, owner);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(sentFor(r.reference)).toHaveLength(3);
+  });
+
+  it('tells the guest a decline, without the business’s note', async () => {
+    const r = await mailedRequest();
+    await post(`/api/v1/organizations/${plain.id}/bookings/${r.id}/decline`, staff, {
+      note: 'Rude guest',
+    });
+    await vi.waitFor(() =>
+      expect(sentFor(r.reference)).toContainEqual([r.email, 'Booking request declined']),
+    );
+    const declined = mailed.emails.sent.find(
+      (m) => m.subject.startsWith(`Booking request declined`) && m.subject.includes(r.reference),
+    )!;
+    expect(declined.text).not.toContain('Rude');
+  });
+
+  it('tells the guest a request expired unanswered', async () => {
+    const dep = await departure(plain.id, await service(plain.id));
+    const body = guestBody(dep);
+    const { booking } = await requested(plain.slug, body);
+    await db.booking.update({
+      where: { reference: booking.reference },
+      data: { holdExpiresAt: new Date(Date.now() - 1000) },
+    });
+    const sweepSender = createMemorySender();
+    await sweepHolds({
+      ...sweepDeps(),
+      notifier: createBookingNotifier({
+        db,
+        sender: sweepSender,
+        webOrigin: WEB_ORIGIN,
+        linkKey: bookingLinkKey('requests-test-link-secret'),
+      }),
+    });
+    // Other tests' ended requests are swept too: only this one's email is checked.
+    expect(
+      sweepSender.sent
+        .filter((m) => m.subject.includes(`(${booking.reference})`))
+        .map((m) => [m.to, m.subject.split(':')[0]]),
+    ).toEqual([[body.guest.email, 'Booking request expired']]);
   });
 });

@@ -1,4 +1,4 @@
-import { composeEmail, singleLine, type EmailMessage } from '@agova/notifications';
+import { composeEmail, singleLine, type EmailBlock, type EmailMessage } from '@agova/notifications';
 import { GUEST_NAME_MAX_LENGTH, type BookingDetail } from '@agova/validation';
 
 /** Longest guest-written value, in characters, that goes into a business email. */
@@ -60,17 +60,39 @@ export function newOnlineBookingEmail(
     organizationName,
     booking,
     url,
-  }: { organizationName: string; booking: BookingDetail; url: string },
+    replyBy = null,
+  }: {
+    organizationName: string;
+    booking: BookingDetail;
+    url: string;
+    /**
+     * For a new request (ADR-0004 decision 3): when it expires unanswered, in the organization's
+     * local time. Null for a confirmed booking.
+     */
+    replyBy?: string | null;
+  },
 ): EmailMessage {
   organizationName = singleLine(organizationName);
   const serviceName = singleLine(booking.departure.serviceName);
   const when = localWhen(booking.departure.localDate, booking.departure.localTime);
   const email = booking.guest.email ? guestText(booking.guest.email) : null;
+  const isNewRequest = replyBy !== null;
+  // A request confirmed later (approved, then paid) is announced again as confirmed.
+  const intro = isNewRequest
+    ? `A guest asked to book with ${organizationName}. Approve or decline the request by ${replyBy}; otherwise it expires and its seats go back.`
+    : booking.request
+      ? `A booking request with ${organizationName} is now confirmed.`
+      : `A guest booked online with ${organizationName}.`;
+  const subject = isNewRequest
+    ? `New booking request: ${serviceName}, ${when} (${booking.reference})`
+    : booking.request
+      ? `Booking request confirmed: ${serviceName}, ${when} (${booking.reference})`
+      : `New online booking: ${serviceName}, ${when} (${booking.reference})`;
   return composeEmail({
     to,
-    subject: `New online booking: ${serviceName}, ${when} (${booking.reference})`,
+    subject,
     blocks: [
-      { kind: 'paragraph', text: `A guest booked online with ${organizationName}.` },
+      { kind: 'paragraph', text: intro },
       {
         kind: 'details',
         rows: [
@@ -81,6 +103,14 @@ export function newOnlineBookingEmail(
           ['Guest', guestName(booking.guest.name)],
           ['Phone', guestText(booking.guest.phone)],
           ...(email ? [['Email', email] as const] : []),
+          ...(isNewRequest && booking.depositAmount !== null
+            ? [
+                [
+                  'Deposit',
+                  `${emailMoney(booking.depositAmount, booking.currency)}, paid online once you approve`,
+                ] as const,
+              ]
+            : []),
           ['To pay on the day', emailMoney(booking.payment.balanceAmount, booking.currency)],
         ],
       },
@@ -92,7 +122,9 @@ export function newOnlineBookingEmail(
               text: 'This guest added notes. Open the booking to read them.',
             },
           ]),
-      { kind: 'link', intro: 'Open the booking:', url, label: 'Open the booking' },
+      isNewRequest
+        ? { kind: 'link', intro: 'Answer the request:', url, label: 'Open the request' }
+        : { kind: 'link', intro: 'Open the booking:', url, label: 'Open the booking' },
     ],
   });
 }
@@ -112,6 +144,185 @@ export interface BusinessContact {
  * contact phone and email come from its public page settings (owner decision, 2026-12-08),
  * marked as the business's own; never its website or other links (security review).
  */
+/** "To change or cancel, contact X" with the business's own contact details, when it gave any. */
+function contactBlocks(
+  organizationName: string,
+  lead: string,
+  contact: BusinessContact,
+): EmailBlock[] {
+  if (!contact.phone && !contact.email) {
+    return [{ kind: 'paragraph', text: `${lead} ${organizationName}.` }];
+  }
+  return [
+    { kind: 'paragraph', text: `${lead} ${organizationName}. The contact details they gave:` },
+    {
+      kind: 'details',
+      rows: [
+        ...(contact.phone ? [['Phone', singleLine(contact.phone)] as const] : []),
+        ...(contact.email ? [['Email', singleLine(contact.email)] as const] : []),
+      ],
+    },
+  ];
+}
+
+/** Why the guest got the email: anyone can type any address when booking. */
+function ignoreBlock(organizationName: string, action: string): EmailBlock {
+  return {
+    kind: 'paragraph',
+    text: `You received this email because this address was given when ${action} with ${organizationName} on AGOVA. If that was not you, you can ignore this email.`,
+  };
+}
+
+const KEEP_PRIVATE = 'Keep this link private: anyone with it can see your booking.';
+
+/** What every email to a guest about a request knows (ADR-0004 decision 3). */
+export interface GuestRequestEmail {
+  organizationName: string;
+  timezone: string;
+  booking: BookingDetail;
+  /** The guest's own booking link. */
+  url: string;
+  contact?: BusinessContact;
+}
+
+function requestRows(booking: BookingDetail, timezone: string): (readonly [string, string])[] {
+  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  return [
+    ['Reference', booking.reference],
+    ['Trip', singleLine(booking.departure.serviceName)],
+    ['When', `${when} (${timezone} time)`],
+    ['Party', party(booking)],
+  ];
+}
+
+/**
+ * Sent to the guest when their request is made: nothing to pay yet, and when the business replies
+ * by. Like every guest email it carries nothing the booker wrote (security review, 2026-12-08).
+ */
+export function guestRequestReceivedEmail(
+  to: string,
+  { organizationName, timezone, booking, url, replyBy }: GuestRequestEmail & { replyBy: string },
+): EmailMessage {
+  organizationName = singleLine(organizationName);
+  const serviceName = singleLine(booking.departure.serviceName);
+  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  return composeEmail({
+    to,
+    subject: `Booking request sent: ${serviceName}, ${when} (${booking.reference})`,
+    blocks: [
+      { kind: 'paragraph', text: 'Hello,' },
+      {
+        kind: 'paragraph',
+        text: `Your booking request was sent to ${organizationName}. They reply by ${replyBy} (${timezone} time), and your seats are held until then. You pay nothing now.`,
+      },
+      { kind: 'details', rows: requestRows(booking, timezone) },
+      ...(booking.depositAmount !== null
+        ? [
+            {
+              kind: 'paragraph' as const,
+              text: `If they approve, you pay a deposit of ${emailMoney(booking.depositAmount, booking.currency)} online to confirm.`,
+            },
+          ]
+        : []),
+      {
+        kind: 'link',
+        intro: `We email you when they answer. Your booking page shows the request. ${KEEP_PRIVATE}`,
+        url,
+        label: 'View your request',
+      },
+      ignoreBlock(organizationName, 'requesting a booking'),
+    ],
+  });
+}
+
+/**
+ * Sent when the business approves a request that takes a deposit: the guest pays it on their
+ * booking page by `payBy`. The email links to that page, never straight to the payment page.
+ */
+export function guestRequestApprovedEmail(
+  to: string,
+  { organizationName, timezone, booking, url, payBy }: GuestRequestEmail & { payBy: string },
+): EmailMessage {
+  organizationName = singleLine(organizationName);
+  const serviceName = singleLine(booking.departure.serviceName);
+  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  const deposit = emailMoney(booking.depositAmount ?? 0, booking.currency);
+  return composeEmail({
+    to,
+    subject: `Request approved, pay the deposit: ${serviceName}, ${when} (${booking.reference})`,
+    blocks: [
+      { kind: 'paragraph', text: 'Hello,' },
+      {
+        kind: 'paragraph',
+        text: `${organizationName} approved your booking request. Pay the deposit of ${deposit} by ${payBy} (${timezone} time) to confirm it; otherwise your seats are released.`,
+      },
+      { kind: 'details', rows: requestRows(booking, timezone) },
+      {
+        kind: 'link',
+        intro: `Pay the deposit on your booking page. ${KEEP_PRIVATE}`,
+        url,
+        label: 'Pay the deposit',
+      },
+      ignoreBlock(organizationName, 'requesting a booking'),
+    ],
+  });
+}
+
+/**
+ * Sent when the business declines a request. A fixed message: the business's note stays with
+ * the business (owner decision, 2026-12-08).
+ */
+export function guestRequestDeclinedEmail(
+  to: string,
+  { organizationName, timezone, booking, url, contact = NO_CONTACT }: GuestRequestEmail,
+): EmailMessage {
+  organizationName = singleLine(organizationName);
+  const serviceName = singleLine(booking.departure.serviceName);
+  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  return composeEmail({
+    to,
+    subject: `Booking request declined: ${serviceName}, ${when} (${booking.reference})`,
+    blocks: [
+      { kind: 'paragraph', text: 'Hello,' },
+      {
+        kind: 'paragraph',
+        text: `${organizationName} could not accept your booking request. Nothing was charged, and the seats were released.`,
+      },
+      { kind: 'details', rows: requestRows(booking, timezone) },
+      ...contactBlocks(organizationName, 'For another date or trip, contact', contact),
+      { kind: 'link', intro: KEEP_PRIVATE, url, label: 'View your request' },
+      ignoreBlock(organizationName, 'requesting a booking'),
+    ],
+  });
+}
+
+/** Sent when the business did not answer a request in time. */
+export function guestRequestExpiredEmail(
+  to: string,
+  { organizationName, timezone, booking, url, contact = NO_CONTACT }: GuestRequestEmail,
+): EmailMessage {
+  organizationName = singleLine(organizationName);
+  const serviceName = singleLine(booking.departure.serviceName);
+  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  return composeEmail({
+    to,
+    subject: `Booking request expired: ${serviceName}, ${when} (${booking.reference})`,
+    blocks: [
+      { kind: 'paragraph', text: 'Hello,' },
+      {
+        kind: 'paragraph',
+        text: `${organizationName} did not answer your booking request in time, so it expired. Nothing was charged, and the seats were released.`,
+      },
+      { kind: 'details', rows: requestRows(booking, timezone) },
+      ...contactBlocks(organizationName, 'To book, contact', contact),
+      { kind: 'link', intro: KEEP_PRIVATE, url, label: 'View your request' },
+      ignoreBlock(organizationName, 'requesting a booking'),
+    ],
+  });
+}
+
+const NO_CONTACT: BusinessContact = { phone: null, email: null };
+
 export function guestConfirmationEmail(
   to: string,
   {
@@ -158,26 +369,7 @@ export function guestConfirmationEmail(
         url,
         label: 'View your booking',
       },
-      ...(contact.phone || contact.email
-        ? [
-            {
-              kind: 'paragraph' as const,
-              text: `To change or cancel, contact ${organizationName}. The contact details they gave:`,
-            },
-            {
-              kind: 'details' as const,
-              rows: [
-                ...(contact.phone ? [['Phone', singleLine(contact.phone)] as const] : []),
-                ...(contact.email ? [['Email', singleLine(contact.email)] as const] : []),
-              ],
-            },
-          ]
-        : [
-            {
-              kind: 'paragraph' as const,
-              text: `To change or cancel, contact ${organizationName}.`,
-            },
-          ]),
+      ...contactBlocks(organizationName, 'To change or cancel, contact', contact),
       {
         kind: 'paragraph',
         text: `You received this email because this address was given when booking with ${organizationName} on AGOVA. If you did not make this booking, you can ignore this email.`,

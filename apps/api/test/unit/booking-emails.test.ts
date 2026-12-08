@@ -6,6 +6,10 @@ import { describe, expect, it } from 'vitest';
 import {
   emailMoney,
   guestConfirmationEmail,
+  guestRequestApprovedEmail,
+  guestRequestDeclinedEmail,
+  guestRequestExpiredEmail,
+  guestRequestReceivedEmail,
   newOnlineBookingEmail,
 } from '../../src/bookings/emails';
 import { bookingLinkKey, bookingToken } from '../../src/public/bookings';
@@ -15,6 +19,9 @@ import {
   GUEST_CONFIRMATIONS_PER_DAY,
   inboxKey,
   notifyNewOnlineBooking,
+  notifyRequestAnswered,
+  notifyRequestExpired,
+  notifyRequestReceived,
   type BookingNotifier,
 } from '../../src/public/notify';
 import { FixedWindowLimiter } from '../../src/public/rate-limit';
@@ -573,5 +580,223 @@ describe('the daily cap on guest emails (owner decision, 2026-12-08)', () => {
     sender.clear();
     await notifyBookingConfirmed(n, { id: 'org-1', name: 'A' }, booking(), log);
     expect(sender.sent.map((m) => m.to)).toEqual(['owner@example.test']);
+  });
+});
+
+// On-request bookings (ADR-0004 decision 3, part 3).
+
+/** A guest's request, waiting until 9 Dec 2026, 09:00 Manila time. */
+function request(overrides: Partial<BookingDetail> = {}): BookingDetail {
+  return booking({
+    status: 'PENDING',
+    holdExpiresAt: '2026-12-09T01:00:00.000Z',
+    request: { approvedAt: null, approvedBy: null },
+    ...overrides,
+  });
+}
+
+const guestUrl = 'https://app.example.test/b/el-nido/bookings/ABCD2345?t=token123';
+const requestContext = {
+  organizationName: 'El Nido Tours',
+  timezone: 'Asia/Manila',
+  url: guestUrl,
+};
+/** What a booker could write, which must never reach a guest email. */
+const written = {
+  guest: { name: 'Win a prize at evil.example', phone: '0917 123 4567', email: 'a@b.test' },
+  notes: 'secret notes',
+};
+
+describe('emails about a request', () => {
+  it('tell the business a request waits, until when, and the deposit it would take', () => {
+    const message = newOnlineBookingEmail('owner@example.test', {
+      organizationName: 'El Nido Tours',
+      booking: request({ depositAmount: 114000 }),
+      url,
+      replyBy: '9 Dec 2026, 09:00',
+    });
+    expect(message.subject).toBe(
+      'New booking request: Island Hopping Tour A, 8 Dec 2026, 08:00 (ABCD2345)',
+    );
+    expect(message.text).toContain('Approve or decline the request by 9 Dec 2026, 09:00');
+    expect(message.text).toContain('Deposit: PHP 1,140.00, paid online once you approve');
+    expect(message.text).toContain(url);
+  });
+
+  it('tell the business when an approved request is confirmed by its payment', () => {
+    const message = newOnlineBookingEmail('owner@example.test', {
+      organizationName: 'El Nido Tours',
+      booking: booking({ request: { approvedAt: '2026-12-07T02:00:00.000Z', approvedBy: null } }),
+      url,
+    });
+    expect(message.subject).toMatch(/^Booking request confirmed: /);
+  });
+
+  it('tell the guest the request was sent, when to expect the answer, and that nothing is paid', () => {
+    const message = guestRequestReceivedEmail('ana@example.test', {
+      ...requestContext,
+      booking: request({ depositAmount: 114000 }),
+      replyBy: '9 Dec 2026, 09:00',
+    });
+    expect(message.subject).toBe(
+      'Booking request sent: Island Hopping Tour A, 8 Dec 2026, 08:00 (ABCD2345)',
+    );
+    expect(message.text).toContain(
+      'They reply by 9 Dec 2026, 09:00 (Asia/Manila time), and your seats are held until then. You pay nothing now.',
+    );
+    expect(message.text).toContain('you pay a deposit of PHP 1,140.00 online to confirm');
+    expect(message.text).toContain(guestUrl);
+  });
+
+  it('tell the guest an approved request needs its deposit paid, by when, on their booking page', () => {
+    const message = guestRequestApprovedEmail('ana@example.test', {
+      ...requestContext,
+      booking: request({ depositAmount: 114000 }),
+      payBy: '10 Dec 2026, 09:00',
+    });
+    expect(message.subject).toMatch(/^Request approved, pay the deposit: /);
+    expect(message.text).toContain(
+      'Pay the deposit of PHP 1,140.00 by 10 Dec 2026, 09:00 (Asia/Manila time)',
+    );
+    expect(message.text).toContain(guestUrl);
+    // Never straight to the payment page.
+    expect(message.text).not.toContain('paymongo');
+  });
+
+  it('tell the guest a request was declined or expired, with the business’s contact details', () => {
+    const contact = { phone: '0917 555 0000', email: 'hello@elnido.example' };
+    const declined = guestRequestDeclinedEmail('ana@example.test', {
+      ...requestContext,
+      booking: request({ status: 'CANCELLED' }),
+      contact,
+    });
+    expect(declined.subject).toMatch(/^Booking request declined: /);
+    expect(declined.text).toContain('could not accept your booking request. Nothing was charged');
+    expect(declined.text).toContain('Phone: 0917 555 0000');
+    const expired = guestRequestExpiredEmail('ana@example.test', {
+      ...requestContext,
+      booking: request({ status: 'EXPIRED' }),
+    });
+    expect(expired.subject).toMatch(/^Booking request expired: /);
+    expect(expired.text).toContain('did not answer your booking request in time');
+    expect(expired.text).toContain('To book, contact El Nido Tours.');
+  });
+
+  it('to the guest never carry what the booker wrote, nor the business’s note', () => {
+    const b = request({ ...written, depositAmount: 114000 });
+    const messages = [
+      guestRequestReceivedEmail('a@b.test', { ...requestContext, booking: b, replyBy: 'x' }),
+      guestRequestApprovedEmail('a@b.test', { ...requestContext, booking: b, payBy: 'x' }),
+      guestRequestDeclinedEmail('a@b.test', {
+        ...requestContext,
+        booking: request({
+          ...written,
+          status: 'CANCELLED',
+          history: [
+            {
+              fromStatus: 'PENDING',
+              toStatus: 'CANCELLED',
+              reason: 'Request declined. Rude guest',
+              changedBy: null,
+              at: '2026-12-07T03:00:00.000Z',
+            },
+          ],
+        }),
+      }),
+      guestRequestExpiredEmail('a@b.test', { ...requestContext, booking: b }),
+    ];
+    for (const message of messages) {
+      for (const text of [message.text, message.html ?? '']) {
+        expect(text, message.subject).not.toContain('prize');
+        expect(text, message.subject).not.toContain('evil.example');
+        expect(text, message.subject).not.toContain('0917');
+        expect(text, message.subject).not.toContain('secret notes');
+        expect(text, message.subject).not.toContain('Rude');
+      }
+    }
+  });
+});
+
+describe('notifying about a request', () => {
+  const organization = { id: 'org-1', name: 'El Nido Tours', timezone: 'Asia/Manila' };
+  function deps(sender: EmailSender): BookingNotifier {
+    return {
+      db: {
+        organization: {
+          findUniqueOrThrow: () =>
+            Promise.resolve({
+              name: 'El Nido Tours',
+              slug: 'el-nido',
+              timezone: 'Asia/Manila',
+              profile: null,
+            }),
+        },
+        membership: {
+          findMany: () => Promise.resolve([{ user: { email: 'owner@example.test' } }]),
+        },
+      } as unknown as PrismaClient,
+      sender,
+      webOrigin: 'https://app.example.test',
+      limiter: new FixedWindowLimiter({ max: 30, windowMs: 3_600_000 }),
+      ...guestLimits(),
+    };
+  }
+  const log = pino({ level: 'silent' });
+  const subjects = (sender: ReturnType<typeof createMemorySender>) =>
+    sender.sent.map((m) => [m.to, m.subject.split(':')[0]]);
+
+  it('asks the owner to answer a new request, by the local reply time, and tells the guest', async () => {
+    const sender = createMemorySender();
+    await notifyRequestReceived(deps(sender), organization, request(), log);
+    expect(subjects(sender).sort()).toEqual([
+      ['ana@example.test', 'Booking request sent'],
+      ['owner@example.test', 'New booking request'],
+    ]);
+    for (const m of sender.sent) expect(m.text).toContain('9 Dec 2026, 09:00');
+  });
+
+  it('tells the guest the answer: confirmed, approved with a deposit to pay, or declined', async () => {
+    const approved = { approvedAt: '2026-12-07T02:00:00.000Z', approvedBy: null };
+    const cases: [BookingDetail, string][] = [
+      [
+        request({ status: 'CONFIRMED', holdExpiresAt: null, request: approved }),
+        'Booking confirmed',
+      ],
+      [
+        request({
+          depositAmount: 114000,
+          holdExpiresAt: '2026-12-10T01:00:00.000Z',
+          request: approved,
+        }),
+        'Request approved, pay the deposit',
+      ],
+      [request({ status: 'CANCELLED', holdExpiresAt: null }), 'Booking request declined'],
+    ];
+    for (const [b, subject] of cases) {
+      const sender = createMemorySender();
+      await notifyRequestAnswered(deps(sender), organization, b, log);
+      expect(subjects(sender)).toEqual([['ana@example.test', subject]]);
+    }
+    const paying = createMemorySender();
+    await notifyRequestAnswered(
+      deps(paying),
+      organization,
+      request({
+        depositAmount: 114000,
+        holdExpiresAt: '2026-12-10T01:00:00.000Z',
+        request: approved,
+      }),
+      log,
+    );
+    expect(paying.sent[0]!.text).toContain('by 10 Dec 2026, 09:00');
+  });
+
+  it('tells the guest a request expired unanswered; nothing for other bookings', async () => {
+    const sender = createMemorySender();
+    await notifyRequestExpired(deps(sender), organization, request({ status: 'EXPIRED' }), log);
+    await notifyRequestExpired(deps(sender), organization, booking({ status: 'EXPIRED' }), log);
+    await notifyRequestAnswered(deps(sender), organization, booking(), log);
+    await notifyRequestReceived(deps(sender), organization, booking({ status: 'PENDING' }), log);
+    expect(subjects(sender)).toEqual([['ana@example.test', 'Booking request expired']]);
   });
 });

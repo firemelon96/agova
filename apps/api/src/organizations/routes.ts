@@ -18,6 +18,7 @@ import {
 import { Router, type Request, type Response } from 'express';
 import { getSession, requireSession } from '../auth/session';
 import { bookingsRouter } from '../bookings/routes';
+import type { BookingNotifier } from '../public/notify';
 import { servicesRouter } from '../catalog/routes';
 import { departuresRouter } from '../departures/routes';
 import { handle, parseBody, pathId } from '../http';
@@ -48,6 +49,8 @@ export interface OrganizationsRouterDeps {
   webOrigin: string;
   /** Signs guests' booking links (bookingLinkKey), for the return from a request's checkout. */
   linkKey: Buffer;
+  /** Booking emails, sharing their limits with the public page (createBookingNotifier). */
+  notifier: BookingNotifier;
   /** AGOVA's support contact for security emails (SUPPORT_CONTACT_*), when set. */
   support?: SupportContact;
   /**
@@ -78,6 +81,7 @@ export function organizationsRouter({
   emailSender,
   webOrigin,
   linkKey,
+  notifier,
   support,
   payments,
 }: OrganizationsRouterDeps): Router {
@@ -113,7 +117,10 @@ export function organizationsRouter({
 
   router.use('/:organizationId/services', servicesRouter({ db }));
   router.use('/:organizationId/departures', departuresRouter({ db }));
-  router.use('/:organizationId/bookings', bookingsRouter({ db, payments, webOrigin, linkKey }));
+  router.use(
+    '/:organizationId/bookings',
+    bookingsRouter({ db, payments, webOrigin, linkKey, notifier }),
+  );
   router.use(
     '/:organizationId/payment-gateway',
     requirePermission('gateway:manage'),

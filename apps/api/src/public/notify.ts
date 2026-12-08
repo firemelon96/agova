@@ -1,8 +1,18 @@
 import type { PrismaClient } from '@agova/db';
-import { EmailSendError, type EmailSender } from '@agova/notifications';
+import { EmailSendError, type EmailMessage, type EmailSender } from '@agova/notifications';
 import type { BookingDetail } from '@agova/validation';
 import type { Logger } from 'pino';
-import { guestConfirmationEmail, newOnlineBookingEmail } from '../bookings/emails';
+import {
+  guestConfirmationEmail,
+  guestRequestApprovedEmail,
+  guestRequestDeclinedEmail,
+  guestRequestExpiredEmail,
+  guestRequestReceivedEmail,
+  localWhen,
+  newOnlineBookingEmail,
+  type BusinessContact,
+} from '../bookings/emails';
+import { toLocal } from '../departures/local-time';
 import { bookingToken } from './bookings';
 import { FixedWindowLimiter } from './rate-limit';
 
@@ -92,6 +102,8 @@ export async function notifyNewOnlineBooking(
   organization: { id: string; name: string },
   booking: BookingDetail,
   log: Logger,
+  /** For a new request: when it must be answered by, local time. */
+  request: { replyBy: string } | null = null,
 ): Promise<void> {
   const context = { organizationId: organization.id, bookingId: booking.id };
   try {
@@ -116,7 +128,12 @@ export async function notifyNewOnlineBooking(
     const results = await Promise.allSettled(
       recipients.map(async (to) =>
         sender.send(
-          newOnlineBookingEmail(to, { organizationName: organization.name, booking, url }),
+          newOnlineBookingEmail(to, {
+            organizationName: organization.name,
+            booking,
+            url,
+            replyBy: request?.replyBy ?? null,
+          }),
         ),
       ),
     );
@@ -146,13 +163,22 @@ export async function notifyNewOnlineBooking(
   }
 }
 
+/** What a guest email is built from: the business's page details and the guest's link. */
+interface GuestEmailContext {
+  organizationName: string;
+  timezone: string;
+  url: string;
+  contact: BusinessContact;
+}
+
 /**
- * Emails the guest their confirmation with their booking link (owner decisions, 2026-12-08):
- * online bookings with an email address only, and only when the organization has a public page
- * (the link lives there). Best effort, like the business's email: a failure is logged (ids and
- * the error kind only, never the address) and never undoes the booking. Never throws.
+ * Sends one email to an online booking's guest at their booking's address, with their booking
+ * link (owner decisions, 2026-12-08): only when the organization has a public page (the link
+ * lives there), and within the per-address, per-organization and daily limits. Best effort: a
+ * failure is logged (ids and the error kind only, never the address) and never undoes the
+ * booking. Never throws.
  */
-export async function notifyGuestConfirmation(
+async function sendGuestEmail(
   {
     db,
     sender,
@@ -165,10 +191,13 @@ export async function notifyGuestConfirmation(
   organization: { id: string },
   booking: BookingDetail,
   log: Logger,
+  /** For the log: which email this is. */
+  kind: string,
+  build: (to: string, context: GuestEmailContext) => EmailMessage,
 ): Promise<void> {
-  const context = { organizationId: organization.id, bookingId: booking.id };
+  const context = { organizationId: organization.id, bookingId: booking.id, kind };
   const to = booking.guest.email;
-  if (booking.source !== 'ONLINE' || booking.status !== 'CONFIRMED' || !to) return;
+  if (booking.source !== 'ONLINE' || !to) return;
   try {
     const details = await db.organization.findUniqueOrThrow({
       where: { id: organization.id },
@@ -189,14 +218,14 @@ export async function notifyGuestConfirmation(
     if (guestAddressLimiter.blockedFor(inbox) !== null) {
       log.warn(
         { ...context, event: 'booking.guest_not_emailed', reason: 'address limit' },
-        'Too many guest confirmation emails to this address; not sent',
+        'Too many guest emails to this address; not sent',
       );
       return;
     }
     if (guestLimiter.blockedFor(organization.id) !== null) {
       log.warn(
         { ...context, event: 'booking.guest_not_emailed', reason: 'organization limit' },
-        'Too many guest confirmation emails for this organization; not sent',
+        'Too many guest emails for this organization; not sent',
       );
       return;
     }
@@ -204,7 +233,7 @@ export async function notifyGuestConfirmation(
       // An error, not a warning: real guests are missing their email until the day's window ends.
       log.error(
         { ...context, event: 'booking.guest_not_emailed', reason: 'daily limit' },
-        'Daily limit of guest confirmation emails reached; not sent',
+        'Daily limit of guest emails reached; not sent',
       );
       return;
     }
@@ -217,10 +246,9 @@ export async function notifyGuestConfirmation(
       webOrigin,
     ).toString();
     await sender.send(
-      guestConfirmationEmail(to, {
+      build(to, {
         organizationName: details.name,
         timezone: details.timezone,
-        booking,
         url,
         contact: {
           phone: details.profile?.contactPhone ?? null,
@@ -228,13 +256,92 @@ export async function notifyGuestConfirmation(
         },
       }),
     );
-    log.info({ ...context, event: 'booking.guest_emailed' }, 'Guest confirmation emailed');
+    log.info({ ...context, event: 'booking.guest_emailed' }, 'Guest emailed');
   } catch (err) {
     log.error(
       { ...context, event: 'booking.guest_email_failed', error: errorKind(err) },
-      'Could not email the guest their confirmation',
+      'Could not email the guest',
     );
   }
+}
+
+/** Emails the guest their confirmation with their booking link. Never throws. */
+export async function notifyGuestConfirmation(
+  notifier: BookingNotifier,
+  organization: { id: string },
+  booking: BookingDetail,
+  log: Logger,
+): Promise<void> {
+  if (booking.status !== 'CONFIRMED') return;
+  await sendGuestEmail(notifier, organization, booking, log, 'confirmed', (to, c) =>
+    guestConfirmationEmail(to, { ...c, booking }),
+  );
+}
+
+/** A local "8 Dec 2026, 08:00" for an instant, in the organization's timezone. */
+function localAt(iso: string, timezone: string): string {
+  const local = toLocal(new Date(iso), timezone);
+  return localWhen(local.date, local.time);
+}
+
+/**
+ * A guest's new request (ADR-0004 decision 3): the owner and admins are asked to answer it, and
+ * the guest is told when to expect the answer. Never throws.
+ */
+export async function notifyRequestReceived(
+  notifier: BookingNotifier,
+  organization: { id: string; name: string; timezone: string },
+  booking: BookingDetail,
+  log: Logger,
+): Promise<void> {
+  const replyBy = booking.holdExpiresAt;
+  if (booking.request === null || booking.status !== 'PENDING' || replyBy === null) return;
+  await Promise.all([
+    notifyNewOnlineBooking(notifier, organization, booking, log, {
+      replyBy: localAt(replyBy, organization.timezone),
+    }),
+    sendGuestEmail(notifier, organization, booking, log, 'request_received', (to, c) =>
+      guestRequestReceivedEmail(to, { ...c, booking, replyBy: localAt(replyBy, c.timezone) }),
+    ),
+  ]);
+}
+
+/**
+ * Tells the guest how the business answered their request: confirmed, approved with a deposit to
+ * pay, or declined. Called once, when the answer changes the booking. Never throws.
+ */
+export async function notifyRequestAnswered(
+  notifier: BookingNotifier,
+  organization: { id: string },
+  booking: BookingDetail,
+  log: Logger,
+): Promise<void> {
+  if (booking.request === null) return;
+  if (booking.status === 'CONFIRMED') {
+    await notifyGuestConfirmation(notifier, organization, booking, log);
+  } else if (booking.status === 'PENDING' && booking.holdExpiresAt !== null) {
+    const payBy = booking.holdExpiresAt;
+    await sendGuestEmail(notifier, organization, booking, log, 'request_approved', (to, c) =>
+      guestRequestApprovedEmail(to, { ...c, booking, payBy: localAt(payBy, c.timezone) }),
+    );
+  } else if (booking.status === 'CANCELLED') {
+    await sendGuestEmail(notifier, organization, booking, log, 'request_declined', (to, c) =>
+      guestRequestDeclinedEmail(to, { ...c, booking }),
+    );
+  }
+}
+
+/** Tells the guest the business did not answer their request in time. Never throws. */
+export async function notifyRequestExpired(
+  notifier: BookingNotifier,
+  organization: { id: string },
+  booking: BookingDetail,
+  log: Logger,
+): Promise<void> {
+  if (booking.request === null || booking.status !== 'EXPIRED') return;
+  await sendGuestEmail(notifier, organization, booking, log, 'request_expired', (to, c) =>
+    guestRequestExpiredEmail(to, { ...c, booking }),
+  );
 }
 
 /**

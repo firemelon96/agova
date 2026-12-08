@@ -28,7 +28,7 @@ import {
   listPublicDepartures,
   type PublicOrganizationContext,
 } from './catalog';
-import { notifyBookingConfirmed, type BookingNotifier } from './notify';
+import { notifyBookingConfirmed, notifyRequestReceived, type BookingNotifier } from './notify';
 import {
   clientKey,
   FixedWindowLimiter,
@@ -184,9 +184,11 @@ export function publicRouter({
       res.status(201).json(body);
       // After the answer: the guest never waits for email, and a failed one never undoes the
       // booking. A replay (above) sends nothing again. A booking waiting for its deposit is
-      // announced once paid (part 5).
+      // announced once paid (part 5); a request, now, for the business to answer it.
       if (booking.status === 'CONFIRMED') {
         notifyBookingConfirmed(notifier, organization, booking, req.log).catch(() => undefined);
+      } else if (booking.request !== null) {
+        notifyRequestReceived(notifier, organization, booking, req.log).catch(() => undefined);
       }
     }),
   );
