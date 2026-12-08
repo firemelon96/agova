@@ -84,6 +84,8 @@ export function toGuestBooking(
   payUrl: string | null = null,
 ): GuestBooking {
   const { price } = booking;
+  // Waiting for the business: no deposit is asked for yet, and the hold is the reply deadline.
+  const waiting = booking.status === 'PENDING' && booking.request?.approvedAt === null;
   return {
     reference: booking.reference,
     status: booking.status,
@@ -108,6 +110,13 @@ export function toGuestBooking(
       payOnDayAmount: price.payOnDayAmount,
       totalAmount: price.totalAmount,
     },
+    request:
+      booking.request === null
+        ? null
+        : {
+            approved: booking.request.approvedAt !== null,
+            replyBy: waiting ? booking.holdExpiresAt : null,
+          },
     toPayAmount: Math.max(0, booking.payment.balanceAmount),
     deposit:
       booking.depositAmount === null
@@ -118,7 +127,7 @@ export function toGuestBooking(
             paid:
               booking.payment.paidAmount - booking.payment.refundedAmount >= booking.depositAmount,
             payUrl,
-            holdExpiresAt: booking.status === 'PENDING' ? booking.holdExpiresAt : null,
+            holdExpiresAt: booking.status === 'PENDING' && !waiting ? booking.holdExpiresAt : null,
           },
   };
 }

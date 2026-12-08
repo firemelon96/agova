@@ -61,6 +61,7 @@ function booking(overrides: Partial<BookingDetail> = {}): BookingDetail {
       balanceAmount: 440000,
       status: 'UNPAID',
     },
+    request: null,
     createdAt: '2026-12-07T01:00:00.000Z',
     createdBy: null,
     history: [],

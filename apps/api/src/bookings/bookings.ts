@@ -12,6 +12,8 @@ import type { CreatedCheckout } from '@agova/payments';
 import {
   BOOKING_HOLD_MINUTES,
   BOOKINGS_LIST_MAX,
+  REQUEST_CUTOFF_HOURS,
+  REQUEST_REPLY_HOURS,
   bookingPriceSchema,
   type Booking,
   type BookingDetail,
@@ -78,8 +80,19 @@ export type NewBookingInput = Omit<z.output<typeof createBookingRequestSchema>, 
   source: BookingSource;
 };
 
-export const ON_REQUEST_MESSAGE =
-  'This trip is booked on request. Please contact the business to book it.';
+export const REQUEST_EMAIL_MESSAGE =
+  'Add your email: the business replies to booking requests by email.';
+export const REQUEST_CUTOFF_MESSAGE = `Booking requests close ${REQUEST_CUTOFF_HOURS} hours before the departure. Please contact the business.`;
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * When an on-request booking expires unanswered: REQUEST_REPLY_HOURS after it is made, and never
+ * after the departure starts (ADR-0004 decision 3).
+ */
+export function requestReplyBy(now: Date, startsAt: Date): Date {
+  return new Date(Math.min(now.getTime() + REQUEST_REPLY_HOURS * HOUR_MS, startsAt.getTime()));
+}
 export const DEPOSIT_UNAVAILABLE_MESSAGE =
   'This trip needs a deposit paid online, which this business has not set up. Please contact them to book it.';
 /**
@@ -201,6 +214,9 @@ const SELECT = {
   totalAmount: true,
   overrideReason: true,
   depositAmount: true,
+  isRequest: true,
+  approvedAt: true,
+  approvedBy: { select: { id: true, name: true } },
   createdAt: true,
   createdBy: { select: { id: true, name: true } },
   departure: {
@@ -268,6 +284,9 @@ interface BookingRow {
   totalAmount: number;
   overrideReason: string | null;
   depositAmount: number | null;
+  isRequest: boolean;
+  approvedAt: Date | null;
+  approvedBy: { id: string; name: string } | null;
   createdAt: Date;
   createdBy: { id: string; name: string } | null;
   departure: { id: string; serviceId: string; startsAt: Date; service: { name: string } };
@@ -372,6 +391,9 @@ function toBooking(row: BookingRow, timezone: string, sums: PaymentSums): Bookin
     },
     depositAmount: row.depositAmount,
     payment: paymentSummary(row, sums.paid, sums.refunded),
+    request: row.isRequest
+      ? { approvedAt: row.approvedAt?.toISOString() ?? null, approvedBy: row.approvedBy }
+      : null,
     createdAt: row.createdAt.toISOString(),
     createdBy: row.createdBy,
   };
@@ -445,6 +467,8 @@ async function seatRefusal(
   departureId: string,
   isPrivate: boolean,
   people: number,
+  /** For a request: the latest moment it may still be made before the departure. */
+  requestCutoff: Date | null = null,
 ): Promise<DomainError> {
   const departure = await tx.departure.findUnique({
     where: { id: departureId },
@@ -457,6 +481,9 @@ async function seatRefusal(
   }
   if (departure.startsAt <= new Date()) {
     return new DomainError('CONFLICT', 'This departure has started. Bookings close at the start.');
+  }
+  if (requestCutoff !== null && departure.startsAt <= requestCutoff) {
+    return new DomainError('CONFLICT', REQUEST_CUTOFF_MESSAGE);
   }
   if (departure.isPrivate) {
     return new DomainError('CONFLICT', 'A private booking holds this departure.');
@@ -709,6 +736,7 @@ async function insertBooking(
     select: { id: true, serviceId: true },
   });
   if (!departure) throw new DomainError('NOT_FOUND', 'Departure not found');
+  const now = new Date();
 
   // Share-lock the service: archiving, price edits and fee changes wait for this booking, so it
   // is priced from one consistent version of the service.
@@ -734,10 +762,6 @@ async function insertBooking(
     // Checked under the share lock, so a service unpublished meanwhile is refused. A draft or
     // archived service is not on the public page: its departures do not exist for guests.
     if (service.status !== 'PUBLISHED') throw new DomainError('NOT_FOUND', 'Departure not found');
-    // On-request bookings wait for the business's approval: slice 3 (owner decision, 2026-12-07).
-    if (service.confirmationMode !== 'INSTANT') {
-      throw new DomainError('CONFLICT', ON_REQUEST_MESSAGE);
-    }
   } else if (service.status === 'ARCHIVED') {
     throw new DomainError('CONFLICT', 'This service is archived. Publish it again to book it.');
   }
@@ -755,37 +779,57 @@ async function insertBooking(
   // lock: a deposit set or a price changed since the checkout opened refuses the booking.
   const depositAmount =
     channel.kind === 'GUEST' ? depositFor(price.priceAmount, service.depositPercent) : null;
-  if (depositAmount !== null && deposit === null) {
-    throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);
+  // A guest's booking of an on-request service is a request: it holds its seats, unpaid, until
+  // the business approves or declines it (ADR-0004 decision 3). A deposit is asked for only once
+  // approved, so it needs the organization's online checkout as an instant booking would.
+  const isRequest = channel.kind === 'GUEST' && service.confirmationMode === 'ON_REQUEST';
+  if (isRequest) {
+    if (depositAmount !== null && !(channel.kind === 'GUEST' && channel.checkout)) {
+      throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);
+    }
+    // The business answers by email (owner decision, 2026-12-08).
+    if (!input.guest.email) throw new DomainError('BAD_REQUEST', REQUEST_EMAIL_MESSAGE);
+    await checkHoldCooldown(tx, organization.id, departure.id, input.guest, now);
+  } else {
+    if (depositAmount !== null && deposit === null) {
+      throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);
+    }
+    if (deposit !== null && depositAmount !== deposit.amount) {
+      throw new DomainError('CONFLICT', PRICE_CHANGED_MESSAGE);
+    }
   }
-  if (deposit !== null && depositAmount !== deposit.amount) {
-    throw new DomainError('CONFLICT', PRICE_CHANGED_MESSAGE);
-  }
-  const holdExpiresAt = deposit ? new Date(Date.now() + BOOKING_HOLD_MINUTES * 60 * 1000) : null;
-  const status = deposit ? 'PENDING' : 'CONFIRMED';
+  const status = deposit || isRequest ? 'PENDING' : 'CONFIRMED';
   const people = party.adults + party.children + party.infants;
+  // Requests close REQUEST_CUTOFF_HOURS before the departure; other bookings at its start.
+  const notAfter = isRequest ? new Date(now.getTime() + REQUEST_CUTOFF_HOURS * HOUR_MS) : now;
 
   // The guarded seat update: scheduled, not started, in this organization, and room for the
   // party. A private booking needs an empty departure and takes every seat.
   const taken = input.isPrivate
-    ? await tx.$queryRaw<{ capacity: number }[]>`
+    ? await tx.$queryRaw<{ capacity: number; startsAt: Date }[]>`
         UPDATE departure
         SET "seatsTaken" = capacity, "isPrivate" = true, "updatedAt" = now()
         WHERE id = ${departure.id}::uuid AND "organizationId" = ${organization.id}::uuid
-          AND status = 'SCHEDULED' AND "startsAt" > now() AND NOT "isPrivate"
-          AND "seatsTaken" = 0 AND capacity >= ${people}
-        RETURNING capacity`
-    : await tx.$queryRaw<{ capacity: number }[]>`
+          AND status = 'SCHEDULED' AND "startsAt" > now() AND "startsAt" > ${notAfter}
+          AND NOT "isPrivate" AND "seatsTaken" = 0 AND capacity >= ${people}
+        RETURNING capacity, "startsAt"`
+    : await tx.$queryRaw<{ capacity: number; startsAt: Date }[]>`
         UPDATE departure
         SET "seatsTaken" = "seatsTaken" + ${people}, "updatedAt" = now()
         WHERE id = ${departure.id}::uuid AND "organizationId" = ${organization.id}::uuid
-          AND status = 'SCHEDULED' AND "startsAt" > now() AND NOT "isPrivate"
-          AND "seatsTaken" + ${people} <= capacity
-        RETURNING capacity`;
+          AND status = 'SCHEDULED' AND "startsAt" > now() AND "startsAt" > ${notAfter}
+          AND NOT "isPrivate" AND "seatsTaken" + ${people} <= capacity
+        RETURNING capacity, "startsAt"`;
   const capacity = taken[0]?.capacity;
-  if (capacity === undefined) {
-    throw await seatRefusal(tx, departure.id, input.isPrivate, people);
+  const startsAt = taken[0]?.startsAt;
+  if (capacity === undefined || startsAt === undefined) {
+    throw await seatRefusal(tx, departure.id, input.isPrivate, people, isRequest ? notAfter : null);
   }
+  const holdExpiresAt = isRequest
+    ? requestReplyBy(now, startsAt)
+    : deposit
+      ? new Date(now.getTime() + BOOKING_HOLD_MINUTES * 60 * 1000)
+      : null;
   // A hold: the update above locks the departure, so holds booked at the same moment are counted
   // one after another and cannot pass the limit together.
   if (status === 'PENDING') {
@@ -802,6 +846,7 @@ async function insertBooking(
       status,
       holdExpiresAt,
       depositAmount,
+      isRequest,
       adults: party.adults,
       children: party.children,
       infants: party.infants,

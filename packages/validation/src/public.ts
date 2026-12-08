@@ -22,6 +22,15 @@ import {
 /** How long an online booking holds its seats while the guest pays the deposit (PD-003). */
 export const BOOKING_HOLD_MINUTES = 15;
 
+/**
+ * On-request bookings (ADR-0004 decision 3; owner decisions, 2026-12-08): the business replies
+ * within this many hours, and never later than the departure's start; otherwise the request
+ * expires and its seats go back.
+ */
+export const REQUEST_REPLY_HOURS = 24;
+/** Requests close this many hours before the departure, so the business has time to reply. */
+export const REQUEST_CUTOFF_HOURS = 2;
+
 /** Longest date range one public departures request may cover, in days. */
 export const PUBLIC_DEPARTURE_RANGE_MAX_DAYS = 31;
 /** Most departures one public response returns; `truncated` says when there were more. */
@@ -31,7 +40,9 @@ export const publicServiceSchema = z.object({
   id: serviceIdSchema,
   name: z.string(),
   description: z.string(),
-  /** ON_REQUEST services are listed but not bookable online yet (owner decision, 2026-12-07). */
+  /**
+   * ON_REQUEST: a booking is a request the business approves or declines (ADR-0004 decision 3).
+   */
   confirmationMode: confirmationModeSchema,
   durationMinutes: z.int(),
   adultPrice: z.int(),
@@ -41,8 +52,8 @@ export const publicServiceSchema = z.object({
   /** Share of the price paid online when booking (ADR-0005); null: everything on the day. */
   depositPercent: z.int().nullable(),
   /**
-   * Whether guests can book this service on the page. False for ON_REQUEST services, and for
-   * services with a deposit while the business cannot take payments online (no connected
+   * Whether guests can book (or request) this service on the page. False for services with a
+   * deposit while the business cannot take payments online (no connected
    * PayMongo account, or not in pesos; ADR-0005 rule 9): guests contact the business instead.
    */
   bookableOnline: z.boolean(),
@@ -136,6 +147,7 @@ export const guestBookingRequestSchema = z.strictObject({
   guest: z.strictObject({
     name: guestNameSchema,
     phone: guestPhoneSchema,
+    /** Required for an on-request service: the business replies by email (checked by the API). */
     email: guestEmailSchema.optional(),
   }),
   notes: bookingNotesSchema.default(''),
@@ -178,6 +190,16 @@ export const guestBookingSchema = z.object({
     payOnDayAmount: z.int(),
     totalAmount: z.int(),
   }),
+  /**
+   * A request waiting for the business, or approved (ADR-0004 decision 3); null for bookings that
+   * are not requests. `replyBy` is when it expires unanswered, while it waits.
+   */
+  request: z
+    .object({
+      approved: z.boolean(),
+      replyBy: z.iso.datetime().nullable(),
+    })
+    .nullable(),
   /** What is still to pay: 0 once paid, cancelled or expired. */
   toPayAmount: z.int(),
   /** The deposit paid online (ADR-0005); null when the booking takes none. */

@@ -37,6 +37,8 @@ export const HOLD_SWEEP_INTERVAL_MS = 60_000;
 /** Bookings, and separately checkouts, handled per run; the rest wait for the next minute. */
 export const HOLD_SWEEP_BATCH = 50;
 export const HOLD_EXPIRED_REASON = 'Deposit not paid before the hold ended.';
+/** A guest's request the business did not answer in time (ADR-0004 decision 3). */
+export const REQUEST_EXPIRED_REASON = 'The business did not reply to the request in time.';
 /** Two PayMongo calls of at most 10 seconds each, while the booking is locked. */
 const SWEEP_TRANSACTION_MS = 30_000;
 
@@ -215,6 +217,8 @@ interface LockedHold {
   departureId: string;
   seatsHeld: number;
   isPrivate: boolean;
+  /** A request still waiting for the business: it has no checkout yet. */
+  unanswered: boolean;
 }
 
 async function releaseHold(
@@ -237,7 +241,8 @@ async function releaseHold(
     > => {
       // Skipped when a webhook or another sweep holds it, or it changed since it was listed.
       const [hold] = await tx.$queryRaw<LockedHold[]>`
-        SELECT "departureId", "seatsHeld", "isPrivate"
+        SELECT "departureId", "seatsHeld", "isPrivate",
+          ("isRequest" AND "approvedAt" IS NULL) AS unanswered
         FROM booking
         WHERE id = ${booking.id}::uuid AND "organizationId" = ${organizationId}::uuid
           AND status = 'PENDING' AND "holdExpiresAt" <= now()
@@ -294,7 +299,7 @@ async function releaseHold(
             create: {
               fromStatus: 'PENDING',
               toStatus: 'EXPIRED',
-              reason: HOLD_EXPIRED_REASON,
+              reason: hold.unanswered ? REQUEST_EXPIRED_REASON : HOLD_EXPIRED_REASON,
               changedById: null,
             },
           },

@@ -176,6 +176,7 @@ export function publicRouter({
           seatsHeld: booking.seatsHeld,
           isPrivate: booking.isPrivate,
           status: booking.status,
+          isRequest: booking.request !== null,
           depositAmount: booking.depositAmount,
         },
         'Guest booking created',

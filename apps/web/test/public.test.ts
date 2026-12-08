@@ -128,6 +128,7 @@ describe('getGuestBooking', () => {
       guest: { name: 'Juan', phone: '•••• 4567', email: null },
       currency: 'PHP',
       price: { lines: [], payOnDayAmount: 0, totalAmount: 280000 },
+      request: null,
       toPayAmount: 280000,
       deposit: null,
     },

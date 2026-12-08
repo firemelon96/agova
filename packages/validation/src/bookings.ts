@@ -210,6 +210,16 @@ export const bookingSchema = z.object({
   depositAmount: z.int().nullable(),
   /** Calculated from the booking's payments; kept apart from its status (SAD §12.2). */
   payment: bookingPaymentSummarySchema,
+  /**
+   * A guest's request for an on-request service (ADR-0004 decision 3); null for other bookings.
+   * While it waits for approval the booking is PENDING and `holdExpiresAt` is the reply deadline.
+   */
+  request: z
+    .object({
+      approvedAt: z.iso.datetime().nullable(),
+      approvedBy: personRefSchema,
+    })
+    .nullable(),
   createdAt: z.iso.datetime(),
   createdBy: personRefSchema,
 });

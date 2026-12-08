@@ -33,6 +33,7 @@ model User {
   membershipsAdded  Membership[]          @relation("MembershipAddedBy")
   memberEmailEvents MemberEmailEvent[]
   bookingsCreated   Booking[]             @relation("BookingCreatedBy")
+  bookingsApproved  Booking[]             @relation("BookingApprovedBy")
   bookingChanges    BookingStatusChange[] @relation("BookingStatusChangedBy")
   paymentsRecorded  Payment[]             @relation("PaymentRecordedBy")
   paymentsVoided    Payment[]             @relation("PaymentVoidedBy")
@@ -331,6 +332,14 @@ model Booking {
   /// What the guest pays online when booking, from the service's deposit when booked (ADR-0005);
   /// null when nothing is paid online.
   depositAmount      Int?
+  /// A guest's request for an on-request service: PENDING until the business approves it (and,
+  /// with a deposit, until it is paid), declined or expired (ADR-0004 decision 3). Set when
+  /// booked: changing the service's mode later does not change its bookings.
+  isRequest          Boolean               @default(false)
+  /// When the business approved the request; null while it waits (and for other bookings).
+  approvedAt         DateTime?             @db.Timestamptz(3)
+  approvedById       String?
+  approvedBy         User?                 @relation("BookingApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
   createdById        String?
   createdBy          User?                 @relation("BookingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt          DateTime              @default(now()) @db.Timestamptz(3)

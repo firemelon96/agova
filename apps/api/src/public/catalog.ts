@@ -34,18 +34,16 @@ export async function findPublicOrganization(
 }
 
 /**
- * Whether guests may book a published service online. The guest booking checks the same rules
- * under its lock; this only tells the page whether to offer the form.
- * - ON_REQUEST services wait for the business's approval (owner decision, 2026-12-07).
- * - A deposit is paid online, so it needs the organization's PayMongo account (ADR-0005 rule 9).
+ * Whether guests may book a published service online (an ON_REQUEST one as a request the business
+ * approves, ADR-0004 decision 3). The guest booking checks the same rules under its lock; this
+ * only tells the page whether to offer the form. A deposit is paid online, so it needs the
+ * organization's PayMongo account (ADR-0005 rule 9); for a request, once approved.
  */
 export function bookableOnline(
-  service: { confirmationMode: 'INSTANT' | 'ON_REQUEST'; depositPercent: number | null },
+  service: { depositPercent: number | null },
   onlinePayments: boolean,
 ): boolean {
-  return (
-    service.confirmationMode === 'INSTANT' && (service.depositPercent === null || onlinePayments)
-  );
+  return service.depositPercent === null || onlinePayments;
 }
 
 /** The organization's published services, by name. Drafts and archived services are not shown. */

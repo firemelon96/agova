@@ -224,7 +224,8 @@ describe('GET /api/v1/public/organizations/:slug', () => {
     ).toEqual([
       ['A with fees', 'INSTANT', null, true],
       ['B published', 'INSTANT', null, true],
-      ['C on request', 'ON_REQUEST', null, false],
+      // A request the business approves (ADR-0004 decision 3).
+      ['C on request', 'ON_REQUEST', null, true],
       ['E deposit', 'INSTANT', 30, false],
     ]);
     expect(body.services[0]).toEqual({
