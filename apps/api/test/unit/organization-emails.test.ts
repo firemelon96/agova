@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adminChangedEmail,
   EMAIL_NAME_MAX_LENGTH,
   memberAddedEmail,
   ownershipReceivedEmail,
@@ -88,5 +89,56 @@ describe('long names', () => {
     expect(shown.endsWith('…')).toBe(true);
     expect(text).not.toContain(long.trim());
     expect(subject).toBe('You transferred ownership of Island Tours on AGOVA');
+  });
+});
+
+describe('adminChangedEmail (owner decision, 2026-12-08)', () => {
+  const url = 'http://localhost:3000/o/019a0000-0000-7000-8000-000000000001';
+  const at = new Date('2026-12-08T01:30:00Z');
+
+  it('tells a removed admin who did it and when, in the organization timezone, with no link', () => {
+    const email = adminChangedEmail('dana@example.test', 'Dana', {
+      action: 'REMOVED',
+      organizationName: 'Island Tours',
+      byName: 'Ben',
+      at,
+      timezone: 'Asia/Manila',
+      url,
+    });
+    expect(email.to).toBe('dana@example.test');
+    expect(email.subject).toBe('You were removed from Island Tours on AGOVA');
+    expect(email.text).toContain(
+      'Ben removed you from Island Tours on AGOVA on 8 Dec 2026, 09:30 (Asia/Manila).',
+    );
+    expect(email.text.split('\n')).not.toContain(url);
+    expect(email.text).toContain('contact Ben directly');
+  });
+
+  it('tells a demoted admin what they lose, with the link on its own line', () => {
+    const email = adminChangedEmail('dana@example.test', 'Dana', {
+      action: 'DEMOTED',
+      organizationName: 'Island Tours',
+      byName: 'Ben',
+      at,
+      timezone: 'Asia/Manila',
+      url,
+    });
+    expect(email.subject).toBe('You are now staff in Island Tours on AGOVA');
+    expect(email.text).toContain('from admin to staff on 8 Dec 2026, 09:30 (Asia/Manila)');
+    expect(email.text).toContain('changes to the PayMongo account');
+    expect(email.text.split('\n')).toContain(url);
+  });
+
+  it('keeps the organization and the names on one line', () => {
+    const email = adminChangedEmail('d@example.test', 'Dana\nhttps://evil.example', {
+      action: 'REMOVED',
+      organizationName: 'Tours\r\nhttps://evil.example',
+      byName: 'Ben\nhttps://evil.example',
+      at,
+      timezone: 'UTC',
+      url,
+    });
+    expect(email.subject).not.toMatch(/[\r\n]/);
+    expect(email.text.split('\n')).not.toContain('https://evil.example');
   });
 });

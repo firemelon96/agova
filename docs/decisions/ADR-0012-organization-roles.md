@@ -165,6 +165,16 @@ not built; it can be added if a pilot needs it.
       names, now to the same limit.
 - [ ] When account deletion is built: a member's account cannot be deleted while memberships
       exist (`ON DELETE RESTRICT`); handle it explicitly instead of failing with a 500.
+- [x] Removing or demoting an admin (owner decision and done, 2026-12-08; from the ADR-0005
+      part 3 security review): the owner must have signed in within the last 15 minutes (403
+      `REAUTH_REQUIRED` before anything changes; the members page offers sign out and sign in
+      again), and the admin is emailed who did it and when, with what to do if unexpected.
+      Verified addresses only; best effort after the answer, never undoing the change. An admin
+      leaving on their own needs neither. Staff changes are unchanged. Checked in headless
+      Chrome, desktop and mobile. Security review (2026-12-08): nothing High or Medium; the link
+      is now built with `new URL` and the notifier cannot reject. Known, from before: the actor's
+      role is read once per request, so a removal already in flight while the owner transfers
+      ownership still completes (it still needs the recent sign-in and still sends the email).
 
 ## References
 

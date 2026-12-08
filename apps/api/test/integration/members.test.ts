@@ -15,6 +15,7 @@ import {
   MEMBER_EMAILS_PER_ADDRESS_PER_HOUR,
   reserveMemberEmail,
 } from '../../src/organizations/members';
+import { RECENT_SIGN_IN_SECONDS } from '../../src/organizations/recent-sign-in';
 import { createOrganization } from '../../src/organizations/service';
 import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
@@ -373,6 +374,132 @@ describe('DELETE members/:membershipId', () => {
     expect(
       (await request(app).get(`/api/v1/organizations/${orgB}`).set('cookie', staffB.cookie)).status,
     ).toBe(404);
+  });
+});
+
+describe('removing or demoting an admin (owner decision, 2026-12-08)', () => {
+  /** A new organization per test: making its owner's session stale must not touch the others. */
+  async function teamOf(prefix: string) {
+    const boss = await person(`${prefix}boss`);
+    const deputy = await person(`${prefix}deputy`);
+    const org = (
+      await createOrganization(db, {
+        name: `Team ${prefix} ${tag}`,
+        timezone: 'Asia/Manila',
+        ownerUserId: boss.id,
+      })
+    ).id;
+    orgIds.push(org);
+    await join(org, deputy, 'ADMIN');
+    return { boss, deputy, org };
+  }
+  async function makeStale(who: Person) {
+    const old = new Date(Date.now() - (RECENT_SIGN_IN_SECONDS + 60) * 1000);
+    await db.session.updateMany({ where: { userId: who.id }, data: { createdAt: old } });
+  }
+  const mailTo = (who: { email: string }) => emails.sent.filter((m) => m.to === who.email);
+  /** Long enough for an email sent after the answer to have been sent. */
+  const settle = () => new Promise((r) => setTimeout(r, 100));
+
+  it('emails an admin made staff: who did it, when, and what to do if unexpected', async () => {
+    const { boss, deputy, org } = await teamOf('demote');
+    const res = await patch(boss, await membershipOf(org, deputy), 'STAFF', org);
+    expect(res.status).toBe(200);
+    await expect.poll(() => mailTo(deputy).length).toBe(1);
+    const mail = mailTo(deputy)[0]!;
+    expect(mail.subject).toBe(`You are now staff in Team demote ${tag} on AGOVA`);
+    expect(mail.text).toContain(`${boss.name} changed your role in Team demote ${tag}`);
+    expect(mail.text).toContain('from admin to staff on');
+    expect(mail.text).toContain('(Asia/Manila)');
+    expect(mail.text).toContain(`/o/${org}`);
+    expect(mail.text).toContain(`contact ${boss.name} directly`);
+    // Made admin again: no email for a promotion.
+    expect((await patch(boss, await membershipOf(org, deputy), 'ADMIN', org)).status).toBe(200);
+    await settle();
+    expect(mailTo(deputy)).toHaveLength(1);
+  });
+
+  it('emails an admin who was removed', async () => {
+    const { boss, deputy, org } = await teamOf('remove');
+    expect((await remove(boss, await membershipOf(org, deputy), org)).status).toBe(204);
+    await expect.poll(() => mailTo(deputy).length).toBe(1);
+    const mail = mailTo(deputy)[0]!;
+    expect(mail.subject).toBe(`You were removed from Team remove ${tag} on AGOVA`);
+    expect(mail.text).toContain(`${boss.name} removed you from Team remove ${tag}`);
+    expect(mail.text).toContain('Forgot password');
+    expect(logs()).toContain('"event":"membership.admin_notified"');
+    expect(logs()).not.toContain(deputy.email);
+  });
+
+  it('needs a recent sign-in to remove or demote an admin, and changes nothing without one', async () => {
+    const { boss, deputy, org } = await teamOf('stale');
+    const crew = await person('stalecrew');
+    await join(org, crew, 'STAFF');
+    await makeStale(boss);
+    const deputyId = await membershipOf(org, deputy);
+
+    const demote = await patch(boss, deputyId, 'STAFF', org);
+    expect(demote.status).toBe(403);
+    expect(codeOf(demote)).toBe('REAUTH_REQUIRED');
+    expect(errorResponseSchema.parse(demote.body).error.message).toMatch(
+      /then change this admin’s role/,
+    );
+    const removal = await remove(boss, deputyId, org);
+    expect(removal.status).toBe(403);
+    expect(codeOf(removal)).toBe('REAUTH_REQUIRED');
+    expect(errorResponseSchema.parse(removal.body).error.message).toMatch(/then remove this admin/);
+    expect((await db.membership.findUniqueOrThrow({ where: { id: deputyId } })).role).toBe('ADMIN');
+    await settle();
+    expect(mailTo(deputy)).toHaveLength(0);
+
+    // Staff changes do not need one.
+    const crewId = await membershipOf(org, crew);
+    expect((await patch(boss, crewId, 'ADMIN', org)).status).toBe(200);
+    expect((await patch(boss, crewId, 'STAFF', org)).status).toBe(403);
+    expect((await remove(boss, crewId, org)).status).toBe(403);
+  });
+
+  it('lets an admin leave on their own without a recent sign-in or an email', async () => {
+    const { deputy, org } = await teamOf('leave');
+    await makeStale(deputy);
+    expect((await remove(deputy, await membershipOf(org, deputy), org)).status).toBe(204);
+    await settle();
+    expect(mailTo(deputy)).toHaveLength(0);
+  });
+
+  it('does not email an admin whose address is not verified', async () => {
+    const { boss, org } = await teamOf('unverified');
+    const email = newEmail('pendingadmin');
+    const { id } = await createCredentialUser(auth, {
+      email,
+      password,
+      name: 'Unverified Deputy',
+      emailVerified: false,
+    });
+    await db.membership.create({ data: { organizationId: org, userId: id, role: 'ADMIN' } });
+    expect((await remove(boss, await membershipOf(org, { id }), org)).status).toBe(204);
+    await expect.poll(() => logs()).toContain('"event":"membership.admin_not_notified"');
+    expect(mailTo({ email })).toHaveLength(0);
+    expect(logs()).not.toContain(email);
+  });
+
+  it('keeps the change when the email cannot be sent, and logs it', async () => {
+    const failing = buildTestApp({
+      db,
+      emailSender: { send: () => Promise.reject(new EmailSendError('Provider down', 503)) },
+    });
+    const { boss, deputy, org } = await teamOf('mailfail');
+    const res = await request(failing.app)
+      .delete(`${base(org)}/${await membershipOf(org, deputy)}`)
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', boss.cookie);
+    expect(res.status).toBe(204);
+    expect(await db.membership.count({ where: { organizationId: org, userId: deputy.id } })).toBe(
+      0,
+    );
+    await expect
+      .poll(() => failing.logs())
+      .toContain('"event":"membership.admin_notification_failed"');
   });
 });
 

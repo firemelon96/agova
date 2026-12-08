@@ -11,6 +11,7 @@ import type { AddMemberRequest, AssignableRole, Member, OrganizationRole } from 
 import { DomainError, type DomainErrorCode } from '../http';
 import { memberAddedEmail } from './emails';
 import { can, canChangeRole, canManageRole, canRemove } from './permissions';
+import { isRecentSignIn } from './recent-sign-in';
 import type { MembershipWithOrganization } from './service';
 
 /** Additions and invitation resends one person may make per hour, across organizations (ADR-0012). */
@@ -53,6 +54,7 @@ const memberSelect = {
       id: true,
       name: true,
       email: true,
+      emailVerified: true,
       accounts: { select: { providerId: true, password: true } },
     },
   },
@@ -66,9 +68,37 @@ export type MemberRow = {
     id: string;
     name: string;
     email: string;
+    emailVerified: boolean;
     accounts: { providerId: string; password: string | null }[];
   };
 };
+
+/**
+ * An admin removed or made staff by someone else (owner decision, 2026-12-08): they are emailed,
+ * because a stolen owner account could otherwise quietly remove the people warned about PayMongo
+ * changes (ADR-0005).
+ */
+export interface AdminChange {
+  action: 'REMOVED' | 'DEMOTED';
+  admin: { name: string; email: string; emailVerified: boolean };
+  byName: string;
+  at: Date;
+}
+
+/** Removing or demoting another admin needs a recent sign-in, checked before anything changes. */
+function requireRecentSignInFor(signedInAt: Date, then: string): void {
+  if (!isRecentSignIn(signedInAt)) {
+    throw new MemberError(
+      'REAUTH_REQUIRED',
+      `For your security, sign out and sign in again, then ${then}.`,
+    );
+  }
+}
+
+function adminChange(target: MemberRow, actor: Actor, action: AdminChange['action']): AdminChange {
+  const { name, email, emailVerified } = target.user;
+  return { action, admin: { name, email, emailVerified }, byName: actor.name, at: new Date() };
+}
 
 const ROLE_ORDER: Record<OrganizationRole, number> = { OWNER: 0, ADMIN: 1, STAFF: 2 };
 const OTHER_ROLE: Record<AssignableRole, AssignableRole> = { ADMIN: 'STAFF', STAFF: 'ADMIN' };
@@ -244,11 +274,14 @@ export async function changeMemberRole(
   actor: Actor,
   membershipId: string,
   role: AssignableRole,
-): Promise<Member> {
+  signedInAt: Date,
+): Promise<{ member: Member; adminChange: AdminChange | null }> {
   const target = await findMember(db, actor, membershipId);
   if (target.user.id === actor.userId || !canChangeRole(actor.membership.role, target.role, role)) {
     throw new MemberError('FORBIDDEN', 'Your role cannot change this member’s role');
   }
+  const demotesAdmin = target.role === 'ADMIN' && role === 'STAFF';
+  if (demotesAdmin) requireRecentSignInFor(signedInAt, 'change this admin’s role');
   // Only if the member is still in this organization with the role we checked.
   const { count } = await db.membership.updateMany({
     where: { id: target.id, organizationId: actor.membership.organization.id, role: target.role },
@@ -256,15 +289,22 @@ export async function changeMemberRole(
   });
   if (count === 0)
     throw new MemberError('CONFLICT', 'This member just changed. Reload and try again.');
-  return toMember({ ...target, role }, actor);
+  return {
+    member: toMember({ ...target, role }, actor),
+    adminChange: demotesAdmin ? adminChange(target, actor, 'DEMOTED') : null,
+  };
 }
 
-/** Removes a member, or lets a member leave. The owner can do neither (ADR-0012). */
+/**
+ * Removes a member, or lets a member leave. The owner can do neither (ADR-0012). Removing another
+ * admin needs a recent sign-in; leaving never does.
+ */
 export async function removeMember(
   db: PrismaClient,
   actor: Actor,
   membershipId: string,
-): Promise<{ removedRole: OrganizationRole; left: boolean }> {
+  signedInAt: Date,
+): Promise<{ removedRole: OrganizationRole; left: boolean; adminChange: AdminChange | null }> {
   const target = await findMember(db, actor, membershipId);
   const isSelf = target.user.id === actor.userId;
   if (!canRemove(actor.membership.role, target.role, isSelf)) {
@@ -275,6 +315,8 @@ export async function removeMember(
         : 'Your role cannot remove this member',
     );
   }
+  const removesAdmin = target.role === 'ADMIN' && !isSelf;
+  if (removesAdmin) requireRecentSignInFor(signedInAt, 'remove this admin');
   // Scoped again by organization, in case the row moved between the read and the delete.
   const { count } = await db.membership.deleteMany({
     // Only if the member still has the role we checked; canRemove already refused the owner.
@@ -282,7 +324,11 @@ export async function removeMember(
   });
   if (count === 0)
     throw new MemberError('CONFLICT', 'This member just changed. Reload and try again.');
-  return { removedRole: target.role, left: isSelf };
+  return {
+    removedRole: target.role,
+    left: isSelf,
+    adminChange: removesAdmin ? adminChange(target, actor, 'REMOVED') : null,
+  };
 }
 
 /** Sends a new AGOVA invitation to a member who has not accepted yet. False if the email failed. */

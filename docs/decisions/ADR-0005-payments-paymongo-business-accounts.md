@@ -200,7 +200,9 @@ Data (migration `20261207150000_paymongo_gateway`):
         replaced; no recipient (no verified owner or admin) is logged as an error; the email
         tells the owner to connect their own keys again or disconnect. Open, for owner
         decisions: the owner can remove or demote admins silently and without a recent sign-in,
-        so a stolen password can make the owner the only one warned; the email is sent once,
+        so a stolen password can make the owner the only one warned (decided and done
+        2026-12-08: removing or demoting an admin needs a recent sign-in, and the admin is
+        emailed; see ADR-0012); the email is sent once,
         from memory (lost on a crash or provider outage; a durable outbox would retry it);
         disconnecting needs no recent sign-in (decided 2026-12-08: it needs one, like
         connecting; done 2026-12-08: a session older than 15 minutes gets 403 `REAUTH_REQUIRED`

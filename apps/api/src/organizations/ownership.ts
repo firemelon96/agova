@@ -4,15 +4,9 @@ import type { EmailMessage, EmailSender } from '@agova/notifications';
 import { ownershipReceivedEmail, ownershipTransferredEmail } from './emails';
 import { findMember, isUniqueViolation, MemberError, type Actor } from './members';
 import { can } from './permissions';
+import { RECENT_SIGN_IN_SECONDS } from './recent-sign-in';
 
-/**
- * How recently the owner must have signed in to transfer ownership (owner decision, ADR-0012).
- * Measured from Better Auth's `session.createdAt`, which only sign-in sets: refreshing a session
- * does not change it and `/update-session` cannot. Enabling Better Auth's session cookie cache,
- * session `additionalFields`, or a plugin that creates sessions would change that; re-check this
- * (and the test that tries to update it) in the same change.
- */
-export const RECENT_SIGN_IN_SECONDS = 15 * 60;
+export { RECENT_SIGN_IN_SECONDS };
 
 export interface OwnershipDeps {
   db: PrismaClient;

@@ -30,6 +30,7 @@ import {
   type MemberDeps,
 } from './members';
 import { getMembership, requireMembership, requirePermission } from './membership';
+import { notifyAdminChange } from './notify';
 import { transferOwnership } from './ownership';
 import { permissionsFor } from './permissions';
 import { listOrganizations } from './service';
@@ -143,7 +144,13 @@ export function organizationsRouter({
       const input = parseBody(changeMemberRoleRequestSchema, req, res);
       if (!input) return;
       const actor = actorOf(res);
-      const member = await changeMemberRole(db, actor, membershipId, input.role);
+      const { member, adminChange } = await changeMemberRole(
+        db,
+        actor,
+        membershipId,
+        input.role,
+        getSession(res).session.createdAt,
+      );
       req.log.info(
         {
           event: 'membership.role_changed',
@@ -155,6 +162,9 @@ export function organizationsRouter({
       );
       const body: MemberResponse = { member };
       res.json(body);
+      if (adminChange) {
+        void notifyAdminChange(deps, actor.membership.organization, adminChange, req.log);
+      }
     }),
   );
 
@@ -164,7 +174,12 @@ export function organizationsRouter({
       const membershipId = membershipIdOf(req, res);
       if (!membershipId) return;
       const actor = actorOf(res);
-      const { removedRole, left } = await removeMember(db, actor, membershipId);
+      const { removedRole, left, adminChange } = await removeMember(
+        db,
+        actor,
+        membershipId,
+        getSession(res).session.createdAt,
+      );
       req.log.info(
         {
           event: left ? 'membership.left' : 'membership.removed',
@@ -175,6 +190,9 @@ export function organizationsRouter({
         left ? 'Member left' : 'Member removed',
       );
       res.status(204).end();
+      if (adminChange) {
+        void notifyAdminChange(deps, actor.membership.organization, adminChange, req.log);
+      }
     }),
   );
 

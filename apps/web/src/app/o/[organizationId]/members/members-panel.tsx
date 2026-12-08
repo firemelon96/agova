@@ -15,7 +15,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { API_NETWORK_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { API_NETWORK_ERROR, apiError, apiRequest } from '@/lib/api-client';
 import { roleLabel } from '@/lib/organizations';
 import { AddMemberDialog } from './add-member-dialog';
 import { TransferOwnershipDialog } from './transfer-ownership-dialog';
@@ -29,6 +29,14 @@ interface MembersPanelProps {
 }
 
 type Feedback = { tone: 'success' | 'error'; text: string } | null;
+
+/** A refused action; `reauth` when the API asks for a recent sign-in (REAUTH_REQUIRED). */
+type Problem = { message: string; reauth: boolean } | null;
+
+async function problemOf(res: Response): Promise<NonNullable<Problem>> {
+  const { code, message } = await apiError(res);
+  return { message, reauth: code === 'REAUTH_REQUIRED' };
+}
 
 function addedMessage({ member, emailSent }: MemberResponse): string {
   if (member.status === 'invited') {
@@ -55,19 +63,23 @@ export function MembersPanel({
 }: MembersPanelProps) {
   const router = useRouter();
   const [feedback, setFeedback] = useState<Feedback>(null);
+  // Removing or demoting an admin needs a recent sign-in (owner decision, 2026-12-08).
+  const [problem, setProblem] = useState<Problem>(null);
+  const [signingOut, setSigningOut] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
-  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<Problem>(null);
   const [transferring, setTransferring] = useState<Member | null>(null);
   const base = `/api/v1/organizations/${organizationId}/members` as const;
 
   async function run(member: Member, action: () => Promise<Response>, success: string) {
     setBusy(member.membershipId);
     setFeedback(null);
+    setProblem(null);
     try {
       const res = await action();
       if (!res.ok) {
-        setFeedback({ tone: 'error', text: await apiErrorMessage(res) });
+        setProblem(await problemOf(res));
         return;
       }
       if (res.status !== 204) {
@@ -83,10 +95,48 @@ export function MembersPanel({
       setFeedback({ tone: 'success', text: success });
       router.refresh();
     } catch {
-      setFeedback({ tone: 'error', text: API_NETWORK_ERROR });
+      setProblem({ message: API_NETWORK_ERROR, reauth: false });
     } finally {
       setBusy(null);
     }
+  }
+
+  async function signInAgain() {
+    setSigningOut(true);
+    try {
+      const res = await fetch('/api/auth/sign-out', { method: 'POST' });
+      if (!res.ok) {
+        setProblem({ message: 'Sign-out failed. Please try again.', reauth: false });
+        return;
+      }
+      router.push('/sign-in?reauth=1');
+      router.refresh();
+    } catch {
+      setProblem({ message: API_NETWORK_ERROR, reauth: false });
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
+  function problemNotice(shown: Problem) {
+    if (!shown) return null;
+    if (!shown.reauth) return <Notice tone="error">{shown.message}</Notice>;
+    return (
+      <Notice tone="info">
+        <span className="grid justify-items-start gap-3">
+          <span>{shown.message}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void signInAgain()}
+            disabled={signingOut}
+          >
+            Sign out and sign in again
+          </Button>
+        </span>
+      </Notice>
+    );
   }
 
   async function confirmRemove() {
@@ -97,7 +147,7 @@ export function MembersPanel({
     try {
       const res = await apiRequest(`${base}/${member.membershipId}`, 'DELETE');
       if (!res.ok) {
-        setRemoveError(await apiErrorMessage(res));
+        setRemoveError(await problemOf(res));
         return;
       }
       setRemoving(null);
@@ -108,7 +158,7 @@ export function MembersPanel({
       }
       router.refresh();
     } catch {
-      setRemoveError(API_NETWORK_ERROR);
+      setRemoveError({ message: API_NETWORK_ERROR, reauth: false });
     } finally {
       setBusy(null);
     }
@@ -138,6 +188,7 @@ export function MembersPanel({
       </CardHeader>
       <CardContent className="grid gap-4">
         {feedback && <Notice tone={feedback.tone}>{feedback.text}</Notice>}
+        {problemNotice(problem)}
         <ul data-testid="member-list" className="grid divide-y">
           {members.map((member) => {
             const otherRole = member.role === 'ADMIN' ? 'STAFF' : 'ADMIN';
@@ -217,6 +268,7 @@ export function MembersPanel({
                           <DropdownMenuItem
                             onSelect={() => {
                               setFeedback(null);
+                              setProblem(null);
                               setTransferring(member);
                             }}
                           >
@@ -228,6 +280,7 @@ export function MembersPanel({
                             variant="destructive"
                             onSelect={() => {
                               setRemoveError(null);
+                              setProblem(null);
                               setRemoving(member);
                             }}
                           >
@@ -271,12 +324,14 @@ export function MembersPanel({
         description={
           removing?.isYou
             ? 'You lose access right away. An owner or admin can add you again.'
-            : 'They lose access to this organization right away. Their AGOVA account stays.'
+            : removing?.role === 'ADMIN'
+              ? 'They lose access to this organization right away and we email them about it. Their AGOVA account stays. You must have signed in within the last 15 minutes.'
+              : 'They lose access to this organization right away. Their AGOVA account stays.'
         }
         confirmLabel={removing?.isYou ? 'Leave' : 'Remove'}
         pending={busy !== null && busy === removing?.membershipId}
         onConfirm={() => void confirmRemove()}
-        error={removeError && <Notice tone="error">{removeError}</Notice>}
+        error={problemNotice(removeError)}
       />
     </Card>
   );
