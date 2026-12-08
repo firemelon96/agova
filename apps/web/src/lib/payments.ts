@@ -112,11 +112,13 @@ export type DepositState =
  * webhook.
  */
 export function depositState(
-  booking: Pick<GuestBooking, 'status' | 'deposit'>,
+  booking: Pick<GuestBooking, 'status' | 'deposit'> & { request?: GuestBooking['request'] },
   returned = false,
 ): DepositState {
   const deposit = booking.deposit;
   if (!deposit) return { kind: 'none' };
+  // A request not approved has no deposit to pay yet, and none was missed (ADR-0004 decision 3).
+  if (booking.request && !booking.request.approved && !deposit.paid) return { kind: 'none' };
   const { amount } = deposit;
   const ended = booking.status === 'CANCELLED' || booking.status === 'EXPIRED';
   if (deposit.paid) return ended ? { kind: 'refund-due', amount } : { kind: 'paid', amount };

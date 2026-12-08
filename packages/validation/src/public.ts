@@ -116,8 +116,9 @@ export const publicDepartureSchema = z.object({
   seatsLeft: z.int(),
   /**
    * Seats a guest can book online right now, at most `seatsLeft`. Fewer for a service with a
-   * deposit, whose unpaid holds together take at most half of the departure (ADR-0005); 0 means
-   * only the business can book the seats left. The same rule refuses a booking.
+   * deposit or booked on request, whose unpaid holds together take at most half of the departure
+   * (ADR-0005); 0 means only the business can book the seats left, as for an on-request service
+   * within REQUEST_CUTOFF_HOURS of the start. The same rules refuse a booking.
    */
   onlineSeatsLeft: z.int(),
   /** The service offers a private trip and no seat is taken yet. */

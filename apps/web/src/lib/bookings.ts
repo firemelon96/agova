@@ -46,6 +46,26 @@ export async function getBookings(
   return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
 }
 
+/** Guests' requests waiting for an answer (ADR-0004 decision 3), soonest to expire first. */
+export async function getRequests(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<BookingsResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const result = await getJson(
+    `${apiBaseUrl}/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings/requests`,
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  if (result.status === 404) return { state: 'not-found' };
+  const parsed = bookingsResponseSchema.safeParse(result.body);
+  return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
+}
+
 /** One booking with its payments and history. */
 export async function getBooking(
   apiBaseUrl: string,

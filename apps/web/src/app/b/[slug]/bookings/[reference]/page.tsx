@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { bookingStatusLabel, formatInstant, partyLabel } from '@/lib/bookings';
 import { formatLocalDate } from '@/lib/departures';
+import { requestState } from '@/lib/booking-requests';
 import { depositState } from '@/lib/payments';
 import { getGuestBooking } from '@/lib/public';
 import { formatMoney } from '@/lib/services';
@@ -68,14 +69,27 @@ export default async function GuestBookingPage({ params, searchParams }: Props) 
   const timezone = catalog.organization.timezone;
   const cancelled = booking.status === 'CANCELLED' || booking.status === 'EXPIRED';
   const deposit = depositState(booking, query['checkout'] === 'done');
+  const request = requestState(booking);
+  // A deposit asked for once the request is approved, shown in the price while it waits.
+  const laterDeposit = request.kind === 'waiting' ? (booking.deposit?.amount ?? null) : null;
+  const depositAhead =
+    deposit.kind === 'to-pay' || deposit.kind === 'confirming' ? deposit.amount : laterDeposit;
   const heading =
-    booking.status === 'EXPIRED'
-      ? 'Booking expired'
-      : booking.status === 'CANCELLED'
-        ? 'Booking cancelled'
-        : booking.status === 'PENDING'
-          ? 'Your booking is not confirmed yet'
-          : 'Your booking';
+    request.kind === 'waiting'
+      ? 'Your request is waiting for an answer'
+      : request.kind === 'approved'
+        ? 'Request approved: pay your deposit'
+        : request.kind === 'declined'
+          ? 'Request declined'
+          : request.kind === 'unanswered'
+            ? 'Request expired'
+            : booking.status === 'EXPIRED'
+              ? 'Booking expired'
+              : booking.status === 'CANCELLED'
+                ? 'Booking cancelled'
+                : booking.status === 'PENDING'
+                  ? 'Your booking is not confirmed yet'
+                  : 'Your booking';
   return (
     <div className="grid gap-6">
       <section aria-labelledby="booking-heading" className="grid gap-4 rounded-lg border p-4">
@@ -106,7 +120,11 @@ export default async function GuestBookingPage({ params, searchParams }: Props) 
                     : 'secondary'
             }
           >
-            {bookingStatusLabel(booking.status)}
+            {request.kind === 'waiting'
+              ? 'Awaiting reply'
+              : request.kind === 'declined'
+                ? 'Declined'
+                : bookingStatusLabel(booking.status)}
           </Badge>
         </div>
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
@@ -137,6 +155,33 @@ export default async function GuestBookingPage({ params, searchParams }: Props) 
         </dl>
       </section>
 
+      {request.kind === 'waiting' && (
+        <Notice tone="info">
+          <span data-testid="request-waiting">
+            {booking.businessName} answers your request
+            {request.replyBy ? ` by ${formatInstant(request.replyBy, timezone)}` : ' soon'}. Your
+            seats are held until then, and you pay nothing now. We email you their answer.
+            {laterDeposit !== null &&
+              ` If they approve, you pay a deposit of ${formatMoney(laterDeposit, booking.currency)} online to confirm.`}
+          </span>
+        </Notice>
+      )}
+      {request.kind === 'declined' && (
+        <Notice tone="info">
+          <span data-testid="request-declined">
+            {booking.businessName} could not accept this request. Nothing was charged, and the seats
+            were released. Contact them for another date or trip.
+          </span>
+        </Notice>
+      )}
+      {request.kind === 'unanswered' && (
+        <Notice tone="info">
+          <span data-testid="request-unanswered">
+            {booking.businessName} did not answer this request in time, so it expired and the seats
+            were released. Nothing was charged.
+          </span>
+        </Notice>
+      )}
       {deposit.kind === 'to-pay' && (
         <section
           aria-labelledby="deposit-heading"
@@ -232,10 +277,14 @@ export default async function GuestBookingPage({ params, searchParams }: Props) 
             <span className="tabular-nums">{formatMoney(deposit.amount, booking.currency)}</span>
           </p>
         )}
-        {(deposit.kind === 'to-pay' || deposit.kind === 'confirming') && (
+        {depositAhead !== null && (
           <p className="flex justify-between gap-3 text-sm">
-            <span>Deposit, paid online</span>
-            <span className="tabular-nums">{formatMoney(deposit.amount, booking.currency)}</span>
+            <span>
+              {laterDeposit !== null
+                ? 'Deposit, paid online once approved'
+                : 'Deposit, paid online'}
+            </span>
+            <span className="tabular-nums">{formatMoney(depositAhead, booking.currency)}</span>
           </p>
         )}
         {!cancelled && (
@@ -243,8 +292,8 @@ export default async function GuestBookingPage({ params, searchParams }: Props) 
             <span>To pay on the day</span>
             <span className="tabular-nums">
               {formatMoney(
-                deposit.kind === 'to-pay' || deposit.kind === 'confirming'
-                  ? Math.max(0, booking.toPayAmount - deposit.amount)
+                depositAhead !== null
+                  ? Math.max(0, booking.toPayAmount - depositAhead)
                   : booking.toPayAmount,
                 booking.currency,
               )}

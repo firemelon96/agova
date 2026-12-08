@@ -98,7 +98,9 @@ function ServiceCard({
         ) : (
           <div>
             <Button asChild>
-              <Link href={`/b/${slug}/services/${service.id}`}>See dates and book</Link>
+              <Link href={`/b/${slug}/services/${service.id}`}>
+                See dates and {onRequest ? 'request' : 'book'}
+              </Link>
             </Button>
           </div>
         )}

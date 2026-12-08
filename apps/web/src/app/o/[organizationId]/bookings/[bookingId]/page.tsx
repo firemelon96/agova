@@ -20,6 +20,7 @@ import { formatMoney } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
 import { BookingActions } from './booking-actions';
 import { PaymentsPanel } from './payments-panel';
+import { RequestActions } from './request-actions';
 
 export const metadata = { title: 'Booking · AGOVA' };
 
@@ -78,7 +79,15 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
   const money = paymentLabel(b.payment);
   const created = (await searchParams)['created'] === '1';
   const canAdjust = current.permissions.includes('payments:adjust');
-  const started = Date.parse(b.departure.startsAt) <= new Date().getTime();
+  const now = new Date().getTime();
+  const started = Date.parse(b.departure.startsAt) <= now;
+  // A guest's request still waiting for an answer (ADR-0004 decision 3).
+  const awaitingAnswer =
+    b.request !== null &&
+    b.request.approvedAt === null &&
+    b.status === 'PENDING' &&
+    b.holdExpiresAt !== null &&
+    Date.parse(b.holdExpiresAt) > now;
 
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
@@ -115,22 +124,24 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
                       : 'secondary'
               }
             >
-              {bookingStatusLabel(b.status)}
+              {awaitingAnswer ? 'Request' : bookingStatusLabel(b.status)}
             </Badge>
             <Badge data-testid="payment-status" variant={money.tone}>
               {money.label}
             </Badge>
           </div>
         </div>
-        {b.status === 'PENDING' && b.depositAmount !== null && (
-          <p className="text-sm text-warning-text" data-testid="hold">
-            Waiting for the guest&apos;s online deposit of{' '}
-            {formatMoney(b.depositAmount, b.currency)}.
-            {b.holdExpiresAt
-              ? ` The seats are held until ${formatInstant(b.holdExpiresAt, timezone)}, then released if it is not paid.`
-              : ''}
-          </p>
-        )}
+        {b.status === 'PENDING' &&
+          b.depositAmount !== null &&
+          (b.request === null || b.request.approvedAt !== null) && (
+            <p className="text-sm text-warning-text" data-testid="hold">
+              Waiting for the guest&apos;s online deposit of{' '}
+              {formatMoney(b.depositAmount, b.currency)}.
+              {b.holdExpiresAt
+                ? ` The seats are held until ${formatInstant(b.holdExpiresAt, timezone)}, then released if it is not paid.`
+                : ''}
+            </p>
+          )}
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted-foreground">Departure</dt>
@@ -177,6 +188,18 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
               {b.createdBy ? ` by ${b.createdBy.name}` : ''}
             </dd>
           </div>
+          {b.request && (
+            <div>
+              <dt className="text-muted-foreground">Request</dt>
+              <dd data-testid="request-answer">
+                {b.request.approvedAt
+                  ? `Approved ${formatInstant(b.request.approvedAt, timezone)}${b.request.approvedBy ? ` by ${b.request.approvedBy.name}` : ''}`
+                  : awaitingAnswer
+                    ? 'Waiting for your answer'
+                    : 'Not approved'}
+              </dd>
+            </div>
+          )}
           {b.notes && (
             <div className="sm:col-span-2">
               <dt className="text-muted-foreground">Notes</dt>
@@ -215,6 +238,10 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
         </p>
       </section>
 
+      {awaitingAnswer && (
+        <RequestActions organizationId={current.organization.id} booking={b} timezone={timezone} />
+      )}
+
       <PaymentsPanel
         organizationId={current.organization.id}
         booking={b}
@@ -222,7 +249,10 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
         canAdjust={canAdjust}
       />
 
-      <BookingActions organizationId={current.organization.id} booking={b} started={started} />
+      {/* A waiting request is declined rather than cancelled. */}
+      {!awaitingAnswer && (
+        <BookingActions organizationId={current.organization.id} booking={b} started={started} />
+      )}
 
       <section className="grid gap-2" aria-labelledby="history-heading">
         <h3 id="history-heading" className="font-semibold">

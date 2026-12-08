@@ -1,12 +1,18 @@
-import type { PublicService } from '@agova/validation';
+import { REQUEST_REPLY_HOURS, type PublicService } from '@agova/validation';
 import { formatMoney } from '@/lib/services';
 
 /** A service's prices and fees, as guests see them before booking (ADR-0004: the full cost). */
-/** Why guests cannot book this service on the page; the API decides `bookableOnline`. */
-export function notBookableMessage(service: PublicService, businessName: string): string {
-  return service.confirmationMode === 'ON_REQUEST'
-    ? `This trip is booked on request. Contact ${businessName} to book it.`
-    : `This trip needs a deposit paid online, which ${businessName} has not set up. Contact them to book it.`;
+/**
+ * Why guests cannot book this service on the page; the API decides `bookableOnline`. Only a
+ * deposit the business cannot take online stops it: on-request services are requested online.
+ */
+export function notBookableMessage(_service: PublicService, businessName: string): string {
+  return `This trip needs a deposit paid online, which ${businessName} has not set up. Contact them to book it.`;
+}
+
+/** What a guest does to book: book at once, or send a request (ADR-0004 decision 3). */
+export function bookVerb(service: Pick<PublicService, 'confirmationMode'>): string {
+  return service.confirmationMode === 'ON_REQUEST' ? 'Request' : 'Book';
 }
 
 export function PriceList({ service, currency }: { service: PublicService; currency: string }) {
@@ -38,9 +44,19 @@ export function PriceList({ service, currency }: { service: PublicService; curre
           ))}
         </ul>
       )}
+      {service.confirmationMode === 'ON_REQUEST' && (
+        <p data-testid="on-request">
+          Booked on request: the business answers each request within {REQUEST_REPLY_HOURS} hours.
+          You pay nothing until they approve.
+        </p>
+      )}
       {service.depositPercent !== null && (
         <p data-testid="deposit">
-          Deposit: {service.depositPercent}% of the price, paid online when you book.
+          Deposit: {service.depositPercent}% of the price, paid online{' '}
+          {service.confirmationMode === 'ON_REQUEST'
+            ? 'once your request is approved'
+            : 'when you book'}
+          .
         </p>
       )}
       {service.childPrice === null && (

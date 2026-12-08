@@ -14,6 +14,7 @@ import { getServerEnv } from '../../../../env';
 import { DayView } from './day-view';
 import { MonthView } from './month-view';
 import { ViewToggle } from './view-toggle';
+import { WaitingRequests } from './waiting-requests';
 
 export const metadata = { title: 'Bookings · AGOVA' };
 
@@ -66,6 +67,13 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
   const latest = addDays(today, SCHEDULE_AHEAD_MAX_DAYS);
   const base = `/o/${current.organization.id}/bookings`;
   const shared = { apiBaseUrl, cookieHeader, organization: current.organization, today };
+  const requests = (
+    <WaitingRequests
+      apiBaseUrl={apiBaseUrl}
+      cookieHeader={cookieHeader}
+      organization={current.organization}
+    />
+  );
 
   if (single(query['view']) === 'month') {
     const asked = parseMonth(single(query['month']));
@@ -79,6 +87,7 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
     return (
       <main className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-10 sm:px-6">
         {header}
+        {requests}
         <Toolbar base={base} date={month === monthOf(today) ? today : `${month}-01`}>
           <ViewToggle
             current="month"
@@ -99,6 +108,7 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
       {header}
+      {requests}
       <Toolbar base={base} date={date}>
         <ViewToggle
           current="day"

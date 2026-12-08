@@ -6,6 +6,8 @@ import {
   emptyGuestBookingForm,
   guestBookingFormSchema,
   guestBookingResponseSchema,
+  guestRequestFormSchema,
+  REQUEST_REPLY_HOURS,
   type GuestBookingFormOutput,
   type GuestBookingFormValues,
   type PublicDeparture,
@@ -33,6 +35,7 @@ import { partyTooLarge } from '@/lib/public-availability';
 
 interface GuestBookingFormProps {
   slug: string;
+  businessName: string;
   currency: string;
   service: PublicService;
   departure: PublicDeparture;
@@ -47,13 +50,21 @@ function count(value: string | undefined): number {
  * the API's own rules (packages/booking); the API's price is the one saved. Paid on the day, or
  * for a service with a deposit (ADR-0005), the deposit on PayMongo's page and the rest on the day.
  */
-export function GuestBookingForm({ slug, currency, service, departure }: GuestBookingFormProps) {
+export function GuestBookingForm({
+  slug,
+  businessName,
+  currency,
+  service,
+  departure,
+}: GuestBookingFormProps) {
   const router = useRouter();
+  // A request the business approves (ADR-0004 decision 3): nothing is paid when it is sent.
+  const onRequest = service.confirmationMode === 'ON_REQUEST';
   const [error, setError] = useState<string | null>(null);
   // One key per booking this form makes: a retry after a lost response returns the same booking.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const form = useForm<GuestBookingFormValues, unknown, GuestBookingFormOutput>({
-    resolver: zodResolver(guestBookingFormSchema),
+    resolver: zodResolver(onRequest ? guestRequestFormSchema : guestBookingFormSchema),
     defaultValues: emptyGuestBookingForm(idempotencyKey, departure.id),
   });
   const pending = form.formState.isSubmitting;
@@ -108,7 +119,7 @@ export function GuestBookingForm({ slug, currency, service, departure }: GuestBo
       noValidate
       onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
       aria-busy={pending}
-      aria-label="Book this trip"
+      aria-label={onRequest ? 'Request this trip' : 'Book this trip'}
       className="grid gap-6"
     >
       <FieldSet>
@@ -155,7 +166,8 @@ export function GuestBookingForm({ slug, currency, service, departure }: GuestBo
             label="Email"
             type="email"
             autoComplete="email"
-            hint="Optional."
+            required={onRequest}
+            hint={onRequest ? `${businessName} answers your request by email.` : 'Optional.'}
           />
         </div>
         <FormTextarea
@@ -193,7 +205,22 @@ export function GuestBookingForm({ slug, currency, service, departure }: GuestBo
                 {formatMoney(quote.price.totalAmount, currency)}
               </span>
             </p>
-            {deposit === null ? (
+            {onRequest ? (
+              <div className="grid gap-1 text-xs text-muted-foreground" data-testid="request-terms">
+                <p>
+                  Nothing to pay now. {businessName} answers your request within{' '}
+                  {REQUEST_REPLY_HOURS} hours, or before the departure if sooner; your seats are
+                  held until then.
+                </p>
+                {deposit !== null && (
+                  <p>
+                    If they approve, you pay a deposit of {formatMoney(deposit, currency)} online to
+                    confirm, and {formatMoney(quote.price.totalAmount - deposit, currency)} on the
+                    day.
+                  </p>
+                )}
+              </div>
+            ) : deposit === null ? (
               <p className="text-xs text-muted-foreground">
                 Nothing to pay now: you pay the business on the day.
               </p>
@@ -224,7 +251,13 @@ export function GuestBookingForm({ slug, currency, service, departure }: GuestBo
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex justify-end">
         <Button type="submit" disabled={pending}>
-          {pending ? 'Please wait…' : deposit !== null ? 'Book and pay deposit' : 'Book now'}
+          {pending
+            ? 'Please wait…'
+            : onRequest
+              ? 'Send request'
+              : deposit !== null
+                ? 'Book and pay deposit'
+                : 'Book now'}
         </Button>
       </div>
     </form>

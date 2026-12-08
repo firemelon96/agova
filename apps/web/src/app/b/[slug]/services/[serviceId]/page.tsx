@@ -9,7 +9,7 @@ import { getPublicDepartures } from '@/lib/public';
 import { departureAvailability } from '@/lib/public-availability';
 import { formatDuration } from '@/lib/services';
 import { loadCatalog, publicContext } from '../../data';
-import { notBookableMessage, PriceList } from '../../price-list';
+import { bookVerb, notBookableMessage, PriceList } from '../../price-list';
 
 /** Days of departures shown at once. */
 const DAYS_SHOWN = 7;
@@ -134,9 +134,9 @@ export default async function PublicServicePage({ params, searchParams }: Props)
                             <Button asChild size="sm">
                               <Link
                                 href={`/b/${slug}/book?${new URLSearchParams({ departure: d.id, date: d.localDate })}`}
-                                aria-label={`Book ${service.name} on ${formatLocalDate(d.localDate)} at ${d.localTime}`}
+                                aria-label={`${bookVerb(service)} ${service.name} on ${formatLocalDate(d.localDate)} at ${d.localTime}`}
                               >
-                                Book
+                                {bookVerb(service)}
                               </Link>
                             </Button>
                           )}

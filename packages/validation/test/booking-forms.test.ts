@@ -5,6 +5,7 @@ import {
   emptyGuestBookingForm,
   emptyPaymentForm,
   guestBookingFormSchema,
+  guestRequestFormSchema,
   paymentFormSchema,
 } from '../src/booking-forms';
 
@@ -164,5 +165,30 @@ describe('guestBookingFormSchema', () => {
       guestPhone: 'Use digits, spaces, +, ( ) and - only.',
       guestEmail: 'Enter a valid email address.',
     });
+  });
+});
+
+describe('guestRequestFormSchema (ADR-0004 decision 3)', () => {
+  const base = {
+    idempotencyKey: '0190a000-0000-7000-8000-000000000009',
+    departureId: '0190a000-0000-7000-8000-000000000002',
+    adults: '2',
+    children: '0',
+    infants: '0',
+    guestName: 'Juan',
+    guestPhone: '0917 123 4567',
+    guestEmail: '',
+    notes: '',
+  };
+  it('needs an email, since the business answers by email', () => {
+    const result = guestRequestFormSchema.safeParse(base);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe(
+      'Enter your email: the business answers your request by email.',
+    );
+    expect(guestRequestFormSchema.safeParse({ ...base, guestEmail: 'nope' }).success).toBe(false);
+    expect(
+      guestRequestFormSchema.parse({ ...base, guestEmail: 'Juan@Example.test' }).guest.email,
+    ).toBe('juan@example.test');
   });
 });

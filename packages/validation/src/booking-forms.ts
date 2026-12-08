@@ -3,6 +3,7 @@ import {
   bookingNotesSchema,
   staffBookingSourceSchema,
   cancelReasonSchema,
+  declineRequestSchema,
   createBookingRequestSchema,
   guestEmailSchema,
   guestNameSchema,
@@ -10,6 +11,7 @@ import {
   overrideReasonSchema,
   sourceNoteSchema,
   type CreateBookingRequest,
+  type DeclineRequest,
 } from './bookings';
 import { departureIdSchema } from './departures';
 import {
@@ -154,42 +156,60 @@ export function emptyBookingForm(idempotencyKey: string, departureId = ''): Book
  * The guest's booking form on the public page (ADR-0004 slice 2). Output: the body of
  * POST /api/v1/public/organizations/:slug/bookings. No private trips online until slice 3.
  */
-export const guestBookingFormSchema = z
-  .object({
-    /** Made when the form opens; the same key on a retry returns the booking already made. */
-    idempotencyKey: z.uuid(),
-    departureId: departureIdSchema,
-    adults: count(1, 'Add at least one adult.'),
-    children: count(0, 'Use zero or more.'),
-    infants: count(0, 'Use zero or more.'),
-    // Guests read "your", not "the guest's"; the shared schema checks the rest.
-    guestName: z.string().trim().min(1, 'Enter your name.').pipe(guestNameSchema),
-    guestPhone: guestPhoneSchema,
+const guestFormFields = z.object({
+  /** Made when the form opens; the same key on a retry returns the booking already made. */
+  idempotencyKey: z.uuid(),
+  departureId: departureIdSchema,
+  adults: count(1, 'Add at least one adult.'),
+  children: count(0, 'Use zero or more.'),
+  infants: count(0, 'Use zero or more.'),
+  // Guests read "your", not "the guest's"; the shared schema checks the rest.
+  guestName: z.string().trim().min(1, 'Enter your name.').pipe(guestNameSchema),
+  guestPhone: guestPhoneSchema,
+  guestEmail: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value === '' || guestEmailSchema.safeParse(value).success,
+      'Enter a valid email address.',
+    ),
+  notes: bookingNotesSchema,
+});
+
+function toGuestRequest(values: z.output<typeof guestFormFields>): GuestBookingRequest {
+  const email = values.guestEmail.toLowerCase();
+  return {
+    idempotencyKey: values.idempotencyKey,
+    departureId: values.departureId,
+    adults: values.adults,
+    children: values.children,
+    infants: values.infants,
+    guest: {
+      name: values.guestName,
+      phone: values.guestPhone,
+      ...(email === '' ? {} : { email }),
+    },
+    notes: values.notes,
+  };
+}
+
+export const guestBookingFormSchema = guestFormFields
+  .transform(toGuestRequest)
+  .pipe(guestBookingRequestSchema);
+
+/**
+ * The same form for an on-request service (ADR-0004 decision 3): the email is required, since
+ * the business answers the request by email (owner decision, 2026-12-08).
+ */
+export const guestRequestFormSchema = guestFormFields
+  .extend({
     guestEmail: z
       .string()
       .trim()
-      .refine(
-        (value) => value === '' || guestEmailSchema.safeParse(value).success,
-        'Enter a valid email address.',
-      ),
-    notes: bookingNotesSchema,
+      .min(1, 'Enter your email: the business answers your request by email.')
+      .refine((value) => guestEmailSchema.safeParse(value).success, 'Enter a valid email address.'),
   })
-  .transform((values): GuestBookingRequest => {
-    const email = values.guestEmail.toLowerCase();
-    return {
-      idempotencyKey: values.idempotencyKey,
-      departureId: values.departureId,
-      adults: values.adults,
-      children: values.children,
-      infants: values.infants,
-      guest: {
-        name: values.guestName,
-        phone: values.guestPhone,
-        ...(email === '' ? {} : { email }),
-      },
-      notes: values.notes,
-    };
-  })
+  .transform(toGuestRequest)
   .pipe(guestBookingRequestSchema);
 export type GuestBookingFormValues = z.input<typeof guestBookingFormSchema>;
 export type GuestBookingFormOutput = z.output<typeof guestBookingFormSchema>;
@@ -232,6 +252,15 @@ export function emptyPaymentForm(idempotencyKey: string): PaymentFormValues {
 /** The cancel-booking dialog. */
 export const cancelBookingFormSchema = z.object({ reason: cancelReasonSchema });
 export type CancelBookingFormValues = z.input<typeof cancelBookingFormSchema>;
+
+/**
+ * The decline-request dialog (ADR-0004 decision 3). The note is optional and stays with the
+ * business; empty sends none.
+ */
+export const declineRequestFormSchema = z
+  .object({ note: declineRequestSchema.shape.note.unwrap() })
+  .transform(({ note }): DeclineRequest => (note === '' ? {} : { note }));
+export type DeclineRequestFormValues = z.input<typeof declineRequestFormSchema>;
 
 /** The void-payment dialog. */
 export const voidPaymentFormSchema = voidPaymentRequestSchema;

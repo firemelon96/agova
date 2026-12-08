@@ -184,3 +184,25 @@ describe('safePayUrl', () => {
     ).toBe('confirming');
   });
 });
+
+describe('depositState for a request (ADR-0004 decision 3)', () => {
+  const deposit = { amount: 90000, paid: false, payUrl: null, holdExpiresAt: null };
+  const waiting = { approved: false, replyBy: '2026-12-08T01:00:00.000Z' };
+
+  it('asks for nothing, and says nothing was missed, until the request is approved', () => {
+    expect(depositState({ status: 'PENDING', deposit, request: waiting }).kind).toBe('none');
+    expect(depositState({ status: 'EXPIRED', deposit, request: waiting }).kind).toBe('none');
+    expect(depositState({ status: 'CANCELLED', deposit, request: waiting }).kind).toBe('none');
+  });
+
+  it('asks for the deposit once approved', () => {
+    const payUrl = 'https://checkout.paymongo.com/cs_2';
+    expect(
+      depositState({
+        status: 'PENDING',
+        deposit: { ...deposit, payUrl, holdExpiresAt: '2026-12-09T01:00:00.000Z' },
+        request: { approved: true, replyBy: null },
+      }).kind,
+    ).toBe('to-pay');
+  });
+});

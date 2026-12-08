@@ -2,6 +2,7 @@ import type { PrismaClient } from '@agova/db';
 import { loadProfile } from '../organizations/profile';
 import {
   PUBLIC_DEPARTURES_LIST_MAX,
+  REQUEST_CUTOFF_HOURS,
   type PublicCatalogResponse,
   type PublicDeparture,
   type PublicOrganization,
@@ -107,16 +108,22 @@ export async function listPublicDepartures(
       startsAt: true,
       capacity: true,
       seatsTaken: true,
-      service: { select: { privatePrice: true, depositPercent: true } },
+      service: { select: { privatePrice: true, depositPercent: true, confirmationMode: true } },
     },
     orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     take: PUBLIC_DEPARTURES_LIST_MAX + 1,
   });
   const listed = rows.slice(0, PUBLIC_DEPARTURES_LIST_MAX);
+  // Unpaid holds (deposits waiting, and requests waiting for an answer) take at most half of a
+  // departure; the same rule refuses a booking.
+  const holds = (row: (typeof listed)[number]) =>
+    row.service.depositPercent !== null || row.service.confirmationMode === 'ON_REQUEST';
   const held = await heldSeatsOf(
     db,
-    listed.filter((row) => row.service.depositPercent !== null).map((row) => row.id),
+    listed.filter(holds).map((row) => row.id),
   );
+  // Requests close REQUEST_CUTOFF_HOURS before the departure (ADR-0004 decision 3).
+  const requestsCloseAt = new Date(Date.now() + REQUEST_CUTOFF_HOURS * 3_600_000);
   return {
     departures: listed.map((row) => {
       const local = toLocal(row.startsAt, organization.timezone);
@@ -129,9 +136,11 @@ export async function listPublicDepartures(
         localTime: local.time,
         seatsLeft,
         onlineSeatsLeft:
-          row.service.depositPercent === null
-            ? seatsLeft
-            : Math.min(seatsLeft, Math.max(0, holdLimit(row.capacity) - (held.get(row.id) ?? 0))),
+          row.service.confirmationMode === 'ON_REQUEST' && row.startsAt <= requestsCloseAt
+            ? 0
+            : !holds(row)
+              ? seatsLeft
+              : Math.min(seatsLeft, Math.max(0, holdLimit(row.capacity) - (held.get(row.id) ?? 0))),
         privateAvailable: row.service.privatePrice !== null && row.seatsTaken === 0,
       };
     }),

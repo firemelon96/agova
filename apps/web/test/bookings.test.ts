@@ -4,6 +4,7 @@ import {
   formatInstant,
   getBooking,
   getBookings,
+  getRequests,
   partyLabel,
   paymentLabel,
 } from '../src/lib/bookings';
@@ -188,5 +189,31 @@ describe('partyLabel', () => {
 describe('formatInstant', () => {
   it("shows the instant in the organization's timezone", () => {
     expect(formatInstant('2026-12-06T01:30:00.000Z', 'Asia/Manila')).toBe('6 Dec 2026, 09:30');
+  });
+});
+
+describe('getRequests (ADR-0004 decision 3)', () => {
+  const url = `${BASE}/api/v1/organizations/${ORG_ID}/bookings/requests`;
+
+  it('returns the waiting requests, or says why not', async () => {
+    const { history: _h, payments: _p, ...row } = booking;
+    const waiting = {
+      ...row,
+      status: 'PENDING' as const,
+      holdExpiresAt: '2027-03-01T02:00:00.000Z',
+      request: { approvedAt: null, approvedBy: null },
+    };
+    const body = { bookings: [waiting], truncated: false };
+    expect(await getRequests(BASE, COOKIE, ORG_ID, respondWith(url, 200, body))).toEqual({
+      state: 'ok',
+      ...body,
+    });
+    expect(await getRequests(BASE, null, ORG_ID, never)).toEqual({ state: 'signed-out' });
+    expect(await getRequests(BASE, COOKIE, ORG_ID, respondWith(url, 404, {}))).toEqual({
+      state: 'not-found',
+    });
+    expect(await getRequests(BASE, COOKIE, ORG_ID, respondWith(url, 200, { x: 1 }))).toEqual({
+      state: 'unavailable',
+    });
   });
 });

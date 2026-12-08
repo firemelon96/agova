@@ -92,6 +92,7 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
       <BookingPolicies profile={catalog.organization.profile} />
       <GuestBookingForm
         slug={slug}
+        businessName={catalog.organization.name}
         currency={catalog.organization.currency}
         service={service}
         departure={departure}

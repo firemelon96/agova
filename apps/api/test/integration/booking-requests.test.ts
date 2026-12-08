@@ -9,6 +9,7 @@ import {
   errorResponseSchema,
   guestBookingResponseSchema,
   publicCatalogResponseSchema,
+  publicDeparturesResponseSchema,
   REQUEST_PAY_HOURS,
   REQUEST_REPLY_HOURS,
 } from '@agova/validation';
@@ -374,6 +375,32 @@ describe('a guest request', () => {
     const res = await book(plain.slug, guestBody(dep, { isPrivate: true }));
     expect(res.status).toBe(409);
     expect(await seatsOf(dep)).toBe(0);
+  });
+});
+
+describe('on the public departures list', () => {
+  it('requests count toward the online share, and close 2 hours before the start', async () => {
+    const svc = await service(plain.id);
+    const open = await departure(plain.id, svc, { capacity: 8 });
+    const soon = await departure(plain.id, svc, {
+      capacity: 8,
+      startsAt: new Date(Date.now() + 90 * 60000),
+    });
+    await requested(plain.slug, guestBody(open, { adults: 3 }));
+    const today = new Date();
+    const date = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+    const res = await request(app)
+      .get(`/api/v1/public/organizations/${plain.slug}/departures`)
+      .query({
+        serviceId: svc,
+        from: date(today),
+        to: date(new Date(today.getTime() + 8 * DAY)),
+      })
+      .set('x-forwarded-for', nextClientIp());
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const listed = publicDeparturesResponseSchema.parse(res.body).departures;
+    expect(listed.find((d) => d.id === open)).toMatchObject({ seatsLeft: 5, onlineSeatsLeft: 1 });
+    expect(listed.find((d) => d.id === soon)).toMatchObject({ seatsLeft: 8, onlineSeatsLeft: 0 });
   });
 });
 
