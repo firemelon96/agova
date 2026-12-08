@@ -320,6 +320,38 @@ describe('guestConfirmationEmail (owner decisions, 2026-12-08)', () => {
     expect(message.text).toContain('To pay on the day: PHP 3,400.00');
   });
 
+  it("gives the business's contact phone and email when set, marked as theirs", () => {
+    const message = guestConfirmationEmail('ana@example.test', {
+      organizationName: 'El Nido Tours',
+      timezone: 'Asia/Manila',
+      booking: booking(),
+      url: guestUrl,
+      contact: { phone: '+63 917 123 4567', email: 'hello@elnido.example' },
+    });
+    const lines = message.text.split('\n');
+    expect(lines).toContain(
+      'To change or cancel, contact El Nido Tours. The contact details they gave:',
+    );
+    expect(lines).toContain('Phone: +63 917 123 4567');
+    expect(lines).toContain('Email: hello@elnido.example');
+    expect(message.html).toContain('hello@elnido.example');
+    const phoneOnly = guestConfirmationEmail('ana@example.test', {
+      organizationName: 'El Nido Tours',
+      timezone: 'Asia/Manila',
+      booking: booking(),
+      url: guestUrl,
+      contact: { phone: '0917 123 4567', email: null },
+    });
+    expect(phoneOnly.text).toContain('Phone: 0917 123 4567');
+    expect(phoneOnly.text).not.toContain('Email: ');
+  });
+
+  it('says only to contact the business when it has no contact details', () => {
+    const lines = email().text.split('\n');
+    expect(lines).toContain('To change or cancel, contact El Nido Tours.');
+    expect(email().text).not.toContain('The contact details they gave');
+  });
+
   it('never carries what the booker wrote: no name, phone or notes', () => {
     const message = email(
       booking({
@@ -356,7 +388,12 @@ describe('notifyGuestConfirmation (owner decisions, 2026-12-08)', () => {
       db: {
         organization: {
           findUniqueOrThrow: () =>
-            Promise.resolve({ name: 'El Nido Tours', slug, timezone: 'Asia/Manila' }),
+            Promise.resolve({
+              name: 'El Nido Tours',
+              slug,
+              timezone: 'Asia/Manila',
+              profile: { contactPhone: '0917 123 4567', contactEmail: null },
+            }),
         },
         membership: { findMany: () => Promise.resolve(members) },
       } as unknown as PrismaClient,
@@ -383,6 +420,7 @@ describe('notifyGuestConfirmation (owner decisions, 2026-12-08)', () => {
     expect(sender.sent[0]!.text.split('\n')).toContain(
       `https://app.example.test/b/el-nido/bookings/ABCD2345?t=${encodeURIComponent(token)}`,
     );
+    expect(sender.sent[0]!.text).toContain('Phone: 0917 123 4567');
     expect(logs()).toContain('"booking.guest_emailed"');
     expect(logs()).not.toContain('ana@example.test');
     expect(logs()).not.toContain(token);

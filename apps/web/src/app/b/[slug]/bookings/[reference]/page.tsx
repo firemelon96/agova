@@ -9,6 +9,7 @@ import { formatLocalDate } from '@/lib/departures';
 import { depositState } from '@/lib/payments';
 import { getGuestBooking } from '@/lib/public';
 import { formatMoney } from '@/lib/services';
+import { BookingPolicies, BusinessContact } from '../../business-details';
 import { isSlugShape, loadCatalog, publicContext } from '../../data';
 import { RefreshWhileConfirming } from './refresh-while-confirming';
 
@@ -257,6 +258,11 @@ export default async function GuestBookingPage({ params, searchParams }: Props) 
         your reference and the phone number or email you booked with. To change or cancel, contact{' '}
         {booking.businessName}.
       </Notice>
+      {!cancelled && <BookingPolicies profile={catalog.organization.profile} />}
+      <BusinessContact
+        businessName={catalog.organization.name}
+        profile={catalog.organization.profile}
+      />
     </div>
   );
 }

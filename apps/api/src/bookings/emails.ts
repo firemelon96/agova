@@ -97,12 +97,20 @@ export function newOnlineBookingEmail(
   });
 }
 
+/** The business's contact details from its public page settings; null when not set. */
+export interface BusinessContact {
+  phone: string | null;
+  email: string | null;
+}
+
 /**
  * Sent to the guest when their online booking is confirmed: at once for an instant booking, or
  * when the deposit is paid (owner decisions, 2026-12-08). Anyone booking can type any address, so
  * the email may reach a stranger: it carries nothing the booker wrote (no name, phone or notes),
  * and it says to ignore it if they did not book. The link is the guest's own
- * view-only booking link (owner decision), so the email says to keep it private.
+ * view-only booking link (owner decision), so the email says to keep it private. The business's
+ * contact phone and email come from its public page settings (owner decision, 2026-12-08),
+ * marked as the business's own; never its website or other links (security review).
  */
 export function guestConfirmationEmail(
   to: string,
@@ -111,7 +119,14 @@ export function guestConfirmationEmail(
     timezone,
     booking,
     url,
-  }: { organizationName: string; timezone: string; booking: BookingDetail; url: string },
+    contact = { phone: null, email: null },
+  }: {
+    organizationName: string;
+    timezone: string;
+    booking: BookingDetail;
+    url: string;
+    contact?: BusinessContact;
+  },
 ): EmailMessage {
   organizationName = singleLine(organizationName);
   const serviceName = singleLine(booking.departure.serviceName);
@@ -143,7 +158,26 @@ export function guestConfirmationEmail(
         url,
         label: 'View your booking',
       },
-      { kind: 'paragraph', text: `To change or cancel, contact ${organizationName}.` },
+      ...(contact.phone || contact.email
+        ? [
+            {
+              kind: 'paragraph' as const,
+              text: `To change or cancel, contact ${organizationName}. The contact details they gave:`,
+            },
+            {
+              kind: 'details' as const,
+              rows: [
+                ...(contact.phone ? [['Phone', singleLine(contact.phone)] as const] : []),
+                ...(contact.email ? [['Email', singleLine(contact.email)] as const] : []),
+              ],
+            },
+          ]
+        : [
+            {
+              kind: 'paragraph' as const,
+              text: `To change or cancel, contact ${organizationName}.`,
+            },
+          ]),
       {
         kind: 'paragraph',
         text: `You received this email because this address was given when booking with ${organizationName} on AGOVA. If you did not make this booking, you can ignore this email.`,

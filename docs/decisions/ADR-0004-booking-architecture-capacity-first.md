@@ -326,8 +326,9 @@ Order of work:
       (at once for an instant booking; when its deposit is paid, by webhook or by the hold sweep),
       a guest who gave an email address gets the trip, local time with the timezone, party, what
       was paid and what is left to pay on the day, their own view-only booking link (kept
-      private, the email says so) and "to change or cancel, contact <business>": organizations
-      have no contact details yet. Staff bookings send nothing; nor does an organization without
+      private, the email says so) and "to change or cancel, contact <business>", with the
+      business's contact phone and email when its public page settings have them (ADR-0012,
+      2026-12-08; never its website or other links). Staff bookings send nothing; nor does an organization without
       a public page (the link lives there). Anyone can type any address, so the email may reach a
       stranger: it carries nothing the booker wrote (no name, phone or notes) and says to ignore
       it if you did not book. At most 30 per organization and 3 per inbox an hour (case, `+tags`
@@ -338,7 +339,8 @@ Order of work:
       share; reaching it is logged as an error. Security review (2026-12-08), accepted for the
       pilot: within that cap, one address can get 3 an hour from each business, each needing a
       real confirmed booking; organization and service
-      names are not checked for links (only the operator creates organizations); the link
+      names are not checked for links (only the operator creates organizations; owners may
+      rename, and names that look like AGOVA are refused, ADR-0012); the link
       cannot be revoked for one booking and does not expire. Best effort after the confirmation, like the business's email: never undoes it,
       logged without the address. Same layout as every email (ADR-0010).
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings

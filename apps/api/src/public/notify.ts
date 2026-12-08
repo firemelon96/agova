@@ -172,7 +172,12 @@ export async function notifyGuestConfirmation(
   try {
     const details = await db.organization.findUniqueOrThrow({
       where: { id: organization.id },
-      select: { name: true, slug: true, timezone: true },
+      select: {
+        name: true,
+        slug: true,
+        timezone: true,
+        profile: { select: { contactPhone: true, contactEmail: true } },
+      },
     });
     if (details.slug === null) {
       log.info({ ...context, event: 'booking.guest_not_emailed', reason: 'no public page' });
@@ -217,6 +222,10 @@ export async function notifyGuestConfirmation(
         timezone: details.timezone,
         booking,
         url,
+        contact: {
+          phone: details.profile?.contactPhone ?? null,
+          email: details.profile?.contactEmail ?? null,
+        },
       }),
     );
     log.info({ ...context, event: 'booking.guest_emailed' }, 'Guest confirmation emailed');

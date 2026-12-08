@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { formatLocalDate } from '@/lib/departures';
 import { getPublicDepartures } from '@/lib/public';
 import { departureAvailability } from '@/lib/public-availability';
+import { BookingPolicies } from '../business-details';
 import { loadCatalog, publicContext } from '../data';
 import { notBookableMessage } from '../price-list';
 import { GuestBookingForm } from './guest-booking-form';
@@ -88,6 +89,7 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
           {departureAvailability(departure).label}
         </p>
       </section>
+      <BookingPolicies profile={catalog.organization.profile} />
       <GuestBookingForm
         slug={slug}
         currency={catalog.organization.currency}

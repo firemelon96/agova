@@ -118,6 +118,26 @@ describe('organizationProfileFieldsSchema', () => {
     expect(firstError({ mapsUrl: 'https://www.google.com/maps' })).toBeNull();
   });
 
+  it('refuses Facebook pages that send guests to another site, and dead goo.gl links', () => {
+    expect(
+      firstError({ facebookUrl: 'https://www.facebook.com/l.php?u=https://evil.example' }),
+    ).toBe('Use a facebook.com link.');
+    expect(firstError({ facebookUrl: 'https://m.facebook.com/flx/warn/?u=x' })).toBe(
+      'Use a facebook.com link.',
+    );
+    expect(firstError({ mapsUrl: 'https://goo.gl/maps/abc' })).toBe('Use a Google Maps link.');
+  });
+
+  it('refuses a website or email address that looks like AGOVA', () => {
+    expect(firstError({ websiteUrl: 'https://agova-payments.com/deposit' })).not.toBeNull();
+    expect(firstError({ websiteUrl: 'https://pay.ag0va.ph' })).not.toBeNull();
+    expect(firstError({ contactEmail: 'support@agova-help.com' })).toBe(
+      'Use your own address, not one that looks like AGOVA.',
+    );
+    expect(firstError({ contactEmail: 'agova.fan@gmail.com' })).toBeNull();
+    expect(firstError({ websiteUrl: 'https://santiago-vans.ph' })).toBeNull();
+  });
+
   it('accepts a website on a named host only', () => {
     for (const bad of [
       'https://1.1',

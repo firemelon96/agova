@@ -20,12 +20,19 @@ export default async function PublicBookingLayout({
       {catalog.state === 'ok' ? (
         <>
           <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b pb-4">
-            <Link
-              href={`/b/${slug}`}
-              className="font-heading text-2xl font-semibold tracking-tight break-words hover:underline"
-            >
-              {catalog.organization.name}
-            </Link>
+            <div className="grid min-w-0 gap-1">
+              <Link
+                href={`/b/${slug}`}
+                className="font-heading text-2xl font-semibold tracking-tight break-words hover:underline"
+              >
+                {catalog.organization.name}
+              </Link>
+              {catalog.organization.profile.slogan && (
+                <p className="text-sm break-words text-muted-foreground" data-testid="slogan">
+                  {catalog.organization.profile.slogan}
+                </p>
+              )}
+            </div>
             <Link
               href={`/b/${slug}/find`}
               className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"

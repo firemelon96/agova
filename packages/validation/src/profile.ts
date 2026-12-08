@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { organizationNameSchema } from './organizations';
+import { looksLikeAgova, organizationNameSchema } from './organizations';
 import { multiLineText, oneLineText } from './services';
 
 // A business's public page settings (owner decision, 2026-12-08): contact details, slogan,
@@ -27,12 +27,17 @@ const phoneSchema = z
     return digits >= 7 && digits <= 15;
   }, 'Use 7 to 15 digits.');
 
+// Guests read these on AGOVA's pages and emails: an address or site that looks like AGOVA's
+// would pass for it (security review, 2026-12-08; the name rule of ADR-0012).
+const NOT_AGOVA = 'Use your own address, not one that looks like AGOVA.';
+
 const emailSchema = z
   .string()
   .trim()
   .toLowerCase()
   .max(PROFILE_EMAIL_MAX_LENGTH, `Use at most ${PROFILE_EMAIL_MAX_LENGTH} characters.`)
-  .pipe(z.email('Enter a valid email address.'));
+  .pipe(z.email('Enter a valid email address.'))
+  .refine((value) => !looksLikeAgova(value.slice(value.lastIndexOf('@') + 1)), NOT_AGOVA);
 
 const hostIn = (hosts: readonly string[]) => (url: URL) => hosts.includes(url.hostname);
 
@@ -40,12 +45,18 @@ const hostIn = (hosts: readonly string[]) => (url: URL) => hosts.includes(url.ho
 function isMapsLink(url: URL): boolean {
   const host = url.hostname;
   if (host === 'maps.app.goo.gl' || host === 'maps.google.com') return true;
+  // goo.gl short links (other than maps.app.goo.gl) stopped working in 2025: not accepted.
   const mapsPath = url.pathname === '/maps' || url.pathname.startsWith('/maps/');
-  if (host === 'goo.gl') return mapsPath;
   return (
     ['google.com', 'www.google.com', 'google.com.ph', 'www.google.com.ph'].includes(host) &&
     mapsPath
   );
+}
+
+/** Facebook's pages that send the visitor on to another site (security review, 2026-12-08). */
+function isFacebookRedirect(url: URL): boolean {
+  const path = url.pathname.toLowerCase();
+  return path === '/l.php' || path.startsWith('/flx/') || path === '/flx';
 }
 
 // A public website's host: named labels with a letter top-level domain (or an xn-- one), so no IP
@@ -103,13 +114,14 @@ export const organizationProfileFieldsSchema = z
     mapsUrl: optional(httpsLink(isMapsLink, 'Use a Google Maps link.')),
     facebookUrl: optional(
       httpsLink(
-        hostIn([
-          'facebook.com',
-          'www.facebook.com',
-          'm.facebook.com',
-          'web.facebook.com',
-          'fb.com',
-        ]),
+        (url) =>
+          hostIn([
+            'facebook.com',
+            'www.facebook.com',
+            'm.facebook.com',
+            'web.facebook.com',
+            'fb.com',
+          ])(url) && !isFacebookRedirect(url),
         'Use a facebook.com link.',
       ),
     ),
@@ -118,7 +130,7 @@ export const organizationProfileFieldsSchema = z
     ),
     websiteUrl: optional(
       httpsLink(
-        (url) => WEBSITE_HOST.test(url.hostname),
+        (url) => WEBSITE_HOST.test(url.hostname) && !looksLikeAgova(url.hostname),
         'Use a website address, like https://example.com',
       ),
     ),

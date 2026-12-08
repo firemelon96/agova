@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDuration } from '@/lib/services';
+import { BookingPolicies, BusinessContact } from './business-details';
 import { loadCatalog } from './data';
 import { notBookableMessage, PriceList } from './price-list';
 
@@ -14,8 +15,11 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const catalog = await loadCatalog((await params).slug);
+  if (catalog.state !== 'ok') return { title: 'Book online' };
+  const { name, profile } = catalog.organization;
   return {
-    title: catalog.state === 'ok' ? `Book with ${catalog.organization.name}` : 'Book online',
+    title: `Book with ${name}`,
+    ...(profile.slogan ? { description: profile.slogan } : {}),
   };
 }
 
@@ -27,31 +31,39 @@ export default async function PublicCatalogPage({ params }: Props) {
   if (catalog.state !== 'ok') return null;
   const { organization, services } = catalog;
 
-  if (services.length === 0) {
-    return (
-      <p className="text-muted-foreground">
-        {organization.name} has no trips open for online booking yet.
-      </p>
-    );
-  }
   return (
-    <section aria-labelledby="trips-heading" className="grid gap-4">
-      <h2 id="trips-heading" className="text-lg font-semibold">
-        Trips
-      </h2>
-      <ul className="grid gap-4">
-        {services.map((service) => (
-          <li key={service.id}>
-            <ServiceCard
-              slug={slug}
-              service={service}
-              currency={organization.currency}
-              businessName={organization.name}
-            />
-          </li>
-        ))}
-      </ul>
-    </section>
+    <div className="grid gap-8">
+      {organization.profile.description && (
+        <p className="break-words whitespace-pre-line" data-testid="business-description">
+          {organization.profile.description}
+        </p>
+      )}
+      {services.length === 0 ? (
+        <p className="text-muted-foreground">
+          {organization.name} has no trips open for online booking yet.
+        </p>
+      ) : (
+        <section aria-labelledby="trips-heading" className="grid gap-4">
+          <h2 id="trips-heading" className="text-lg font-semibold">
+            Trips
+          </h2>
+          <ul className="grid gap-4">
+            {services.map((service) => (
+              <li key={service.id}>
+                <ServiceCard
+                  slug={slug}
+                  service={service}
+                  currency={organization.currency}
+                  businessName={organization.name}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <BookingPolicies profile={organization.profile} />
+      <BusinessContact businessName={organization.name} profile={organization.profile} />
+    </div>
   );
 }
 

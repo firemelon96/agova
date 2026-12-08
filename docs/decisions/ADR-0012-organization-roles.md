@@ -162,10 +162,19 @@ for admins), staff see it read-only. Links show in their stored form after savin
 headless Chrome as owner (desktop), admin and staff (mobile). Security review: nothing High; its
 look-alike findings (missed disguises, refused names across words) are fixed.
 
-Still to build (part 3): the public pages show the profile, presenting contact details as
-provided by the business, showing each link's site, rendering links with `rel="noopener
-noreferrer nofollow ugc"`; the guest confirmation email gives the contact phone and email, not
-the website link. The contact email is not verified.
+Part 3 (public pages, 2026-12-08): the public page shows the slogan under the name, the
+description, a "Before you go" box (cancellation policy, what to bring; also above the booking
+form and on the guest's booking page) and a contact box (phone and email as `tel:` and
+`mailto:` links, WhatsApp as a wa.me link only for a number with its country code, Viber as
+text, address and Maps link, website, Facebook and Instagram). Each link names its site, opens
+in a new tab with `rel="noopener noreferrer nofollow ugc"`, and only plain https links are ever
+shown as links; the box says the details are provided by the business. The guest confirmation
+email gives the contact phone and email as "the contact details they gave", never links. The
+contact email is not verified. Checked in headless Chrome, mobile and desktop, with the real
+guest email from the outbox. Security review (2026-12-08): nothing High; a website or contact email
+whose host looks like AGOVA is now refused (the name rule applied to them), Facebook redirect
+pages (`/l.php`, `/flx`) and dead goo.gl links are refused, and the page links an email only when
+it is a plain address.
 
 ## Consequences
 
