@@ -178,6 +178,42 @@ describe('which services guests can book online', () => {
     const off = buildTestApp({ db, paymentsConfigured: false });
     expect(await bookable(paid.slug, off.app)).toEqual({ deposit: false, plain: true });
   });
+
+  it('takes deposits on a production server only with a live account (test mode moves no money)', async () => {
+    const live = buildTestApp({ db, liveKeysOnly: true, gateway });
+    const bookOn = (target: typeof app, slug: string, body: object) =>
+      request(target)
+        .post(`/api/v1/public/organizations/${slug}/bookings`)
+        .set('origin', WEB_ORIGIN)
+        .set('x-forwarded-for', nextClientIp())
+        .send(body);
+    const catalog = async (slug: string) =>
+      publicCatalogResponseSchema
+        .parse((await request(live.app).get(`/api/v1/public/organizations/${slug}`)).body)
+        .services.map((s) => s.bookableOnline);
+
+    // `paid` has a test account.
+    const testDep = await departure(paid.id, await service(paid.id));
+    expect(new Set(await catalog(paid.slug)).has(true)).toBe(
+      // Only its services without a deposit stay bookable.
+      (await db.service.count({ where: { organizationId: paid.id, depositPercent: null } })) > 0,
+    );
+    const before = gateway.checkouts.length;
+    const refused = await bookOn(live.app, paid.slug, guestBody(testDep));
+    expect(refused.status).toBe(409);
+    expect(errorOf(refused).message).toBe(DEPOSIT_UNAVAILABLE_MESSAGE);
+    expect(gateway.checkouts.length).toBe(before);
+    expect(await bookingsOn(testDep)).toBe(0);
+
+    const liveOrg = await org('lv');
+    await db.organizationGateway.update({
+      where: { organizationId: liveOrg.id },
+      data: { mode: 'LIVE', publicKey: `pk_live_${short}public` },
+    });
+    const liveDep = await departure(liveOrg.id, await service(liveOrg.id));
+    expect(await catalog(liveOrg.slug)).toEqual([true]);
+    expect((await bookOn(live.app, liveOrg.slug, guestBody(liveDep))).status).toBe(201);
+  });
 });
 
 describe('booking with a deposit', () => {

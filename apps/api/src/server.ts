@@ -38,7 +38,10 @@ const auth = createAuth({
 logger.info({ google: env.google !== undefined }, 'Sign-in providers configured');
 
 logger.info(
-  { onlinePayments: env.PAYMENT_KEYS_SECRET !== undefined },
+  {
+    onlinePayments: env.PAYMENT_KEYS_SECRET !== undefined,
+    liveKeysOnly: env.NODE_ENV === 'production',
+  },
   'Online payments configured',
 );
 
@@ -47,6 +50,8 @@ const payments = {
     env.PAYMONGO_API_URL === undefined ? {} : { baseUrl: env.PAYMONGO_API_URL },
   ),
   keysKey: env.PAYMENT_KEYS_SECRET === undefined ? null : paymentKeysKey(env.PAYMENT_KEYS_SECRET),
+  // Test mode moves no money: a production server takes live keys only (ADR-0005).
+  liveKeysOnly: env.NODE_ENV === 'production',
 };
 const notifier = createBookingNotifier({ db, sender: emailSender, webOrigin: env.BETTER_AUTH_URL });
 

@@ -170,11 +170,22 @@ export interface WebhooksRouterDeps {
   keysKey: Buffer | null;
   /** Asks PayMongo for a checkout when a paid event comes without its payment. */
   client: PaymentGatewayClient;
+  /**
+   * Production: live keys only (ADR-0005). Events of a test account (connected before the rule,
+   * or copied from another server) are answered but never applied: test mode moves no money.
+   */
+  liveKeysOnly: boolean;
   notifier: BookingNotifier;
 }
 
 /** Mounted before express.json(): the signature covers the raw body, byte for byte. */
-export function webhooksRouter({ db, keysKey, client, notifier }: WebhooksRouterDeps): Router {
+export function webhooksRouter({
+  db,
+  keysKey,
+  client,
+  liveKeysOnly,
+  notifier,
+}: WebhooksRouterDeps): Router {
   const router = Router();
 
   router.post(
@@ -248,6 +259,15 @@ export function webhooksRouter({ db, keysKey, client, notifier }: WebhooksRouter
       if (event.livemode !== (gateway.mode === 'LIVE')) {
         // A test event for a live account (or the reverse) never moves real bookings.
         req.log.warn({ ...log, event: 'webhook.mode_mismatch' }, 'Webhook mode does not match');
+        res.status(200).json({ received: true });
+        return;
+      }
+      if (liveKeysOnly && gateway.mode === 'TEST') {
+        // Answered, so PayMongo does not disable the webhook; never applied.
+        req.log.error(
+          { ...log, event: 'webhook.test_account_refused' },
+          'Test-mode event not accepted on this server',
+        );
         res.status(200).json({ received: true });
         return;
       }

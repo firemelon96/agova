@@ -44,7 +44,12 @@ export interface OrganizationsRouterDeps {
    * Online payments (ADR-0005): the provider client, the key from PAYMENT_KEYS_SECRET (null when
    * unset), and the public origin webhooks are registered at.
    */
-  payments: { client: PaymentGatewayClient; keysKey: Buffer | null; webhookBaseUrl: string };
+  payments: {
+    client: PaymentGatewayClient;
+    keysKey: Buffer | null;
+    webhookBaseUrl: string;
+    liveKeysOnly: boolean;
+  };
 }
 
 function actorOf(res: Response): Actor {

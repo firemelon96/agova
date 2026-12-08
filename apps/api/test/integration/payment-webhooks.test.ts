@@ -497,6 +497,21 @@ describe('what is refused or ignored', () => {
     expect((await deliver(orgA.id, huge, sign(orgA.secret, huge))).status).toBe(413);
   });
 
+  it('never applies events of a test account on a live-keys-only server', async () => {
+    // orgA's account is in test mode; a production server takes live keys only (ADR-0005).
+    const live = buildTestApp({ db, liveKeysOnly: true, gateway });
+    const b = await pendingBooking(orgA);
+    const before = await db.webhookEvent.count({ where: { organizationId: orgA.id } });
+    const body = paidEvent(b.checkoutId);
+    const res = await deliver(orgA.id, body, sign(orgA.secret, body), live.app);
+    expect(res.status).toBe(200);
+    expect((await state(b.id)).status).toBe('PENDING');
+    expect(await db.webhookEvent.count({ where: { organizationId: orgA.id } })).toBe(before);
+    expect(live.logs()).toContain('"event":"webhook.test_account_refused"');
+    // A bad signature is still refused first.
+    expect((await deliver(orgA.id, body, sign('wrong', body), live.app)).status).toBe(401);
+  });
+
   it('answers 503 when payments are off on the server', async () => {
     const off = buildTestApp({ db, paymentsConfigured: false, gateway });
     const body = paidEvent('cs_x');

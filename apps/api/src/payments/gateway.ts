@@ -2,6 +2,7 @@ import type { PrismaClient } from '@agova/db';
 import {
   GatewayError,
   openSecret,
+  payMongoKeyMode,
   sealSecret,
   type PaymentGatewayClient,
   type RegisteredWebhook,
@@ -28,6 +29,8 @@ export interface GatewayDeps {
   keysKey: Buffer | null;
   /** Public origin PayMongo sends webhooks to (WEBHOOK_BASE_URL). */
   webhookBaseUrl: string;
+  /** Production: test keys are refused (owner decision, 2026-12-07; ADR-0005). */
+  liveKeysOnly: boolean;
   /**
    * Called when tidying up after a change fails: an old webhook could not be disabled, or a
    * stored secret could not be read. The change itself stands. Never receives a key.
@@ -45,6 +48,8 @@ export const secretKeyContext = (organizationId: string) => `${organizationId}:s
 export const webhookSecretContext = (organizationId: string) => `${organizationId}:webhook-secret`;
 
 const NOT_AVAILABLE = 'Online payments are not set up on this AGOVA server yet.';
+export const LIVE_KEYS_ONLY_MESSAGE =
+  'This AGOVA server takes live PayMongo keys only (pk_live_ and sk_live_). Test keys work on a development server.';
 
 const gatewaySelect = {
   provider: true,
@@ -98,14 +103,18 @@ function refusal(err: unknown, step: 'keys' | 'webhook'): never {
 }
 
 export async function getGateway(
-  { db, keysKey }: Pick<GatewayDeps, 'db' | 'keysKey'>,
+  { db, keysKey, liveKeysOnly }: Pick<GatewayDeps, 'db' | 'keysKey' | 'liveKeysOnly'>,
   organizationId: string,
 ): Promise<GatewayResponse> {
   const row = await db.organizationGateway.findUnique({
     where: { organizationId },
     select: gatewaySelect,
   });
-  return { gateway: row ? toConnectedGateway(row) : null, available: keysKey !== null };
+  return {
+    gateway: row ? toConnectedGateway(row) : null,
+    available: keysKey !== null,
+    testKeysAllowed: !liveKeysOnly,
+  };
 }
 
 /**
@@ -123,7 +132,7 @@ export async function connectGateway(
   input: { publicKey: string; secretKey: string },
   signedInAt: Date,
 ): Promise<{ response: GatewayResponse; webhookId: string; replaced: boolean }> {
-  const { db, client, keysKey, webhookBaseUrl, onCleanupError } = deps;
+  const { db, client, keysKey, webhookBaseUrl, liveKeysOnly, onCleanupError } = deps;
   if (keysKey === null) throw new GatewayServiceError('UNAVAILABLE', NOT_AVAILABLE);
   if (Date.now() - signedInAt.getTime() > RECENT_SIGN_IN_SECONDS * 1000) {
     throw new GatewayServiceError(
@@ -133,7 +142,12 @@ export async function connectGateway(
   }
   const publicKey = input.publicKey.trim();
   const secretKey = input.secretKey.trim();
-  const mode: 'TEST' | 'LIVE' = secretKey.startsWith('sk_live_') ? 'LIVE' : 'TEST';
+  // The adapter's rule, so the two cannot drift apart; anything not plainly live counts as test.
+  const mode: 'TEST' | 'LIVE' = payMongoKeyMode(secretKey) === 'LIVE' ? 'LIVE' : 'TEST';
+  // Before PayMongo is asked: nothing is registered on the account.
+  if (liveKeysOnly && mode === 'TEST') {
+    throw new GatewayServiceError('BAD_REQUEST', LIVE_KEYS_ONLY_MESSAGE);
+  }
 
   try {
     await client.verifyKeys({ publicKey, secretKey });
@@ -210,7 +224,11 @@ export async function connectGateway(
   }
 
   return {
-    response: { gateway: toConnectedGateway(row), available: true },
+    response: {
+      gateway: toConnectedGateway(row),
+      available: true,
+      testKeysAllowed: !liveKeysOnly,
+    },
     webhookId: hook.id,
     replaced: previous !== null,
   };

@@ -47,6 +47,7 @@ const deps: HoldSweepDeps = {
   db,
   client: gateway.client,
   keysKey,
+  liveKeysOnly: false,
   notifier,
   log,
   organizationIds: orgIds,
@@ -237,6 +238,19 @@ describe('an ended hold', () => {
     await sweep();
     expect(await state(b.id)).toEqual(after);
     expect(sentTo(orgA.ownerEmail)).toBe(before + 1);
+  });
+
+  it("on a live-keys-only server, expires a test account's hold even when its checkout was paid", async () => {
+    // orgA's account is in test mode: a test payment moves no money (ADR-0005).
+    const b = await pendingBooking(orgA);
+    gateway.pay(b.checkoutId);
+    await endHold(b);
+    await sweepHolds({ ...deps, liveKeysOnly: true });
+    const after = await state(b.id);
+    expect(after.status).toBe('EXPIRED');
+    expect(after.payments).toEqual([{ status: 'EXPIRED', method: null, checkoutUrl: null }]);
+    expect(await seatsOf(b.departureId)).toBe(0);
+    expect(logs()).toContain('"event":"hold.test_payment_ignored"');
   });
 
   it('is kept while PayMongo cannot be reached, and released once it answers', async () => {
@@ -478,6 +492,17 @@ describe('checkouts of ended attempts', () => {
     expect((await getBooking(db, organization(), b.id)).payment.status).toBe('OVERPAID');
     expect(await seatsOf(b.departureId)).toBe(0);
     expect(logs()).toContain('"outcome":"REFUND_DUE"');
+  });
+
+  it('on a live-keys-only server, records no test payment on an ended attempt, and stops asking', async () => {
+    const b = await pendingBooking(orgA);
+    await cancelBooking(db, organization(), orgA.ownerId, b.id, 'Guest called');
+    gateway.pay(b.checkoutId);
+    await sweepHolds({ ...deps, liveKeysOnly: true });
+    const after = await state(b.id);
+    expect(after.status).toBe('CANCELLED');
+    expect(after.payments).toEqual([{ status: 'CANCELLED', method: null, checkoutUrl: null }]);
+    expect(logs()).toContain('"event":"checkout.test_payment_ignored"');
   });
 
   it('retries a checkout PayMongo could not close', async () => {

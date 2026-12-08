@@ -9,6 +9,7 @@ import { RECENT_SIGN_IN_SECONDS } from '../../src/organizations/ownership';
 import { createOrganization } from '../../src/organizations/service';
 import {
   GATEWAY_CONNECTS_PER_HOUR,
+  LIVE_KEYS_ONLY_MESSAGE,
   secretKeyContext,
   webhookSecretContext,
   webhookUrl,
@@ -163,7 +164,11 @@ describe('connecting', () => {
   it('starts with nothing connected', async () => {
     const res = await get(org.owner, org.id);
     expect(res.status).toBe(200);
-    expect(gatewayResponseSchema.parse(res.body)).toEqual({ gateway: null, available: true });
+    expect(gatewayResponseSchema.parse(res.body)).toEqual({
+      gateway: null,
+      available: true,
+      testKeysAllowed: true,
+    });
   });
 
   it('checks the keys, registers the webhook and stores both secrets encrypted', async () => {
@@ -345,12 +350,31 @@ describe('server settings and limits', () => {
     const off = buildTestApp({ db, paymentsConfigured: false });
     const fresh = await newOrg();
     const res = await get(fresh.owner, fresh.id, off.app);
-    expect(gatewayResponseSchema.parse(res.body)).toEqual({ gateway: null, available: false });
+    expect(gatewayResponseSchema.parse(res.body)).toEqual({
+      gateway: null,
+      available: false,
+      testKeysAllowed: true,
+    });
     const k = keys();
     const refused = await put(fresh.owner, fresh.id, k, off.app);
     expect(refused.status).toBe(503);
     expect(codeOf(refused)).toBe('UNAVAILABLE');
     expect(off.gateway.webhooks).toHaveLength(0);
+  });
+
+  it('takes live keys only in production, refusing test keys before calling PayMongo', async () => {
+    const live = buildTestApp({ db, liveKeysOnly: true });
+    const fresh = await newOrg();
+    const shown = gatewayResponseSchema.parse((await get(fresh.owner, fresh.id, live.app)).body);
+    expect(shown.testKeysAllowed).toBe(false);
+    const refused = await put(fresh.owner, fresh.id, keys('test'), live.app);
+    expect(refused.status).toBe(400);
+    expect(errorResponseSchema.parse(refused.body).error.message).toBe(LIVE_KEYS_ONLY_MESSAGE);
+    expect(live.gateway.webhooks).toHaveLength(0);
+    expect(await db.organizationGateway.count({ where: { organizationId: fresh.id } })).toBe(0);
+    const accepted = await put(fresh.owner, fresh.id, keys('live'), live.app);
+    expect(accepted.status).toBe(200);
+    expect(gatewayResponseSchema.parse(accepted.body).gateway?.mode).toBe('LIVE');
   });
 
   it(`limits connections to ${GATEWAY_CONNECTS_PER_HOUR} per user per hour`, async () => {

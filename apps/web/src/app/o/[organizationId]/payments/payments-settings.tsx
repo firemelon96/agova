@@ -22,6 +22,8 @@ interface PaymentsSettingsProps {
   organizationId: string;
   timezone: string;
   gateway: ConnectedGateway | null;
+  /** False on a production server: live keys only (ADR-0005). */
+  testKeysAllowed: boolean;
 }
 
 type Problem = { kind: 'error' | 'reauth'; message: string };
@@ -48,6 +50,7 @@ export function PaymentsSettings({
   organizationId,
   timezone,
   gateway: loaded,
+  testKeysAllowed,
 }: PaymentsSettingsProps) {
   const router = useRouter();
   // Hidden at once on disconnect, before the refreshed page arrives.
@@ -170,8 +173,9 @@ export function PaymentsSettings({
           </div>
           {gateway.mode === 'TEST' && (
             <p className="text-sm text-warning-text">
-              Test mode: guests can go through checkout, but no real money is taken. Do not share
-              your booking page with real guests until you connect live keys.
+              {testKeysAllowed
+                ? 'Test mode: guests can go through checkout, but no real money is taken. Do not share your booking page with real guests until you connect live keys.'
+                : 'Test mode is not accepted on this server: guests cannot pay deposits online until you replace these with live keys.'}
             </p>
           )}
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
@@ -220,8 +224,10 @@ export function PaymentsSettings({
             </h2>
             <p className="text-sm text-muted-foreground">
               Guests pay deposits into your own PayMongo account. In your PayMongo dashboard, open
-              Developers, then API keys, and copy both keys. Start with test keys (pk_test_ and
-              sk_test_) to try a booking without real money.
+              Developers, then API keys, and copy both keys.{' '}
+              {testKeysAllowed
+                ? 'Start with test keys (pk_test_ and sk_test_) to try a booking without real money.'
+                : 'Use your live keys (pk_live_ and sk_live_): test keys are not accepted here.'}
             </p>
           </div>
           <form

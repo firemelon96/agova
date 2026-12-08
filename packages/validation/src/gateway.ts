@@ -54,5 +54,7 @@ export const gatewayResponseSchema = z.object({
   gateway: connectedGatewaySchema.nullable(),
   /** False when this server has no PAYMENT_KEYS_SECRET: nothing can be connected. */
   available: z.boolean(),
+  /** False on a production server, which takes live keys only (owner decision, ADR-0005). */
+  testKeysAllowed: z.boolean(),
 });
 export type GatewayResponse = z.infer<typeof gatewayResponseSchema>;

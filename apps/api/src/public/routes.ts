@@ -69,7 +69,7 @@ export function publicRouter({
   /** The web app's origin, for links in those emails and back from checkout. */
   webOrigin: string;
   /** Online deposits (ADR-0005): the gateway client and the key from PAYMENT_KEYS_SECRET. */
-  payments: { client: PaymentGatewayClient; keysKey: Buffer | null };
+  payments: { client: PaymentGatewayClient; keysKey: Buffer | null; liveKeysOnly: boolean };
 }): Router {
   const router = Router();
   const linkKey = bookingLinkKey(authSecret);
@@ -111,7 +111,7 @@ export function publicRouter({
       const body: PublicCatalogResponse = await getPublicCatalog(
         db,
         organization,
-        await onlinePaymentsOpen({ db, keysKey: payments.keysKey }, organization),
+        await onlinePaymentsOpen({ db, ...payments }, organization),
       );
       res.json(body);
     }),

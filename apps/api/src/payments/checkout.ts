@@ -19,7 +19,19 @@ export interface OnlinePaymentDeps {
   client: PaymentGatewayClient;
   /** From PAYMENT_KEYS_SECRET; null: online payments are off on this server. */
   keysKey: Buffer | null;
+  /**
+   * Production: live PayMongo keys only (owner decision, 2026-12-07). A test account (connected
+   * before, or copied from another server) then takes no deposits: test mode moves no money, so
+   * its bookings would be confirmed unpaid.
+   */
+  liveKeysOnly: boolean;
 }
+
+/** The connected accounts that may take guest deposits on this server. */
+const usableGateway = (organizationId: string, liveKeysOnly: boolean) => ({
+  organizationId,
+  ...(liveKeysOnly ? { mode: 'LIVE' as const } : {}),
+});
 
 /** PayMongo takes pesos only. */
 const GATEWAY_CURRENCY = 'PHP';
@@ -34,11 +46,15 @@ export const CHECKOUT_REFUSED_MESSAGE =
  * connected PayMongo account, and it charges in pesos (ADR-0005 rule 9).
  */
 export async function onlinePaymentsOpen(
-  { db, keysKey }: Pick<OnlinePaymentDeps, 'db' | 'keysKey'>,
+  { db, keysKey, liveKeysOnly }: Pick<OnlinePaymentDeps, 'db' | 'keysKey' | 'liveKeysOnly'>,
   organization: Pick<PublicOrganizationContext, 'id' | 'currency'>,
 ): Promise<boolean> {
   if (keysKey === null || organization.currency !== GATEWAY_CURRENCY) return false;
-  return (await db.organizationGateway.count({ where: { organizationId: organization.id } })) > 0;
+  return (
+    (await db.organizationGateway.count({
+      where: usableGateway(organization.id, liveKeysOnly),
+    })) > 0
+  );
 }
 
 /** What may be logged about a failure: never a message, which could quote a key. */
@@ -59,10 +75,10 @@ export async function guestCheckout(
   links: { webOrigin: string; linkKey: Buffer },
   log: Logger,
 ): Promise<GuestCheckout | undefined> {
-  const { db, client, keysKey } = deps;
+  const { db, client, keysKey, liveKeysOnly } = deps;
   if (keysKey === null || organization.currency !== GATEWAY_CURRENCY) return undefined;
-  const gateway = await db.organizationGateway.findUnique({
-    where: { organizationId: organization.id },
+  const gateway = await db.organizationGateway.findFirst({
+    where: usableGateway(organization.id, liveKeysOnly),
     select: { secretKeyCiphertext: true },
   });
   if (!gateway) return undefined;

@@ -41,6 +41,8 @@ export interface AppDependencies {
     client: PaymentGatewayClient;
     /** paymentKeysKey(PAYMENT_KEYS_SECRET), or null when it is not set. */
     keysKey: Buffer | null;
+    /** True in production: live PayMongo keys only (ADR-0005). */
+    liveKeysOnly: boolean;
   };
   /**
    * New online booking emails, limited per organization. Passed in when something outside the
@@ -107,7 +109,13 @@ export function createApp({
   // before express.json(). PayMongo sends no Origin and no cookie, which the check above allows.
   app.use(
     '/api/v1/webhooks',
-    webhooksRouter({ db, keysKey: payments.keysKey, client: payments.client, notifier }),
+    webhooksRouter({
+      db,
+      keysKey: payments.keysKey,
+      client: payments.client,
+      liveKeysOnly: payments.liveKeysOnly,
+      notifier,
+    }),
   );
 
   app.use(express.json({ limit: '100kb' }));

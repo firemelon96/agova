@@ -45,6 +45,11 @@ export interface HoldSweepDeps {
   client: PaymentGatewayClient;
   /** From PAYMENT_KEYS_SECRET; null: PayMongo cannot be asked, holds are released unasked. */
   keysKey: Buffer | null;
+  /**
+   * Production: live keys only (ADR-0005). A test account's checkouts are still closed, but one
+   * found paid is not settled: test mode moves no money. The booking expires as unpaid.
+   */
+  liveKeysOnly: boolean;
   notifier: BookingNotifier;
   log: Logger;
   /** Only these organizations; the server sweeps all. Tests keep to their own data. */
@@ -124,7 +129,8 @@ export async function sweepHolds(deps: HoldSweepDeps): Promise<HoldSweepReport> 
   for (const booking of due) {
     if (enough()) return report;
     try {
-      const outcome = await releaseHold(deps, await keys(booking.organizationId), booking);
+      const account = await keys(booking.organizationId);
+      const outcome = await releaseHold(deps, account, booking);
       if (outcome !== 'SKIPPED') report[outcome] += 1;
     } catch (err) {
       deps.log.error(
@@ -166,17 +172,29 @@ export async function sweepHolds(deps: HoldSweepDeps): Promise<HoldSweepReport> 
 }
 
 /** The organization's PayMongo secret key, opened once per run; null when there is none. */
-function secretKeys({ db, keysKey, log }: HoldSweepDeps) {
-  const cache = new Map<string, string | null>();
-  return async (organizationId: string): Promise<string | null> => {
+/**
+ * The organization's account for one run: its secret key (null when there is none or it cannot
+ * be opened), and whether a checkout found paid may be settled (false for a test account on a
+ * live-keys-only server).
+ */
+interface SweepAccount {
+  secretKey: string | null;
+  settles: boolean;
+}
+
+function secretKeys({ db, keysKey, liveKeysOnly, log }: HoldSweepDeps) {
+  const cache = new Map<string, SweepAccount>();
+  return async (organizationId: string): Promise<SweepAccount> => {
     if (cache.has(organizationId)) return cache.get(organizationId)!;
     let key: string | null = null;
+    let settles = true;
     if (keysKey !== null) {
       const row = await db.organizationGateway.findUnique({
         where: { organizationId },
-        select: { secretKeyCiphertext: true },
+        select: { secretKeyCiphertext: true, mode: true },
       });
       if (row) {
+        settles = !(liveKeysOnly && row.mode === 'TEST');
         try {
           key = openSecret(keysKey, row.secretKeyCiphertext, secretKeyContext(organizationId));
         } catch (err) {
@@ -187,8 +205,9 @@ function secretKeys({ db, keysKey, log }: HoldSweepDeps) {
         }
       }
     }
-    cache.set(organizationId, key);
-    return key;
+    const account = { secretKey: key, settles };
+    cache.set(organizationId, account);
+    return account;
   };
 }
 
@@ -200,7 +219,7 @@ interface LockedHold {
 
 async function releaseHold(
   deps: HoldSweepDeps,
-  secretKey: string | null,
+  { secretKey, settles }: SweepAccount,
   booking: { id: string; organizationId: string },
 ): Promise<'SKIPPED' | 'expired' | 'settled' | 'kept'> {
   const { db, client, log } = deps;
@@ -214,7 +233,7 @@ async function releaseHold(
       | { kind: 'SKIPPED' }
       | { kind: 'KEPT'; error: unknown }
       | { kind: 'SETTLED'; settled: SettleResult }
-      | { kind: 'EXPIRED'; unclosed: number }
+      | { kind: 'EXPIRED'; unclosed: number; testPaid: number }
     > => {
       // Skipped when a webhook or another sweep holds it, or it changed since it was listed.
       const [hold] = await tx.$queryRaw<LockedHold[]>`
@@ -231,6 +250,7 @@ async function releaseHold(
       });
       const closed: string[] = [];
       let unclosed = 0;
+      let testPaid = 0;
       for (const attempt of attempts) {
         if (!attempt.providerReference || secretKey === null) {
           unclosed += 1;
@@ -254,12 +274,14 @@ async function releaseHold(
         if (state.kind === 'OPEN') {
           return { kind: 'KEPT', error: new Error('Checkout still active at PayMongo') };
         }
-        if (state.kind === 'PAID') {
+        if (state.kind === 'PAID' && settles) {
           return {
             kind: 'SETTLED',
             settled: await applyPaidCheckout(tx, organizationId, state.checkout),
           };
         }
+        // A test payment on a live-keys-only server: no money moved, so the hold ends unpaid.
+        if (state.kind === 'PAID') testPaid += 1;
         closed.push(attempt.id);
       }
 
@@ -295,7 +317,7 @@ async function releaseHold(
         where: { organizationId, bookingId: booking.id, provider: 'PAYMONGO', status: 'PENDING' },
         data: { status: 'EXPIRED' },
       });
-      return { kind: 'EXPIRED', unclosed };
+      return { kind: 'EXPIRED', unclosed, testPaid };
     },
     { timeout: SWEEP_TRANSACTION_MS },
   );
@@ -311,6 +333,12 @@ async function releaseHold(
       );
       return 'kept';
     case 'EXPIRED':
+      if (result.testPaid > 0) {
+        log.error(
+          { event: 'hold.test_payment_ignored', ...logged, testPaid: result.testPaid },
+          'Test-mode payment not accepted on this server; hold released',
+        );
+      }
       if (result.unclosed > 0) {
         log.error(
           { event: 'hold.expired_unasked', ...logged, unclosed: result.unclosed },
@@ -338,7 +366,7 @@ async function releaseHold(
 /** Returns whether the checkout is now known to be closed (or was found paid). */
 async function closeEndedCheckout(
   deps: HoldSweepDeps,
-  secretKey: string | null,
+  { secretKey, settles }: SweepAccount,
   attempt: { id: string; organizationId: string; providerReference: string | null },
 ): Promise<boolean> {
   const { db, client, log } = deps;
@@ -369,6 +397,15 @@ async function closeEndedCheckout(
   if (state.kind === 'CLOSED') {
     await db.payment.update({ where: { id: attempt.id }, data: { checkoutUrl: null } });
     log.info({ event: 'checkout.closed', ...logged }, 'Checkout closed');
+    return true;
+  }
+  if (!settles) {
+    // A test payment on a live-keys-only server: nothing moved, nothing to record.
+    await db.payment.update({ where: { id: attempt.id }, data: { checkoutUrl: null } });
+    log.error(
+      { event: 'checkout.test_payment_ignored', ...logged },
+      'Test-mode payment not accepted on this server',
+    );
     return true;
   }
   const checkout = state.checkout;

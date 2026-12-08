@@ -181,6 +181,8 @@ interface BuildAppOptions {
   gateway?: ReturnType<typeof fakeGatewayClient>;
   /** False runs without PAYMENT_KEYS_SECRET. */
   paymentsConfigured?: boolean;
+  /** True: as in production, live PayMongo keys only. */
+  liveKeysOnly?: boolean;
 }
 
 /** Builds the app with captured log output, mirroring server.ts wiring. */
@@ -191,6 +193,7 @@ export function buildTestApp({
   google,
   gateway = fakeGatewayClient(),
   paymentsConfigured = true,
+  liveKeysOnly = false,
 }: BuildAppOptions = {}) {
   const lines: string[] = [];
   const destination = new Writable({
@@ -226,6 +229,7 @@ export function buildTestApp({
     payments: {
       client: gateway.client,
       keysKey: paymentsConfigured ? paymentKeysKey(TEST_PAYMENT_KEYS_SECRET) : null,
+      liveKeysOnly,
     },
   });
   return { app, auth, emails, emailErrors, gateway, logs: () => lines.join('') };

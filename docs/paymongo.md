@@ -57,4 +57,4 @@ Before a business connects live keys (`pk_live_…`, `sk_live_…`):
 - Go through the payments item in the ADR-0009 production checklist.
 - The business must have finished PayMongo's own activation for live payments.
 
-Test keys still work in production, and the Payments page marks them as test mode. Do not share a booking page with real guests while it is in test mode.
+A production server (`NODE_ENV=production`, as in the Docker images) takes live keys only: test keys are refused when connecting, and a test account already stored there takes no deposits. Use test keys on a development server (`pnpm dev`). Note that the local Docker stack runs in production mode, so connecting test keys there is refused; an account connected before this rule keeps its test mode but stops taking deposits until live keys are connected.

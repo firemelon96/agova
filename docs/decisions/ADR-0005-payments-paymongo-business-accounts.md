@@ -170,7 +170,19 @@ Data (migration `20261207150000_paymongo_gateway`):
         book; a hold kept past its end (PayMongo unreachable, an amount mismatch) still counts.
         Accepted: the refusal says how many seats are left for holds, so the total held can be
         inferred, never who holds them.
-      - **Test keys in production:** refused; production accepts live keys only.
+      - **Test keys in production:** refused; production accepts live keys only. **Done
+        (2026-12-08):** `liveKeysOnly` is on when `NODE_ENV=production`. Connecting test keys is
+        refused (400) before PayMongo is called, so nothing is registered on the account; a test
+        account already stored on such a server (copied from another one) takes no deposits:
+        its deposit services are not bookable online. The Payments page asks for live keys
+        there (`testKeysAllowed` in the gateway answer). Development and tests keep test keys.
+        Security review (2026-12-08), fixed: a stored test account's webhook events are answered
+        but never applied (`webhook.test_account_refused`), and the hold sweep still closes its
+        checkouts but does not settle one found paid: the hold ends unpaid
+        (`hold.test_payment_ignored`, `checkout.test_payment_ignored`). The mode now comes from
+        the adapter's own key rule, and the startup log says whether the rule is on. Open: the
+        rule depends on `NODE_ENV=production`, which defaults to development when unset (the
+        Docker images set it; a deployment without them must too, ADR-0009 checklist). No opt-out (owner decision, 2026-12-08): a production server always takes live keys only; test payments are tried with `pnpm dev`.
       - **Gateway changes:** connecting, replacing or disconnecting PayMongo emails the owner and
         admins (verified addresses) with what changed, when, by whom and the key's last 4
         characters, and is kept as a durable record.
@@ -183,8 +195,8 @@ Data (migration `20261207150000_paymongo_gateway`):
         and keep a durable record of the change.
       - After an ownership transfer, the account stays the previous owner's: prompt the new owner,
         or disconnect on transfer.
-      - TEST keys are accepted in production: block them there, or label test mode on public
-        pages. Part 5 rejects events whose `livemode` does not match the stored mode either way.
+      - TEST keys are accepted in production: decided above (refused; done 2026-12-08). Part 5
+        rejects events whose `livemode` does not match the stored mode either way.
       - Known and accepted: the connect limit is in memory (single instance); an interrupted
         connect can leave an unused webhook on the PayMongo account (its events fail
         verification); changing `PAYMENT_KEYS_SECRET` disconnects everyone (no key rotation yet).

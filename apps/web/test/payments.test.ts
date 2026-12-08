@@ -26,8 +26,13 @@ describe('getGateway', () => {
 
   it('reads the connected account', async () => {
     expect(
-      await getGateway(BASE, COOKIE, ORG_ID, respondWith(200, { gateway, available: true })),
-    ).toEqual({ state: 'ok', gateway, available: true });
+      await getGateway(
+        BASE,
+        COOKIE,
+        ORG_ID,
+        respondWith(200, { gateway, available: true, testKeysAllowed: false }),
+      ),
+    ).toEqual({ state: 'ok', gateway, available: true, testKeysAllowed: false });
   });
 
   it('maps refusals and failures', async () => {

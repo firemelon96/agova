@@ -64,6 +64,7 @@ export default async function PaymentsPage({ params }: PaymentsPageProps) {
               organizationId={current.organization.id}
               timezone={current.organization.timezone}
               gateway={gateway.gateway}
+              testKeysAllowed={gateway.testKeysAllowed}
             />
           )}
         </>
