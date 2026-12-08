@@ -34,6 +34,8 @@ PayMongo cannot deliver webhooks to `localhost`. You need a tunnel that gives th
 
 The tunnel address changes each time a quick tunnel restarts. When it does, update `WEBHOOK_BASE_URL`, restart the API and connect the keys again ("Replace keys"), so that PayMongo gets the new webhook address.
 
+To pay on a phone, the guest must come back to the tunnel, not `localhost`. Set `BETTER_AUTH_URL` and `CORS_ALLOWED_ORIGINS` to the tunnel's https origin too, restart `pnpm dev`, and use the tunnel address on the laptop as well (Google sign-in does not work there; email sign-in does). `next dev` then also allows that host for its hot-reload connection, without which pages never start. Put both settings back to `http://localhost:3000` afterwards.
+
 Without a tunnel, a paid deposit is still confirmed when its hold ends: the sweep asks PayMongo about the checkout. It just takes up to 15 minutes.
 
 Tests and browser checks use a PayMongo stand-in through `PAYMONGO_API_URL`. This variable is for development only and is refused in production.
@@ -46,7 +48,7 @@ The code follows PayMongo's documentation. These points were checked only agains
 - **Event ids:** if the same event id arrives on two businesses' webhooks, each one is processed once.
 - **Expiry:** leave a test checkout unpaid for 15 minutes. The booking becomes `EXPIRED`, its seats come back, and the checkout page no longer accepts payment.
 - **Late webhook:** pay, then stop the tunnel before the webhook arrives. When the hold ends, the sweep should confirm the booking.
-- **Hosted flow:** pay on a phone and come back to the booking link. Also try "back" from PayMongo's page and a cancelled payment.
+- **Hosted flow** (checked 2026-12-08 on a phone and a laptop through ngrok): pay and come back to the booking link. Also try "back" from PayMongo's page and a cancelled payment.
 
 ## 4. Going live
 

@@ -10,9 +10,16 @@ if (existsSync(rootEnv)) {
   process.loadEnvFile(rootEnv);
 }
 
+// `next dev` refuses its dev resources (the hot-reload socket, without which pages never start)
+// to hosts other than localhost. When BETTER_AUTH_URL points at a tunnel, for testing on a phone
+// (docs/paymongo.md), allow that host. Only `next dev` reads this; builds ignore it.
+const appHost = URL.parse(process.env['BETTER_AUTH_URL'] ?? '')?.hostname;
+const allowedDevOrigins = appHost && appHost !== 'localhost' ? [appHost] : [];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  allowedDevOrigins,
   // The Docker image sets NEXT_STANDALONE=true; local `next start` keeps the default output.
   ...(process.env['NEXT_STANDALONE'] === 'true'
     ? { output: 'standalone' as const, outputFileTracingRoot: resolve(process.cwd(), '../..') }
