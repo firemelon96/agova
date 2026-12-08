@@ -88,7 +88,7 @@ export function organizationsRouter({
   router.use(
     '/:organizationId/payment-gateway',
     requirePermission('gateway:manage'),
-    gatewayRouter({ db, ...payments }),
+    gatewayRouter({ db, ...payments, sender: emailSender, webOrigin }),
   );
 
   router.get('/:organizationId', requirePermission('organization:view'), (_req, res) => {

@@ -37,6 +37,7 @@ model User {
   paymentsRecorded  Payment[]             @relation("PaymentRecordedBy")
   paymentsVoided    Payment[]             @relation("PaymentVoidedBy")
   gatewaysConnected OrganizationGateway[]
+  gatewayChanges    GatewayChange[]
 
   @@unique([email])
   @@map("user")
@@ -103,25 +104,26 @@ enum OrganizationRole {
 }
 
 model Organization {
-  id            String               @id @default(uuid(7)) @db.Uuid
-  name          String
+  id             String               @id @default(uuid(7)) @db.Uuid
+  name           String
   /// IANA timezone for local scheduling and display (CLAUDE.md rule 9).
-  timezone      String
+  timezone       String
   /// ISO 4217 code, two decimals, for every amount in this organization (ADR-0004: one currency
   /// each). Must not change once services or bookings exist: their amounts would silently mean
   /// another currency. No endpoint changes it yet; a future settings endpoint must refuse that.
-  currency      String               @default("PHP")
+  currency       String               @default("PHP")
   /// The public booking page's address, /b/<slug> (ADR-0004 slice 2). Null: no public page. Made
   /// from the name by org:create unless --slug gives one; only the operator changes it
   /// (org:set-slug). Lowercase letters, digits and single hyphens, 3-40 characters (database
   /// check); reserved words are refused by the shared schema.
-  slug          String?              @unique
-  createdAt     DateTime             @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime             @updatedAt @db.Timestamptz(3)
-  memberships   Membership[]
-  services      Service[]
-  gateway       OrganizationGateway?
-  webhookEvents WebhookEvent[]
+  slug           String?              @unique
+  createdAt      DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
+  memberships    Membership[]
+  services       Service[]
+  gateway        OrganizationGateway?
+  gatewayChanges GatewayChange[]
+  webhookEvents  WebhookEvent[]
 
   @@map("organization")
 }
@@ -501,6 +503,38 @@ model OrganizationGateway {
   updatedAt               DateTime        @updatedAt @db.Timestamptz(3)
 
   @@map("organization_gateway")
+}
+
+enum GatewayChangeAction {
+  CONNECTED
+  REPLACED
+  DISCONNECTED
+
+  @@map("gateway_change_action")
+}
+
+/// Every change of an organization's payment account, kept after the account is replaced or
+/// disconnected (owner decision, 2026-12-07; ADR-0005). Never holds a key: its last 4 characters.
+model GatewayChange {
+  id                     String              @id @default(uuid(7)) @db.Uuid
+  organizationId         String              @db.Uuid
+  organization           Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  action                 GatewayChangeAction
+  provider               PaymentProvider
+  /// The account's mode after the change; for a disconnect, the removed account's.
+  mode                   GatewayMode
+  /// The secret key after the change; for a disconnect, the removed one.
+  secretKeyLast4         String
+  /// The key it replaced (REPLACED only).
+  previousSecretKeyLast4 String?
+  changedById            String?
+  changedBy              User?               @relation(fields: [changedById], references: [id], onDelete: SetNull)
+  /// The person's name then, so the record still says who after the account is gone.
+  changedByName          String
+  createdAt              DateTime            @default(now()) @db.Timestamptz(3)
+
+  @@index([organizationId, createdAt])
+  @@map("gateway_change")
 }
 
 /// Each gateway notification processed once (SAD §12.3): a repeated or replayed event finds its

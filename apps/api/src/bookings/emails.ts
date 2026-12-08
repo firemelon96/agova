@@ -32,7 +32,7 @@ export function emailMoney(minor: number, currency: string): string {
 }
 
 /** "8 Dec 2026, 08:00" from a local date and time; already in the organization's timezone. */
-function localWhen(localDate: string, localTime: string): string {
+export function localWhen(localDate: string, localTime: string): string {
   const [year, month, day] = localDate.split('-').map(Number);
   const monthName = new Date(Date.UTC(year!, month! - 1, day)).toLocaleString('en-US', {
     month: 'short',

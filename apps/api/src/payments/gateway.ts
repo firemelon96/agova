@@ -8,6 +8,7 @@ import {
   type RegisteredWebhook,
 } from '@agova/payments';
 import type { ConnectedGateway, GatewayResponse } from '@agova/validation';
+import type { Tx } from '../bookings/bookings';
 import { DomainError } from '../http';
 import { RECENT_SIGN_IN_SECONDS } from '../organizations/ownership';
 
@@ -39,6 +40,34 @@ export interface GatewayDeps {
 }
 
 export class GatewayServiceError extends DomainError {}
+
+/** Who changes the account: the owner, as their session shows them. */
+export interface GatewayActor {
+  id: string;
+  name: string;
+}
+
+/** A change of the account, as recorded in `gateway_change` (ADR-0005) and emailed. */
+export interface GatewayChangeRecord {
+  action: 'CONNECTED' | 'REPLACED' | 'DISCONNECTED';
+  mode: 'TEST' | 'LIVE';
+  secretKeyLast4: string;
+  previousSecretKeyLast4: string | null;
+  changedByName: string;
+  createdAt: Date;
+}
+
+const changeSelect = {
+  action: true,
+  mode: true,
+  secretKeyLast4: true,
+  previousSecretKeyLast4: true,
+  changedByName: true,
+  createdAt: true,
+} as const;
+
+/** The name as recorded: on one line, within the database's limit. */
+const recordedName = (name: string) => name.replace(/\s+/g, ' ').trim().slice(0, 100) || 'Unknown';
 
 export const webhookUrl = (base: string, organizationId: string): string =>
   `${base}/api/v1/webhooks/paymongo/${organizationId}`;
@@ -128,10 +157,10 @@ export async function getGateway(
 export async function connectGateway(
   deps: GatewayDeps,
   organizationId: string,
-  userId: string,
+  actor: GatewayActor,
   input: { publicKey: string; secretKey: string },
   signedInAt: Date,
-): Promise<{ response: GatewayResponse; webhookId: string; replaced: boolean }> {
+): Promise<{ response: GatewayResponse; webhookId: string; change: GatewayChangeRecord }> {
   const { db, client, keysKey, webhookBaseUrl, liveKeysOnly, onCleanupError } = deps;
   if (keysKey === null) throw new GatewayServiceError('UNAVAILABLE', NOT_AVAILABLE);
   if (Date.now() - signedInAt.getTime() > RECENT_SIGN_IN_SECONDS * 1000) {
@@ -163,11 +192,6 @@ export async function connectGateway(
     refusal(err, 'webhook');
   }
 
-  const previous = await db.organizationGateway.findUnique({
-    where: { organizationId },
-    select: { webhookId: true, secretKeyCiphertext: true },
-  });
-
   const data = {
     provider: 'PAYMONGO' as const,
     mode,
@@ -176,16 +200,42 @@ export async function connectGateway(
     secretKeyLast4: secretKey.slice(-4),
     webhookId: hook.id,
     webhookSecretCiphertext: sealSecret(keysKey, hook.secret, webhookSecretContext(organizationId)),
-    connectedById: userId,
+    connectedById: actor.id,
   };
   let row: GatewayRow;
+  let previous: { webhookId: string; secretKeyCiphertext: string } | null;
+  let change: GatewayChangeRecord;
   try {
-    row = await db.organizationGateway.upsert({
-      where: { organizationId },
-      create: { organizationId, ...data },
-      update: data,
-      select: gatewaySelect,
-    });
+    // The account and its record together: a change is never saved without its record.
+    ({ row, previous, change } = await db.$transaction(async (tx) => {
+      // One change of the account at a time per organization: the record then always names the
+      // account each change replaced (security review, 2026-12-08).
+      await lockOrganization(tx, organizationId);
+      const before = await tx.organizationGateway.findUnique({
+        where: { organizationId },
+        select: { webhookId: true, secretKeyCiphertext: true, secretKeyLast4: true },
+      });
+      const saved = await tx.organizationGateway.upsert({
+        where: { organizationId },
+        create: { organizationId, ...data },
+        update: data,
+        select: gatewaySelect,
+      });
+      const recorded = await tx.gatewayChange.create({
+        data: {
+          organizationId,
+          action: before ? 'REPLACED' : 'CONNECTED',
+          provider: 'PAYMONGO',
+          mode,
+          secretKeyLast4: data.secretKeyLast4,
+          previousSecretKeyLast4: before ? before.secretKeyLast4 : null,
+          changedById: actor.id,
+          changedByName: recordedName(actor.name),
+        },
+        select: changeSelect,
+      });
+      return { row: saved, previous: before, change: recorded };
+    }));
   } catch (err) {
     try {
       await client.disableWebhook(secretKey, hook.id);
@@ -230,7 +280,7 @@ export async function connectGateway(
       testKeysAllowed: !liveKeysOnly,
     },
     webhookId: hook.id,
-    replaced: previous !== null,
+    change,
   };
 }
 
@@ -241,20 +291,40 @@ export async function connectGateway(
 export async function disconnectGateway(
   { db, client, keysKey, onCleanupError }: GatewayDeps,
   organizationId: string,
-): Promise<{ disconnected: boolean }> {
-  const deleted = await db.organizationGateway
-    .delete({
-      where: { organizationId },
-      select: { webhookId: true, secretKeyCiphertext: true },
-    })
-    .catch((err: unknown) => {
-      if (isNotFound(err)) return null;
-      throw err;
+  actor: GatewayActor,
+): Promise<{ disconnected: false } | { disconnected: true; change: GatewayChangeRecord }> {
+  // The deletion and its record together.
+  const result = await db.$transaction(async (tx) => {
+    await lockOrganization(tx, organizationId);
+    const removed = await tx.organizationGateway
+      .delete({
+        where: { organizationId },
+        select: { webhookId: true, secretKeyCiphertext: true, secretKeyLast4: true, mode: true },
+      })
+      .catch((err: unknown) => {
+        if (isNotFound(err)) return null;
+        throw err;
+      });
+    if (!removed) return null;
+    const recorded = await tx.gatewayChange.create({
+      data: {
+        organizationId,
+        action: 'DISCONNECTED',
+        provider: 'PAYMONGO',
+        mode: removed.mode,
+        secretKeyLast4: removed.secretKeyLast4,
+        changedById: actor.id,
+        changedByName: recordedName(actor.name),
+      },
+      select: changeSelect,
     });
-  if (!deleted) return { disconnected: false };
+    return { removed, change: recorded };
+  });
+  if (!result) return { disconnected: false };
+  const { removed: deleted, change } = result;
   if (keysKey === null) {
     onCleanupError?.('disable_webhook', new Error('PAYMENT_KEYS_SECRET is not set'));
-    return { disconnected: true };
+    return { disconnected: true, change };
   }
   try {
     const secretKey = openSecret(
@@ -266,7 +336,12 @@ export async function disconnectGateway(
   } catch (err) {
     onCleanupError?.('disable_webhook', err);
   }
-  return { disconnected: true };
+  return { disconnected: true, change };
+}
+
+/** Serializes changes of one organization's account (row lock until the transaction ends). */
+async function lockOrganization(tx: Tx, organizationId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM organization WHERE id = ${organizationId}::uuid FOR UPDATE`;
 }
 
 function isNotFound(err: unknown): boolean {

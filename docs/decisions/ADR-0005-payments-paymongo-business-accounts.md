@@ -185,7 +185,24 @@ Data (migration `20261207150000_paymongo_gateway`):
         Docker images set it; a deployment without them must too, ADR-0009 checklist). No opt-out (owner decision, 2026-12-08): a production server always takes live keys only; test payments are tried with `pnpm dev`.
       - **Gateway changes:** connecting, replacing or disconnecting PayMongo emails the owner and
         admins (verified addresses) with what changed, when, by whom and the key's last 4
-        characters, and is kept as a durable record.
+        characters, and is kept as a durable record. **Done (2026-12-08):** `gateway_change`
+        (migration `20261208100000_gateway_change`) keeps each change: connected, replaced or
+        disconnected, the mode, the secret key's last 4 characters (and the replaced key's),
+        who and their name then, and when; database checks allow only last-4 values and a
+        previous key only on a replacement. It is written in the same transaction as the
+        change, so neither is saved without the other. After the answer, a plain-text email goes
+        to the owner and admins with a verified address: who changed what and when (in the
+        organization's timezone), the last 4 characters only, and what to do if unexpected
+        (contact the owner; the owner resets their password, which signs out every session).
+        Best effort: a failed email is logged and never undoes the change. No page shows the
+        record yet. Security review (2026-12-08), fixed: changes of one organization's account are
+        serialized (the organization row is locked), so each record names the account it
+        replaced; no recipient (no verified owner or admin) is logged as an error; the email
+        tells the owner to connect their own keys again or disconnect. Open, for owner
+        decisions: the owner can remove or demote admins silently and without a recent sign-in,
+        so a stolen password can make the owner the only one warned; the email is sent once,
+        from memory (lost on a crash or provider outage; a durable outbox would retry it);
+        disconnecting needs no recent sign-in; there is no AGOVA support contact to name yet.
       - **After an ownership transfer:** payments keep working; the new owner is told on the
         overview and Payments page that the account was connected by someone else, with Replace
         keys, and the transfer dialog warns about it.

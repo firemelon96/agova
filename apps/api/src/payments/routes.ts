@@ -12,6 +12,7 @@ import {
   getGateway,
   type GatewayDeps,
 } from './gateway';
+import { notifyGatewayChange, type GatewayNotifierDeps } from './notify';
 
 /** What may be logged about a failure: never a message, which could quote a key. */
 function errorFields(err: unknown) {
@@ -30,7 +31,9 @@ function errorFields(err: unknown) {
  * /api/v1/organizations/:organizationId/payment-gateway (ADR-0005 part 2). Mounted after the
  * membership check and `gateway:manage`, so only the organization's owner reaches it.
  */
-export function gatewayRouter(deps: Omit<GatewayDeps, 'onCleanupError'>): Router {
+export function gatewayRouter(
+  deps: Omit<GatewayDeps, 'onCleanupError'> & Omit<GatewayNotifierDeps, 'db'>,
+): Router {
   const router = Router();
   const connects = new FixedWindowLimiter({
     max: GATEWAY_CONNECTS_PER_HOUR,
@@ -63,18 +66,19 @@ export function gatewayRouter(deps: Omit<GatewayDeps, 'onCleanupError'>): Router
       }
       const input = parseBody(connectGatewayRequestSchema, req, res);
       if (!input) return;
-      const organizationId = getMembership(res).organization.id;
+      const organization = getMembership(res).organization;
+      const organizationId = organization.id;
       try {
-        const { response, webhookId, replaced } = await connectGateway(
+        const { response, webhookId, change } = await connectGateway(
           withLog(req),
           organizationId,
-          user.id,
+          { id: user.id, name: user.name },
           input,
           session.createdAt,
         );
         req.log.info(
           {
-            event: replaced ? 'gateway.replaced' : 'gateway.connected',
+            event: change.action === 'REPLACED' ? 'gateway.replaced' : 'gateway.connected',
             organizationId,
             provider: 'PAYMONGO',
             mode: response.gateway?.mode,
@@ -83,6 +87,8 @@ export function gatewayRouter(deps: Omit<GatewayDeps, 'onCleanupError'>): Router
           'Payment gateway connected',
         );
         res.json(response);
+        // After the answer; never undoes the change (it never throws).
+        void notifyGatewayChange(deps, organization, change, req.log);
       } catch (err) {
         req.log.warn(
           { event: 'gateway.connect_failed', organizationId, ...errorFields(err) },
@@ -96,15 +102,20 @@ export function gatewayRouter(deps: Omit<GatewayDeps, 'onCleanupError'>): Router
   router.delete(
     '/',
     handle(async (req, res) => {
-      const organizationId = getMembership(res).organization.id;
-      const { disconnected } = await disconnectGateway(withLog(req), organizationId);
-      if (disconnected) {
+      const organization = getMembership(res).organization;
+      const { user } = getSession(res);
+      const result = await disconnectGateway(withLog(req), organization.id, {
+        id: user.id,
+        name: user.name,
+      });
+      if (result.disconnected) {
         req.log.info(
-          { event: 'gateway.disconnected', organizationId },
+          { event: 'gateway.disconnected', organizationId: organization.id },
           'Payment gateway disconnected',
         );
       }
       res.status(204).end();
+      if (result.disconnected) void notifyGatewayChange(deps, organization, result.change, req.log);
     }),
   );
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createCredentialUser } from '@agova/auth';
 import { openSecret, paymentKeysKey } from '@agova/payments';
+import { EmailSendError } from '@agova/notifications';
 import { errorResponseSchema, gatewayResponseSchema } from '@agova/validation';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -28,7 +29,7 @@ import { integrationDb } from './db';
 // with a stand-in for PayMongo.
 const db = integrationDb();
 const built = buildTestApp({ db });
-const { app, gateway, logs } = built;
+const { app, gateway, logs, emails } = built;
 const keysKey = paymentKeysKey(TEST_PAYMENT_KEYS_SECRET);
 const tag = randomUUID();
 const password = `Pw-${randomUUID()}`;
@@ -38,6 +39,7 @@ let counter = 0;
 
 interface Person {
   id: string;
+  email: string;
   cookie: string;
 }
 interface Org {
@@ -75,7 +77,7 @@ async function person(prefix: string): Promise<Person> {
     name: `${prefix} person`,
     emailVerified: true,
   });
-  return { id, cookie: await signIn(email) };
+  return { id, email, cookie: await signIn(email) };
 }
 
 async function newOrg(): Promise<Org> {
@@ -342,6 +344,156 @@ describe('disconnecting', () => {
     gateway.revoke(k.secretKey);
     expect((await del(fresh.owner, fresh.id)).status).toBe(204);
     expect(await db.organizationGateway.count({ where: { organizationId: fresh.id } })).toBe(0);
+  });
+});
+
+describe('a record and an email for each change (owner decision, 2026-12-07)', () => {
+  const changesOf = (orgId: string) =>
+    db.gatewayChange.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: 'asc' } });
+  const mailTo = (who: Person) => emails.sent.filter((m) => m.to === who.email);
+
+  it('records connect, replace and disconnect, and emails the owner and verified admins only', async () => {
+    const o = await newOrg();
+    // An admin who has not verified their address (for example an invitation not yet accepted).
+    const unverified = await person('unverified');
+    await db.user.update({ where: { id: unverified.id }, data: { emailVerified: false } });
+    await db.membership.create({
+      data: { organizationId: o.id, userId: unverified.id, role: 'ADMIN' },
+    });
+
+    const first = keys();
+    expect((await put(o.owner, o.id, first)).status).toBe(200);
+    const second = keys('live');
+    expect((await put(o.owner, o.id, second)).status).toBe(200);
+    expect((await del(o.owner, o.id)).status).toBe(204);
+    // Nothing connected: no change, no record, no email.
+    expect((await del(o.owner, o.id)).status).toBe(204);
+
+    const changes = await changesOf(o.id);
+    expect(
+      changes.map((c) => [c.action, c.mode, c.secretKeyLast4, c.previousSecretKeyLast4]),
+    ).toEqual([
+      ['CONNECTED', 'TEST', first.secretKey.slice(-4), null],
+      ['REPLACED', 'LIVE', second.secretKey.slice(-4), first.secretKey.slice(-4)],
+      ['DISCONNECTED', 'LIVE', second.secretKey.slice(-4), null],
+    ]);
+    expect(new Set(changes.map((c) => c.changedById))).toEqual(new Set([o.owner.id]));
+    expect(changes.every((c) => c.changedByName === 'owner person')).toBe(true);
+
+    await expect.poll(() => mailTo(o.owner).length).toBe(3);
+    await expect.poll(() => mailTo(o.admin).length).toBe(3);
+    expect(mailTo(o.staff)).toHaveLength(0);
+    expect(mailTo(unverified)).toHaveLength(0);
+
+    const [connected, replaced, disconnected] = mailTo(o.admin);
+    expect(connected!.subject).toMatch(/^PayMongo connected to Gateway \d+ /);
+    expect(connected!.text).toContain(`ends in ${first.secretKey.slice(-4)} (test mode)`);
+    expect(connected!.text).toContain('owner person connected');
+    expect(connected!.text).toContain(`/o/${o.id}/payments`);
+    expect(replaced!.subject).toMatch(/^PayMongo account changed for /);
+    expect(replaced!.text).toContain(`ends in ${second.secretKey.slice(-4)} (live)`);
+    expect(replaced!.text).toContain(
+      `before, the secret key ended in ${first.secretKey.slice(-4)}`,
+    );
+    expect(disconnected!.subject).toMatch(/^PayMongo disconnected from /);
+    // Never a key: only its last 4 characters.
+    for (const m of [...mailTo(o.owner), ...mailTo(o.admin)]) {
+      for (const k of [first, second]) {
+        expect(m.text).not.toContain(k.secretKey);
+        expect(m.text).not.toContain(k.publicKey);
+      }
+    }
+  });
+
+  it('records simultaneous changes one after another, each naming the account it replaced', async () => {
+    const o = await newOrg();
+    const [a, b] = [keys(), keys()];
+    const results = await Promise.all([put(o.owner, o.id, a), put(o.owner, o.id, b)]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const changes = await changesOf(o.id);
+    expect(changes.map((c) => c.action)).toEqual(['CONNECTED', 'REPLACED']);
+    expect(changes[1]!.previousSecretKeyLast4).toBe(changes[0]!.secretKeyLast4);
+    const stored = await db.organizationGateway.findUniqueOrThrow({
+      where: { organizationId: o.id },
+    });
+    expect(stored.secretKeyLast4).toBe(changes[1]!.secretKeyLast4);
+    // Only the account that stands keeps an enabled webhook.
+    const enabled = gateway.webhooks.filter(
+      (w) => w.enabled && [a.secretKey, b.secretKey].includes(w.secretKey),
+    );
+    expect(enabled.map((w) => w.id)).toEqual([stored.webhookId]);
+  });
+
+  it('logs an error when no owner or admin has a verified address to warn', async () => {
+    const o = await newOrg();
+    await db.user.updateMany({
+      where: { id: { in: [o.owner.id, o.admin.id] } },
+      data: { emailVerified: false },
+    });
+    expect((await put(o.owner, o.id, keys())).status).toBe(200);
+    await expect
+      .poll(() =>
+        logs()
+          .split('\n')
+          .some((l) => l.includes(o.id) && l.includes('"error":"no recipients"')),
+      )
+      .toBe(true);
+  });
+
+  it('records and emails nothing when the connection fails', async () => {
+    const o = await newOrg();
+    const sentBefore = emails.sent.length;
+    gateway.fail.verifyKeys = 'INVALID_KEYS';
+    try {
+      expect((await put(o.owner, o.id, keys())).status).toBe(400);
+    } finally {
+      delete gateway.fail.verifyKeys;
+    }
+    expect(await changesOf(o.id)).toHaveLength(0);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(emails.sent.length).toBe(sentBefore);
+  });
+
+  it('saves no change without its record: the account and the record go together', async () => {
+    const noRecords = db.$extends({
+      query: {
+        gatewayChange: {
+          create() {
+            return Promise.reject(new Error('record refused'));
+          },
+        },
+      },
+    }) as unknown as typeof db;
+    const broken = buildTestApp({ db: noRecords, gateway });
+    const o = await newOrg();
+    const k = keys();
+    expect((await put(o.owner, o.id, k, broken.app)).status).toBe(500);
+    expect(await db.organizationGateway.count({ where: { organizationId: o.id } })).toBe(0);
+    // The webhook registered for it is disabled again.
+    expect(gateway.webhooks.filter((w) => w.secretKey === k.secretKey && w.enabled)).toHaveLength(
+      0,
+    );
+
+    expect((await put(o.owner, o.id, k)).status).toBe(200);
+    const del500 = await request(broken.app)
+      .delete(path(o.id))
+      .set('cookie', o.owner.cookie)
+      .set('origin', WEB_ORIGIN);
+    expect(del500.status).toBe(500);
+    expect(await db.organizationGateway.count({ where: { organizationId: o.id } })).toBe(1);
+  });
+
+  it('keeps the change and its record when the email cannot be sent', async () => {
+    const failing = buildTestApp({
+      db,
+      gateway,
+      emailSender: { send: () => Promise.reject(new EmailSendError('Provider down', 503)) },
+    });
+    const o = await newOrg();
+    expect((await put(o.owner, o.id, keys(), failing.app)).status).toBe(200);
+    expect(await db.organizationGateway.count({ where: { organizationId: o.id } })).toBe(1);
+    expect((await changesOf(o.id)).map((c) => c.action)).toEqual(['CONNECTED']);
+    await expect.poll(() => failing.logs()).toContain('"event":"gateway.notification_failed"');
   });
 });
 

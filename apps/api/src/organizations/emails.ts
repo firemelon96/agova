@@ -12,7 +12,7 @@ export const EMAIL_NAME_MAX_LENGTH = PERSON_NAME_MAX_LENGTH;
  * use their own name to write a paragraph into someone else's email (people can rename
  * themselves, and Better Auth does not limit name length).
  */
-function emailName(value: string): string {
+export function emailName(value: string): string {
   const flat = singleLine(value);
   return flat.length > EMAIL_NAME_MAX_LENGTH
     ? `${flat.slice(0, EMAIL_NAME_MAX_LENGTH - 1).trimEnd()}…`
