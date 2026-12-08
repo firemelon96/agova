@@ -13,6 +13,7 @@ import {
   type BusinessContact,
 } from '../bookings/emails';
 import { toLocal } from '../departures/local-time';
+import { inboxKey } from '../inbox';
 import { bookingToken } from './bookings';
 import { FixedWindowLimiter } from './rate-limit';
 
@@ -32,6 +33,8 @@ export const GUEST_CONFIRMATIONS_PER_ADDRESS_PER_HOUR = 3;
  */
 export const GUEST_CONFIRMATIONS_PER_DAY = 50;
 const ALL = 'all';
+
+export { inboxKey };
 
 export interface BookingNotifier {
   db: PrismaClient;
@@ -179,22 +182,21 @@ interface GuestEmailContext {
  * booking. Never throws.
  */
 async function sendGuestEmail(
-  {
-    db,
-    sender,
-    webOrigin,
-    linkKey,
-    guestLimiter,
-    guestAddressLimiter,
-    guestDailyLimiter,
-  }: BookingNotifier,
+  notifier: BookingNotifier,
   organization: { id: string },
   booking: BookingDetail,
   log: Logger,
   /** For the log: which email this is. */
   kind: string,
   build: (to: string, context: GuestEmailContext) => EmailMessage,
+  /**
+   * False for the answer to a request (approved, declined, then confirmed): staff send it, one
+   * at a time, to a guest who asked, so strangers cannot set it off; it neither waits for nor
+   * uses the guest limits (owner decision, 2026-12-08, security review).
+   */
+  limited = true,
 ): Promise<void> {
+  const { db, sender, webOrigin, linkKey } = notifier;
   const context = { organizationId: organization.id, bookingId: booking.id, kind };
   const to = booking.guest.email;
   if (booking.source !== 'ONLINE' || !to) return;
@@ -214,32 +216,9 @@ async function sendGuestEmail(
     }
     // Checked first and counted only when sent, so emails refused for one address do not use
     // up the organization's allowance for its other guests (security review, 2026-12-08).
-    const inbox = inboxKey(to);
-    if (guestAddressLimiter.blockedFor(inbox) !== null) {
-      log.warn(
-        { ...context, event: 'booking.guest_not_emailed', reason: 'address limit' },
-        'Too many guest emails to this address; not sent',
-      );
+    if (limited && !takeGuestAllowance(notifier, organization.id, inboxKey(to), log, context)) {
       return;
     }
-    if (guestLimiter.blockedFor(organization.id) !== null) {
-      log.warn(
-        { ...context, event: 'booking.guest_not_emailed', reason: 'organization limit' },
-        'Too many guest emails for this organization; not sent',
-      );
-      return;
-    }
-    if (guestDailyLimiter.blockedFor(ALL) !== null) {
-      // An error, not a warning: real guests are missing their email until the day's window ends.
-      log.error(
-        { ...context, event: 'booking.guest_not_emailed', reason: 'daily limit' },
-        'Daily limit of guest emails reached; not sent',
-      );
-      return;
-    }
-    guestAddressLimiter.hit(inbox);
-    guestLimiter.hit(organization.id);
-    guestDailyLimiter.hit(ALL);
     const token = bookingToken(linkKey, organization.id, booking.id);
     const url = new URL(
       `/b/${details.slug}/bookings/${encodeURIComponent(booking.reference)}?t=${encodeURIComponent(token)}`,
@@ -265,6 +244,47 @@ async function sendGuestEmail(
   }
 }
 
+/**
+ * Takes one guest email from the per-inbox, per-organization and daily allowances, or logs why
+ * not and returns false. Checked first and counted only when all allow it, so emails refused for
+ * one address do not use up the organization's allowance for its other guests (security review,
+ * 2026-12-08).
+ */
+function takeGuestAllowance(
+  { guestLimiter, guestAddressLimiter, guestDailyLimiter }: BookingNotifier,
+  organizationId: string,
+  inbox: string,
+  log: Logger,
+  context: object,
+): boolean {
+  if (guestAddressLimiter.blockedFor(inbox) !== null) {
+    log.warn(
+      { ...context, event: 'booking.guest_not_emailed', reason: 'address limit' },
+      'Too many guest emails to this address; not sent',
+    );
+    return false;
+  }
+  if (guestLimiter.blockedFor(organizationId) !== null) {
+    log.warn(
+      { ...context, event: 'booking.guest_not_emailed', reason: 'organization limit' },
+      'Too many guest emails for this organization; not sent',
+    );
+    return false;
+  }
+  if (guestDailyLimiter.blockedFor(ALL) !== null) {
+    // An error, not a warning: real guests are missing their email until the day's window ends.
+    log.error(
+      { ...context, event: 'booking.guest_not_emailed', reason: 'daily limit' },
+      'Daily limit of guest emails reached; not sent',
+    );
+    return false;
+  }
+  guestAddressLimiter.hit(inbox);
+  guestLimiter.hit(organizationId);
+  guestDailyLimiter.hit(ALL);
+  return true;
+}
+
 /** Emails the guest their confirmation with their booking link. Never throws. */
 export async function notifyGuestConfirmation(
   notifier: BookingNotifier,
@@ -273,8 +293,15 @@ export async function notifyGuestConfirmation(
   log: Logger,
 ): Promise<void> {
   if (booking.status !== 'CONFIRMED') return;
-  await sendGuestEmail(notifier, organization, booking, log, 'confirmed', (to, c) =>
-    guestConfirmationEmail(to, { ...c, booking }),
+  // A request's confirmation answers it (approved, or its deposit paid after approval).
+  await sendGuestEmail(
+    notifier,
+    organization,
+    booking,
+    log,
+    'confirmed',
+    (to, c) => guestConfirmationEmail(to, { ...c, booking }),
+    booking.request === null,
   );
 }
 
@@ -321,12 +348,25 @@ export async function notifyRequestAnswered(
     await notifyGuestConfirmation(notifier, organization, booking, log);
   } else if (booking.status === 'PENDING' && booking.holdExpiresAt !== null) {
     const payBy = booking.holdExpiresAt;
-    await sendGuestEmail(notifier, organization, booking, log, 'request_approved', (to, c) =>
-      guestRequestApprovedEmail(to, { ...c, booking, payBy: localAt(payBy, c.timezone) }),
+    await sendGuestEmail(
+      notifier,
+      organization,
+      booking,
+      log,
+      'request_approved',
+      (to, c) =>
+        guestRequestApprovedEmail(to, { ...c, booking, payBy: localAt(payBy, c.timezone) }),
+      false,
     );
   } else if (booking.status === 'CANCELLED') {
-    await sendGuestEmail(notifier, organization, booking, log, 'request_declined', (to, c) =>
-      guestRequestDeclinedEmail(to, { ...c, booking }),
+    await sendGuestEmail(
+      notifier,
+      organization,
+      booking,
+      log,
+      'request_declined',
+      (to, c) => guestRequestDeclinedEmail(to, { ...c, booking }),
+      false,
     );
   }
 }
@@ -342,23 +382,6 @@ export async function notifyRequestExpired(
   await sendGuestEmail(notifier, organization, booking, log, 'request_expired', (to, c) =>
     guestRequestExpiredEmail(to, { ...c, booking }),
   );
-}
-
-/**
- * The inbox an address reaches, for the per-address limit: lowercased, without a "+tag", and
- * without dots for Gmail, so "a.n.a+1@gmail.com" and "ana@gmail.com" share one allowance
- * (security review, 2026-12-08). Only a limit key: the email still goes to the address given.
- */
-export function inboxKey(address: string): string {
-  const at = address.lastIndexOf('@');
-  if (at < 1) return address.toLowerCase();
-  let local = address.slice(0, at).toLowerCase();
-  let domain = address.slice(at + 1).toLowerCase();
-  const plus = local.indexOf('+');
-  if (plus > 0) local = local.slice(0, plus);
-  if (domain === 'googlemail.com') domain = 'gmail.com';
-  if (domain === 'gmail.com') local = local.replaceAll('.', '');
-  return `${local}@${domain}`;
 }
 
 /** EmailSendError messages carry only the provider status; other errors are named, not quoted. */

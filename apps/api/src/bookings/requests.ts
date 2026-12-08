@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@agova/db';
-import type { BookingDetail } from '@agova/validation';
+import { REQUEST_PAY_MIN_MINUTES, type BookingDetail } from '@agova/validation';
 import { DomainError } from '../http';
 import {
   createDepositAttempt,
@@ -28,6 +28,7 @@ export const REQUEST_APPROVED_MESSAGE =
   'This request is already approved. Cancel the booking instead.';
 export const APPROVE_NEEDS_PAYMENTS_MESSAGE =
   'This request needs a deposit paid online. Connect PayMongo in Payments, then approve it.';
+export const TOO_LATE_TO_PAY_MESSAGE = `This departure starts in less than ${REQUEST_PAY_MIN_MINUTES} minutes: too soon for the guest to pay the deposit online. Contact the guest, or decline the request.`;
 export const REQUEST_APPROVED_REASON = 'Request approved.';
 export const REQUEST_DECLINED_REASON = 'Request declined.';
 
@@ -67,6 +68,13 @@ function refuseUnlessWaiting(request: RequestState, now: Date): void {
   }
 }
 
+/** With a deposit, the guest needs time to pay before the departure (owner decision, 2026-12-08). */
+function refuseTooLateToPay(startsAt: Date, now: Date): void {
+  if (startsAt.getTime() - now.getTime() < REQUEST_PAY_MIN_MINUTES * 60_000) {
+    throw new DomainError('CONFLICT', TOO_LATE_TO_PAY_MESSAGE);
+  }
+}
+
 async function lockRequest(
   tx: Tx,
   organizationId: string,
@@ -91,8 +99,12 @@ export async function approveRequest(
   organization: RequestOrganization,
   actorId: string,
   bookingId: string,
-  /** The organization's online checkout; absent when it cannot take payments now. */
-  checkout: GuestCheckout | undefined,
+  /**
+   * Opens the organization's online checkout (undefined when it cannot take payments now). Called
+   * only for a waiting request with a deposit, so the stored key is not opened otherwise
+   * (security review, 2026-12-08).
+   */
+  openCheckout: () => Promise<GuestCheckout | undefined>,
 ): Promise<{ booking: BookingDetail; changed: boolean }> {
   const before = await db.booking.findFirst({
     where: { id: bookingId, organizationId: organization.id },
@@ -112,8 +124,11 @@ export async function approveRequest(
     return { booking: await loadDetail(db, organization, bookingId), changed: false };
   }
   refuseUnlessWaiting(before, new Date());
+  if (before.depositAmount !== null) refuseTooLateToPay(before.departure.startsAt, new Date());
 
   let opened: Awaited<ReturnType<GuestCheckout['start']>> | null = null;
+  const checkout =
+    before.depositAmount !== null && organization.slug !== null ? await openCheckout() : undefined;
   if (before.depositAmount !== null) {
     if (!checkout || organization.slug === null) {
       throw new DomainError('CONFLICT', APPROVE_NEEDS_PAYMENTS_MESSAGE);
@@ -142,6 +157,7 @@ export async function approveRequest(
       const now = new Date();
       refuseUnlessWaiting(locked, now);
       if (deposit) {
+        refuseTooLateToPay(locked.startsAt, now);
         const payBy = requestPayBy(now, locked.startsAt);
         await tx.booking.update({
           where: { id: bookingId },

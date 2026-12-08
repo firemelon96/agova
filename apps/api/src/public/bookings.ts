@@ -2,6 +2,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { PrismaClient } from '@agova/db';
 import type { BookingDetail, GuestBooking } from '@agova/validation';
 import { loadDetail } from '../bookings/bookings';
+import { looksLikeLink } from '../bookings/emails';
+
+export const GUEST_NAME_HIDDEN = '(name hidden)';
 import type { PublicOrganizationContext } from './catalog';
 
 // Guests' bookings on the public page (ADR-0004 slice 2): the signed booking link, what it shows,
@@ -99,7 +102,9 @@ export function toGuestBooking(
     infants: booking.infants,
     isPrivate: booking.isPrivate,
     guest: {
-      name: booking.guest.name,
+      // Whoever holds the link sees this page: a name that reads like a web address is not shown
+      // on it (owner decision, 2026-12-08, security review), as in the business's emails.
+      name: looksLikeLink(booking.guest.name) ? GUEST_NAME_HIDDEN : booking.guest.name,
       phone: maskPhone(booking.guest.phone),
       email: booking.guest.email === null ? null : maskEmail(booking.guest.email),
     },

@@ -1,4 +1,4 @@
-import { bookingIdSchema, organizationIdSchema } from '@agova/validation';
+import { bookingIdSchema, organizationIdSchema, REQUEST_PAY_MIN_MINUTES } from '@agova/validation';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
@@ -239,7 +239,12 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
       </section>
 
       {awaitingAnswer && (
-        <RequestActions organizationId={current.organization.id} booking={b} timezone={timezone} />
+        <RequestActions
+          organizationId={current.organization.id}
+          booking={b}
+          timezone={timezone}
+          tooLateToPay={Date.parse(b.departure.startsAt) - now < REQUEST_PAY_MIN_MINUTES * 60_000}
+        />
       )}
 
       <PaymentsPanel

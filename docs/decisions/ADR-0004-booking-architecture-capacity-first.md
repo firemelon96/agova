@@ -90,6 +90,13 @@ the payment gateway, and staff add bookings by hand when they do not come from t
 3. **"On request" services:** the guest pays nothing when booking. The booking holds its seats as
    `PENDING`; the business approves or declines within 24 hours, otherwise it expires. After
    approval the guest gets a payment link.
+   Implemented 2026-12-08 with these owner decisions: the reply time is 24 hours, never past the
+   departure's start; requests close 2 hours before the departure; the guest's email is
+   required; requests count toward the unpaid-hold share and the 1-hour cooldown (an
+   unanswered expiry starts it, a decline does not); anyone with `bookings:manage` (owner,
+   admin, staff) answers; after approval the guest has 24 hours, never past the start, to pay
+   the deposit; a decline sends the guest a fixed message, and the note staff may add stays in
+   the booking's history. Details in the follow-up below.
 4. **Staff bookings** are `CONFIRMED` when saved; payment status comes from recorded payments.
 
 Order of work:
@@ -343,6 +350,56 @@ Order of work:
       rename, and names that look like AGOVA are refused, ADR-0012); the link
       cannot be revoked for one booking and does not expire. Best effort after the confirmation, like the business's email: never undoes it,
       logged without the address. Same layout as every email (ADR-0010).
+- [x] On-request bookings (decision 3; planned and completed 2026-12-08, owner decisions above):
+      - A guest's booking of an on-request service is a request: `PENDING`, `isRequest`, unpaid,
+        holding its seats until the reply time ends (`holdExpiresAt`). Database checks: only a
+        request is approved, only an approved one names its approver, and a request always has
+        an email. Staff bookings of the same service are confirmed at once, as before.
+      - Staff answer it from the booking page (`POST .../bookings/:id/approve` and `/decline`,
+        strict empty or `{note}` bodies) or find it in the list above the bookings
+        (`GET .../bookings/requests`). Approving without a deposit confirms it. With a deposit,
+        the PayMongo checkout opens first, outside the transaction, so nothing changes while
+        PayMongo is down (503, try again); the approval and its payment attempt are then saved
+        together, an unused checkout is closed again, and only the verified payment confirms
+        the booking (ADR-0005). Declining cancels it and releases the seats. Approving and
+        declining again change nothing; approve, decline and the hold sweep lock the booking row,
+        so exactly one wins. A waiting request is declined, not cancelled; once approved, it is
+        cancelled like any booking.
+      - The hold sweep expires an unanswered request with its own reason ("The business did not
+        reply to the request in time."); an approved one left unpaid expires like any unpaid
+        hold. A departure with a waiting request cannot be cancelled until it is answered
+        (departures cancel only with no seats taken).
+      - Emails: the owner and admins get "New booking request" with the local reply-by time;
+        the guest gets "request sent", then "Booking confirmed", "Request approved, pay the
+        deposit" (linking to their booking page, never to PayMongo directly), "declined" or
+        "expired". Guest emails carry nothing the booker wrote. The guest's own emails ("request
+        sent", "expired") share the confirmation limits (3 per inbox an hour, 30 per business an
+        hour, 50 a day); the answers staff send (approved, declined, then confirmed) do not
+        count toward or wait for them (owner decision below). No email when an approved request
+        expires unpaid, as for instant deposits.
+      - The public page offers "Request" instead of "Book", counts requests toward the seats
+        guests can take online, and shows none within the 2-hour cutoff; the booking page shows
+        the request waiting, approved, declined or expired.
+      - Security review (2026-12-08): no high findings. Fixed: the cooldown now matches an email
+        by inbox (case, dots and `+tags` in Gmail ignored), as the email limits do; approving
+        opens the PayMongo key and checkout only when the request has a deposit. Owner decisions
+        on its findings:
+        - At most one waiting request per phone or inbox on a departure (409 "You already have
+          a booking request waiting…"); a decline frees it, and another departure is another
+          request.
+        - A request with a deposit cannot be approved less than 60 minutes before the departure
+          (`REQUEST_PAY_MIN_MINUTES`; 409, and no checkout opened): too little time to pay.
+          The booking page then offers only Decline. Without a deposit it can still be approved.
+        - The answers staff send are exempt from the guest email limits (above), so strangers
+          filling the limits cannot keep a guest from hearing the answer.
+        - The guest's booking page shows "(name hidden)" for a name that reads like a web
+          address, as the emails already leave such names out.
+        Accepted, for later: a checkout PayMongo opened but the approval failed to save is only
+        logged (a reconciliation job later); expiry times use the API's clock and the database's
+        `now()` in places, so they must stay in sync; the rate and email limits rely on the edge
+        overwriting `X-Forwarded-For` and on a single API instance (memory, ADR-0009).
+      - Not done: no request count in the sidebar (the list is on the Bookings page); staff can
+        still record a payment on a waiting request.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
 - [ ] Second slice: shared resources (boats, vans, guides).

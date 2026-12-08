@@ -166,20 +166,22 @@ export function bookingsRouter({
       if (!bookingId) return;
       if (!parseBody(approveRequestSchema, req, res)) return;
       const { organization } = getMembership(res);
-      const checkout = organization.slug
-        ? await guestCheckout(
-            { db, ...payments },
-            { ...organization, slug: organization.slug },
-            { webOrigin, linkKey },
-            req.log,
-          )
-        : undefined;
+      const { slug } = organization;
+      const openCheckout = () =>
+        slug
+          ? guestCheckout(
+              { db, ...payments },
+              { ...organization, slug },
+              { webOrigin, linkKey },
+              req.log,
+            )
+          : Promise.resolve(undefined);
       const { booking, changed } = await approveRequest(
         db,
         organization,
         actor(res),
         bookingId,
-        checkout,
+        openCheckout,
       );
       if (changed) {
         req.log.info(

@@ -3,6 +3,7 @@
 import {
   declineRequestFormSchema,
   REQUEST_PAY_HOURS,
+  REQUEST_PAY_MIN_MINUTES,
   type BookingDetail,
   type DeclineRequest,
   type DeclineRequestFormValues,
@@ -30,13 +31,23 @@ interface RequestActionsProps {
   organizationId: string;
   booking: BookingDetail;
   timezone: string;
+  /**
+   * The departure starts too soon for the guest to pay a deposit online (REQUEST_PAY_MIN_MINUTES):
+   * a request with one can then only be declined. The API refuses the approval anyway.
+   */
+  tooLateToPay: boolean;
 }
 
 /**
  * Approving or declining a guest's request (ADR-0004 decision 3) while it waits. The API decides
  * whether it still can; this says what each answer does.
  */
-export function RequestActions({ organizationId, booking, timezone }: RequestActionsProps) {
+export function RequestActions({
+  organizationId,
+  booking,
+  timezone,
+  tooLateToPay,
+}: RequestActionsProps) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +55,7 @@ export function RequestActions({ organizationId, booking, timezone }: RequestAct
   const base =
     `/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings/${booking.id}` as const;
   const deposit = booking.depositAmount;
+  const canApprove = deposit === null || !tooLateToPay;
 
   async function answer(action: 'approve' | 'decline', body: DeclineRequest = {}) {
     setBusy(true);
@@ -85,11 +97,19 @@ export function RequestActions({ organizationId, booking, timezone }: RequestAct
         {booking.seatsHeld === 1 ? 'seat goes' : 'seats go'} back on sale. The guest is emailed your
         answer.
       </p>
+      {!canApprove && (
+        <p className="text-sm" data-testid="too-late-to-pay">
+          The departure starts in less than {REQUEST_PAY_MIN_MINUTES} minutes: too soon for the
+          guest to pay the deposit online. Contact the guest, or decline the request.
+        </p>
+      )}
       {error && dialog === null && <Notice tone="error">{error}</Notice>}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" disabled={busy} onClick={() => setDialog('approve')}>
-          Approve
-        </Button>
+        {canApprove && (
+          <Button type="button" disabled={busy} onClick={() => setDialog('approve')}>
+            Approve
+          </Button>
+        )}
         <Button
           type="button"
           variant="outline"

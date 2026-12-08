@@ -719,7 +719,7 @@ describe('emails about a request', () => {
 
 describe('notifying about a request', () => {
   const organization = { id: 'org-1', name: 'El Nido Tours', timezone: 'Asia/Manila' };
-  function deps(sender: EmailSender): BookingNotifier {
+  function deps(sender: EmailSender, perDay = 50): BookingNotifier {
     return {
       db: {
         organization: {
@@ -738,7 +738,7 @@ describe('notifying about a request', () => {
       sender,
       webOrigin: 'https://app.example.test',
       limiter: new FixedWindowLimiter({ max: 30, windowMs: 3_600_000 }),
-      ...guestLimits(),
+      ...guestLimits(30, 3, perDay),
     };
   }
   const log = pino({ level: 'silent' });
@@ -798,5 +798,60 @@ describe('notifying about a request', () => {
     await notifyRequestAnswered(deps(sender), organization, booking(), log);
     await notifyRequestReceived(deps(sender), organization, booking({ status: 'PENDING' }), log);
     expect(subjects(sender)).toEqual([['ana@example.test', 'Booking request expired']]);
+  });
+});
+
+describe('answers to a request and the guest email limits (owner decision, 2026-12-08)', () => {
+  const organization = { id: 'org-1', name: 'El Nido Tours', timezone: 'Asia/Manila' };
+  const approved = { approvedAt: '2026-12-07T02:00:00.000Z', approvedBy: null };
+  it('are sent when the limits are used up; the request-sent email is not', async () => {
+    const sender = createMemorySender();
+    const notifier: BookingNotifier = {
+      db: {
+        organization: {
+          findUniqueOrThrow: () =>
+            Promise.resolve({
+              name: 'El Nido Tours',
+              slug: 'el-nido',
+              timezone: 'Asia/Manila',
+              profile: null,
+            }),
+        },
+        membership: { findMany: () => Promise.resolve([]) },
+      } as unknown as PrismaClient,
+      sender,
+      webOrigin: 'https://app.example.test',
+      limiter: new FixedWindowLimiter({ max: 30, windowMs: 3_600_000 }),
+      // One email an hour per inbox and organization, one a day: the first uses them all up.
+      ...guestLimits(1, 1, 1),
+    };
+    const log = pino({ level: 'silent' });
+    await notifyGuestConfirmation(notifier, organization, booking(), log);
+    await notifyRequestReceived(notifier, organization, request(), log);
+    await notifyRequestAnswered(
+      notifier,
+      organization,
+      request({
+        depositAmount: 114000,
+        holdExpiresAt: '2026-12-10T01:00:00.000Z',
+        request: approved,
+      }),
+      log,
+    );
+    await notifyRequestAnswered(notifier, organization, request({ status: 'CANCELLED' }), log);
+    await notifyGuestConfirmation(
+      notifier,
+      organization,
+      request({ status: 'CONFIRMED', holdExpiresAt: null, request: approved }),
+      log,
+    );
+    // A booking that is not a request stays limited.
+    await notifyGuestConfirmation(notifier, organization, booking(), log);
+    expect(sender.sent.map((m) => m.subject.split(':')[0])).toEqual([
+      'Booking confirmed',
+      'Request approved, pay the deposit',
+      'Booking request declined',
+      'Booking confirmed',
+    ]);
   });
 });

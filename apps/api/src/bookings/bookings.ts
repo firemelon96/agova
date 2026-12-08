@@ -27,6 +27,7 @@ import {
 import type { z } from 'zod';
 import { localRange, toLocal } from '../departures/local-time';
 import { DomainError } from '../http';
+import { inboxKey } from '../inbox';
 
 // Bookings (ADR-0004, booking slice 1, part 5). Every query is scoped by the organization of the
 // caller's membership (SAD §10.2). Seats are taken and given back here only, in the same
@@ -83,6 +84,8 @@ export type NewBookingInput = Omit<z.output<typeof createBookingRequestSchema>, 
 
 export const REQUEST_EMAIL_MESSAGE =
   'Add your email: the business replies to booking requests by email.';
+export const REQUEST_OPEN_MESSAGE =
+  'You already have a booking request waiting for this departure. Please wait for the business to answer it, or contact them.';
 export const REQUEST_CUTOFF_MESSAGE = `Booking requests close ${REQUEST_CUTOFF_HOURS} hours before the departure. Please contact the business.`;
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -168,7 +171,9 @@ async function checkHoldCooldown(
 ): Promise<void> {
   const since = new Date(now.getTime() - HOLD_COOLDOWN_MS);
   const phone = phoneKey(guest.phone);
-  const email = guest.email ? guest.email.trim().toLowerCase() : null;
+  // The inbox, not the spelling: "a.n.a+1@gmail.com" is "ana@gmail.com" (security review,
+  // 2026-12-08). The SQL below works out the same key for the stored address.
+  const email = guest.email ? inboxKey(guest.email.trim()) : null;
   const rows = await db.$queryRaw<{ found: boolean }[]>`
     SELECT EXISTS (
       SELECT 1 FROM booking b
@@ -180,10 +185,48 @@ async function checkHoldCooldown(
         AND c."toStatus" = 'EXPIRED' AND c."createdAt" > ${since}
         AND (
           (${phone} <> '' AND right(regexp_replace(b."guestPhone", '[^0-9]', '', 'g'), 10) = ${phone})
-          OR (${email}::text IS NOT NULL AND lower(trim(b."guestEmail")) = ${email}::text)
+          OR (${email}::text IS NOT NULL AND (
+            WITH e AS (SELECT
+              split_part(split_part(lower(trim(b."guestEmail")), '@', 1), '+', 1) AS local,
+              split_part(lower(trim(b."guestEmail")), '@', 2) AS domain)
+            SELECT CASE WHEN domain IN ('gmail.com', 'googlemail.com')
+              THEN replace(local, '.', '') || '@gmail.com' ELSE local || '@' || domain END
+            FROM e
+          ) = ${email}::text)
         )
     ) AS found`;
   if (rows[0]?.found) throw new DomainError('CONFLICT', HOLD_COOLDOWN_MESSAGE);
+}
+
+/**
+ * Refuses a request when the same phone number or inbox already has one waiting for an answer on
+ * the departure. The few waiting requests are compared here, with the same keys as the cooldown.
+ */
+async function checkOpenRequest(
+  tx: Tx,
+  organizationId: string,
+  departureId: string,
+  guest: { phone: string; email?: string | null | undefined },
+): Promise<void> {
+  const waiting = await tx.booking.findMany({
+    where: {
+      organizationId,
+      departureId,
+      isRequest: true,
+      status: 'PENDING',
+      approvedAt: null,
+      holdExpiresAt: { gt: new Date() },
+    },
+    select: { guestPhone: true, guestEmail: true },
+  });
+  const phone = phoneKey(guest.phone);
+  const email = guest.email ? inboxKey(guest.email.trim()) : null;
+  const same = waiting.some(
+    (w) =>
+      (phone !== '' && phoneKey(w.guestPhone) === phone) ||
+      (email !== null && w.guestEmail !== null && inboxKey(w.guestEmail.trim()) === email),
+  );
+  if (same) throw new DomainError('CONFLICT', REQUEST_OPEN_MESSAGE);
 }
 
 export const PRICE_CHANGED_MESSAGE =
@@ -841,6 +884,9 @@ async function insertBooking(
   if (status === 'PENDING') {
     await checkHoldLimit(tx, departure.id, capacity, seatsFor(party, capacity));
   }
+  // One waiting request per phone number or inbox on a departure (owner decision, 2026-12-08,
+  // security review); also counted under the departure's lock.
+  if (isRequest) await checkOpenRequest(tx, organization.id, departure.id, input.guest);
 
   const booking = await tx.booking.create({
     data: {

@@ -35,6 +35,11 @@ export const REQUEST_CUTOFF_HOURS = 2;
  * past the departure's start (owner decision, 2026-12-08).
  */
 export const REQUEST_PAY_HOURS = 24;
+/**
+ * A request with a deposit cannot be approved less than this many minutes before the departure:
+ * the guest would have no time to pay (owner decision, 2026-12-08, security review).
+ */
+export const REQUEST_PAY_MIN_MINUTES = 60;
 
 /** Longest date range one public departures request may cover, in days. */
 export const PUBLIC_DEPARTURE_RANGE_MAX_DAYS = 31;

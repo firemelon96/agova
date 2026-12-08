@@ -16,6 +16,11 @@ function guestText(value: string): string {
 // a guest could otherwise put a link in staff inboxes through the name field (security review).
 const LINK_LIKE = /:\/\/|www\.|[a-z0-9-]\.[a-z]{2,}\b/i;
 
+/** Whether booker-written text looks like a web address or domain. */
+export function looksLikeLink(value: string): boolean {
+  return LINK_LIKE.test(value);
+}
+
 /** The guest's name, or a pointer to the booking when it looks like a link. */
 function guestName(value: string): string {
   const name = guestText(value);

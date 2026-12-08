@@ -22,6 +22,7 @@ import {
   holdLimitMessage,
   REQUEST_CUTOFF_MESSAGE,
   REQUEST_EMAIL_MESSAGE,
+  REQUEST_OPEN_MESSAGE,
 } from '../../src/bookings/bookings';
 import { createLogger } from '../../src/logger';
 import {
@@ -32,11 +33,12 @@ import {
   REQUEST_CLOSED_MESSAGE,
   REQUEST_DECLINED_REASON,
   REQUEST_EXPIRED_MESSAGE,
+  TOO_LATE_TO_PAY_MESSAGE,
 } from '../../src/bookings/requests';
 import { createOrganization } from '../../src/organizations/service';
 import { secretKeyContext } from '../../src/payments/gateway';
 import { HOLD_EXPIRED_REASON, REQUEST_EXPIRED_REASON, sweepHolds } from '../../src/payments/holds';
-import { bookingLinkKey } from '../../src/public/bookings';
+import { bookingLinkKey, GUEST_NAME_HIDDEN } from '../../src/public/bookings';
 import { createBookingNotifier } from '../../src/public/notify';
 import { buildTestApp, nextClientIp, TEST_PAYMENT_KEYS_SECRET, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
@@ -428,6 +430,31 @@ describe('a request nobody answers', () => {
     expect(again.status).toBe(409);
     expect(errorOf(again).message).toBe(HOLD_COOLDOWN_MESSAGE);
     expect(await seatsOf(dep)).toBe(0);
+  });
+
+  it('starts the cooldown for the same inbox however its address is spelled', async () => {
+    const dep = await departure(plain.id, await service(plain.id));
+    const inbox = `ana.reyes.${short}`;
+    const { booking } = await requested(
+      plain.slug,
+      guestBody(dep, {}, { email: `${inbox}+trip@gmail.com` }),
+    );
+    await db.booking.update({
+      where: { reference: booking.reference },
+      data: { holdExpiresAt: new Date(Date.now() - 1000) },
+    });
+    await sweepHolds(sweepDeps());
+    // Another phone, the same inbox: refused (security review, 2026-12-08).
+    const again = await book(
+      plain.slug,
+      guestBody(dep, {}, { email: `${inbox.replaceAll('.', '').toUpperCase()}@googlemail.com` }),
+    );
+    expect(again.status).toBe(409);
+    expect(errorOf(again).message).toBe(HOLD_COOLDOWN_MESSAGE);
+    // Another inbox at the same provider is not.
+    expect(
+      (await book(plain.slug, guestBody(dep, {}, { email: `x${short}@gmail.com` }))).status,
+    ).toBe(201);
   });
 
   it('is kept while its reply time lasts', async () => {
@@ -867,5 +894,61 @@ describe('emails about a request (part 3)', () => {
         .filter((m) => m.subject.includes(`(${booking.reference})`))
         .map((m) => [m.to, m.subject.split(':')[0]]),
     ).toEqual([[body.guest.email, 'Booking request expired']]);
+  });
+});
+
+describe('security review decisions (2026-12-08)', () => {
+  it('one waiting request per phone or inbox on a departure; a decline frees it', async () => {
+    const dep = await departure(plain.id, await service(plain.id));
+    const other = await departure(plain.id, await service(plain.id));
+    const first = guestBody(dep, {}, { email: `open.${short}+a@gmail.com` });
+    const { booking } = await requested(plain.slug, first);
+    for (const guest of [
+      { phone: first.guest.phone }, // same phone, new email
+      { email: `OPEN${short}@gmail.com` }, // same inbox, new phone
+    ]) {
+      const res = await book(plain.slug, guestBody(dep, {}, guest));
+      expect(res.status, JSON.stringify(guest)).toBe(409);
+      expect(errorOf(res).message).toBe(REQUEST_OPEN_MESSAGE);
+    }
+    expect(await seatsOf(dep)).toBe(2);
+    // Another departure is another request.
+    expect((await book(plain.slug, { ...guestBody(other), guest: first.guest })).status).toBe(201);
+    // Once declined, the guest may ask again (a decline starts no cooldown).
+    const { id } = await row(booking.reference);
+    expect((await answer(owner, plain.id, id, 'decline')).status).toBe(200);
+    expect((await book(plain.slug, { ...guestBody(dep), guest: first.guest })).status).toBe(201);
+  });
+
+  it('a request with a deposit cannot be approved less than an hour before the departure', async () => {
+    const r = await newRequest(connected, { depositPercent: 30 });
+    await db.departure.update({
+      where: { id: r.dep },
+      data: { startsAt: new Date(Date.now() + 50 * 60000) },
+    });
+    const opened = gateway.checkouts.length;
+    const res = await answer(owner, connected.id, r.id, 'approve');
+    expect(res.status).toBe(409);
+    expect(errorOf(res).message).toBe(TOO_LATE_TO_PAY_MESSAGE);
+    expect(gateway.checkouts.length).toBe(opened);
+    expect(await row(r.reference)).toMatchObject({ status: 'PENDING', approvedAt: null });
+    // Without a deposit there is nothing to pay: approving still works.
+    const free = await newRequest(plain);
+    await db.departure.update({
+      where: { id: free.dep },
+      data: { startsAt: new Date(Date.now() + 50 * 60000) },
+    });
+    expect((await answer(owner, plain.id, free.id, 'approve')).status).toBe(200);
+  });
+
+  it('the guest page hides a name that reads like a web address', async () => {
+    const dep = await departure(plain.id, await service(plain.id));
+    const { booking } = await requested(
+      plain.slug,
+      guestBody(dep, {}, { name: 'Refund at evil.example' }),
+    );
+    expect(booking.guest.name).toBe(GUEST_NAME_HIDDEN);
+    const ok = await requested(plain.slug, guestBody(dep, {}, { name: 'Ana Reyes' }));
+    expect(ok.booking.guest.name).toBe('Ana Reyes');
   });
 });

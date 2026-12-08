@@ -104,6 +104,15 @@ Trade-offs:
 9. **No deposit without PayMongo:** a service with a deposit is not bookable online while the
    organization has no connected PayMongo account. The public page asks guests to contact the
    business.
+10. **Deposit after a request is approved** (ADR-0004 decision 3; owner decisions, 2026-12-08):
+    an on-request booking pays nothing when it is made. When staff approve it, the API opens the
+    checkout for the deposit kept on the booking, then saves the approval and its `PENDING`
+    attempt together; the hold moves to 24 hours later, never past the departure's start, and
+    the attempt expires with it. The guest pays from their booking page. Confirmation, expiry and
+    late payment then follow rules 5 to 7 unchanged. A request with a deposit needs online
+    payments both when it is made and when it is approved (rule 9). It cannot be approved less
+    than 60 minutes before the departure, which would leave too little time to pay (owner
+    decision, 2026-12-08); staff decline it or contact the guest.
 
 Data (migration `20261207150000_paymongo_gateway`):
 - `service.depositPercent` and `booking.depositAmount`.
