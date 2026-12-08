@@ -1,8 +1,12 @@
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { AuthCard } from '@/components/auth-card';
 import { GoogleSignInButton } from '@/components/google-button';
 import { Notice } from '@/components/notice';
 import { oauthErrorMessage } from '@/lib/auth-errors';
 import { getAuthProviders } from '@/lib/auth-providers';
+import { getCurrentUser } from '@/lib/current-user';
+import { signedInRedirect } from '@/lib/signed-in-redirect';
 import { getServerEnv } from '../../../env';
 import { SignInForm } from './sign-in-form';
 
@@ -13,8 +17,16 @@ interface SignInPageProps {
 }
 
 export default async function SignInPage({ searchParams }: SignInPageProps) {
-  const { reset, invite, verified, reauth, error } = await searchParams;
-  const providers = await getAuthProviders(getServerEnv().API_INTERNAL_URL);
+  const params = await searchParams;
+  const { reset, invite, verified, reauth, error } = params;
+  const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
+  const [me, providers] = await Promise.all([
+    getCurrentUser(apiBaseUrl, (await headers()).get('cookie')),
+    getAuthProviders(apiBaseUrl),
+  ]);
+  // Already signed in: nothing to do here (except signing in again on purpose, reauth=1).
+  const elsewhere = signedInRedirect('sign-in', me.state, params);
+  if (elsewhere) redirect(elsewhere);
   return (
     <AuthCard
       title="Sign in to AGOVA"

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { refreshedSessionCookies, wantsSessionRefresh } from '../src/lib/session-refresh';
+import {
+  hasSessionCookie,
+  refreshedSessionCookies,
+  wantsSessionRefresh,
+} from '../src/lib/session-refresh';
 
 const BASE = 'http://api.test';
 const COOKIE = 'theme=dark; better-auth.session_token=abc.def';
@@ -40,6 +44,15 @@ describe('wantsSessionRefresh', () => {
     expect(
       wantsSessionRefresh('GET', new Headers({ cookie: 'not-better-auth.session_token=x' })),
     ).toBe(false);
+  });
+});
+
+describe('hasSessionCookie', () => {
+  it('sees the session cookie, with or without the secure prefix', () => {
+    expect(hasSessionCookie(COOKIE)).toBe(true);
+    expect(hasSessionCookie('theme=dark; __Secure-better-auth.session_token=x')).toBe(true);
+    expect(hasSessionCookie('not-better-auth.session_token=x')).toBe(false);
+    expect(hasSessionCookie(null)).toBe(false);
   });
 });
 

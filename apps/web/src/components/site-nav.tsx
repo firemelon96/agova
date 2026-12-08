@@ -4,15 +4,26 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { buttonVariants } from '@/components/ui/button';
 
-/** The header's links. Guests on a public booking page (/b/...) have no account, so none. */
-export function SiteNav() {
+/**
+ * The header's links. Guests on a public booking page (/b/...) have no account, so none.
+ * `signedIn` comes from the session cookie: Open AGOVA instead of Sign in.
+ */
+export function SiteNav({ signedIn }: { signedIn: boolean }) {
   const pathname = usePathname();
   if (pathname.startsWith('/b/')) return null;
   return (
-    <nav aria-label="Main">
-      <Link href="/account" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-        Account
-      </Link>
+    <nav aria-label="Main" className="flex items-center gap-1">
+      {signedIn ? (
+        <Link href="/start" className={buttonVariants({ size: 'sm' })}>
+          Open AGOVA
+        </Link>
+      ) : (
+        pathname !== '/sign-in' && (
+          <Link href="/sign-in" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+            Sign in
+          </Link>
+        )
+      )}
     </nav>
   );
 }

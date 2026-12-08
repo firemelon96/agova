@@ -19,7 +19,15 @@ const FORWARDED_COOKIE = /^(?:__Secure-)?better-auth\.session_(?:token|data)=/;
  */
 export function wantsSessionRefresh(method: string, headers: Headers): boolean {
   if (method !== 'GET') return false;
-  return SESSION_COOKIE.test(headers.get('cookie') ?? '');
+  return hasSessionCookie(headers.get('cookie'));
+}
+
+/**
+ * Whether a cookie header carries a session cookie. Not proof of a session (it may have ended):
+ * only for choosing what to show, never for access, which the API decides.
+ */
+export function hasSessionCookie(cookieHeader: string | null): boolean {
+  return SESSION_COOKIE.test(cookieHeader ?? '');
 }
 
 /**

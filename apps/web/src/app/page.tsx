@@ -1,7 +1,10 @@
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
+import { hasSessionCookie } from '@/lib/session-refresh';
 
-export default function HomePage() {
+export default async function HomePage() {
+  const signedIn = hasSessionCookie((await headers()).get('cookie'));
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-16 sm:px-6 sm:py-24">
       <p className="text-sm font-medium text-primary">Under construction</p>
@@ -13,12 +16,15 @@ export default function HomePage() {
         place.
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
-        <Link href="/sign-in" className={buttonVariants({ size: 'lg' })}>
-          Sign in
-        </Link>
-        <Link href="/start" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-          Open AGOVA
-        </Link>
+        {signedIn ? (
+          <Link href="/start" className={buttonVariants({ size: 'lg' })}>
+            Open AGOVA
+          </Link>
+        ) : (
+          <Link href="/sign-in" className={buttonVariants({ size: 'lg' })}>
+            Sign in
+          </Link>
+        )}
       </div>
     </main>
   );
