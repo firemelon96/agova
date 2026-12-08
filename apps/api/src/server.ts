@@ -5,6 +5,7 @@ import { createApp } from './app';
 import { createEmailSender } from './email';
 import { EnvError, parseEnv, type Env } from './env';
 import { createLogger } from './logger';
+import { startEmailOutbox } from './outbox/outbox';
 import { startHoldSweeper } from './payments/holds';
 import { createBookingNotifier } from './public/notify';
 
@@ -74,11 +75,13 @@ const server = app.listen(env.API_PORT, env.API_HOST, () => {
 
 // Releases ended deposit holds every minute (ADR-0005 part 6). Safe with several instances.
 const holdSweeper = startHoldSweeper({ db, ...payments, notifier, log: logger });
+// Retries security warning emails every minute for 24 hours (ADR-0005). Safe with several instances.
+const emailOutbox = startEmailOutbox({ db, sender: emailSender, log: logger });
 
 function shutdown(signal: string): void {
   logger.info({ signal }, 'Shutting down');
-  // At once: no new sweep starts, and one in progress stops after its current item.
-  const sweeperStopped = holdSweeper.stop();
+  // At once: no new sweep or outbox run starts, and one in progress stops after its current item.
+  const sweeperStopped = Promise.all([holdSweeper.stop(), emailOutbox.stop()]);
   server.close(() => {
     sweeperStopped
       .then(() => db.$disconnect())

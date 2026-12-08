@@ -123,6 +123,7 @@ model Organization {
   services       Service[]
   gateway        OrganizationGateway?
   gatewayChanges GatewayChange[]
+  emailOutbox    EmailOutbox[]
   webhookEvents  WebhookEvent[]
 
   @@map("organization")
@@ -535,6 +536,49 @@ model GatewayChange {
 
   @@index([organizationId, createdAt])
   @@map("gateway_change")
+}
+
+enum EmailOutboxKind {
+  GATEWAY_CHANGE
+  ADMIN_CHANGE
+
+  @@map("email_outbox_kind")
+}
+
+enum EmailOutboxStatus {
+  PENDING
+  SENT
+  FAILED
+
+  @@map("email_outbox_status")
+}
+
+/// Security warning emails, saved in the same transaction as the change they report and sent
+/// with retries for 24 hours (owner decision, 2026-12-08; ADR-0005). The id is Resend's
+/// idempotency key, so a retry after a crash never sends twice. Sent rows are deleted after 7
+/// days, given-up rows after 30.
+model EmailOutbox {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  organizationId String            @db.Uuid
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kind           EmailOutboxKind
+  toAddress      String
+  subject        String
+  body           String
+  status         EmailOutboxStatus @default(PENDING)
+  /// Sending attempts started; one is counted when a sender claims the row.
+  attempts       Int               @default(0)
+  /// When it may next be sent. A claim moves it ahead, so a sender that dies lets it go again.
+  nextAttemptAt  DateTime          @default(now()) @db.Timestamptz(3)
+  /// The last failure's kind (never the message text or the address).
+  lastError      String?
+  sentAt         DateTime?         @db.Timestamptz(3)
+  failedAt       DateTime?         @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
+  @@index([organizationId])
+  @@map("email_outbox")
 }
 
 /// Each gateway notification processed once (SAD §12.3): a repeated or replayed event finds its

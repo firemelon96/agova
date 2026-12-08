@@ -203,7 +203,22 @@ Data (migration `20261207150000_paymongo_gateway`):
         so a stolen password can make the owner the only one warned (decided and done
         2026-12-08: removing or demoting an admin needs a recent sign-in, and the admin is
         emailed; see ADR-0012); the email is sent once,
-        from memory (lost on a crash or provider outage; a durable outbox would retry it);
+        from memory (lost on a crash or provider outage; a durable outbox would retry it;
+        decided and done 2026-12-08: the security warnings, the PayMongo change emails and the
+        admin removed or demoted email, are saved in `email_outbox` in the same transaction as
+        the change, sent at once after the answer, then retried by a loop inside the API every
+        minute (1, 5, 15, 30 minutes, then hourly) for 24 hours, then given up with an error log;
+        400 and 422 from Resend give up at once. A claim moves the next attempt 2 minutes ahead
+        (`FOR UPDATE SKIP LOCKED`), so instances never send one email together, and the row id
+        is Resend's `Idempotency-Key`, so a retry after a crash does not send twice. Sent rows
+        are deleted after 7 days, given-up rows after 30. Other emails are unchanged; migration
+        `20261208120000_email_outbox`. Security review (2026-12-08), fixed: the loop claims one
+        email at a time, so a lease always outlasts its send; emails older than 24 hours are
+        never sent (after downtime Resend may have forgotten their key) but given up with an
+        error log; shutdown stops between emails. Accepted: a 409 for a changed payload (for
+        example after `EMAIL_FROM` changes) is retried until the window ends; deleting an
+        organization deletes its unsent warnings; the address check matches Zod's `z.email()`,
+        which Better Auth uses, so no account's address can block a change);
         disconnecting needs no recent sign-in (decided 2026-12-08: it needs one, like
         connecting; done 2026-12-08: a session older than 15 minutes gets 403 `REAUTH_REQUIRED`
         before anything changes, and the disconnect dialog offers sign out and sign in again;

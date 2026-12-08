@@ -17,7 +17,15 @@ export interface SentEmail {
  * in errors they throw, because callers log errors (ADR-0010).
  */
 export interface EmailSender {
-  send(message: EmailMessage): Promise<SentEmail>;
+  send(message: EmailMessage, options?: SendOptions): Promise<SentEmail>;
+}
+
+export interface SendOptions {
+  /**
+   * The same key sent again within 24 hours sends nothing new (Resend's `Idempotency-Key`, at
+   * most 256 characters). Lets a retry after a crash be safe.
+   */
+  idempotencyKey?: string;
 }
 
 export class EmailSendError extends Error {

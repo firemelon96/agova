@@ -60,6 +60,18 @@ describe('createResendSender', () => {
     expect(sentBody(fetchMock.mock.calls[0]?.[1])).not.toHaveProperty('html');
   });
 
+  it('sends an idempotency key only when given one', async () => {
+    // A fresh response each time: a body can be read once.
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(() => Promise.resolve(jsonResponse(200, { id: 'msg_3' })));
+    const sender = createResendSender({ apiKey: API_KEY, from: FROM, fetch: fetchMock });
+    await sender.send(message, { idempotencyKey: 'outbox-1' });
+    await sender.send(message);
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({ 'idempotency-key': 'outbox-1' });
+    expect(fetchMock.mock.calls[1]?.[1]?.headers).not.toHaveProperty('idempotency-key');
+  });
+
   it('throws EmailSendError with the status, without echoing the response, key or recipient', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

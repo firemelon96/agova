@@ -9,7 +9,9 @@ import type { PrismaClient } from '@agova/db';
 import { EmailSendError, type EmailSender } from '@agova/notifications';
 import type { AddMemberRequest, AssignableRole, Member, OrganizationRole } from '@agova/validation';
 import { DomainError, type DomainErrorCode } from '../http';
-import { memberAddedEmail } from './emails';
+import type { Tx } from '../bookings/bookings';
+import { queueEmails } from '../outbox/outbox';
+import { adminChangedEmail, memberAddedEmail } from './emails';
 import { can, canChangeRole, canManageRole, canRemove } from './permissions';
 import { isRecentSignIn } from './recent-sign-in';
 import type { MembershipWithOrganization } from './service';
@@ -74,16 +76,17 @@ export type MemberRow = {
 };
 
 /**
- * An admin removed or made staff by someone else (owner decision, 2026-12-08): they are emailed,
- * because a stolen owner account could otherwise quietly remove the people warned about PayMongo
- * changes (ADR-0005).
+ * What a change of an admin by someone else leaves to send (owner decision, 2026-12-08): the
+ * admin's email, saved with the change (`emailIds`, sent after the answer and retried), or
+ * `notEmailed` when their address is not verified. A stolen owner account could otherwise
+ * quietly remove the people warned about PayMongo changes (ADR-0005).
  */
-export interface AdminChange {
-  action: 'REMOVED' | 'DEMOTED';
-  admin: { name: string; email: string; emailVerified: boolean };
-  byName: string;
-  at: Date;
+export interface AdminChangeEmail {
+  emailIds: string[];
+  notEmailed: boolean;
 }
+
+const NO_ADMIN_CHANGE: AdminChangeEmail = { emailIds: [], notEmailed: false };
 
 /** Removing or demoting another admin needs a recent sign-in, checked before anything changes. */
 function requireRecentSignInFor(signedInAt: Date, then: string): void {
@@ -95,9 +98,26 @@ function requireRecentSignInFor(signedInAt: Date, then: string): void {
   }
 }
 
-function adminChange(target: MemberRow, actor: Actor, action: AdminChange['action']): AdminChange {
-  const { name, email, emailVerified } = target.user;
-  return { action, admin: { name, email, emailVerified }, byName: actor.name, at: new Date() };
+/** Saves the admin's email in the transaction of the change. */
+async function queueAdminChangeEmail(
+  tx: Tx,
+  webOrigin: string,
+  actor: Actor,
+  target: MemberRow,
+  action: 'REMOVED' | 'DEMOTED',
+): Promise<AdminChangeEmail> {
+  if (!target.user.emailVerified) return { emailIds: [], notEmailed: true };
+  const { organization } = actor.membership;
+  const message = adminChangedEmail(target.user.email, target.user.name, {
+    action,
+    organizationName: organization.name,
+    byName: actor.name,
+    at: new Date(),
+    timezone: organization.timezone,
+    url: new URL(`/o/${organization.id}`, webOrigin).toString(),
+  });
+  const emailIds = await queueEmails(tx, organization.id, 'ADMIN_CHANGE', [message]);
+  return { emailIds, notEmailed: false };
 }
 
 const ROLE_ORDER: Record<OrganizationRole, number> = { OWNER: 0, ADMIN: 1, STAFF: 2 };
@@ -270,29 +290,32 @@ export async function addMember(
 
 /** Changes a member between ADMIN and STAFF. Only roles the actor may manage, never the owner. */
 export async function changeMemberRole(
-  db: PrismaClient,
+  { db, webOrigin }: Pick<MemberDeps, 'db' | 'webOrigin'>,
   actor: Actor,
   membershipId: string,
   role: AssignableRole,
   signedInAt: Date,
-): Promise<{ member: Member; adminChange: AdminChange | null }> {
+): Promise<{ member: Member; adminEmail: AdminChangeEmail }> {
   const target = await findMember(db, actor, membershipId);
   if (target.user.id === actor.userId || !canChangeRole(actor.membership.role, target.role, role)) {
     throw new MemberError('FORBIDDEN', 'Your role cannot change this member’s role');
   }
   const demotesAdmin = target.role === 'ADMIN' && role === 'STAFF';
   if (demotesAdmin) requireRecentSignInFor(signedInAt, 'change this admin’s role');
-  // Only if the member is still in this organization with the role we checked.
-  const { count } = await db.membership.updateMany({
-    where: { id: target.id, organizationId: actor.membership.organization.id, role: target.role },
-    data: { role },
+  // The change and its email together.
+  const adminEmail = await db.$transaction(async (tx) => {
+    // Only if the member is still in this organization with the role we checked.
+    const { count } = await tx.membership.updateMany({
+      where: { id: target.id, organizationId: actor.membership.organization.id, role: target.role },
+      data: { role },
+    });
+    if (count === 0)
+      throw new MemberError('CONFLICT', 'This member just changed. Reload and try again.');
+    return demotesAdmin
+      ? queueAdminChangeEmail(tx, webOrigin, actor, target, 'DEMOTED')
+      : NO_ADMIN_CHANGE;
   });
-  if (count === 0)
-    throw new MemberError('CONFLICT', 'This member just changed. Reload and try again.');
-  return {
-    member: toMember({ ...target, role }, actor),
-    adminChange: demotesAdmin ? adminChange(target, actor, 'DEMOTED') : null,
-  };
+  return { member: toMember({ ...target, role }, actor), adminEmail };
 }
 
 /**
@@ -300,11 +323,11 @@ export async function changeMemberRole(
  * admin needs a recent sign-in; leaving never does.
  */
 export async function removeMember(
-  db: PrismaClient,
+  { db, webOrigin }: Pick<MemberDeps, 'db' | 'webOrigin'>,
   actor: Actor,
   membershipId: string,
   signedInAt: Date,
-): Promise<{ removedRole: OrganizationRole; left: boolean; adminChange: AdminChange | null }> {
+): Promise<{ removedRole: OrganizationRole; left: boolean; adminEmail: AdminChangeEmail }> {
   const target = await findMember(db, actor, membershipId);
   const isSelf = target.user.id === actor.userId;
   if (!canRemove(actor.membership.role, target.role, isSelf)) {
@@ -317,18 +340,19 @@ export async function removeMember(
   }
   const removesAdmin = target.role === 'ADMIN' && !isSelf;
   if (removesAdmin) requireRecentSignInFor(signedInAt, 'remove this admin');
-  // Scoped again by organization, in case the row moved between the read and the delete.
-  const { count } = await db.membership.deleteMany({
-    // Only if the member still has the role we checked; canRemove already refused the owner.
-    where: { id: target.id, organizationId: actor.membership.organization.id, role: target.role },
+  const adminEmail = await db.$transaction(async (tx) => {
+    // Scoped again by organization, in case the row moved between the read and the delete.
+    const { count } = await tx.membership.deleteMany({
+      // Only if the member still has the role we checked; canRemove already refused the owner.
+      where: { id: target.id, organizationId: actor.membership.organization.id, role: target.role },
+    });
+    if (count === 0)
+      throw new MemberError('CONFLICT', 'This member just changed. Reload and try again.');
+    return removesAdmin
+      ? queueAdminChangeEmail(tx, webOrigin, actor, target, 'REMOVED')
+      : NO_ADMIN_CHANGE;
   });
-  if (count === 0)
-    throw new MemberError('CONFLICT', 'This member just changed. Reload and try again.');
-  return {
-    removedRole: target.role,
-    left: isSelf,
-    adminChange: removesAdmin ? adminChange(target, actor, 'REMOVED') : null,
-  };
+  return { removedRole: target.role, left: isSelf, adminEmail };
 }
 
 /** Sends a new AGOVA invitation to a member who has not accepted yet. False if the email failed. */

@@ -1,4 +1,10 @@
-import { EmailSendError, type EmailMessage, type EmailSender, type SentEmail } from './types';
+import {
+  EmailSendError,
+  type EmailMessage,
+  type EmailSender,
+  type SendOptions,
+  type SentEmail,
+} from './types';
 
 export const RESEND_EMAILS_URL = 'https://api.resend.com/emails';
 
@@ -24,7 +30,10 @@ export function createResendSender({
   fetch: fetchImpl = fetch,
 }: ResendSenderOptions): EmailSender {
   return {
-    async send({ to, subject, text, html }: EmailMessage): Promise<SentEmail> {
+    async send(
+      { to, subject, text, html }: EmailMessage,
+      { idempotencyKey }: SendOptions = {},
+    ): Promise<SentEmail> {
       let res: Response;
       try {
         res = await fetchImpl(RESEND_EMAILS_URL, {
@@ -32,6 +41,7 @@ export function createResendSender({
           headers: {
             authorization: `Bearer ${apiKey}`,
             'content-type': 'application/json',
+            ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
           },
           body: JSON.stringify({ from, to: [to], subject, text, ...(html ? { html } : {}) }),
           signal: AbortSignal.timeout(timeoutMs),

@@ -19,6 +19,7 @@ import { bookingsRouter } from '../bookings/routes';
 import { servicesRouter } from '../catalog/routes';
 import { departuresRouter } from '../departures/routes';
 import { handle, parseBody, pathId } from '../http';
+import { deliverEmails } from '../outbox/outbox';
 import { gatewayRouter } from '../payments/routes';
 import {
   addMember,
@@ -27,10 +28,10 @@ import {
   removeMember,
   resendMemberInvitation,
   type Actor,
+  type AdminChangeEmail,
   type MemberDeps,
 } from './members';
 import { getMembership, requireMembership, requirePermission } from './membership';
-import { notifyAdminChange } from './notify';
 import { transferOwnership } from './ownership';
 import { permissionsFor } from './permissions';
 import { listOrganizations } from './service';
@@ -72,6 +73,17 @@ export function organizationsRouter({
 }: OrganizationsRouterDeps): Router {
   const router = Router();
   const deps: MemberDeps = { db, auth, sender: emailSender, webOrigin };
+
+  /** After the answer: the admin's saved email, sent now and retried by the outbox (ADR-0012). */
+  function sendAdminChangeEmail(req: Request, { emailIds, notEmailed }: AdminChangeEmail) {
+    if (notEmailed) {
+      req.log.warn(
+        { event: 'membership.admin_not_notified', reason: 'email not verified' },
+        'Admin change not emailed: address not verified',
+      );
+    }
+    void deliverEmails({ db, sender: emailSender, log: req.log }, emailIds);
+  }
   router.use(requireSession(auth));
 
   router.get('/', async (_req, res) => {
@@ -144,8 +156,8 @@ export function organizationsRouter({
       const input = parseBody(changeMemberRoleRequestSchema, req, res);
       if (!input) return;
       const actor = actorOf(res);
-      const { member, adminChange } = await changeMemberRole(
-        db,
+      const { member, adminEmail } = await changeMemberRole(
+        deps,
         actor,
         membershipId,
         input.role,
@@ -162,9 +174,7 @@ export function organizationsRouter({
       );
       const body: MemberResponse = { member };
       res.json(body);
-      if (adminChange) {
-        void notifyAdminChange(deps, actor.membership.organization, adminChange, req.log);
-      }
+      sendAdminChangeEmail(req, adminEmail);
     }),
   );
 
@@ -174,8 +184,8 @@ export function organizationsRouter({
       const membershipId = membershipIdOf(req, res);
       if (!membershipId) return;
       const actor = actorOf(res);
-      const { removedRole, left, adminChange } = await removeMember(
-        db,
+      const { removedRole, left, adminEmail } = await removeMember(
+        deps,
         actor,
         membershipId,
         getSession(res).session.createdAt,
@@ -190,9 +200,7 @@ export function organizationsRouter({
         left ? 'Member left' : 'Member removed',
       );
       res.status(204).end();
-      if (adminChange) {
-        void notifyAdminChange(deps, actor.membership.organization, adminChange, req.log);
-      }
+      sendAdminChangeEmail(req, adminEmail);
     }),
   );
 

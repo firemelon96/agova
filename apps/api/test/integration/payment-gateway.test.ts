@@ -539,7 +539,15 @@ describe('a record and an email for each change (owner decision, 2026-12-07)', (
     expect((await put(o.owner, o.id, keys(), failing.app)).status).toBe(200);
     expect(await db.organizationGateway.count({ where: { organizationId: o.id } })).toBe(1);
     expect((await changesOf(o.id)).map((c) => c.action)).toEqual(['CONNECTED']);
-    await expect.poll(() => failing.logs()).toContain('"event":"gateway.notification_failed"');
+    await expect.poll(() => failing.logs()).toContain('"event":"email.retry_scheduled"');
+    // Saved for the outbox to retry: one per verified owner and admin, none sent.
+    const saved = await db.emailOutbox.findMany({ where: { organizationId: o.id } });
+    expect(saved.length).toBeGreaterThan(0);
+    for (const row of saved) {
+      expect(row).toMatchObject({ kind: 'GATEWAY_CHANGE', status: 'PENDING', attempts: 1 });
+      expect(row.lastError).toBe('Provider down');
+      expect(row.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+    }
   });
 });
 

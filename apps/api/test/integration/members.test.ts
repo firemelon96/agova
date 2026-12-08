@@ -427,7 +427,7 @@ describe('removing or demoting an admin (owner decision, 2026-12-08)', () => {
     expect(mail.subject).toBe(`You were removed from Team remove ${tag} on AGOVA`);
     expect(mail.text).toContain(`${boss.name} removed you from Team remove ${tag}`);
     expect(mail.text).toContain('Forgot password');
-    expect(logs()).toContain('"event":"membership.admin_notified"');
+    await expect.poll(() => logs()).toContain('"event":"email.sent"');
     expect(logs()).not.toContain(deputy.email);
   });
 
@@ -497,9 +497,7 @@ describe('removing or demoting an admin (owner decision, 2026-12-08)', () => {
     expect(await db.membership.count({ where: { organizationId: org, userId: deputy.id } })).toBe(
       0,
     );
-    await expect
-      .poll(() => failing.logs())
-      .toContain('"event":"membership.admin_notification_failed"');
+    await expect.poll(() => failing.logs()).toContain('"event":"email.retry_scheduled"');
   });
 });
 

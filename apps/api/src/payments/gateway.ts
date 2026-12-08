@@ -11,6 +11,7 @@ import type { ConnectedGateway, GatewayResponse } from '@agova/validation';
 import type { Tx } from '../bookings/bookings';
 import { DomainError } from '../http';
 import { RECENT_SIGN_IN_SECONDS } from '../organizations/ownership';
+import { queueGatewayChangeEmails } from './notify';
 
 // An organization's own PayMongo account (ADR-0005 part 2, PD-006). The owner pastes its keys;
 // AGOVA checks them, registers a webhook on the account, and stores the secret key and the
@@ -32,6 +33,8 @@ export interface GatewayDeps {
   webhookBaseUrl: string;
   /** Production: test keys are refused (owner decision, 2026-12-07; ADR-0005). */
   liveKeysOnly: boolean;
+  /** The web app's origin, for the link in the change emails. */
+  webOrigin: string;
   /**
    * Called when tidying up after a change fails: an old webhook could not be disabled, or a
    * stored secret could not be read. The change itself stands. Never receives a key.
@@ -162,8 +165,14 @@ export async function connectGateway(
   actor: GatewayActor,
   input: { publicKey: string; secretKey: string },
   signedInAt: Date,
-): Promise<{ response: GatewayResponse; webhookId: string; change: GatewayChangeRecord }> {
-  const { db, client, keysKey, webhookBaseUrl, liveKeysOnly, onCleanupError } = deps;
+): Promise<{
+  response: GatewayResponse;
+  webhookId: string;
+  change: GatewayChangeRecord;
+  /** The change emails, saved with it: send them after the answer (deliverEmails). */
+  emailIds: string[];
+}> {
+  const { db, client, keysKey, webhookBaseUrl, liveKeysOnly, webOrigin, onCleanupError } = deps;
   if (keysKey === null) throw new GatewayServiceError('UNAVAILABLE', NOT_AVAILABLE);
   requireRecentSignIn(signedInAt, 'connect');
   const publicKey = input.publicKey.trim();
@@ -202,9 +211,10 @@ export async function connectGateway(
   let row: GatewayRow;
   let previous: { webhookId: string; secretKeyCiphertext: string } | null;
   let change: GatewayChangeRecord;
+  let emailIds: string[];
   try {
     // The account and its record together: a change is never saved without its record.
-    ({ row, previous, change } = await db.$transaction(async (tx) => {
+    ({ row, previous, change, emailIds } = await db.$transaction(async (tx) => {
       // One change of the account at a time per organization: the record then always names the
       // account each change replaced (security review, 2026-12-08).
       await lockOrganization(tx, organizationId);
@@ -231,7 +241,9 @@ export async function connectGateway(
         },
         select: changeSelect,
       });
-      return { row: saved, previous: before, change: recorded };
+      // The emails too: a crash or an email outage cannot lose the warning (ADR-0005).
+      const queued = await queueGatewayChangeEmails(tx, webOrigin, organizationId, recorded);
+      return { row: saved, previous: before, change: recorded, emailIds: queued };
     }));
   } catch (err) {
     try {
@@ -279,6 +291,7 @@ export async function connectGateway(
     },
     webhookId: hook.id,
     change,
+    emailIds,
   };
 }
 
@@ -302,11 +315,13 @@ function requireRecentSignIn(signedInAt: Date, action: 'connect' | 'disconnect')
  * sign-in, checked before anything changes.
  */
 export async function disconnectGateway(
-  { db, client, keysKey, onCleanupError }: GatewayDeps,
+  { db, client, keysKey, webOrigin, onCleanupError }: GatewayDeps,
   organizationId: string,
   actor: GatewayActor,
   signedInAt: Date,
-): Promise<{ disconnected: false } | { disconnected: true; change: GatewayChangeRecord }> {
+): Promise<
+  { disconnected: false } | { disconnected: true; change: GatewayChangeRecord; emailIds: string[] }
+> {
   requireRecentSignIn(signedInAt, 'disconnect');
   // The deletion and its record together.
   const result = await db.$transaction(async (tx) => {
@@ -333,13 +348,14 @@ export async function disconnectGateway(
       },
       select: changeSelect,
     });
-    return { removed, change: recorded };
+    const emailIds = await queueGatewayChangeEmails(tx, webOrigin, organizationId, recorded);
+    return { removed, change: recorded, emailIds };
   });
   if (!result) return { disconnected: false };
-  const { removed: deleted, change } = result;
+  const { removed: deleted, change, emailIds } = result;
   if (keysKey === null) {
     onCleanupError?.('disable_webhook', new Error('PAYMENT_KEYS_SECRET is not set'));
-    return { disconnected: true, change };
+    return { disconnected: true, change, emailIds };
   }
   try {
     const secretKey = openSecret(
@@ -351,7 +367,7 @@ export async function disconnectGateway(
   } catch (err) {
     onCleanupError?.('disable_webhook', err);
   }
-  return { disconnected: true, change };
+  return { disconnected: true, change, emailIds };
 }
 
 /** Serializes changes of one organization's account (row lock until the transaction ends). */
