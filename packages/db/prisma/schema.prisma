@@ -122,6 +122,7 @@ model Organization {
   memberships    Membership[]
   services       Service[]
   gateway        OrganizationGateway?
+  profile        OrganizationProfile?
   gatewayChanges GatewayChange[]
   emailOutbox    EmailOutbox[]
   webhookEvents  WebhookEvent[]
@@ -598,4 +599,30 @@ model WebhookEvent {
   /// event at their own address, and each must handle it (ADR-0005 part 5).
   @@unique([organizationId, provider, eventId])
   @@map("webhook_event")
+}
+
+/// How a business presents itself on its public page (owner decision, 2026-12-08): contact details,
+/// slogan, description, location, links and booking policies. Edited by the owner and admins
+/// (settings:manage). Every field is optional; empty means not shown. Lengths are checked by the
+/// shared schema and by database checks; links are https on the expected sites only.
+model OrganizationProfile {
+  organizationId     String       @id @db.Uuid
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contactPhone       String?
+  contactEmail       String?
+  slogan             String?
+  description        String?
+  /// Address or meeting point, as text.
+  address            String?
+  mapsUrl            String?
+  facebookUrl        String?
+  instagramUrl       String?
+  websiteUrl         String?
+  whatsappPhone      String?
+  viberPhone         String?
+  cancellationPolicy String?
+  whatToBring        String?
+  updatedAt          DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@map("organization_profile")
 }

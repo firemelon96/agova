@@ -4,6 +4,8 @@ import {
   errorResponseSchema,
   publicCatalogResponseSchema,
   publicDeparturesResponseSchema,
+  EMPTY_ORGANIZATION_PROFILE,
+  ORGANIZATION_PROFILE_FIELDS,
 } from '@agova/validation';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -212,6 +214,8 @@ describe('GET /api/v1/public/organizations/:slug', () => {
       name: `A ${tag}`,
       timezone: 'Asia/Manila',
       currency: 'PHP',
+      // Public page settings, none saved yet (owner decision, 2026-12-08).
+      profile: EMPTY_ORGANIZATION_PROFILE,
     });
     // Guests book online only instant services without a deposit (ADR-0005 rule 9, until
     // checkout opens).
@@ -242,7 +246,17 @@ describe('GET /api/v1/public/organizations/:slug', () => {
     });
     // Exactly the public shape: no status, capacity, timestamps or organization id.
     expect(keysOf(res.body, 'services')).toEqual(Object.keys(body.services[0]!).sort());
-    expect(keysOf(res.body, 'organization')).toEqual(['currency', 'name', 'slug', 'timezone']);
+    expect(keysOf(res.body, 'organization')).toEqual([
+      'currency',
+      'name',
+      'profile',
+      'slug',
+      'timezone',
+    ]);
+    // The profile's public fields only: no organization id or timestamps.
+    expect(
+      Object.keys((res.body as { organization: { profile: object } }).organization.profile).sort(),
+    ).toEqual([...ORGANIZATION_PROFILE_FIELDS].sort());
 
     const other = publicCatalogResponseSchema.parse((await catalog(slugB)).body);
     expect(other.organization.currency).toBe('USD');

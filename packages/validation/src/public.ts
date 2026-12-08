@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { organizationProfileSchema } from './profile';
 import {
   bookingNotesSchema,
   bookingPriceSchema,
@@ -59,7 +60,8 @@ export type PublicOrganization = z.infer<typeof publicOrganizationSchema>;
 
 /** GET /api/v1/public/organizations/:slug: the business and its published services, by name. */
 export const publicCatalogResponseSchema = z.object({
-  organization: publicOrganizationSchema,
+  /** With the business's public page settings (owner decision, 2026-12-08). */
+  organization: publicOrganizationSchema.extend({ profile: organizationProfileSchema }),
   services: z.array(publicServiceSchema),
 });
 export type PublicCatalogResponse = z.infer<typeof publicCatalogResponseSchema>;

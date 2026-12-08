@@ -124,6 +124,35 @@ turning on its session cookie cache, session `additionalFields`, or a plugin tha
 sessions needs this re-checked. An operator command for an owner who has lost their account is
 not built; it can be added if a pilot needs it.
 
+### Public page settings (owner decisions, 2026-12-08)
+
+Each business configures its public page itself: contact phone and email, slogan and
+description, address and a Google Maps link, Facebook, Instagram, website, WhatsApp and Viber,
+and booking policies (cancellation, what to bring). Owner and admins edit them
+(`settings:manage`); staff can view. The owner may rename the business; the public address
+(slug) stays the same, so shared links keep working, and only the operator changes it. Logo and
+images are a later task.
+
+Built (part 1, data and API): table `organization_profile` (migration
+`20261208140000_organization_profile`; every field optional, empty stored as null, lengths and
+https-only links checked by the database too). `GET` and `PUT
+/api/v1/organizations/:id/profile`; the PUT replaces every field, so a field left out is cleared,
+and the last save wins. A rename by anyone but the owner is refused with 403 and saves nothing;
+the role is read again under a row lock inside the transaction. The log names the changed fields
+only, plus the old and new name on a rename. The public catalog carries the profile. Links must be
+plain https on the expected site (Facebook, Instagram and Google Maps hosts by exact name; a
+website on a named host, no IP addresses), with no spaces, backslashes, user name, password or
+port, and are stored in their parsed form, so what was checked is what guests get. Long text
+refuses every invisible formatting character except zero-width joiners (this also applies to
+booking and payment notes). Security review (2026-12-08): nothing Critical or High; its link,
+text, rename-race and Maps findings are fixed.
+
+Still to decide or build: whether names that look like AGOVA or its support ("AGOVA Support") are
+refused, now that owners rename businesses that appear in AGOVA-branded emails; the contact email
+is not verified, so the next parts present contact details as provided by the business, show
+each link's site, render links with `rel="noopener noreferrer nofollow ugc"`, and keep the
+website link out of emails.
+
 ## Consequences
 
 ### Positive

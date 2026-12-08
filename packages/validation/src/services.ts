@@ -71,10 +71,11 @@ export const FEE_NAME_MAX_LENGTH = 100;
 /** Services one organization may have, archived ones included. Also bounds the list response. */
 export const SERVICES_PER_ORGANIZATION_MAX = 200;
 
-// Control characters other than line breaks and tabs, line and paragraph separators, and the
-// invisible direction marks and overrides that can make text read differently from how it is
-// stored. Zero-width joiners stay allowed: emoji and some scripts need them.
-const UNSAFE_TEXT = /(?![\n\r\t])[\p{Cc}\u2028\u2029\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+// Control characters other than line breaks and tabs, line and paragraph separators, and every
+// invisible formatting character (direction marks and overrides, zero-width spaces, the tag
+// characters that can hide text): they make text read differently from how it is stored.
+// Zero-width joiners stay allowed: emoji and some scripts need them (security review, 2026-12-08).
+const UNSAFE_TEXT = /(?![\n\r\t\u200C\u200D])[\p{Cc}\p{Cf}\u2028\u2029]/u;
 
 /** Whether multi-line text is free of control and invisible formatting characters. */
 export function isSafeText(value: string): boolean {

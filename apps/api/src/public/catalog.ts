@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@agova/db';
+import { loadProfile } from '../organizations/profile';
 import {
   PUBLIC_DEPARTURES_LIST_MAX,
   type PublicCatalogResponse,
@@ -76,7 +77,7 @@ export async function getPublicCatalog(
   });
   const { id: _id, ...publicOrganization } = organization;
   return {
-    organization: publicOrganization,
+    organization: { ...publicOrganization, profile: await loadProfile(db, organization.id) },
     services: services.map((service) => ({
       ...service,
       bookableOnline: bookableOnline(service, onlinePayments),

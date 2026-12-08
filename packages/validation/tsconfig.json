@@ -3,7 +3,9 @@
   "compilerOptions": {
     "module": "Preserve",
     "noEmit": true,
-    "types": []
+    "types": [],
+    // The schemas run in browsers and in Node; both have the standard URL (used to check links).
+    "lib": ["ES2023", "DOM"]
   },
   "include": ["src", "test"]
 }

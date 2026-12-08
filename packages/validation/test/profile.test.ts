@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import {
+  EMPTY_ORGANIZATION_PROFILE,
+  organizationProfileFieldsSchema,
+  updateOrganizationProfileRequestSchema,
+} from '../src/index';
+
+// Public page settings (owner decision, 2026-12-08).
+const parse = (fields: Record<string, unknown>) =>
+  organizationProfileFieldsSchema.safeParse(fields);
+const ok = (fields: Record<string, unknown>) => {
+  const result = parse(fields);
+  if (!result.success) throw new Error(JSON.stringify(result.error.issues));
+  return result.data;
+};
+const firstError = (fields: Record<string, unknown>) => {
+  const result = parse(fields);
+  return result.success ? null : result.error.issues[0]?.message;
+};
+
+describe('organizationProfileFieldsSchema', () => {
+  it('turns missing, empty and blank fields into null', () => {
+    expect(ok({})).toEqual(EMPTY_ORGANIZATION_PROFILE);
+    expect(ok({ slogan: '', description: '   ', contactPhone: null })).toEqual(
+      EMPTY_ORGANIZATION_PROFILE,
+    );
+  });
+
+  it('keeps and trims what is set; the email is lowercased', () => {
+    const data = ok({
+      contactPhone: ' +63 917 123 4567 ',
+      contactEmail: 'Hello@Island.Example',
+      slogan: '  Island hopping since 2010 ',
+      description: 'Line one.\nLine two.',
+      cancellationPolicy: 'Free cancellation up to 24 hours before.\nNo refund after.',
+    });
+    expect(data).toMatchObject({
+      contactPhone: '+63 917 123 4567',
+      contactEmail: 'hello@island.example',
+      slogan: 'Island hopping since 2010',
+      description: 'Line one.\nLine two.',
+    });
+  });
+
+  it('keeps one-line fields on one line, and refuses invisible characters in long text', () => {
+    expect(firstError({ slogan: 'Hello\nworld' })).not.toBeNull();
+    expect(firstError({ address: 'Street\r\nTown' })).not.toBeNull();
+    expect(firstError({ description: 'Hi‮there' })).not.toBeNull();
+  });
+
+  it('checks phone numbers like guest phones', () => {
+    expect(firstError({ contactPhone: '0917 123 4567' })).toBeNull();
+    expect(firstError({ whatsappPhone: 'call me' })).toBe('Use digits, spaces, +, ( ) and - only.');
+    expect(firstError({ viberPhone: '123' })).toBe('Use 7 to 15 digits.');
+  });
+
+  it('enforces the length limits', () => {
+    expect(firstError({ slogan: 'x'.repeat(121) })).toBe('Use at most 120 characters.');
+    expect(firstError({ description: 'x'.repeat(2001) })).toBe('Use at most 2000 characters.');
+  });
+
+  it('accepts links on the expected sites only', () => {
+    expect(
+      ok({
+        facebookUrl: 'https://www.facebook.com/islandtours',
+        instagramUrl: 'https://instagram.com/islandtours',
+        mapsUrl: 'https://maps.app.goo.gl/abc123',
+        websiteUrl: 'https://islandtours.example',
+      }).facebookUrl,
+    ).toBe('https://www.facebook.com/islandtours');
+    expect(firstError({ mapsUrl: 'https://www.google.com/maps/place/El+Nido' })).toBeNull();
+    expect(firstError({ mapsUrl: 'https://www.google.com/search?q=x' })).toBe(
+      'Use a Google Maps link.',
+    );
+    expect(firstError({ facebookUrl: 'https://facebook.com.evil.example/x' })).toBe(
+      'Use a facebook.com link.',
+    );
+    expect(firstError({ instagramUrl: 'https://evil.example/instagram.com' })).toBe(
+      'Use an instagram.com link.',
+    );
+  });
+
+  it('refuses links that are not plain https addresses', () => {
+    for (const bad of [
+      'http://islandtours.example',
+      'javascript:alert(1)',
+      'data:text/html,x',
+      'https://user:pass@islandtours.example',
+      'https://islandtours.example/a b',
+      'https://islandtours.example/a\tb',
+      'https://localhost',
+    ]) {
+      expect(firstError({ websiteUrl: bad }), bad).not.toBeNull();
+    }
+  });
+
+  it('stores links in their normal form, so what was checked is what guests get', () => {
+    expect(
+      ok({
+        websiteUrl: 'HTTPS://IslandTours.Example',
+        facebookUrl: 'https://faceb%6Fok.com/islandtours',
+      }),
+    ).toMatchObject({
+      websiteUrl: 'https://islandtours.example/',
+      facebookUrl: 'https://facebook.com/islandtours',
+    });
+  });
+
+  it('refuses links that link readers could disagree on (security review)', () => {
+    expect(firstError({ facebookUrl: 'https://www.facebook.com\\@evil.example/' })).not.toBeNull();
+    expect(firstError({ facebookUrl: 'https:facebook.com/x' })).not.toBeNull();
+    expect(firstError({ facebookUrl: 'https:/facebook.com/x' })).not.toBeNull();
+    expect(firstError({ facebookUrl: 'https://facebook.com:8443/x' })).not.toBeNull();
+    expect(firstError({ mapsUrl: 'https://www.google.com/mapsevil' })).not.toBeNull();
+    expect(firstError({ mapsUrl: 'https://www.google.com/maps' })).toBeNull();
+  });
+
+  it('accepts a website on a named host only', () => {
+    for (const bad of [
+      'https://1.1',
+      'https://203.0.113.9',
+      'https://[::1]',
+      'https://localhost.',
+      'https://islandtours.example.',
+      'https://.',
+    ]) {
+      expect(firstError({ websiteUrl: bad }), bad).not.toBeNull();
+    }
+    expect(firstError({ websiteUrl: 'https://xn--bcher-kva.example' })).toBeNull();
+    expect(firstError({ websiteUrl: 'https://island-tours.com.ph/about' })).toBeNull();
+  });
+
+  it('refuses any invisible formatting character in long text, but keeps emoji joiners', () => {
+    for (const hidden of ['\u061C', '\uFEFF', '\u2060', '\u00AD', '\u{E0041}']) {
+      expect(firstError({ description: `Hi${hidden}there` }), hidden).not.toBeNull();
+    }
+    expect(firstError({ description: 'Family trip 👨\u200D👩\u200D👧' })).toBeNull();
+  });
+
+  it('refuses fields it does not know', () => {
+    expect(parse({ logoUrl: 'https://x.example/logo.png' }).success).toBe(false);
+  });
+});
+
+describe('updateOrganizationProfileRequestSchema', () => {
+  it('needs the business name, on one line', () => {
+    expect(updateOrganizationProfileRequestSchema.safeParse({}).success).toBe(false);
+    expect(updateOrganizationProfileRequestSchema.safeParse({ name: 'A\nB' }).success).toBe(false);
+    expect(
+      updateOrganizationProfileRequestSchema.safeParse({ name: ' Island Tours ' }).data,
+    ).toEqual({ name: 'Island Tours', ...EMPTY_ORGANIZATION_PROFILE });
+  });
+});

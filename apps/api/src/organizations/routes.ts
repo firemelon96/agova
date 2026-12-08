@@ -7,8 +7,10 @@ import {
   changeMemberRoleRequestSchema,
   membershipIdSchema,
   transferOwnershipRequestSchema,
+  updateOrganizationProfileRequestSchema,
   type MemberResponse,
   type MembersResponse,
+  type OrganizationProfileResponse,
   type OrganizationResponse,
   type OrganizationsResponse,
   type TransferOwnershipResponse,
@@ -20,6 +22,7 @@ import { servicesRouter } from '../catalog/routes';
 import { departuresRouter } from '../departures/routes';
 import { handle, parseBody, pathId } from '../http';
 import { deliverEmails } from '../outbox/outbox';
+import { getOrganizationProfile, updateOrganizationProfile } from './profile';
 import type { SupportContact } from './emails';
 import { gatewayRouter } from '../payments/routes';
 import {
@@ -130,6 +133,39 @@ export function organizationsRouter({
     };
     res.json(body);
   });
+
+  // The business's public page settings (owner decision, 2026-12-08): every member sees them;
+  // the owner and admins change them; only the owner changes the name.
+  router.get(
+    '/:organizationId/profile',
+    requirePermission('organization:view'),
+    handle(async (_req, res) => {
+      const body: OrganizationProfileResponse = await getOrganizationProfile(db, actorOf(res));
+      res.json(body);
+    }),
+  );
+
+  router.put(
+    '/:organizationId/profile',
+    requirePermission('settings:manage'),
+    handle(async (req, res) => {
+      const input = parseBody(updateOrganizationProfileRequestSchema, req, res);
+      if (!input) return;
+      const actor = actorOf(res);
+      const { changed, previousName, ...body } = await updateOrganizationProfile(db, actor, input);
+      // Field names only, never their values; a rename logs both names (security review).
+      req.log.info(
+        {
+          event: 'organization.profile_updated',
+          organizationId: actor.membership.organization.id,
+          changed,
+          ...(previousName === null ? {} : { previousName, name: body.name }),
+        },
+        'Public page settings saved',
+      );
+      res.json(body satisfies OrganizationProfileResponse);
+    }),
+  );
 
   router.get(
     '/:organizationId/members',

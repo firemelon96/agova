@@ -15,3 +15,4 @@ export * from './payments';
 export * from './gateway';
 export * from './booking-forms';
 export * from './public';
+export * from './profile';

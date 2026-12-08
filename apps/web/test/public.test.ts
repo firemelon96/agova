@@ -1,4 +1,8 @@
-import type { GuestBookingResponse, PublicCatalogResponse } from '@agova/validation';
+import {
+  EMPTY_ORGANIZATION_PROFILE,
+  type GuestBookingResponse,
+  type PublicCatalogResponse,
+} from '@agova/validation';
 import { describe, expect, it } from 'vitest';
 import { bookingLinkPath } from '../src/lib/booking-link';
 import { getGuestBooking, getPublicCatalog, getPublicDepartures } from '../src/lib/public';
@@ -28,6 +32,7 @@ const catalog: PublicCatalogResponse = {
     name: 'Island Tours',
     timezone: 'Asia/Manila',
     currency: 'PHP',
+    profile: EMPTY_ORGANIZATION_PROFILE,
   },
   services: [
     {
