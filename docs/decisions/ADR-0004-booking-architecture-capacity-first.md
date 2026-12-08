@@ -279,8 +279,8 @@ Order of work:
         - seat hoarding: an online booking costs nothing, so someone can book seats they never
           use; rate limits slow it and staff cancel by hand. Slice 3 holds and deposits fix it
           for services with a deposit (an unpaid hold ends after 15 minutes); services without
-          one can still be booked for free, and holds themselves can be repeated (open owner
-          decision, ADR-0005);
+          one can still be booked for free; unpaid holds together take at most half of a
+          departure's seats (owner decision 2026-12-07, done 2026-12-08, ADR-0005);
         - no emails: the business is not told of a new online booking (staff see it in the
           manifest as "Online") and the guest gets no confirmation, only the link page and
           "Find my booking". Confirmation emails come with slice 3 (React Email). The business

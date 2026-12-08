@@ -152,7 +152,32 @@ Data (migration `20261207150000_paymongo_gateway`):
       payments are off (503). Disconnecting deletes the keys and disables the webhook when it
       can. PayMongo's POSTs carry no `Origin` or cookie, so the API's trusted-origin check lets
       them through; part 5 must read the raw body before `express.json()` for the signature.
-- [ ] Open from the part 2 security review (owner decisions needed):
+- [ ] Owner decisions (2026-12-07), to build as one follow-up slice:
+      - **Unpaid holds:** together they take at most half of a departure's seats (rounded up);
+        the rest is for paid and staff bookings. A party larger than what is left for holds is
+        asked to contact the business. Chosen over one hold per phone number (easy to get around)
+        and a party-size cap. **Done (2026-12-08):** checked before a checkout opens (a refused
+        guest leaves none behind) and again in the transaction that takes the seats, after the
+        guarded update has locked the departure, so holds booked at the same moment cannot pass
+        the limit together. The guest is told how many seats can still be booked online, or to
+        try again later. Paid bookings, bookings without a deposit, staff bookings and late
+        payments taking their seats again are not limited. Known effect: a party larger than
+        half the seats cannot book a deposit service online (the public page still shows every
+        seat left). Security review (2026-12-08): race-free and no bypass found. Remaining, for an owner
+        decision: one unpaid booking as large as the online share still blocks online deposit
+        bookings on that departure for its 15 minutes (the cost of blocking is now half the
+        seats, and staff seats stay free); the public page does not say when only staff can
+        book; a hold kept past its end (PayMongo unreachable, an amount mismatch) still counts.
+        Accepted: the refusal says how many seats are left for holds, so the total held can be
+        inferred, never who holds them.
+      - **Test keys in production:** refused; production accepts live keys only.
+      - **Gateway changes:** connecting, replacing or disconnecting PayMongo emails the owner and
+        admins (verified addresses) with what changed, when, by whom and the key's last 4
+        characters, and is kept as a durable record.
+      - **After an ownership transfer:** payments keep working; the new owner is told on the
+        overview and Payments page that the account was connected by someone else, with Replace
+        keys, and the transfer dialog warns about it.
+- [ ] Open from the part 2 security review (decided above, except the accepted items):
       - Tell the owner and admins by email when PayMongo is connected, replaced or disconnected
         (a phished password plus a fresh sign-in can swap the account today; only logs record it),
         and keep a durable record of the change.

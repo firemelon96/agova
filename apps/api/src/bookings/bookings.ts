@@ -82,6 +82,41 @@ export const ON_REQUEST_MESSAGE =
   'This trip is booked on request. Please contact the business to book it.';
 export const DEPOSIT_UNAVAILABLE_MESSAGE =
   'This trip needs a deposit paid online, which this business has not set up. Please contact them to book it.';
+/**
+ * Unpaid holds together take at most half of a departure's seats, rounded up, so a guest (or a
+ * bot) repeating unpaid bookings cannot make a departure look full; the rest is for paid and
+ * staff bookings (owner decision, 2026-12-07; ADR-0005).
+ */
+export function holdLimit(capacity: number): number {
+  return Math.ceil(capacity / 2);
+}
+
+/** What a guest is told when the seats left for unpaid holds are fewer than the party. */
+export function holdLimitMessage(left: number): string {
+  return left > 0
+    ? `Only ${left} ${left === 1 ? 'seat' : 'seats'} on this departure can be booked online right now. Please book fewer guests or contact the business.`
+    : 'No seats on this departure can be booked online right now. Please try again later or contact the business.';
+}
+
+/** Seats held by unpaid bookings on a departure (PENDING: each has a hold, a database check). */
+async function heldSeats(tx: Tx | PrismaClient, departureId: string): Promise<number> {
+  const rows = await tx.$queryRaw<{ held: number }[]>`
+    SELECT COALESCE(SUM("seatsHeld"), 0)::int AS held
+    FROM booking WHERE "departureId" = ${departureId}::uuid AND status = 'PENDING'`;
+  return rows[0]?.held ?? 0;
+}
+
+/** Refuses a hold that would take more than the departure's limit for unpaid holds. */
+async function checkHoldLimit(
+  tx: Tx | PrismaClient,
+  departureId: string,
+  capacity: number,
+  people: number,
+): Promise<void> {
+  const left = holdLimit(capacity) - (await heldSeats(tx, departureId));
+  if (people > left) throw new DomainError('CONFLICT', holdLimitMessage(Math.max(0, left)));
+}
+
 export const PRICE_CHANGED_MESSAGE =
   'The price of this trip just changed. Please check it and book again.';
 export const GUEST_PRIVATE_MESSAGE =
@@ -595,6 +630,9 @@ async function draftDeposit(
   ) {
     throw await seatRefusal(db, departure.id, false, people);
   }
+  // Before opening a checkout, so a refused guest leaves none behind; checked again under the
+  // departure's lock when the booking is saved.
+  await checkHoldLimit(db, departure.id, departure.capacity, people);
   return {
     percent: service.depositPercent,
     draft: {
@@ -696,6 +734,11 @@ async function insertBooking(
   const capacity = taken[0]?.capacity;
   if (capacity === undefined) {
     throw await seatRefusal(tx, departure.id, input.isPrivate, people);
+  }
+  // A hold: the update above locks the departure, so holds booked at the same moment are counted
+  // one after another and cannot pass the limit together.
+  if (status === 'PENDING') {
+    await checkHoldLimit(tx, departure.id, capacity, seatsFor(party, capacity));
   }
 
   const booking = await tx.booking.create({

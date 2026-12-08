@@ -531,15 +531,17 @@ describe('late payments', () => {
   });
 
   it('keeps the booking expired, with the money owed back, when the seats were taken', async () => {
-    const b = await pendingBooking(orgA, 2);
+    // 4 seats: the party of 2 is within the limit for unpaid holds (half, ADR-0005).
+    const b = await pendingBooking(orgA, 4);
     await expire(b);
-    await db.departure.update({ where: { id: b.departureId }, data: { seatsTaken: 2 } });
+    // Others took 3 of the 4 seats meanwhile: the party of 2 no longer fits.
+    await db.departure.update({ where: { id: b.departureId }, data: { seatsTaken: 3 } });
     const body = paidEvent(b.checkoutId);
     expect((await deliver(orgA.id, body, sign(orgA.secret, body))).status).toBe(200);
     const after = await state(b.id);
     expect(after.status).toBe('EXPIRED');
     expect(after.payments[0]!.status).toBe('SUCCEEDED');
-    expect(await seatsOf(b.departureId)).toBe(2);
+    expect(await seatsOf(b.departureId)).toBe(3);
     const detail = await getBooking(
       db,
       { id: orgA.id, timezone: 'Asia/Manila', currency: 'PHP' },

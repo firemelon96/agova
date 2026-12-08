@@ -13,6 +13,7 @@ import {
   cancelBooking,
   createBooking,
   DEPOSIT_UNAVAILABLE_MESSAGE,
+  holdLimitMessage,
   PRICE_CHANGED_MESSAGE,
 } from '../../src/bookings/bookings';
 import { createOrganization } from '../../src/organizations/service';
@@ -490,5 +491,109 @@ describe('booking with a deposit', () => {
     expect(booking.status).toBe('CONFIRMED');
     expect(booking.depositAmount).toBeNull();
     expect(await db.payment.count({ where: { bookingId: booking.id } })).toBe(0);
+  });
+});
+
+describe('unpaid holds take at most half of a departure (owner decision, 2026-12-07)', () => {
+  const party = (adults: number) => ({ adults, children: 0 });
+  const held = (departureId: string) =>
+    db.booking.count({ where: { departureId, status: 'PENDING' } });
+
+  it('refuses a hold past half the seats, before opening a checkout, saying what is left', async () => {
+    const dep = await departure(paid.id, await service(paid.id), 10); // limit 5
+    expect((await book(paid.slug, guestBody(dep, party(3)))).status).toBe(201);
+    const before = gateway.checkouts.length;
+    const over = await book(paid.slug, guestBody(dep, party(3)));
+    expect(over.status).toBe(409);
+    expect(errorOf(over).message).toBe(holdLimitMessage(2));
+    expect(errorOf(over).message).toContain('Only 2 seats');
+    expect(gateway.checkouts.length).toBe(before);
+    expect((await book(paid.slug, guestBody(dep, party(2)))).status).toBe(201);
+    const full = await book(paid.slug, guestBody(dep, party(1)));
+    expect(errorOf(full).message).toBe(holdLimitMessage(0));
+    expect(await seatsOf(dep)).toBe(5);
+    expect(await held(dep)).toBe(2);
+  });
+
+  it('rounds up, so a small departure can still be held', async () => {
+    const one = await departure(paid.id, await service(paid.id), 1);
+    expect((await book(paid.slug, guestBody(one, party(1)))).status).toBe(201);
+    const three = await departure(paid.id, await service(paid.id), 3);
+    expect((await book(paid.slug, guestBody(three, party(2)))).status).toBe(201);
+    expect((await book(paid.slug, guestBody(three, party(1)))).status).toBe(409);
+  });
+
+  it('does not count paid bookings, bookings without a deposit, or staff bookings', async () => {
+    const serviceId = await service(paid.id);
+    const dep = await departure(paid.id, serviceId, 10);
+    const first = await book(paid.slug, guestBody(dep, party(5)));
+    expect(first.status).toBe(201);
+    // Paid: what the webhook does to the booking.
+    await db.booking.update({
+      where: { reference: guestBookingResponseSchema.parse(first.body).booking.reference },
+      data: { status: 'CONFIRMED', holdExpiresAt: null },
+    });
+    expect((await book(paid.slug, guestBody(dep, party(5)))).status).toBe(201);
+    expect(await seatsOf(dep)).toBe(10);
+
+    // Without a deposit, an online booking is confirmed at once: no hold, no limit.
+    const free = await departure(paid.id, await service(paid.id, { depositPercent: null }), 10);
+    expect((await book(paid.slug, guestBody(free, party(8)))).status).toBe(201);
+
+    // Staff take any seats left, holds or not.
+    const mixed = await departure(paid.id, serviceId, 10);
+    expect((await book(paid.slug, guestBody(mixed, party(5)))).status).toBe(201);
+    const organization = (await findPublicOrganization(db, paid.slug))!;
+    const { booking } = await createBooking(
+      db,
+      organization,
+      { kind: 'STAFF', actorId: ownerId },
+      {
+        ...guestBody(mixed, party(5)),
+        isPrivate: false,
+        infants: 0,
+        notes: '',
+        source: 'WALK_IN',
+        sourceNote: '',
+      },
+    );
+    expect(booking.status).toBe('CONFIRMED');
+    expect(await seatsOf(mixed)).toBe(10);
+  });
+
+  it('frees room for holds when one ends', async () => {
+    const dep = await departure(paid.id, await service(paid.id), 10);
+    const first = await book(paid.slug, guestBody(dep, party(5)));
+    expect((await book(paid.slug, guestBody(dep, party(1)))).status).toBe(409);
+    // What the hold sweep does when the hold ends unpaid.
+    await db.$transaction([
+      db.booking.update({
+        where: { reference: guestBookingResponseSchema.parse(first.body).booking.reference },
+        data: { status: 'EXPIRED', holdExpiresAt: null },
+      }),
+      db.departure.update({ where: { id: dep }, data: { seatsTaken: { decrement: 5 } } }),
+    ]);
+    expect((await book(paid.slug, guestBody(dep, party(1)))).status).toBe(201);
+  });
+
+  it('lets only one of several simultaneous holds through the limit, closing the others', async () => {
+    // 10 seats would fit three parties of 3; the limit of 5 fits one.
+    const dep = await departure(paid.id, await service(paid.id), 10);
+    const before = gateway.checkouts.length;
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () => book(paid.slug, guestBody(dep, party(3)))),
+    );
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((s) => s === 201)).toHaveLength(1);
+    expect(statuses.filter((s) => s === 409)).toHaveLength(3);
+    expect(await seatsOf(dep)).toBe(3);
+    expect(await held(dep)).toBe(1);
+    const saved = await db.payment.findMany({
+      where: { booking: { departureId: dep } },
+      select: { providerReference: true },
+    });
+    for (const c of gateway.checkouts.slice(before)) {
+      expect(c.status).toBe(c.id === saved[0]!.providerReference ? 'active' : 'expired');
+    }
   });
 });
