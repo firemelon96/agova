@@ -28,4 +28,23 @@ describe('parseServerEnv', () => {
       }
     },
   );
+
+  it('reads an optional contact address; empty means unset', () => {
+    const base = { API_INTERNAL_URL: 'http://127.0.0.1:4000' };
+    expect(parseServerEnv({ ...base, CONTACT_EMAIL: 'hello@example.com' }).CONTACT_EMAIL).toBe(
+      'hello@example.com',
+    );
+    expect(parseServerEnv({ ...base, CONTACT_EMAIL: '' }).CONTACT_EMAIL).toBeUndefined();
+    expect(parseServerEnv(base).CONTACT_EMAIL).toBeUndefined();
+  });
+
+  it('rejects a contact address that is not an email, without echoing it', () => {
+    try {
+      parseServerEnv({ API_INTERNAL_URL: 'http://127.0.0.1:4000', CONTACT_EMAIL: 'not-an-email' });
+      expect.unreachable();
+    } catch (err) {
+      expect((err as EnvError).problems).toEqual(['CONTACT_EMAIL: Must be an email address']);
+      expect((err as Error).message).not.toContain('not-an-email');
+    }
+  });
 });

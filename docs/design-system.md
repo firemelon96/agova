@@ -14,9 +14,11 @@ How AGOVA looks, and how to build screens that stay consistent. The tokens live 
 - **Logo:** for now a text wordmark ([`wordmark.tsx`](../apps/web/src/components/wordmark.tsx)):
   "AGOVA" in Space Grotesk Bold with a small cyan dot. Replace it when a designed logo exists.
 - **Positioning copy** describes booking and business management for service businesses.
-  The first pilot segment and booking model are still open product decisions
-  ([OPEN_DECISIONS.md](architecture/OPEN_DECISIONS.md)), so brand copy must not present one
-  segment as AGOVA's focus.
+  The pilot segment is decided (PD-001: Palawan tour and activity operators), so marketing
+  pages may say AGOVA is starting with them, but the brand itself stays general: say "starting
+  with", not "for tour operators" ([OPEN_DECISIONS.md](architecture/OPEN_DECISIONS.md)).
+- **Marketing pages** (`/`, `/pricing`, `/privacy`, `/terms`, 2026-12-09) claim only what
+  AGOVA does today: no testimonials, customer logos, statistics or stock photos.
 
 ## Colour
 

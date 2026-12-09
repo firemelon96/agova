@@ -9,6 +9,11 @@ const serverEnvSchema = z.object({
       (value) => /^https?:\/\/[^/]+$/.test(value),
       'Must be an http(s) base URL with no path',
     ),
+  // Shown on the marketing pages for "Request access" and "Contact". Optional: empty means unset.
+  CONTACT_EMAIL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.email('Must be an email address').optional(),
+  ),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

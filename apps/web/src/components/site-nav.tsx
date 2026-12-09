@@ -13,6 +13,13 @@ export function SiteNav({ signedIn }: { signedIn: boolean }) {
   if (pathname.startsWith('/b/')) return null;
   return (
     <nav aria-label="Main" className="flex items-center gap-1">
+      <Link
+        href="/pricing"
+        aria-current={pathname === '/pricing' ? 'page' : undefined}
+        className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+      >
+        Pricing
+      </Link>
       {signedIn ? (
         <Link href="/start" className={buttonVariants({ size: 'sm' })}>
           Open AGOVA

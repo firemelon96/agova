@@ -140,6 +140,7 @@ Trade-offs:
 - [ ] No shared cache (CDN or proxy) stores responses that carry `Set-Cookie` or come from `/api/*`; the API already sends `Cache-Control: private, no-store` on signed-in responses (L2 review).
 - [ ] The web app runs on a domain where nobody else controls a sibling subdomain (AGOVA's own registrable domain). Otherwise a planted parent-domain cookie for another account could be refreshed into a 7-day session for the victim (L2 review).
 - [ ] Email verification is enabled once an email provider is chosen.
+- [ ] The privacy policy (`/privacy`) and terms (`/terms`) are reviewed, their "[to be confirmed]" details (operator, address, privacy contact, hosting provider, retention, liability cap, venue) filled in, and the draft notice replaced by an effective date (owner decision, 2026-12-09). `CONTACT_EMAIL` is set to an address on AGOVA's own domain.
 
 ### Before specific features (security review backlog)
 
