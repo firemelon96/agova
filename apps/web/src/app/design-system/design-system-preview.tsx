@@ -207,7 +207,7 @@ export function DesignSystemPreview() {
           <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
             Development only
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight">AGOVA design system</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Kumpas design system</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
             Tokens and shadcn/ui components as configured in <code>globals.css</code>. See{' '}
             <code>docs/design-system.md</code> for the rules.

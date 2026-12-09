@@ -17,9 +17,9 @@ import { buttonVariants } from '@/components/ui/button';
 import { hasSessionCookie } from '@/lib/session-refresh';
 
 export const metadata: Metadata = {
-  title: 'AGOVA · Bookings for tours and activities',
+  title: 'Kumpas · Bookings for tours and activities',
   description:
-    'AGOVA is booking and business management for service businesses, starting with tour and activity operators in Palawan: departures, an online booking page, deposits to your own PayMongo account.',
+    'Kumpas is booking and business management for service businesses, starting with tour and activity operators in Palawan: departures, an online booking page, deposits to your own PayMongo account.',
 };
 
 const features: { icon: LucideIcon; title: string; body: string }[] = [
@@ -58,7 +58,7 @@ const features: { icon: LucideIcon; title: string; body: string }[] = [
 const steps = [
   {
     title: 'We set up your business',
-    body: 'Request access and we create your business on AGOVA. You invite your team.',
+    body: 'Request access and we create your business on Kumpas. You invite your team.',
   },
   {
     title: 'Add your trips',
@@ -79,7 +79,7 @@ const faq: FaqItem[] = [
   {
     question: 'Who receives the deposits?',
     answer:
-      'You do. Deposits are paid into your own PayMongo account. AGOVA never holds your guests’ money, and PayMongo’s fees are charged by PayMongo to your account.',
+      'You do. Deposits are paid into your own PayMongo account. Kumpas never holds your guests’ money, and PayMongo’s fees are charged by PayMongo to your account.',
   },
   {
     question: 'Do I have to take payments online?',
@@ -90,7 +90,7 @@ const faq: FaqItem[] = [
     question: 'What does it cost?',
     answer: (
       <>
-        AGOVA is free for businesses in our Palawan pilot.{' '}
+        Kumpas is free for businesses in our Palawan pilot.{' '}
         <Link href="/pricing" className="font-medium text-foreground underline underline-offset-4">
           See pricing
         </Link>
@@ -116,14 +116,14 @@ export default async function HomePage() {
             Business in Motion.
           </h1>
           <p className="mt-6 max-w-xl text-base text-muted-foreground sm:text-lg">
-            AGOVA is booking and business management for service businesses. We are starting with
+            Kumpas is booking and business management for service businesses. We are starting with
             tour and activity operators in Palawan: island hopping, dive trips and scheduled
             transfers.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             {signedIn ? (
               <Link href="/start" className={buttonVariants({ size: 'lg' })}>
-                Open AGOVA
+                Open Kumpas
               </Link>
             ) : (
               <RequestAccess />
@@ -207,7 +207,7 @@ export default async function HomePage() {
           </div>
           {signedIn ? (
             <Link href="/start" className={buttonVariants({ size: 'lg' })}>
-              Open AGOVA
+              Open Kumpas
             </Link>
           ) : (
             <RequestAccess />

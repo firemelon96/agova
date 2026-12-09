@@ -19,7 +19,7 @@ import { getServices } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
 import { NewBookingForm, type BookableDeparture } from './new-booking-form';
 
-export const metadata = { title: 'New booking · AGOVA' };
+export const metadata = { title: 'New booking · Kumpas' };
 
 interface NewBookingPageProps {
   params: Promise<{ organizationId: string }>;

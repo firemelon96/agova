@@ -100,7 +100,7 @@ describe('newOnlineBookingEmail', () => {
       }),
       url,
     });
-    expect(html).toContain('>AGOVA<');
+    expect(html).toContain('>Kumpas<');
     expect(html).toContain('>Reference<');
     expect(html).toContain('>ABCD2345<');
     expect(html).toContain(`href="${url}"`);

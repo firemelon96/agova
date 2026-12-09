@@ -1,8 +1,8 @@
 'use client';
 
 import {
-  AGOVA_LOOK_ALIKE_NAME,
-  looksLikeAgova,
+  BRAND_LOOK_ALIKE_NAME,
+  looksLikeBrand,
   organizationProfileFormSchema,
   organizationProfileResponseSchema,
   PROFILE_ADDRESS_MAX_LENGTH,
@@ -71,8 +71,8 @@ export function PublicPageForm({
   async function onSubmit(values: Output) {
     setError(null);
     setSaved(false);
-    if (values.name !== savedName && looksLikeAgova(values.name)) {
-      form.setError('name', { message: AGOVA_LOOK_ALIKE_NAME });
+    if (values.name !== savedName && looksLikeBrand(values.name)) {
+      form.setError('name', { message: BRAND_LOOK_ALIKE_NAME });
       return;
     }
     try {

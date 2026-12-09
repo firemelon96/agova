@@ -81,7 +81,7 @@ describe('inviteUser', () => {
     const invited = await inviteUser(auth, emails, { email, name: 'New Invitee' });
 
     expect(emails.sent.length).toBe(before + 1);
-    expect(emails.sent.at(-1)).toMatchObject({ to: email, subject: "You're invited to AGOVA" });
+    expect(emails.sent.at(-1)).toMatchObject({ to: email, subject: "You're invited to Kumpas" });
     expect(await db.account.count({ where: { userId: invited.id } })).toBe(0);
     const user = await db.user.findUniqueOrThrow({ where: { id: invited.id } });
     expect(user.emailVerified).toBe(false);

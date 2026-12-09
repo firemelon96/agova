@@ -22,7 +22,7 @@ export function SiteNav({ signedIn }: { signedIn: boolean }) {
       </Link>
       {signedIn ? (
         <Link href="/start" className={buttonVariants({ size: 'sm' })}>
-          Open AGOVA
+          Open Kumpas
         </Link>
       ) : (
         pathname !== '/sign-in' && (

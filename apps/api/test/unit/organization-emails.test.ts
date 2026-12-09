@@ -19,9 +19,9 @@ describe('memberAddedEmail', () => {
       url,
     });
     expect(email.to).toBe('ana@example.test');
-    expect(email.subject).toBe('You were added to Island Tours on AGOVA');
+    expect(email.subject).toBe('You were added to Island Tours on Kumpas');
     expect(email.text).toContain('Hello Ana,');
-    expect(email.text).toContain('Ben added you to Island Tours on AGOVA as an admin.');
+    expect(email.text).toContain('Ben added you to Island Tours on Kumpas as an admin.');
     expect(email.text.split('\n')).toContain(url);
     expect(email.text).toContain('you can leave the organization');
   });
@@ -47,9 +47,9 @@ describe('ownership emails', () => {
       url,
     });
     expect(email.to).toBe('ana@example.test');
-    expect(email.subject).toBe('You are now the owner of Island Tours on AGOVA');
+    expect(email.subject).toBe('You are now the owner of Island Tours on Kumpas');
     expect(email.text).toContain(
-      'Ben made you the owner of Island Tours on AGOVA. Ben is now an admin.',
+      'Ben made you the owner of Island Tours on Kumpas. Ben is now an admin.',
     );
     expect(email.text.split('\n')).toContain(url);
   });
@@ -60,7 +60,7 @@ describe('ownership emails', () => {
       newOwnerName: 'Ana',
       url,
     });
-    expect(email.subject).toBe('You transferred ownership of Island Tours on AGOVA');
+    expect(email.subject).toBe('You transferred ownership of Island Tours on Kumpas');
     expect(email.text).toContain('moved from you to Ana. You are now an admin.');
     expect(email.text).toContain('Reset your password from the sign-in page');
     expect(email.text.split('\n')).toContain(url);
@@ -89,7 +89,7 @@ describe('long names', () => {
     expect(shown).toHaveLength(EMAIL_NAME_MAX_LENGTH);
     expect(shown.endsWith('…')).toBe(true);
     expect(text).not.toContain(long.trim());
-    expect(subject).toBe('You transferred ownership of Island Tours on AGOVA');
+    expect(subject).toBe('You transferred ownership of Island Tours on Kumpas');
   });
 });
 
@@ -107,9 +107,9 @@ describe('adminChangedEmail (owner decision, 2026-12-08)', () => {
       url,
     });
     expect(email.to).toBe('dana@example.test');
-    expect(email.subject).toBe('You were removed from Island Tours on AGOVA');
+    expect(email.subject).toBe('You were removed from Island Tours on Kumpas');
     expect(email.text).toContain(
-      'Ben removed you from Island Tours on AGOVA on 8 Dec 2026, 09:30 (Asia/Manila).',
+      'Ben removed you from Island Tours on Kumpas on 8 Dec 2026, 09:30 (Asia/Manila).',
     );
     expect(email.text.split('\n')).not.toContain(url);
     expect(email.text).toContain('contact Ben directly');
@@ -124,7 +124,7 @@ describe('adminChangedEmail (owner decision, 2026-12-08)', () => {
       timezone: 'Asia/Manila',
       url,
     });
-    expect(email.subject).toBe('You are now staff in Island Tours on AGOVA');
+    expect(email.subject).toBe('You are now staff in Island Tours on Kumpas');
     expect(email.text).toContain('from admin to staff on 8 Dec 2026, 09:30 (Asia/Manila)');
     expect(email.text).toContain('changes to the PayMongo account');
     expect(email.text.split('\n')).toContain(url);
@@ -165,7 +165,7 @@ describe('the HTML part', () => {
       url,
     });
     for (const email of [added, received, transferred]) {
-      expect(email.html).toContain('>AGOVA<');
+      expect(email.html).toContain('>Kumpas<');
       expect(email.html).toContain(`href="${url}"`);
     }
     expect(added.html).not.toContain('<script>');
@@ -204,7 +204,7 @@ describe('the support contact in security emails (owner decision, 2026-12-08)', 
   const url = 'http://localhost:3000/o/019a0000-0000-7000-8000-000000000001';
   const at = new Date('2026-12-08T01:30:00Z');
   const support = { name: 'Ana Support', email: 'help@example.test' };
-  const line = 'If you need help, contact AGOVA support: Ana Support (help@example.test).';
+  const line = 'If you need help, contact Kumpas support: Ana Support (help@example.test).';
   const change = {
     action: 'DISCONNECTED' as const,
     mode: 'LIVE' as const,
@@ -248,7 +248,7 @@ describe('the support contact in security emails (owner decision, 2026-12-08)', 
 
   it('leaves the line out when no contact is set', () => {
     for (const email of [admin(), gateway(), transferred()]) {
-      expect(email.text).not.toContain('AGOVA support');
+      expect(email.text).not.toContain('Kumpas support');
     }
   });
 });

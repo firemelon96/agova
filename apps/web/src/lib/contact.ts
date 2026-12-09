@@ -8,5 +8,5 @@ export function contactHref(email: string | undefined, subject: string): string 
   return `mailto:${email}?subject=${encodeURIComponent(subject)}`;
 }
 
-export const REQUEST_ACCESS_SUBJECT = 'Request access to AGOVA';
-export const CONTACT_SUBJECT = 'Question about AGOVA';
+export const REQUEST_ACCESS_SUBJECT = 'Request access to Kumpas';
+export const CONTACT_SUBJECT = 'Question about Kumpas';

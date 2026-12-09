@@ -39,14 +39,14 @@ export function invitationEmail(
   };
   return composeEmail({
     to,
-    subject: org ? `Join ${org.name} on AGOVA` : "You're invited to AGOVA",
+    subject: org ? `Join ${org.name} on Kumpas` : "You're invited to Kumpas",
     blocks: [
       { kind: 'paragraph', text: `Hello ${name},` },
       {
         kind: 'paragraph',
         text: org
-          ? `${org.inviterName} invited you to join ${org.name} on AGOVA with this email address (${to}).`
-          : `You have been invited to AGOVA with this email address (${to}).`,
+          ? `${org.inviterName} invited you to join ${org.name} on Kumpas with this email address (${to}).`
+          : `You have been invited to Kumpas with this email address (${to}).`,
       },
       {
         kind: 'link',
@@ -85,11 +85,11 @@ export const EMAIL_VERIFICATION_TTL_SECONDS = 60 * 60;
 export function verificationEmail(to: string, url: string): EmailMessage {
   return composeEmail({
     to,
-    subject: 'Verify your AGOVA email',
+    subject: 'Verify your Kumpas email',
     blocks: [
       {
         kind: 'link',
-        intro: 'Confirm that this is your email address to finish signing in to AGOVA:',
+        intro: 'Confirm that this is your email address to finish signing in to Kumpas:',
         url,
         label: 'Verify email',
       },
@@ -106,9 +106,9 @@ export function verificationEmail(to: string, url: string): EmailMessage {
 export function passwordResetEmail(to: string, url: string): EmailMessage {
   return composeEmail({
     to,
-    subject: 'Reset your AGOVA password',
+    subject: 'Reset your Kumpas password',
     blocks: [
-      { kind: 'paragraph', text: 'Someone asked to reset the password for your AGOVA account.' },
+      { kind: 'paragraph', text: 'Someone asked to reset the password for your Kumpas account.' },
       {
         kind: 'link',
         intro: 'To choose a new password, open this link:',

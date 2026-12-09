@@ -12,7 +12,7 @@ const SLUG_ATTEMPTS = 5;
 
 export class OwnerNotFoundError extends Error {
   constructor(email: string) {
-    super(`No AGOVA account uses ${email}. Add --owner-name to invite them.`);
+    super(`No Kumpas account uses ${email}. Add --owner-name to invite them.`);
     this.name = 'OwnerNotFoundError';
   }
 }

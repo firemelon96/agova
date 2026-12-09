@@ -46,7 +46,7 @@ export function gatewayOwnerNotice(
   answer: Pick<GatewayResponse, 'gateway' | 'connectedByYou'>,
 ): string | null {
   if (!answer.gateway || answer.connectedByYou) return null;
-  const who = answer.gateway.connectedBy?.name ?? 'someone who is no longer in AGOVA';
+  const who = answer.gateway.connectedBy?.name ?? 'someone who is no longer in Kumpas';
   return `PayMongo was connected by ${who}, not you. Online deposits go to their PayMongo account until you replace the keys with your own or disconnect.`;
 }
 

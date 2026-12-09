@@ -58,8 +58,8 @@ export function ConnectedAccounts({
           <h2>Connected accounts</h2>
         </CardTitle>
         <CardDescription>
-          Sign in with Google instead of a password. Only a Google account with your AGOVA email can
-          be connected.
+          Sign in with Google instead of a password. Only a Google account with your Kumpas email
+          can be connected.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">

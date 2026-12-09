@@ -25,7 +25,7 @@ export function LegalPage({
         <p className="text-sm text-muted-foreground">Last updated: {TBC}</p>
         <div data-testid="legal-draft">
           <Notice tone="info">
-            Draft, not yet in effect. This document is being reviewed and will change before AGOVA
+            Draft, not yet in effect. This document is being reviewed and will change before Kumpas
             is generally available. Details marked {TBC} are not settled yet.
           </Notice>
         </div>

@@ -294,7 +294,7 @@ export function PaymentsSettings({
         open={confirming}
         onOpenChange={setConfirming}
         title="Disconnect PayMongo?"
-        description="Your keys are deleted from AGOVA and PayMongo stops notifying it. Services with a deposit can no longer be booked online until you connect again. Bookings already paid stay paid. You must have signed in within the last 15 minutes."
+        description="Your keys are deleted from Kumpas and PayMongo stops notifying it. Services with a deposit can no longer be booked online until you connect again. Bookings already paid stay paid. You must have signed in within the last 15 minutes."
         confirmLabel="Disconnect"
         pending={pending}
         onConfirm={() => void disconnect()}

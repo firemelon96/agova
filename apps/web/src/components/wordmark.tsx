@@ -9,7 +9,7 @@ export function Wordmark({ className }: { className?: string }) {
         className,
       )}
     >
-      AGOVA
+      Kumpas
       <span aria-hidden="true" className="size-1.5 rounded-full bg-highlight" />
     </span>
   );

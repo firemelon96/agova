@@ -15,7 +15,7 @@ export function ProductPreview() {
   return (
     <figure className="w-full">
       <figcaption className="sr-only">
-        An illustration of AGOVA&apos;s bookings screen: today&apos;s departures with seats taken
+        An illustration of Kumpas&apos;s bookings screen: today&apos;s departures with seats taken
         and a request waiting.
       </figcaption>
       <div aria-hidden="true" className="grid gap-4 rounded-xl border bg-card p-5 select-none">

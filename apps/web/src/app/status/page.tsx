@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { getServerEnv } from '../../env';
 import { getApiStatus, type ApiStatus } from '../../lib/api-status';
 
-export const metadata = { title: 'System status · AGOVA' };
+export const metadata = { title: 'System status · Kumpas' };
 
 type Tone = 'success' | 'danger' | 'warning';
 type Check = { label: string; tone: Tone };
@@ -54,7 +54,7 @@ export default async function StatusPage() {
           <CardTitle>
             <h1 className="text-2xl font-semibold tracking-tight">System status</h1>
           </CardTitle>
-          <CardDescription>Live checks of the AGOVA API and its database.</CardDescription>
+          <CardDescription>Live checks of the Kumpas API and its database.</CardDescription>
         </CardHeader>
         <CardContent>
           <dl className="divide-y">

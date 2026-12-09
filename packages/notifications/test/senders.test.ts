@@ -11,7 +11,7 @@ import {
 } from '../src/index';
 
 const API_KEY = 're_test_key_that_must_never_leak';
-const FROM = 'AGOVA <no-reply@mail.example.test>';
+const FROM = 'Kumpas <no-reply@mail.example.test>';
 const message = { to: 'person@example.test', subject: 'Hello', text: 'Plain body' };
 
 /** The JSON body the sender passed to fetch. */

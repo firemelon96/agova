@@ -10,7 +10,7 @@ import { signedInRedirect } from '@/lib/signed-in-redirect';
 import { getServerEnv } from '../../../env';
 import { SignInForm } from './sign-in-form';
 
-export const metadata = { title: 'Sign in · AGOVA' };
+export const metadata = { title: 'Sign in · Kumpas' };
 
 interface SignInPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -29,9 +29,9 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
   if (elsewhere) redirect(elsewhere);
   return (
     <AuthCard
-      title="Sign in to AGOVA"
+      title="Sign in to Kumpas"
       description="Welcome back. Sign in to manage your business."
-      footer={<p>AGOVA accounts are invite-only for now. Ask your administrator for access.</p>}
+      footer={<p>Kumpas accounts are invite-only for now. Ask your administrator for access.</p>}
     >
       {verified === '1' && error === undefined && (
         <Notice tone="success">Email verified. Sign in to continue.</Notice>

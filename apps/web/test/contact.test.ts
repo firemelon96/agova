@@ -4,7 +4,7 @@ import { contactHref, REQUEST_ACCESS_SUBJECT } from '../src/lib/contact';
 describe('contactHref', () => {
   it('builds a mailto link with an encoded subject', () => {
     expect(contactHref('hello@example.com', REQUEST_ACCESS_SUBJECT)).toBe(
-      'mailto:hello@example.com?subject=Request%20access%20to%20AGOVA',
+      'mailto:hello@example.com?subject=Request%20access%20to%20Kumpas',
     );
   });
 

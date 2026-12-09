@@ -4,9 +4,9 @@ Drafts for the owner to send to PayMongo (support or partnerships), for the prop
 [ADR-0005](decisions/ADR-0005-payments-paymongo-business-accounts.md#proposed-change-paymongo-platforms-linked-accounts).
 Fill in the bracketed parts before sending. Do not paste API keys or any secret into a message.
 
-- **Scenario 1** asks whether AGOVA may keep working as it does today, with each business's own
-  keys. Send it first, or when AGOVA is not yet a registered business.
-- **Scenario 2** applies for PayMongo Platforms (linked accounts). Send it once AGOVA is a
+- **Scenario 1** asks whether Kumpas may keep working as it does today, with each business's own
+  keys. Send it first, or when Kumpas is not yet a registered business.
+- **Scenario 2** applies for PayMongo Platforms (linked accounts). Send it once Kumpas is a
   registered business, or together with scenario 1 if you want both answers at once.
 
 ## Scenario 1: confirm the current setup (merchant's own keys)
@@ -15,18 +15,18 @@ Fill in the bracketed parts before sending. Do not paste API keys or any secret 
 
 Hello PayMongo team,
 
-I am building AGOVA, booking software for tour and activity operators in Palawan. Each operator
-uses AGOVA to publish their trips and take bookings online, and can ask guests for a deposit
-through their **own** PayMongo account. AGOVA never receives or holds the money: every payment
+I am building Kumpas, booking software for tour and activity operators in Palawan. Each operator
+uses Kumpas to publish their trips and take bookings online, and can ask guests for a deposit
+through their **own** PayMongo account. Kumpas never receives or holds the money: every payment
 goes to the operator's account.
 
-Today, the operator's owner enters their PayMongo secret and public keys in AGOVA. AGOVA keeps
+Today, the operator's owner enters their PayMongo secret and public keys in Kumpas. Kumpas keeps
 the secret key encrypted and uses it only to:
 
 - create a Checkout Session for each deposit, and expire it when the booking's hold ends;
 - register one webhook per operator, verify its signature and read the payment's status.
 
-AGOVA does not create refunds or payouts, and never sees card or e-wallet details: guests pay on
+Kumpas does not create refunds or payouts, and never sees card or e-wallet details: guests pay on
 PayMongo's checkout page.
 
 Before our pilot operators switch to live keys, could you confirm:
@@ -42,21 +42,21 @@ We are testing with test-mode keys only. Thank you; I am happy to give more deta
 demo.
 
 [Your name]
-[Role], AGOVA
+[Role], Kumpas
 [Registered business name, or "business registration in progress"]
-[Contact phone or the AGOVA contact address]
+[Contact phone or the Kumpas contact address]
 
 ## Scenario 2: apply for PayMongo Platforms (linked accounts)
 
-**Subject:** Linked accounts request: AGOVA, booking software for tour operators
+**Subject:** Linked accounts request: Kumpas, booking software for tour operators
 
 Hello PayMongo team,
 
-I would like to request linked accounts (PayMongo Platforms) for AGOVA, booking software for
-tour and activity operators in Palawan. Operators publish their trips on AGOVA and take bookings
+I would like to request linked accounts (PayMongo Platforms) for Kumpas, booking software for
+tour and activity operators in Palawan. Operators publish their trips on Kumpas and take bookings
 online; guests can pay a deposit on PayMongo's checkout page. We would like each operator's
-payments to go to their **own** PayMongo account, with AGOVA acting for them through linked
-accounts, so that AGOVA never holds operators' secret keys. AGOVA does not plan to take a fee from
+payments to go to their **own** PayMongo account, with Kumpas acting for them through linked
+accounts, so that Kumpas never holds operators' secret keys. Kumpas does not plan to take a fee from
 payments.
 
 About us:
@@ -83,4 +83,4 @@ Thank you. I am happy to set up a call or show a demo.
 
 [Your name]
 [Role], [registered business name]
-[Contact phone or the AGOVA contact address]
+[Contact phone or the Kumpas contact address]

@@ -9,7 +9,7 @@ import { ResetPasswordForm } from './reset-password-form';
 
 // next.config.ts also sends Referrer-Policy: no-referrer for this page, because its URL
 // carries a single-use token (ADR-0010).
-export const metadata = { title: 'Choose a new password · AGOVA', referrer: 'no-referrer' };
+export const metadata = { title: 'Choose a new password · Kumpas', referrer: 'no-referrer' };
 
 interface ResetPasswordPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -45,8 +45,8 @@ export default async function ResetPasswordPage({ searchParams }: ResetPasswordP
       description={
         isInvite
           ? offerGoogle
-            ? 'Welcome to AGOVA. Continue with Google, or choose a password, to finish setting up your account.'
-            : 'Welcome to AGOVA. Choose a password to finish setting up your account.'
+            ? 'Welcome to Kumpas. Continue with Google, or choose a password, to finish setting up your account.'
+            : 'Welcome to Kumpas. Choose a password to finish setting up your account.'
           : undefined
       }
     >

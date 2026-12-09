@@ -11,7 +11,7 @@ import { getCurrentUser } from '@/lib/current-user';
 import { LAST_ORGANIZATION_COOKIE, startDestination } from '@/lib/last-organization';
 import { getOrganizations, roleLabel } from '@/lib/organizations';
 
-export const metadata = { title: 'Choose an organization · AGOVA' };
+export const metadata = { title: 'Choose an organization · Kumpas' };
 
 /**
  * Where everyone lands after signing in (owner decisions, 2026-12-08; ADR-0012): straight into
@@ -38,12 +38,12 @@ export default async function StartPage() {
         <CardHeader>
           <CardTitle>
             <h1 className="text-2xl font-semibold tracking-tight">
-              {destination?.kind === 'none' ? 'Welcome to AGOVA' : 'Choose an organization'}
+              {destination?.kind === 'none' ? 'Welcome to Kumpas' : 'Choose an organization'}
             </h1>
           </CardTitle>
           <CardDescription>
             {destination?.kind === 'none'
-              ? 'You are not part of a business on AGOVA yet.'
+              ? 'You are not part of a business on Kumpas yet.'
               : 'Pick the business you want to work on. You can switch at any time from the menu.'}
           </CardDescription>
         </CardHeader>
@@ -54,8 +54,8 @@ export default async function StartPage() {
             </Notice>
           ) : destination.kind === 'none' ? (
             <p className="text-sm">
-              AGOVA sets up each business for its owner, who can then invite their team. If your
-              business uses AGOVA, ask its owner to invite you with the email address you signed in
+              Kumpas sets up each business for its owner, who can then invite their team. If your
+              business uses Kumpas, ask its owner to invite you with the email address you signed in
               with.
             </p>
           ) : (
@@ -93,7 +93,7 @@ export default async function StartPage() {
               Create an organization
             </Button>
             <p className="text-xs text-muted-foreground">
-              Coming later. For now, AGOVA sets up new businesses.
+              Coming later. For now, Kumpas sets up new businesses.
             </p>
           </div>
         </CardContent>

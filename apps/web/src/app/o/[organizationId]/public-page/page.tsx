@@ -9,7 +9,7 @@ import { getServerEnv } from '../../../../env';
 import { PublicPageLink } from '../public-page-link';
 import { PublicPageForm } from './public-page-form';
 
-export const metadata = { title: 'Public page · AGOVA' };
+export const metadata = { title: 'Public page · Kumpas' };
 
 interface PublicPageSettingsProps {
   params: Promise<{ organizationId: string }>;

@@ -42,9 +42,9 @@ export async function authErrorMessage(res: Response): Promise<string> {
 }
 
 export const GOOGLE_NO_ACCOUNT =
-  'No AGOVA account uses this Google email. Ask your administrator for an invitation.';
+  'No Kumpas account uses this Google email. Ask your administrator for an invitation.';
 export const GOOGLE_NOT_LINKED =
-  'This Google account cannot sign in to AGOVA. Only Gmail and Google Workspace accounts can. Sign in with your password, or open your invitation email to set one.';
+  'This Google account cannot sign in to Kumpas. Only Gmail and Google Workspace accounts can. Sign in with your password, or open your invitation email to set one.';
 export const GOOGLE_CANCELLED = 'Google sign-in was cancelled.';
 export const GOOGLE_FAILED = 'Google sign-in did not work. Please try again.';
 
@@ -69,9 +69,9 @@ export function oauthErrorMessage(code: string): string {
 
 export const GOOGLE_CONNECTED = 'Google is connected. You can now sign in with Google.';
 export const GOOGLE_DIFFERENT_EMAIL =
-  'That Google account uses a different email. Connect the Google account with the same email as your AGOVA account.';
+  'That Google account uses a different email. Connect the Google account with the same email as your Kumpas account.';
 export const GOOGLE_LINKED_ELSEWHERE =
-  'That Google account is already connected to another AGOVA account.';
+  'That Google account is already connected to another Kumpas account.';
 export const GOOGLE_CONNECT_REFUSED =
   'We could not connect that Google account. Only Gmail and Google Workspace accounts can be connected.';
 export const GOOGLE_CONNECT_CANCELLED = 'Connecting Google was cancelled.';

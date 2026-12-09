@@ -174,7 +174,7 @@ function contactBlocks(
 function ignoreBlock(organizationName: string, action: string): EmailBlock {
   return {
     kind: 'paragraph',
-    text: `You received this email because this address was given when ${action} with ${organizationName} on AGOVA. If that was not you, you can ignore this email.`,
+    text: `You received this email because this address was given when ${action} with ${organizationName} on Kumpas. If that was not you, you can ignore this email.`,
   };
 }
 
@@ -377,7 +377,7 @@ export function guestConfirmationEmail(
       ...contactBlocks(organizationName, 'To change or cancel, contact', contact),
       {
         kind: 'paragraph',
-        text: `You received this email because this address was given when booking with ${organizationName} on AGOVA. If you did not make this booking, you can ignore this email.`,
+        text: `You received this email because this address was given when booking with ${organizationName} on Kumpas. If you did not make this booking, you can ignore this email.`,
       },
     ],
   });

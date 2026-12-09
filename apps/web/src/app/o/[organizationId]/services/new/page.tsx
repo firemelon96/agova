@@ -9,7 +9,7 @@ import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../../env';
 import { ServiceForm } from '../service-form';
 
-export const metadata = { title: 'New service · AGOVA' };
+export const metadata = { title: 'New service · Kumpas' };
 
 interface NewServicePageProps {
   params: Promise<{ organizationId: string }>;

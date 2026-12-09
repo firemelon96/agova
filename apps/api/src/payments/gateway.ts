@@ -82,9 +82,9 @@ export const webhookUrl = (base: string, organizationId: string): string =>
 export const secretKeyContext = (organizationId: string) => `${organizationId}:secret-key`;
 export const webhookSecretContext = (organizationId: string) => `${organizationId}:webhook-secret`;
 
-const NOT_AVAILABLE = 'Online payments are not set up on this AGOVA server yet.';
+const NOT_AVAILABLE = 'Online payments are not set up on this Kumpas server yet.';
 export const LIVE_KEYS_ONLY_MESSAGE =
-  'This AGOVA server takes live PayMongo keys only (pk_live_ and sk_live_). Test keys work on a development server.';
+  'This Kumpas server takes live PayMongo keys only (pk_live_ and sk_live_). Test keys work on a development server.';
 
 const gatewaySelect = {
   provider: true,

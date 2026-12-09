@@ -79,7 +79,7 @@ describe('parseEnv', () => {
       NODE_ENV: 'production',
       EMAIL_TRANSPORT: 'resend',
       RESEND_API_KEY: 're_0123456789',
-      EMAIL_FROM: 'AGOVA <no-reply@mail.example.com>',
+      EMAIL_FROM: 'Kumpas <no-reply@mail.example.com>',
     };
 
     it('need an https webhook address in production when they are on', () => {
@@ -190,14 +190,14 @@ describe('parseEnv', () => {
     const resend = {
       ...valid,
       EMAIL_TRANSPORT: 'resend',
-      EMAIL_FROM: 'AGOVA <no-reply@mail.example.com>',
+      EMAIL_FROM: 'Kumpas <no-reply@mail.example.com>',
       RESEND_API_KEY: RESEND_KEY,
     };
 
     it('accepts the Resend transport with a key and sender', () => {
       const env = parseEnv(resend);
       expect(env.EMAIL_TRANSPORT).toBe('resend');
-      expect(env.EMAIL_FROM).toBe('AGOVA <no-reply@mail.example.com>');
+      expect(env.EMAIL_FROM).toBe('Kumpas <no-reply@mail.example.com>');
     });
 
     it('requires a key and sender for Resend', () => {
@@ -217,11 +217,11 @@ describe('parseEnv', () => {
       expect(parseEnv({ ...resend, NODE_ENV: 'production' }).EMAIL_TRANSPORT).toBe('resend');
     });
 
-    it.each(['no-reply@mail.example.com', 'AGOVA <not-an-address>', 'AGOVA <a@b.c>\nBcc: x@y.z'])(
+    it.each(['no-reply@mail.example.com', 'Kumpas <not-an-address>', 'Kumpas <a@b.c>\nBcc: x@y.z'])(
       'rejects the sender %j',
       (from) => {
         expect(problemsFor({ ...resend, EMAIL_FROM: from })).toEqual([
-          'EMAIL_FROM: Must look like: AGOVA <no-reply@mail.example.com>',
+          'EMAIL_FROM: Must look like: Kumpas <no-reply@mail.example.com>',
         ]);
       },
     );

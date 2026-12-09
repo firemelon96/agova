@@ -23,7 +23,7 @@ import { integrationDb } from './db';
 // Managing members (ADR-0012 step 2) against real PostgreSQL.
 //   Org A: owner, admin, staff.   Org B: ownerB, staffB.   outsider: no organization.
 const db = integrationDb();
-const support = { name: 'AGOVA Support Test', email: 'support@example.test' };
+const support = { name: 'Kumpas Support Test', email: 'support@example.test' };
 const { app, auth, emails, logs } = buildTestApp({ db, support });
 const tag = randomUUID();
 const password = `Pw-${randomUUID()}`;
@@ -205,8 +205,8 @@ describe('POST members', () => {
     expect(emailSent).toBe(true);
     const email = emails.sent.at(-1);
     expect(email?.to).toBe(outsider.email);
-    expect(email?.subject).toBe(`You were added to A ${tag} on AGOVA`);
-    expect(email?.text).toContain(`Admin Person added you to A ${tag} on AGOVA as staff.`);
+    expect(email?.subject).toBe(`You were added to A ${tag} on Kumpas`);
+    expect(email?.text).toContain(`Admin Person added you to A ${tag} on Kumpas as staff.`);
     expect(email?.text.split('\n')).toContain(`${WEB_ORIGIN}/o/${orgA}`);
     const row = await db.membership.findUniqueOrThrow({ where: { id: member.membershipId } });
     expect(row.addedById).toBe(admin.id);
@@ -226,8 +226,8 @@ describe('POST members', () => {
     expect(member).toMatchObject({ email, role: 'ADMIN', status: 'invited' });
     const sent = emails.sent.at(-1);
     expect(sent?.to).toBe(email);
-    expect(sent?.subject).toBe(`Join A ${tag} on AGOVA`);
-    expect(sent?.text).toContain(`Owner Person invited you to join A ${tag} on AGOVA`);
+    expect(sent?.subject).toBe(`Join A ${tag} on Kumpas`);
+    expect(sent?.text).toContain(`Owner Person invited you to join A ${tag} on Kumpas`);
   });
 
   it('lets the invited person set a password and then see the organization', async () => {
@@ -408,7 +408,7 @@ describe('removing or demoting an admin (owner decision, 2026-12-08)', () => {
     expect(res.status).toBe(200);
     await expect.poll(() => mailTo(deputy).length).toBe(1);
     const mail = mailTo(deputy)[0]!;
-    expect(mail.subject).toBe(`You are now staff in Team demote ${tag} on AGOVA`);
+    expect(mail.subject).toBe(`You are now staff in Team demote ${tag} on Kumpas`);
     expect(mail.text).toContain(`${boss.name} changed your role in Team demote ${tag}`);
     expect(mail.text).toContain('from admin to staff on');
     expect(mail.text).toContain('(Asia/Manila)');
@@ -416,7 +416,7 @@ describe('removing or demoting an admin (owner decision, 2026-12-08)', () => {
     expect(mail.text).toContain(`contact ${boss.name} directly`);
     // AGOVA's support contact, from the settings (owner decision, 2026-12-08).
     expect(mail.text).toContain(
-      'If you need help, contact AGOVA support: AGOVA Support Test (support@example.test).',
+      'If you need help, contact Kumpas support: Kumpas Support Test (support@example.test).',
     );
     // Made admin again: no email for a promotion.
     expect((await patch(boss, await membershipOf(org, deputy), 'ADMIN', org)).status).toBe(200);
@@ -429,7 +429,7 @@ describe('removing or demoting an admin (owner decision, 2026-12-08)', () => {
     expect((await remove(boss, await membershipOf(org, deputy), org)).status).toBe(204);
     await expect.poll(() => mailTo(deputy).length).toBe(1);
     const mail = mailTo(deputy)[0]!;
-    expect(mail.subject).toBe(`You were removed from Team remove ${tag} on AGOVA`);
+    expect(mail.subject).toBe(`You were removed from Team remove ${tag} on Kumpas`);
     expect(mail.text).toContain(`${boss.name} removed you from Team remove ${tag}`);
     expect(mail.text).toContain('Forgot password');
     await expect.poll(() => logs()).toContain('"event":"email.sent"');
@@ -518,7 +518,7 @@ describe('POST members/:membershipId/resend-invitation', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ emailSent: true });
     expect(emails.sent.length).toBe(before + 1);
-    expect(emails.sent.at(-1)?.subject).toBe(`Join A ${tag} on AGOVA`);
+    expect(emails.sent.at(-1)?.subject).toBe(`Join A ${tag} on Kumpas`);
   });
 
   it('refuses a member who has accepted (409) and staff (403)', async () => {

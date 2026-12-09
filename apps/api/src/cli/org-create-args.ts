@@ -14,7 +14,7 @@ export const ORG_CREATE_USAGE = [
   'Usage: org-create --name <organization name> --owner-email <email>',
   '                  [--owner-name <name>] [--timezone <IANA timezone>] [--currency <code>]',
   '                  [--slug <public page address>]',
-  '  --owner-name   required when the owner has no AGOVA account yet; they are invited by email',
+  '  --owner-name   required when the owner has no Kumpas account yet; they are invited by email',
   `  --timezone     defaults to ${DEFAULT_ORGANIZATION_TIMEZONE}`,
   `  --currency     ISO 4217 code for all prices; defaults to ${DEFAULT_ORGANIZATION_CURRENCY}`,
   '  --slug         the public booking page is /b/<slug>; defaults to one made from the name',

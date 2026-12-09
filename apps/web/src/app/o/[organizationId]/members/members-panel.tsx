@@ -325,8 +325,8 @@ export function MembersPanel({
           removing?.isYou
             ? 'You lose access right away. An owner or admin can add you again.'
             : removing?.role === 'ADMIN'
-              ? 'They lose access to this organization right away and we email them about it. Their AGOVA account stays. You must have signed in within the last 15 minutes.'
-              : 'They lose access to this organization right away. Their AGOVA account stays.'
+              ? 'They lose access to this organization right away and we email them about it. Their Kumpas account stays. You must have signed in within the last 15 minutes.'
+              : 'They lose access to this organization right away. Their Kumpas account stays.'
         }
         confirmLabel={removing?.isYou ? 'Leave' : 'Remove'}
         pending={busy !== null && busy === removing?.membershipId}

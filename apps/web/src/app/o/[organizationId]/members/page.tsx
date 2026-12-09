@@ -7,7 +7,7 @@ import { getMembers, getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../env';
 import { MembersPanel } from './members-panel';
 
-export const metadata = { title: 'Members · AGOVA' };
+export const metadata = { title: 'Members · Kumpas' };
 
 interface MembersPageProps {
   params: Promise<{ organizationId: string }>;

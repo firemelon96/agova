@@ -83,7 +83,7 @@ export function AddMemberDialog({ organizationId, canAddAdmins, onAdded }: AddMe
         <DialogHeader>
           <DialogTitle>Add member</DialogTitle>
           <DialogDescription>
-            People with an AGOVA account are added right away. Anyone else gets an email invitation.
+            People with a Kumpas account are added right away. Anyone else gets an email invitation.
           </DialogDescription>
         </DialogHeader>
         <form
@@ -110,7 +110,7 @@ export function AddMemberDialog({ organizationId, canAddAdmins, onAdded }: AddMe
             autoComplete="off"
             maxLength={200}
             required
-            hint="Used only if they do not have an AGOVA account yet."
+            hint="Used only if they do not have a Kumpas account yet."
           />
           {roles.length > 1 ? (
             <Controller

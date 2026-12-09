@@ -1,6 +1,6 @@
 # Pilot interview guide: Palawan tour and activity operators
 
-For: the AGOVA product owner, interviewing pilot candidates (PD-001).
+For: the Kumpas product owner, interviewing pilot candidates (PD-001).
 Goal: learn how operators take and manage bookings today, so the booking schema (ADR-0004) and
 PD-003 to PD-005 are based on real work, not guesses.
 
@@ -16,7 +16,7 @@ PD-003 to PD-005 are based on real work, not guesses.
 - **Rules for the interviewer:**
   - Ask about what happened, not what they would do: "Tell me about the last booking you took"
     beats "Would you use online booking?"
-  - Do not pitch AGOVA or show screens until the last section. Selling first changes the answers.
+  - Do not pitch Kumpas or show screens until the last section. Selling first changes the answers.
   - Ask to see the real thing: the Messenger thread, the notebook, the spreadsheet, the board.
   - Write down numbers and exact words where you can.
 - **Privacy:** ask before taking notes or photos. Do not photograph or copy guests' names, phone
@@ -76,7 +76,7 @@ There are no wrong answers."
 
 ## 6. Closing (4 minutes) — PD-008, PD-011
 
-Now you may describe AGOVA in two or three sentences.
+Now you may describe Kumpas in two or three sentences.
 
 24. If something fixed the problem you mentioned in question 21, what would that be worth to you
     each month?

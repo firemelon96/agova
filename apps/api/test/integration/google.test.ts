@@ -306,7 +306,7 @@ describe('Google callback', () => {
     expect(stored.name).toBe('google-again');
   });
 
-  it('refuses an email with no AGOVA account and creates nothing', async () => {
+  it('refuses an email with no Kumpas account and creates nothing', async () => {
     const address = email('google-unknown');
     const result = await signInWithGoogle({ sub: `g-${randomUUID()}`, email: address });
     expect(result.location.pathname).toBe('/sign-in');

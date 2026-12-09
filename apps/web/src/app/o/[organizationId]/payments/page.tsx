@@ -8,7 +8,7 @@ import { getGateway } from '@/lib/payments';
 import { getServerEnv } from '../../../../env';
 import { PaymentsSettings } from './payments-settings';
 
-export const metadata = { title: 'Payments · AGOVA' };
+export const metadata = { title: 'Payments · Kumpas' };
 
 interface PaymentsPageProps {
   params: Promise<{ organizationId: string }>;
@@ -51,7 +51,7 @@ export default async function PaymentsPage({ params }: PaymentsPageProps) {
             </Notice>
           ) : !gateway.available ? (
             <Notice tone="info">
-              Online payments are not set up on this AGOVA server yet. Guests pay on the day.
+              Online payments are not set up on this Kumpas server yet. Guests pay on the day.
             </Notice>
           ) : (
             <PaymentsSettings

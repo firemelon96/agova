@@ -11,7 +11,7 @@ import { getOrganization } from '@/lib/organizations';
 import { formatDuration, formatMoney, getServices, serviceStatusLabel } from '@/lib/services';
 import { getServerEnv } from '../../../../env';
 
-export const metadata = { title: 'Services · AGOVA' };
+export const metadata = { title: 'Services · Kumpas' };
 
 interface ServicesPageProps {
   params: Promise<{ organizationId: string }>;

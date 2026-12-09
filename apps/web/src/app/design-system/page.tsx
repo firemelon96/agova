@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { DesignSystemPreview } from './design-system-preview';
 
 export const metadata: Metadata = {
-  title: 'Design system · AGOVA',
+  title: 'Design system · Kumpas',
   robots: { index: false, follow: false },
 };
 

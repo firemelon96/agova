@@ -12,7 +12,7 @@ export async function SiteHeader() {
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link
           href="/"
-          aria-label="AGOVA home"
+          aria-label="Kumpas home"
           className="rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           <Wordmark />

@@ -7,7 +7,7 @@ import { getCurrentUser } from '@/lib/current-user';
 import { signedInRedirect } from '@/lib/signed-in-redirect';
 import { ForgotPasswordForm } from './forgot-password-form';
 
-export const metadata = { title: 'Forgot password · AGOVA' };
+export const metadata = { title: 'Forgot password · Kumpas' };
 
 export default async function ForgotPasswordPage() {
   const me = await getCurrentUser(getServerEnv().API_INTERNAL_URL, (await headers()).get('cookie'));

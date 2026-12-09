@@ -252,7 +252,7 @@ describe('createOrganizationWithOwner (org:create)', () => {
     expect(result.ownerStatus).toBe('invited');
     expect(result.invitationExpiresAt).toBeInstanceOf(Date);
     expect(emails.sent.at(-1)?.to).toBe(email);
-    expect(emails.sent.at(-1)?.subject).toBe("You're invited to AGOVA");
+    expect(emails.sent.at(-1)?.subject).toBe("You're invited to Kumpas");
     const owner = await db.membership.findFirstOrThrow({
       where: { organizationId: result.organization.id },
       select: { role: true, user: { select: { email: true } } },

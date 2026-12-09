@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { LegalPage, TBC } from '@/components/marketing/legal-page';
 
 export const metadata: Metadata = {
-  title: 'Privacy policy · AGOVA',
-  description: 'How AGOVA collects, uses and protects personal information. Draft.',
+  title: 'Privacy policy · Kumpas',
+  description: 'How Kumpas collects, uses and protects personal information. Draft.',
 };
 
 /**
@@ -15,12 +15,12 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy policy"
-      intro="This policy explains what personal information AGOVA collects, why, who it is shared with, and the rights you have under the Philippine Data Privacy Act of 2012 (Republic Act No. 10173)."
+      intro="This policy explains what personal information Kumpas collects, why, who it is shared with, and the rights you have under the Philippine Data Privacy Act of 2012 (Republic Act No. 10173)."
     >
       <section>
         <h2>1. Who we are</h2>
         <p>
-          AGOVA is booking and business management software for service businesses. It is operated
+          Kumpas is booking and business management software for service businesses. It is operated
           by {TBC} (registered business name), {TBC} (address). For privacy questions or requests,
           contact our data protection officer at {TBC}.
         </p>
@@ -30,13 +30,13 @@ export default function PrivacyPage() {
         <h2>2. Our two roles</h2>
         <ul>
           <li>
-            For the people who use AGOVA to run a business (owners, admins and staff), AGOVA decides
-            how their account information is used: we are its{' '}
+            For the people who use Kumpas to run a business (owners, admins and staff), Kumpas
+            decides how their account information is used: we are its{' '}
             <strong>personal information controller</strong>.
           </li>
           <li>
-            For guests who book with a business through AGOVA, the business decides how their
-            information is used: the business is the controller, and AGOVA processes it on the
+            For guests who book with a business through Kumpas, the business decides how their
+            information is used: the business is the controller, and Kumpas processes it on the
             business&apos;s behalf as its <strong>personal information processor</strong>. Guests
             should contact the business first; we help the business answer.
           </li>
@@ -64,7 +64,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Online payments:</strong> card and e-wallet details are entered on
-            PayMongo&apos;s page and never reach AGOVA. We keep the payment&apos;s amount, method,
+            PayMongo&apos;s page and never reach Kumpas. We keep the payment&apos;s amount, method,
             status and PayMongo&apos;s reference. A business&apos;s PayMongo keys are stored
             encrypted.
           </li>
@@ -74,8 +74,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Technical records:</strong> our servers log requests (IP address, browser,
-            address requested, time) to keep AGOVA secure and working. Passwords, session tokens and
-            the private part of booking links are removed from these logs.
+            address requested, time) to keep Kumpas secure and working. Passwords, session tokens
+            and the private part of booking links are removed from these logs.
           </li>
         </ul>
       </section>
@@ -83,9 +83,9 @@ export default function PrivacyPage() {
       <section>
         <h2>4. Why we use it</h2>
         <ul>
-          <li>To provide AGOVA: accounts, bookings, booking pages, payments and emails.</li>
+          <li>To provide Kumpas: accounts, bookings, booking pages, payments and emails.</li>
           <li>
-            To keep AGOVA secure: sign-in checks, limits on repeated requests, and investigating
+            To keep Kumpas secure: sign-in checks, limits on repeated requests, and investigating
             misuse.
           </li>
           <li>To answer support requests and tell you about changes to the service.</li>
@@ -93,7 +93,7 @@ export default function PrivacyPage() {
         </ul>
         <p>
           We rely on our agreement with you (to provide the service), our legitimate interest in
-          keeping AGOVA secure, and our legal obligations. We do not sell personal information and
+          keeping Kumpas secure, and our legal obligations. We do not sell personal information and
           do not use it for advertising.
         </p>
       </section>
@@ -101,9 +101,9 @@ export default function PrivacyPage() {
       <section>
         <h2>5. Cookies</h2>
         <p>
-          AGOVA uses only the cookies it needs: one that keeps you signed in, and one that remembers
-          which business you opened last. There are no advertising or analytics cookies, and our
-          pages load no third-party scripts.
+          Kumpas uses only the cookies it needs: one that keeps you signed in, and one that
+          remembers which business you opened last. There are no advertising or analytics cookies,
+          and our pages load no third-party scripts.
         </p>
       </section>
 
@@ -124,7 +124,7 @@ export default function PrivacyPage() {
             <strong>Google</strong>, only if you choose to sign in with Google.
           </li>
           <li>
-            <strong>Our hosting provider</strong>, {TBC}, stores AGOVA&apos;s data.
+            <strong>Our hosting provider</strong>, {TBC}, stores Kumpas&apos;s data.
           </li>
           <li>Authorities, when the law requires it.</li>
         </ul>
@@ -137,7 +137,7 @@ export default function PrivacyPage() {
       <section>
         <h2>7. How long we keep it</h2>
         <p>
-          We keep account and business information while the account or business uses AGOVA, and
+          We keep account and business information while the account or business uses Kumpas, and
           booking records for as long as the business needs them and the law requires. Retention
           periods, and what happens to data when a business leaves, are {TBC}.
         </p>
@@ -175,7 +175,7 @@ export default function PrivacyPage() {
       <section>
         <h2>10. Children</h2>
         <p>
-          AGOVA accounts are for adults running a business. Bookings record how many children
+          Kumpas accounts are for adults running a business. Bookings record how many children
           travel, not their names.
         </p>
       </section>
@@ -184,7 +184,7 @@ export default function PrivacyPage() {
         <h2>11. Changes to this policy</h2>
         <p>
           We will post changes on this page and update the date above. For significant changes, we
-          will tell businesses using AGOVA by email.
+          will tell businesses using Kumpas by email.
         </p>
       </section>
     </LegalPage>

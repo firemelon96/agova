@@ -7,7 +7,7 @@ describe('passwordResetEmail', () => {
   it('addresses the user and contains the link on its own line', () => {
     const email = passwordResetEmail('person@example.test', url);
     expect(email.to).toBe('person@example.test');
-    expect(email.subject).toBe('Reset your AGOVA password');
+    expect(email.subject).toBe('Reset your Kumpas password');
     expect(email.text.split('\n')).toContain(url);
   });
 
@@ -27,7 +27,7 @@ describe('invitationEmail', () => {
   it('greets the invitee and contains the link on its own line', () => {
     const email = invitationEmail('person@example.test', 'Ana', url);
     expect(email.to).toBe('person@example.test');
-    expect(email.subject).toBe("You're invited to AGOVA");
+    expect(email.subject).toBe("You're invited to Kumpas");
     expect(email.text).toContain('Hello Ana,');
     expect(email.text).toContain('(person@example.test)');
     expect(email.text.split('\n')).toContain(url);
@@ -67,9 +67,9 @@ describe('invitationEmail from an organization (ADR-0012)', () => {
     const { subject, text } = invitationEmail('ana@example.test', 'Ana', url, {
       organization: { name: 'Island Tours', inviterName: 'Ben' },
     });
-    expect(subject).toBe('Join Island Tours on AGOVA');
+    expect(subject).toBe('Join Island Tours on Kumpas');
     expect(text).toContain(
-      'Ben invited you to join Island Tours on AGOVA with this email address (ana@example.test).',
+      'Ben invited you to join Island Tours on Kumpas with this email address (ana@example.test).',
     );
     expect(text.split('\n')).toContain(url);
     expect(text).toContain('expires in 72 hours');
@@ -83,7 +83,7 @@ describe('verificationEmail', () => {
   it('contains the link on its own line, the expiry, and the password warning', () => {
     const email = verificationEmail('person@example.test', url);
     expect(email.to).toBe('person@example.test');
-    expect(email.subject).toBe('Verify your AGOVA email');
+    expect(email.subject).toBe('Verify your Kumpas email');
     expect(email.text.split('\n')).toContain(url);
     expect(email.text).toContain('expires in 1 hour');
     expect(email.text).toContain('If that was not you, reset your password');
@@ -99,7 +99,7 @@ describe('the HTML part (shared layout)', () => {
       verificationEmail('person@example.test', url),
       invitationEmail('person@example.test', 'Ana', url),
     ]) {
-      expect(email.html).toContain('>AGOVA<');
+      expect(email.html).toContain('>Kumpas<');
       expect(email.html).toContain(`href="${url}"`);
     }
   });

@@ -243,9 +243,9 @@ describe('a successful transfer', () => {
     const toNew = sent.find((m) => m.to === fresh.staff.email);
     const toOld = sent.find((m) => m.to === fresh.owner.email);
     expect(sent).toHaveLength(2);
-    expect(toNew?.subject).toBe(`You are now the owner of ${fresh.name} on AGOVA`);
+    expect(toNew?.subject).toBe(`You are now the owner of ${fresh.name} on Kumpas`);
     expect(toNew?.text).toContain(`${fresh.owner.name} made you the owner`);
-    expect(toOld?.subject).toBe(`You transferred ownership of ${fresh.name} on AGOVA`);
+    expect(toOld?.subject).toBe(`You transferred ownership of ${fresh.name} on Kumpas`);
     expect(toOld?.text).toContain('If you did not do this');
     expect(toOld?.text.split('\n')).toContain(`${WEB_ORIGIN}/o/${fresh.id}`);
   });

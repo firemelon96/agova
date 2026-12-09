@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_ORGANIZATION_PROFILE,
-  looksLikeAgova,
+  looksLikeBrand,
   organizationProfileFormSchema,
   profileToFormValues,
   organizationProfileFieldsSchema,
@@ -128,12 +128,18 @@ describe('organizationProfileFieldsSchema', () => {
     expect(firstError({ mapsUrl: 'https://goo.gl/maps/abc' })).toBe('Use a Google Maps link.');
   });
 
-  it('refuses a website or email address that looks like AGOVA', () => {
+  it('refuses a website or email address that looks like Kumpas or AGOVA', () => {
+    expect(firstError({ websiteUrl: 'https://kumpas-payments.com/deposit' })).not.toBeNull();
+    expect(firstError({ websiteUrl: 'https://pay.kumpa5.ph' })).not.toBeNull();
     expect(firstError({ websiteUrl: 'https://agova-payments.com/deposit' })).not.toBeNull();
     expect(firstError({ websiteUrl: 'https://pay.ag0va.ph' })).not.toBeNull();
-    expect(firstError({ contactEmail: 'support@agova-help.com' })).toBe(
-      'Use your own address, not one that looks like AGOVA.',
+    expect(firstError({ contactEmail: 'support@kumpas-help.com' })).toBe(
+      'Use your own address, not one that looks like Kumpas.',
     );
+    expect(firstError({ contactEmail: 'support@agova-help.com' })).toBe(
+      'Use your own address, not one that looks like Kumpas.',
+    );
+    expect(firstError({ contactEmail: 'kumpas.fan@gmail.com' })).toBeNull();
     expect(firstError({ contactEmail: 'agova.fan@gmail.com' })).toBeNull();
     expect(firstError({ websiteUrl: 'https://santiago-vans.ph' })).toBeNull();
   });
@@ -175,8 +181,43 @@ describe('updateOrganizationProfileRequestSchema', () => {
   });
 });
 
-describe('looksLikeAgova (owner decision, 2026-12-08)', () => {
-  it('catches AGOVA in any disguise', () => {
+describe('looksLikeBrand (owner decisions, 2026-12-08 and 2026-12-09)', () => {
+  it('catches Kumpas in any disguise', () => {
+    for (const name of [
+      'Kumpas',
+      'KUMPAS Support',
+      'Kumpas Security Team',
+      'K.U.M.P.A.S',
+      'K U M P A S Help',
+      'KUM PAS Help',
+      'KUMPA5',
+      'KUMPA$ Tours',
+      'Kúmpás Tours',
+      'Ｋｕｍｐａｓ', // full-width letters
+      'Ku\u043C\u0440as', // Cyrillic em and er
+      'mykumpastours',
+      'kurnpas', // "rn" reads as "m"
+      'ᴋᴜᴍᴘᴀꜱ',
+      'KUMPꙨS', // a character not in the list still reads as Kumpas
+    ]) {
+      expect(looksLikeBrand(name), name).toBe(true);
+    }
+  });
+
+  it('leaves ordinary names that share letters with Kumpas alone', () => {
+    for (const name of [
+      'Campus Tours',
+      "Kumpare's Kitchen",
+      'Kumpanya Travel',
+      'Kumpa Sports',
+      'Pasyal Palawan',
+      'Dumpas Island Hopping',
+    ]) {
+      expect(looksLikeBrand(name), name).toBe(false);
+    }
+  });
+
+  it('still catches AGOVA, the former name, in any disguise', () => {
     for (const name of [
       'AGOVA',
       'AGOVA Support',
@@ -199,7 +240,7 @@ describe('looksLikeAgova (owner decision, 2026-12-08)', () => {
       'AGO\\/A',
       'AGꙨVA', // a character not in the list still reads as AGOVA
     ]) {
-      expect(looksLikeAgova(name), name).toBe(true);
+      expect(looksLikeBrand(name), name).toBe(true);
     }
   });
 
@@ -217,7 +258,7 @@ describe('looksLikeAgova (owner decision, 2026-12-08)', () => {
       'Tour 4 Go Van',
       'Отель Палаван', // another script, nothing like AGOVA
     ]) {
-      expect(looksLikeAgova(name), name).toBe(false);
+      expect(looksLikeBrand(name), name).toBe(false);
     }
   });
 });

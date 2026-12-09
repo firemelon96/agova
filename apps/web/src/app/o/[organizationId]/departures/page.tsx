@@ -21,7 +21,7 @@ import { getServices } from '@/lib/services';
 import { getServerEnv } from '../../../../env';
 import { DeparturesList } from './departures-list';
 
-export const metadata = { title: 'Departures · AGOVA' };
+export const metadata = { title: 'Departures · Kumpas' };
 
 /** Days shown when no range is chosen, starting today. */
 const DEFAULT_DAYS = 14;

@@ -17,7 +17,7 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: 'AGOVA',
+  title: 'Kumpas',
   description: 'Booking and business management for service businesses. Business in Motion.',
 };
 

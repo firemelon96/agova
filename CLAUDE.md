@@ -1,14 +1,14 @@
-# AGOVA — Claude Code Project Instructions
+# Kumpas (codename AGOVA) — Claude Code Project Instructions
 
 ## Project identity
 
-AGOVA is a multi-tenant booking and scheduling SaaS for service businesses. Initial commercial validation is planned in Palawan, Philippines, with potential expansion across the Philippines and internationally.
+Kumpas is a multi-tenant booking and scheduling SaaS for service businesses. Its product name was AGOVA until 2026-12-09 (ADR-0013); AGOVA remains the internal codename in packages (`@agova/...`), the repository, the database and other identifiers users never see. Initial commercial validation is planned in Palawan, Philippines, with potential expansion across the Philippines and internationally.
 
-AGOVA is a business booking-management platform, not a consumer travel marketplace, tour operator, or booking aggregator.
+Kumpas is a business booking-management platform, not a consumer travel marketplace, tour operator, or booking aggregator.
 
 ## Product intent
 
-Businesses use AGOVA to publish bookable services, manage availability and reservations, handle customers, and optionally collect payments through their own payment provider account.
+Businesses use Kumpas to publish bookable services, manage availability and reservations, handle customers, and optionally collect payments through their own payment provider account.
 
 The product may eventually support:
 - Capacity-based bookings (tours, classes, group activities).

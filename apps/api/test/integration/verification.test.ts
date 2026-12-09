@@ -80,7 +80,7 @@ describe('sign-in with an unverified email', () => {
     expect(res.headers['set-cookie']).toBeUndefined();
 
     expect(emailsTo(user.email)).toHaveLength(1);
-    expect(emailsTo(user.email)[0]?.subject).toBe('Verify your AGOVA email');
+    expect(emailsTo(user.email)[0]?.subject).toBe('Verify your Kumpas email');
     const link = verificationLink(user.email);
     expect(link.origin).toBe(WEB_ORIGIN);
     expect(link.pathname).toBe('/api/auth/verify-email');

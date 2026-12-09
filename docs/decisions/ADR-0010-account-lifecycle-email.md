@@ -12,7 +12,7 @@ ADR-0009 made sign-up invite-only because AGOVA could not send email. Today the 
 - A forgotten password needs an operator.
 - Invited users keep the temporary password, because there is no change-password screen.
 
-The product owner chose **Resend** as the email provider, sending from the **palawanwebsolution.com** domain (2026-12-06). That domain is **temporary**: the owner will buy AGOVA's own domain and move sending to it. The comparison is summarized under Options. This ADR decides how accounts are verified, recovered, and invited once email exists. OAuth sign-in is a separate decision (ADR-0011).
+The product owner chose **Resend** as the email provider, sending from the **palawanwebsolutions.com** domain (2026-12-06). That domain is **temporary**: the owner will buy AGOVA's own domain and move sending to it. The comparison is summarized under Options. This ADR decides how accounts are verified, recovered, and invited once email exists. OAuth sign-in is a separate decision (ADR-0011).
 
 Facts this ADR relies on, checked against the Better Auth 1.7.29 source:
 
@@ -91,7 +91,7 @@ Resend was chosen: lowest setup for the pilot, a free tier that covers account e
 **Accepted (2026-12-06, product owner).** Owner decisions:
 
 - Resend as the provider.
-- `mail.palawanwebsolution.com` as the temporary sending subdomain (configured by the owner).
+- `mail.palawanwebsolutions.com` as the temporary sending subdomain (configured by the owner).
 - Invitations by email (option B).
 - Invite-only sign-up for the pilot (option A).
 
@@ -99,9 +99,9 @@ The rest of this section is the accepted design.
 
 ### Sending
 
-- **Domain (owner decision, temporary):** a dedicated subdomain, `mail.palawanwebsolution.com`, so AGOVA's sending reputation and DNS stay separate from any mail the root domain already handles. When AGOVA's own domain is bought, sending moves to `mail.<agova-domain>` with the same setup. The code reads the sender only from `EMAIL_FROM`, so the move is a DNS and configuration change, not a code change.
+- **Domain (owner decision, temporary):** a dedicated subdomain, `mail.palawanwebsolutions.com`, so AGOVA's sending reputation and DNS stay separate from any mail the root domain already handles. When AGOVA's own domain is bought, sending moves to `mail.<agova-domain>` with the same setup. The code reads the sender only from `EMAIL_FROM`, so the move is a DNS and configuration change, not a code change.
 - **DNS:** SPF and DKIM records as Resend provides them. DMARC on the subdomain, starting at `p=none` with reports, then moving to `quarantine` after delivery is verified.
-- **Region and sender:** sending region Tokyo (`ap-northeast-1`), if the plan allows it; otherwise the default region. Sender `AGOVA <no-reply@mail.palawanwebsolution.com>`.
+- **Region and sender:** sending region Tokyo (`ap-northeast-1`), if the plan allows it; otherwise the default region. Sender `AGOVA <no-reply@mail.palawanwebsolutions.com>`.
 - **Configuration:** new API environment variables `RESEND_API_KEY` (a secret; a key restricted to sending access) and `EMAIL_FROM`. Both are validated at startup like the existing variables. `.env.example` gets placeholders only.
 - **Code location:** `packages/notifications` (the target layout in CLAUDE.md) holds:
   - an `EmailSender` interface;
@@ -164,7 +164,7 @@ The rest of this section is the accepted design.
 
 ### Negative / trade-offs
 
-- **Sender name versus domain (temporary):** until AGOVA's own domain exists, emails say AGOVA but come from palawanwebsolution.com, which some recipients may find confusing. The move needs new DNS records and starts a new sending reputation, so do it before the pilot widens.
+- **Sender name versus domain (temporary):** until AGOVA's own domain exists, emails say AGOVA but come from palawanwebsolutions.com, which some recipients may find confusing. The move needs new DNS records and starts a new sending reputation, so do it before the pilot widens.
 - **Invitation tokens follow Better Auth's internal reset-token format.** An upgrade could change it silently. Mitigation: exact version pin, plus integration tests that follow the invitation link through Better Auth's own routes.
 - **Longer-lived invitation tokens (72 hours)** are a longer exposure than reset links. They work once, only for an account without a password, and setting the password ends them.
 - **No queue:** a failed send is not retried automatically.
@@ -190,7 +190,7 @@ The rest of this section is the accepted design.
 
 - [x] Owner: confirm the sending subdomain, invitation option B, and invite-only sign-up (option A). Confirmed 2026-12-06.
 - [x] Owner: accept or revise this ADR. Accepted 2026-12-06.
-- [x] Configure `mail.palawanwebsolution.com` in Resend with its DNS records (owner, 2026-12-06).
+- [x] Configure `mail.palawanwebsolutions.com` in Resend with its DNS records (owner, 2026-12-06).
 - [ ] Buy AGOVA's own domain; set up `mail.<agova-domain>` in Resend (SPF, DKIM, DMARC); switch `EMAIL_FROM`; send test emails to Gmail and Outlook; then remove the temporary domain from Resend.
 - [ ] Create a Resend API key with sending access only and store it outside the repository.
 - [ ] Review the Philippine Data Privacy Act obligations for Resend as a processor: Resend's data processing agreement and AGOVA's privacy notice.

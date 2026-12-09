@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { looksLikeAgova, organizationNameSchema } from './organizations';
+import { looksLikeBrand, organizationNameSchema } from './organizations';
 import { multiLineText, oneLineText } from './services';
 
 // A business's public page settings (owner decision, 2026-12-08): contact details, slogan,
@@ -27,9 +27,9 @@ const phoneSchema = z
     return digits >= 7 && digits <= 15;
   }, 'Use 7 to 15 digits.');
 
-// Guests read these on AGOVA's pages and emails: an address or site that looks like AGOVA's
-// would pass for it (security review, 2026-12-08; the name rule of ADR-0012).
-const NOT_AGOVA = 'Use your own address, not one that looks like AGOVA.';
+// Guests read these on Kumpas's pages and emails: an address or site that looks like Kumpas's
+// would pass for it (security review, 2026-12-08; the name rule of ADR-0012, ADR-0013).
+const NOT_OURS = 'Use your own address, not one that looks like Kumpas.';
 
 const emailSchema = z
   .string()
@@ -37,7 +37,7 @@ const emailSchema = z
   .toLowerCase()
   .max(PROFILE_EMAIL_MAX_LENGTH, `Use at most ${PROFILE_EMAIL_MAX_LENGTH} characters.`)
   .pipe(z.email('Enter a valid email address.'))
-  .refine((value) => !looksLikeAgova(value.slice(value.lastIndexOf('@') + 1)), NOT_AGOVA);
+  .refine((value) => !looksLikeBrand(value.slice(value.lastIndexOf('@') + 1)), NOT_OURS);
 
 const hostIn = (hosts: readonly string[]) => (url: URL) => hosts.includes(url.hostname);
 
@@ -130,7 +130,7 @@ export const organizationProfileFieldsSchema = z
     ),
     websiteUrl: optional(
       httpsLink(
-        (url) => WEBSITE_HOST.test(url.hostname) && !looksLikeAgova(url.hostname),
+        (url) => WEBSITE_HOST.test(url.hostname) && !looksLikeBrand(url.hostname),
         'Use a website address, like https://example.com',
       ),
     ),

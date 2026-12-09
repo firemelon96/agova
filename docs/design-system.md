@@ -1,6 +1,6 @@
-# AGOVA design system
+# Kumpas design system
 
-How AGOVA looks, and how to build screens that stay consistent. The tokens live in
+How Kumpas looks, and how to build screens that stay consistent. The tokens live in
 [`apps/web/src/app/globals.css`](../apps/web/src/app/globals.css); the components live in
 [`apps/web/src/components`](../apps/web/src/components). Run `pnpm dev` and open
 `/design-system` to see everything below. That page is development-only: production returns
@@ -8,17 +8,17 @@ How AGOVA looks, and how to build screens that stay consistent. The tokens live 
 
 ## Brand
 
-- **Name:** AGOVA. **Tagline:** Business in Motion.
-- **Personality:** bold, futuristic, premium, reliable, modern, innovative. AGOVA should read
+- **Name:** Kumpas (renamed from AGOVA, 2026-12-09; ADR-0013). **Tagline:** Business in Motion.
+- **Personality:** bold, futuristic, premium, reliable, modern, innovative. Kumpas should read
   as a technology company, not a booking website.
 - **Logo:** for now a text wordmark ([`wordmark.tsx`](../apps/web/src/components/wordmark.tsx)):
-  "AGOVA" in Space Grotesk Bold with a small cyan dot. Replace it when a designed logo exists.
+  "Kumpas" in Space Grotesk Bold with a small cyan dot. Replace it when a designed logo exists.
 - **Positioning copy** describes booking and business management for service businesses.
   The pilot segment is decided (PD-001: Palawan tour and activity operators), so marketing
-  pages may say AGOVA is starting with them, but the brand itself stays general: say "starting
+  pages may say Kumpas is starting with them, but the brand itself stays general: say "starting
   with", not "for tour operators" ([OPEN_DECISIONS.md](architecture/OPEN_DECISIONS.md)).
 - **Marketing pages** (`/`, `/pricing`, `/privacy`, `/terms`, 2026-12-09) claim only what
-  AGOVA does today: no testimonials, customer logos, statistics or stock photos.
+  Kumpas does today: no testimonials, customer logos, statistics or stock photos.
 
 ## Colour
 
@@ -155,7 +155,7 @@ new files, print them with `pnpm dlx shadcn@<version> view <name>` and copy them
 The signed-in app (`/account` and `/o/<id>/...`) uses shadcn's sidebar in the sidebar-07 layout:
 [`AppShell`](../apps/web/src/components/app-shell/app-shell.tsx), set by the `account` and
 `o/[organizationId]` layouts. The sidebar has the organization switcher (always a menu: the user's organizations, then
-"Add organization", disabled while only AGOVA creates them), the organization's sections (shown by role, from
+"Add organization", disabled while only Kumpas creates them), the organization's sections (shown by role, from
 [`organization-sections.ts`](../apps/web/src/lib/organization-sections.ts); the API still
 refuses what a role cannot do), and the user menu (Account, System status, Sign out). On `/account` it shows the
 organization last opened (ADR-0012). After sign-in, `/start` opens the user's organization or

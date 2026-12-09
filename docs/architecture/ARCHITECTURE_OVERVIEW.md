@@ -1,4 +1,4 @@
-# AGOVA Architecture Overview
+# Kumpas Architecture Overview
 
 Status: Baseline summary of the approved SAD v1.1 (`docs/architecture/SAD.md`). The SAD wins where the two differ. Open decisions are listed in `OPEN_DECISIONS.md`.
 

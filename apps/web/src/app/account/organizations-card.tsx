@@ -17,7 +17,7 @@ export function OrganizationsCard({
         <CardTitle>
           <h2>Organizations</h2>
         </CardTitle>
-        <CardDescription>The businesses you work with in AGOVA.</CardDescription>
+        <CardDescription>The businesses you work with in Kumpas.</CardDescription>
       </CardHeader>
       <CardContent>
         {organizations === null ? (
@@ -26,8 +26,8 @@ export function OrganizationsCard({
           </Notice>
         ) : organizations.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            You do not belong to an organization yet. Your AGOVA contact adds you when your business
-            is set up.
+            You do not belong to an organization yet. Your Kumpas contact adds you when your
+            business is set up.
           </p>
         ) : (
           <ul data-testid="organization-list" className="grid divide-y text-sm">

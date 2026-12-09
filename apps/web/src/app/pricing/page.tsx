@@ -5,9 +5,9 @@ import { RequestAccess } from '@/components/marketing/request-access';
 import { Badge } from '@/components/ui/badge';
 
 export const metadata: Metadata = {
-  title: 'Pricing · AGOVA',
+  title: 'Pricing · Kumpas',
   description:
-    'AGOVA is free for businesses in the Palawan pilot. Paid plans will be announced before the pilot ends, with notice before any charge.',
+    'Kumpas is free for businesses in the Palawan pilot. Paid plans will be announced before the pilot ends, with notice before any charge.',
 };
 
 const included = [
@@ -18,19 +18,19 @@ const included = [
   'Phone and walk-in bookings, with recorded payments',
   'Owner, admin and staff accounts for your team',
   'Email notices for you and your guests',
-  'Set-up help from the AGOVA team',
+  'Set-up help from the Kumpas team',
 ];
 
 const faq: FaqItem[] = [
   {
     question: 'Is it really free?',
     answer:
-      'Yes. AGOVA charges pilot businesses nothing during the pilot. The only costs are PayMongo’s own fees on online deposits, which PayMongo charges to your account, as it would without AGOVA.',
+      'Yes. Kumpas charges pilot businesses nothing during the pilot. The only costs are PayMongo’s own fees on online deposits, which PayMongo charges to your account, as it would without Kumpas.',
   },
   {
-    question: 'Does AGOVA take a cut of my bookings?',
+    question: 'Does Kumpas take a cut of my bookings?',
     answer:
-      'No. Deposits go straight to your PayMongo account, and AGOVA never holds your guests’ money.',
+      'No. Deposits go straight to your PayMongo account, and Kumpas never holds your guests’ money.',
   },
   {
     question: 'What happens when the pilot ends?',
@@ -40,7 +40,7 @@ const faq: FaqItem[] = [
   {
     question: 'Who can join the pilot?',
     answer:
-      'Tour and activity operators in Palawan, such as island hopping, dive trips and scheduled transfers. Other businesses can request access too, and we will let you know when AGOVA is ready for you.',
+      'Tour and activity operators in Palawan, such as island hopping, dive trips and scheduled transfers. Other businesses can request access too, and we will let you know when Kumpas is ready for you.',
   },
 ];
 
@@ -58,8 +58,8 @@ export default function PricingPage() {
             Free while we pilot in Palawan.
           </h1>
           <p className="mt-6 max-w-xl text-base text-muted-foreground sm:text-lg">
-            Businesses in the pilot use all of AGOVA at no cost. Paid plans will be announced before
-            the pilot ends, with notice before anything is charged.
+            Businesses in the pilot use all of Kumpas at no cost. Paid plans will be announced
+            before the pilot ends, with notice before anything is charged.
           </p>
         </div>
 

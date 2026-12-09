@@ -15,24 +15,24 @@ describe('createEmailSender', () => {
   it('writes to the outbox directory for the outbox transport', async () => {
     directory = await mkdtemp(join(tmpdir(), 'agova-api-outbox-'));
     const sender = createEmailSender(
-      { EMAIL_TRANSPORT: 'outbox', EMAIL_FROM: 'AGOVA <no-reply@agova.localhost>' },
+      { EMAIL_TRANSPORT: 'outbox', EMAIL_FROM: 'Kumpas <no-reply@agova.localhost>' },
       directory,
     );
     const { id } = await sender.send(testEmail('person@example.test'));
     expect(id.startsWith(directory)).toBe(true);
-    expect(await readFile(id, 'utf8')).toContain('Subject: AGOVA test email');
+    expect(await readFile(id, 'utf8')).toContain('Subject: Kumpas test email');
   });
 
   it('refuses the Resend transport without a key', () => {
     expect(() =>
-      createEmailSender({ EMAIL_TRANSPORT: 'resend', EMAIL_FROM: 'AGOVA <a@b.example>' }),
+      createEmailSender({ EMAIL_TRANSPORT: 'resend', EMAIL_FROM: 'Kumpas <a@b.example>' }),
     ).toThrow('RESEND_API_KEY is required');
   });
 
   it('builds a Resend sender when configured', () => {
     const sender = createEmailSender({
       EMAIL_TRANSPORT: 'resend',
-      EMAIL_FROM: 'AGOVA <a@b.example>',
+      EMAIL_FROM: 'Kumpas <a@b.example>',
       RESEND_API_KEY: 're_example_key_0123456789',
     });
     expect(typeof sender.send).toBe('function');

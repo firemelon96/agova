@@ -38,9 +38,9 @@ export function parseEmailTestArgs(argv: string[]): { to: string } {
 export function testEmail(to: string, now: Date = new Date()) {
   return {
     to,
-    subject: 'AGOVA test email',
+    subject: 'Kumpas test email',
     text: [
-      'This is a test email from AGOVA.',
+      'This is a test email from Kumpas.',
       '',
       `Sent at ${now.toISOString()} to confirm that email delivery is configured.`,
       'No action is needed.',

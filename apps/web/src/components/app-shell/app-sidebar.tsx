@@ -175,7 +175,7 @@ function OrganizationSwitcher({
               <span className="grid">
                 <span>Add organization</span>
                 <span className="text-xs text-muted-foreground">
-                  Coming later. AGOVA sets up new businesses for now.
+                  Coming later. Kumpas sets up new businesses for now.
                 </span>
               </span>
             </DropdownMenuItem>

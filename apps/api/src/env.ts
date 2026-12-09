@@ -16,7 +16,7 @@ const origin = z
 const SENDER = /^[^<>\r\n]+ <[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>$/;
 
 /** Sender used by the development outbox when EMAIL_FROM is not set. */
-export const DEFAULT_OUTBOX_FROM = 'AGOVA <no-reply@agova.localhost>';
+export const DEFAULT_OUTBOX_FROM = 'Kumpas <no-reply@agova.localhost>';
 
 // docker compose passes `${VAR:-}` as an empty string; treat that as "not set".
 const emptyAsUnset = (value: unknown) => (value === '' ? undefined : value);
@@ -51,7 +51,11 @@ const baseSchema = z.object({
   EMAIL_TRANSPORT: z.preprocess(emptyAsUnset, z.enum(['resend', 'outbox']).optional()),
   EMAIL_FROM: z.preprocess(
     emptyAsUnset,
-    z.string().trim().regex(SENDER, 'Must look like: AGOVA <no-reply@mail.example.com>').optional(),
+    z
+      .string()
+      .trim()
+      .regex(SENDER, 'Must look like: Kumpas <no-reply@mail.example.com>')
+      .optional(),
   ),
   RESEND_API_KEY: z.preprocess(
     emptyAsUnset,

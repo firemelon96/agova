@@ -30,7 +30,7 @@ import { integrationDb } from './db';
 const db = integrationDb();
 const built = buildTestApp({
   db,
-  support: { name: 'AGOVA Support Test', email: 'support@example.test' },
+  support: { name: 'Kumpas Support Test', email: 'support@example.test' },
 });
 const { app, gateway, logs, emails } = built;
 const keysKey = paymentKeysKey(TEST_PAYMENT_KEYS_SECRET);
@@ -447,7 +447,9 @@ describe('a record and an email for each change (owner decision, 2026-12-07)', (
     expect(disconnected!.subject).toMatch(/^PayMongo disconnected from /);
     // AGOVA's support contact, from the settings (owner decision, 2026-12-08).
     for (const m of [connected!, replaced!, disconnected!]) {
-      expect(m.text).toContain('contact AGOVA support: AGOVA Support Test (support@example.test).');
+      expect(m.text).toContain(
+        'contact Kumpas support: Kumpas Support Test (support@example.test).',
+      );
     }
     // Never a key: only its last 4 characters.
     for (const m of [...mailTo(o.owner), ...mailTo(o.admin)]) {

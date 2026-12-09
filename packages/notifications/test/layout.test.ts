@@ -36,7 +36,7 @@ describe('composeEmail', () => {
   it('builds an HTML part with the wordmark, a button and the address for clients without buttons', () => {
     const { html } = composeEmail({ to: 'p@example.test', subject: 'Subject', blocks });
     expect(html).toMatch(/^<!DOCTYPE html><html[^>]* lang="en"/);
-    expect(html).toContain('>AGOVA<');
+    expect(html).toContain('>Kumpas<');
     expect(html).toContain('<title>Subject</title>');
     expect(html).toContain('name="viewport"');
     // The button and the plain link, both to the same escaped address.

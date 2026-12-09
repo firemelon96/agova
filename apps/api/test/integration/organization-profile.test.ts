@@ -211,14 +211,16 @@ describe('the business name (owner decision, 2026-12-08)', () => {
   });
 });
 
-describe('names that look like AGOVA (owner decision, 2026-12-08)', () => {
+describe('names that look like Kumpas (owner decision, 2026-12-08)', () => {
   it('cannot be chosen, and nothing else is saved with the attempt', async () => {
     const before = (await get(owner)).body as unknown;
-    const res = await put(owner, { name: `AG0VA Support ${short}`, ...settings, slogan: 'X' });
-    expect(res.status).toBe(400);
-    expect((res.body as { error: { message: string } }).error.message).toBe(
-      'Choose a name that does not look like AGOVA.',
-    );
+    for (const name of [`KUMPA5 Support ${short}`, `AG0VA Support ${short}`]) {
+      const res = await put(owner, { name, ...settings, slogan: 'X' });
+      expect(res.status, name).toBe(400);
+      expect((res.body as { error: { message: string } }).error.message).toBe(
+        'Choose a name that does not look like Kumpas.',
+      );
+    }
     expect((await get(owner)).body).toEqual(before);
   });
 

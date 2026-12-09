@@ -1,10 +1,10 @@
-# AGOVA Product Brief
+# Kumpas Product Brief
 
 Status: Draft — complete open decisions before implementation.
 
 ## Product summary
 
-AGOVA is a multi-tenant booking and scheduling SaaS for service businesses. It helps businesses publish bookable services, manage availability and reservations, coordinate customers, and optionally collect payments.
+Kumpas is a multi-tenant booking and scheduling SaaS for service businesses. It helps businesses publish bookable services, manage availability and reservations, coordinate customers, and optionally collect payments.
 
 ## Launch and growth
 
@@ -18,7 +18,7 @@ AGOVA is a multi-tenant booking and scheduling SaaS for service businesses. It h
 - Business owner / administrator.
 - Business staff.
 - Customer / guest.
-- AGOVA platform operator.
+- Kumpas platform operator.
 
 ## Problem statement
 

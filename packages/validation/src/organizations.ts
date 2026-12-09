@@ -54,8 +54,9 @@ export const organizationNameSchema = z
   .max(200, 'Use at most 200 characters.')
   .refine((value) => !UNSAFE_NAME_CHARACTERS.test(value), NO_LINE_BREAKS);
 
-// Characters that pass for a, g, o or v, after lowercasing and NFKD: digits and symbols, and
-// look-alikes from other scripts, small capitals and "fancy text" (security review, 2026-12-08).
+// Characters that pass for the letters of "kumpas" and "agova", after lowercasing and NFKD:
+// digits and symbols, and look-alikes from other scripts, small capitals and "fancy text"
+// (security review, 2026-12-08; Kumpas letters added with the rename, ADR-0013).
 const LOOK_ALIKES: Record<string, string> = {
   '4': 'a',
   '@': 'a',
@@ -86,29 +87,50 @@ const LOOK_ALIKES: Record<string, string> = {
   ʋ: 'v', // v with hook
   ᴠ: 'v', // small capital V
   ꮩ: 'v', // Cherokee V
+  к: 'k', // Cyrillic ka
+  κ: 'k', // Greek kappa
+  ᴋ: 'k', // small capital K
+  υ: 'u', // Greek upsilon
+  ս: 'u', // Armenian seh
+  ᴜ: 'u', // small capital U
+  μ: 'u', // Greek mu
+  м: 'm', // Cyrillic em
+  ᴍ: 'm', // small capital M
+  р: 'p', // Cyrillic er
+  ρ: 'p', // Greek rho
+  ᴘ: 'p', // small capital P
+  '5': 's',
+  $: 's',
+  ѕ: 's', // Cyrillic dze
+  ꜱ: 's', // small capital S
 };
 
-const AGOVA = 'agova';
+/**
+ * The names a business may not pass for (ADR-0013): Kumpas, and AGOVA, the name before the
+ * rename, which older emails and links still carry.
+ */
+const BRAND_NAMES = ['kumpas', 'agova'] as const;
 
 /**
- * Whether five letters read as "agova": each is that letter, or a letter from another script
- * that could stand for it ("?"), with at least three real ones, so a disguise using a
+ * Whether letters read as `brand`: each is that letter, or a letter from another script that
+ * could stand for it ("?"), with at least three in five real ones, so a disguise using a
  * character not listed above is still caught.
  */
-function readsAsAgova(letters: string): boolean {
-  if (letters.length !== AGOVA.length) return false;
+function readsAs(letters: string, brand: string): boolean {
+  if (letters.length !== brand.length) return false;
   let real = 0;
-  for (let i = 0; i < AGOVA.length; i += 1) {
-    if (letters[i] === AGOVA[i]) real += 1;
+  for (let i = 0; i < brand.length; i += 1) {
+    if (letters[i] === brand[i]) real += 1;
     else if (letters[i] !== '?') return false;
   }
-  return real >= 3;
+  return real >= Math.ceil(brand.length * 0.6);
 }
 
 /** The name's words, folded: accents removed, look-alikes mapped, other scripts' letters "?". */
 function foldedWords(name: string): string[] {
   const folded = name
     .replace(/\(\)/g, 'o')
+    .replace(/rn/gi, 'm')
     .replace(/\\\//g, 'v')
     .normalize('NFKD')
     .toLowerCase()
@@ -122,29 +144,32 @@ function foldedWords(name: string): string[] {
 }
 
 /**
- * Whether a business name looks like AGOVA (owner decision, 2026-12-08; ADR-0012): a word that
- * contains it ("AGOVA Support", "myagovatours", "AG0VA", "AGØVA"), or words that spell exactly
- * it when run together ("A G O V A", "A.G.O.V.A", "AGO VA"). Words that only share letters across
- * a space ("Santiago Van Rentals") are fine. A business named so would pass for AGOVA in
- * AGOVA-branded emails. No list catches every disguise; renames are logged with both names.
+ * Whether a business name looks like Kumpas or AGOVA (owner decision, 2026-12-08; ADR-0012,
+ * ADR-0013): a word that contains it ("Kumpas Support", "mykumpastours", "KUMPA5", "KUМPAS",
+ * "kurnpas"), or words that spell exactly it when run together ("K U M P A S", "K.U.M.P.A.S",
+ * "KUM PAS"). Words that only share letters across a space ("Santiago Van Rentals") are fine. A
+ * business named so would pass for Kumpas in Kumpas-branded emails. No list catches every
+ * disguise; renames are logged with both names.
  */
-export function looksLikeAgova(name: string): boolean {
+export function looksLikeBrand(name: string): boolean {
   const words = foldedWords(name);
-  for (const word of words) {
-    for (let i = 0; i + AGOVA.length <= word.length; i += 1) {
-      if (readsAsAgova(word.slice(i, i + AGOVA.length))) return true;
+  return BRAND_NAMES.some((brand) => {
+    for (const word of words) {
+      for (let i = 0; i + brand.length <= word.length; i += 1) {
+        if (readsAs(word.slice(i, i + brand.length), brand)) return true;
+      }
     }
-  }
-  for (let start = 0; start < words.length; start += 1) {
-    let joined = '';
-    for (let end = start; end < words.length && joined.length < AGOVA.length; end += 1) {
-      joined += words[end];
-      if (end > start && readsAsAgova(joined)) return true;
+    for (let start = 0; start < words.length; start += 1) {
+      let joined = '';
+      for (let end = start; end < words.length && joined.length < brand.length; end += 1) {
+        joined += words[end];
+        if (end > start && readsAs(joined, brand)) return true;
+      }
     }
-  }
-  return false;
+    return false;
+  });
 }
-export const AGOVA_LOOK_ALIKE_NAME = 'Choose a name that does not look like AGOVA.';
+export const BRAND_LOOK_ALIKE_NAME = 'Choose a name that does not look like Kumpas.';
 
 export const organizationIdSchema = z.uuid();
 
@@ -152,8 +177,8 @@ export const ORGANIZATION_SLUG_MIN_LENGTH = 3;
 export const ORGANIZATION_SLUG_MAX_LENGTH = 40;
 
 /**
- * Words that cannot be a public page's address: they name AGOVA's own pages and roles, or could
- * pass for AGOVA itself on a page a business controls.
+ * Words that cannot be a public page's address: they name Kumpas's own pages and roles, or could
+ * pass for Kumpas itself (or AGOVA, its former name) on a page a business controls.
  */
 export const RESERVED_ORGANIZATION_SLUGS: ReadonlySet<string> = new Set([
   'about',
@@ -174,6 +199,7 @@ export const RESERVED_ORGANIZATION_SLUGS: ReadonlySet<string> = new Set([
   'find',
   'forgot-password',
   'help',
+  'kumpas',
   'login',
   'new',
   'o',

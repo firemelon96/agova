@@ -16,7 +16,7 @@ import { MonthView } from './month-view';
 import { ViewToggle } from './view-toggle';
 import { WaitingRequests } from './waiting-requests';
 
-export const metadata = { title: 'Bookings · AGOVA' };
+export const metadata = { title: 'Bookings · Kumpas' };
 
 const DATE_PAST_MAX_DAYS = 3650;
 

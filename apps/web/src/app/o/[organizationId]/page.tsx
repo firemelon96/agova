@@ -12,7 +12,7 @@ import { getServerEnv } from '../../../env';
 import { LeaveOrganization } from './leave-organization';
 import { PublicPageLink } from './public-page-link';
 
-export const metadata = { title: 'Organization · AGOVA' };
+export const metadata = { title: 'Organization · Kumpas' };
 
 interface OrganizationPageProps {
   params: Promise<{ organizationId: string }>;
@@ -97,7 +97,7 @@ export default async function OrganizationPage({ params }: OrganizationPageProps
                       <PublicPageLink slug={current.organization.slug} />
                     ) : (
                       <span className="text-muted-foreground">
-                        Not available. Ask AGOVA to turn your booking page back on.
+                        Not available. Ask Kumpas to turn your booking page back on.
                       </span>
                     )}
                   </dd>

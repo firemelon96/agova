@@ -22,7 +22,7 @@ import { ScheduleDeparturesForm } from './schedule-departures-form';
 import { ServiceFeesForm } from './service-fees-form';
 import { ServiceStatusActions } from './service-status-actions';
 
-export const metadata = { title: 'Service · AGOVA' };
+export const metadata = { title: 'Service · Kumpas' };
 
 interface ServicePageProps {
   params: Promise<{ organizationId: string; serviceId: string }>;

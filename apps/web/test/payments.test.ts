@@ -86,7 +86,7 @@ describe('gatewayOwnerNotice', () => {
     );
     expect(
       gatewayOwnerNotice({ gateway: { ...gateway, connectedBy: null }, connectedByYou: false }),
-    ).toContain('connected by someone who is no longer in AGOVA');
+    ).toContain('connected by someone who is no longer in Kumpas');
   });
 
   it('says nothing when the owner connected it, or nothing is connected', () => {

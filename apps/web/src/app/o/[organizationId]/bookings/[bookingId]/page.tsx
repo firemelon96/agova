@@ -22,7 +22,7 @@ import { BookingActions } from './booking-actions';
 import { PaymentsPanel } from './payments-panel';
 import { RequestActions } from './request-actions';
 
-export const metadata = { title: 'Booking · AGOVA' };
+export const metadata = { title: 'Booking · Kumpas' };
 
 interface BookingPageProps {
   params: Promise<{ organizationId: string; bookingId: string }>;

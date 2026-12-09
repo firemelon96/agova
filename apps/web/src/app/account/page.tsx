@@ -13,7 +13,7 @@ import { ConnectedAccounts } from './connected-accounts';
 import { OrganizationsCard } from './organizations-card';
 import { SignOutButton } from './sign-out-button';
 
-export const metadata = { title: 'Account · AGOVA' };
+export const metadata = { title: 'Account · Kumpas' };
 
 interface AccountPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

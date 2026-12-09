@@ -36,16 +36,16 @@ export function gatewayChangeEmail(
   const [subject, what] =
     change.action === 'CONNECTED'
       ? [
-          `PayMongo connected to ${organization} on AGOVA`,
+          `PayMongo connected to ${organization} on Kumpas`,
           `${who} connected ${account} to ${organization} on ${when}. Online deposits now go to that account.`,
         ]
       : change.action === 'REPLACED'
         ? [
-            `PayMongo account changed for ${organization} on AGOVA`,
+            `PayMongo account changed for ${organization} on Kumpas`,
             `${who} replaced the PayMongo keys of ${organization} on ${when}. Online deposits now go to ${account}; before, the secret key ended in ${change.previousSecretKeyLast4 ?? '????'}.`,
           ]
         : [
-            `PayMongo disconnected from ${organization} on AGOVA`,
+            `PayMongo disconnected from ${organization} on Kumpas`,
             `${who} disconnected ${account} from ${organization} on ${when}. Services with a deposit can no longer be booked online until PayMongo is connected again.`,
           ];
 
