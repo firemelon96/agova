@@ -453,7 +453,64 @@ Data (migration `20261207150000_paymongo_gateway`):
 - [ ] Owner decision before a shared environment: repeated unpaid holds can keep seats taken
       (a party-size cap, or a limit on pending holds per contact or address).
 - [ ] Before going live: confirm PayMongo's platform terms, and give webhooks a public HTTPS
-      address (PD-007).
+      address (PD-007). See the proposed change below; questions for PayMongo are drafted in
+      [paymongo-platform-inquiry.md](../paymongo-platform-inquiry.md).
+
+## Proposed change: PayMongo Platforms (linked accounts)
+
+- Status: **Proposed** (2026-12-09), waiting for PayMongo's answers. Nothing is built; the key
+  model above stays for test-mode demos until this is decided.
+
+**Why.** Today each owner gives AGOVA their PayMongo secret key (stored encrypted). PayMongo's
+Terms of Use (effective 2026-05-15) have a part titled "Platform Capability / Account Linking"
+whose text we could not read, and PayMongo documents its own model for SaaS platforms: linked
+accounts, where the platform calls the API with its **own** key and an `Account-ID` header, and
+"child API keys are not shared". If merchants may not give their keys to a platform, the
+operator, not AGOVA, would be in breach and could have their account frozen. A breach of AGOVA
+today would also expose every connected business's master key.
+
+**What would change.**
+
+- Connecting: the owner gives the email of their PayMongo account; AGOVA sends a linking
+  invitation (`POST /v2/linking_requests/invites`); the owner accepts in PayMongo and finishes
+  activation; a `linking_request.accepted` webhook to an AGOVA-wide endpoint stores the
+  operator's account id. The Payments page shows invited, linked, ready; unlinking replaces
+  disconnecting, and the operator can also unlink from PayMongo.
+- Calls: one AGOVA secret key (secret store, with a rotation procedure) plus `Account-ID` in the
+  adapter; per-business keys are no longer stored.
+- Data (one migration): `organization_gateway` drops the public key, encrypted secret key and
+  last four; it gains the linked account id, link status and invited email. `gateway_change`
+  records linking and unlinking. Existing connections are test-only and reconnect.
+- Webhooks: payment webhooks are still registered per business, with `Account-ID`; their signing
+  secrets probably stay encrypted with `PAYMENT_KEYS_SECRET`.
+- Unchanged: deposits, holds, checkout order, the hold sweep, verified once-only webhooks, late
+  payments, refunds owed, on-request approvals, guest pages, and the money going to the
+  operator's own account (PD-006 still holds: the business's own account, linked instead of
+  keyed).
+
+**Trade-offs.** No merchant master keys in AGOVA, and operators can revoke access themselves;
+but AGOVA's single key becomes the critical secret. AGOVA must be a registered business, apply
+(PayMongo reviews in 3–7 business days) and agree a policy contract; there may be a monthly fee
+per linked account (₱75 was seen in a search summary, not confirmed), which feeds PD-008.
+Size: about two earlier payments parts (connection API and Payments page), plus the adapter,
+migration, linking webhook, tests, security review and docs.
+
+**To confirm with PayMongo before deciding.**
+
+1. Whether a platform may use a merchant's own secret key (the current model) under the
+   Platform Capability / Account Linking terms.
+2. Whether existing merchant accounts can be linked, and whether payments and payouts settle
+   entirely to the linked account.
+3. Whether linking works in test mode.
+4. Whether each linked account's webhook has its own signing secret.
+5. Which actions a policy contract can grant (checkout sessions, reading payments, webhooks,
+   later refunds), the price per linked account, and that a platform may take no fee.
+
+Sources: [Terms of Use](https://paymongo.com/terms),
+[Data Sharing Agreement](https://paymongo.com/data-sharing-agreement),
+[PayMongo Platforms](https://www.paymongo.com/products/platform),
+[linked accounts](https://docs.paymongo.com/docs/account-settings-linked-accounts),
+[linked transactions](https://docs.paymongo.com/docs/account-settings-linked-transactions).
 
 ## References
 
