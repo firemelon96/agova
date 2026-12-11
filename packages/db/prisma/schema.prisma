@@ -403,6 +403,8 @@ model Booking {
   @@unique([organizationId, idempotencyKey])
   @@unique([id, organizationId])
   @@index([departureId, organizationId])
+  /// Bookings made in a period (reports, ADR-0016).
+  @@index([organizationId, createdAt])
   @@map("booking")
 }
 
@@ -492,6 +494,8 @@ model Payment {
   @@unique([organizationId, idempotencyKey])
   @@unique([provider, providerReference])
   @@index([bookingId, organizationId])
+  /// Money received in a period (reports, ADR-0016).
+  @@index([organizationId, receivedAt])
   @@map("payment")
 }
 

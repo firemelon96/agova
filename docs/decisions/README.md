@@ -27,6 +27,7 @@ Do not mark an ADR Accepted unless the product owner has approved it.
 | [ADR-0013](ADR-0013-product-name-kumpas.md) | Product name: Kumpas (formerly AGOVA) | Accepted | 2026-12-09 |
 | [ADR-0014](ADR-0014-tour-services.md) | Tour services: day and package tours, joiner and private | Accepted | 2026-12-11 |
 | [ADR-0015](ADR-0015-tours-open-by-default.md) | Tours open for booking by default, with closed dates | Accepted | 2026-12-11 |
+| [ADR-0016](ADR-0016-dashboard-reporting-basic.md) | Basic dashboard reporting, with revenue for owners and admins | Accepted | 2026-12-12 |
 
 ADRs written before 2026-12-09 call the product AGOVA; it is now Kumpas (ADR-0013), and they are not rewritten.
 

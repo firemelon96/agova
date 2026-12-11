@@ -22,6 +22,7 @@ const MATRIX: Record<OrganizationAction, [owner: boolean, admin: boolean, staff:
   'ownership:transfer': [true, false, false],
   'billing:manage': [true, false, false],
   'gateway:manage': [true, false, false],
+  'revenue:view': [true, true, false],
   'organization:delete': [true, false, false],
 };
 

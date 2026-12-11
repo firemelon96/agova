@@ -21,6 +21,8 @@ const ADMIN: readonly OrganizationAction[] = [
   'settings:manage',
   'members:view',
   'staff:manage',
+  // Revenue totals are for whoever manages the money (ADR-0016 decision 3).
+  'revenue:view',
 ];
 
 const OWNER: readonly OrganizationAction[] = [
