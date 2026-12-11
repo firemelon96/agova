@@ -46,6 +46,22 @@ export function localWhen(localDate: string, localTime: string): string {
   return `${day} ${monthName} ${year}, ${localTime}`;
 }
 
+/**
+ * The trip as booking emails name it: the service's name, marked when the group has the departure
+ * to itself (ADR-0014).
+ */
+export function tripName(booking: Pick<BookingDetail, 'departure' | 'isPrivate'>): string {
+  const name = singleLine(booking.departure.serviceName);
+  return booking.isPrivate ? `${name} (private trip)` : name;
+}
+
+/** "8 Dec 2026, Morning · 08:00", or "8 Dec 2026, 08:00" for a departure without a period. */
+export function tripWhen(booking: Pick<BookingDetail, 'departure'>): string {
+  const { localDate, localTime, periodName } = booking.departure;
+  const period = periodName === null ? '' : singleLine(periodName);
+  return localWhen(localDate, period === '' ? localTime : `${period} · ${localTime}`);
+}
+
 function party({ adults, children, infants }: BookingDetail): string {
   const parts = [`${adults} adult${adults === 1 ? '' : 's'}`];
   if (children > 0) parts.push(`${children} child${children === 1 ? '' : 'ren'}`);
@@ -78,8 +94,8 @@ export function newOnlineBookingEmail(
   },
 ): EmailMessage {
   organizationName = singleLine(organizationName);
-  const serviceName = singleLine(booking.departure.serviceName);
-  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  const trip = tripName(booking);
+  const when = tripWhen(booking);
   const email = booking.guest.email ? guestText(booking.guest.email) : null;
   const isNewRequest = replyBy !== null;
   // A request confirmed later (approved, then paid) is announced again as confirmed.
@@ -89,10 +105,10 @@ export function newOnlineBookingEmail(
       ? `A booking request with ${organizationName} is now confirmed.`
       : `A guest booked online with ${organizationName}.`;
   const subject = isNewRequest
-    ? `New booking request: ${serviceName}, ${when} (${booking.reference})`
+    ? `New booking request: ${trip}, ${when} (${booking.reference})`
     : booking.request
-      ? `Booking request confirmed: ${serviceName}, ${when} (${booking.reference})`
-      : `New online booking: ${serviceName}, ${when} (${booking.reference})`;
+      ? `Booking request confirmed: ${trip}, ${when} (${booking.reference})`
+      : `New online booking: ${trip}, ${when} (${booking.reference})`;
   return composeEmail({
     to,
     subject,
@@ -102,7 +118,7 @@ export function newOnlineBookingEmail(
         kind: 'details',
         rows: [
           ['Reference', booking.reference],
-          ['Trip', serviceName],
+          ['Trip', trip],
           ['When', when],
           ['Party', party(booking)],
           ['Guest', guestName(booking.guest.name)],
@@ -191,10 +207,10 @@ export interface GuestRequestEmail {
 }
 
 function requestRows(booking: BookingDetail, timezone: string): (readonly [string, string])[] {
-  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  const when = tripWhen(booking);
   return [
     ['Reference', booking.reference],
-    ['Trip', singleLine(booking.departure.serviceName)],
+    ['Trip', tripName(booking)],
     ['When', `${when} (${timezone} time)`],
     ['Party', party(booking)],
   ];
@@ -209,11 +225,11 @@ export function guestRequestReceivedEmail(
   { organizationName, timezone, booking, url, replyBy }: GuestRequestEmail & { replyBy: string },
 ): EmailMessage {
   organizationName = singleLine(organizationName);
-  const serviceName = singleLine(booking.departure.serviceName);
-  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  const trip = tripName(booking);
+  const when = tripWhen(booking);
   return composeEmail({
     to,
-    subject: `Booking request sent: ${serviceName}, ${when} (${booking.reference})`,
+    subject: `Booking request sent: ${trip}, ${when} (${booking.reference})`,
     blocks: [
       { kind: 'paragraph', text: 'Hello,' },
       {
@@ -249,12 +265,12 @@ export function guestRequestApprovedEmail(
   { organizationName, timezone, booking, url, payBy }: GuestRequestEmail & { payBy: string },
 ): EmailMessage {
   organizationName = singleLine(organizationName);
-  const serviceName = singleLine(booking.departure.serviceName);
-  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  const trip = tripName(booking);
+  const when = tripWhen(booking);
   const deposit = emailMoney(booking.depositAmount ?? 0, booking.currency);
   return composeEmail({
     to,
-    subject: `Request approved, pay the deposit: ${serviceName}, ${when} (${booking.reference})`,
+    subject: `Request approved, pay the deposit: ${trip}, ${when} (${booking.reference})`,
     blocks: [
       { kind: 'paragraph', text: 'Hello,' },
       {
@@ -282,11 +298,11 @@ export function guestRequestDeclinedEmail(
   { organizationName, timezone, booking, url, contact = NO_CONTACT }: GuestRequestEmail,
 ): EmailMessage {
   organizationName = singleLine(organizationName);
-  const serviceName = singleLine(booking.departure.serviceName);
-  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  const trip = tripName(booking);
+  const when = tripWhen(booking);
   return composeEmail({
     to,
-    subject: `Booking request declined: ${serviceName}, ${when} (${booking.reference})`,
+    subject: `Booking request declined: ${trip}, ${when} (${booking.reference})`,
     blocks: [
       { kind: 'paragraph', text: 'Hello,' },
       {
@@ -307,11 +323,11 @@ export function guestRequestExpiredEmail(
   { organizationName, timezone, booking, url, contact = NO_CONTACT }: GuestRequestEmail,
 ): EmailMessage {
   organizationName = singleLine(organizationName);
-  const serviceName = singleLine(booking.departure.serviceName);
-  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  const trip = tripName(booking);
+  const when = tripWhen(booking);
   return composeEmail({
     to,
-    subject: `Booking request expired: ${serviceName}, ${when} (${booking.reference})`,
+    subject: `Booking request expired: ${trip}, ${when} (${booking.reference})`,
     blocks: [
       { kind: 'paragraph', text: 'Hello,' },
       {
@@ -345,12 +361,12 @@ export function guestConfirmationEmail(
   },
 ): EmailMessage {
   organizationName = singleLine(organizationName);
-  const serviceName = singleLine(booking.departure.serviceName);
-  const when = localWhen(booking.departure.localDate, booking.departure.localTime);
+  const trip = tripName(booking);
+  const when = tripWhen(booking);
   const paid = booking.payment.paidAmount - booking.payment.refundedAmount;
   return composeEmail({
     to,
-    subject: `Booking confirmed: ${serviceName}, ${when} (${booking.reference})`,
+    subject: `Booking confirmed: ${trip}, ${when} (${booking.reference})`,
     blocks: [
       // Never the guest's name: anyone can type any address, and the name is the one thing a
       // stranger would read that the booker wrote (security review, 2026-12-08).
@@ -360,7 +376,7 @@ export function guestConfirmationEmail(
         kind: 'details',
         rows: [
           ['Reference', booking.reference],
-          ['Trip', serviceName],
+          ['Trip', trip],
           ['When', `${when} (${timezone} time)`],
           ['Party', party(booking)],
           ...(paid > 0 ? [['Paid', emailMoney(paid, booking.currency)] as const] : []),

@@ -856,3 +856,67 @@ describe('answers to a request and the guest email limits (owner decision, 2026-
     ]);
   });
 });
+
+describe('the departure period and private trips in booking emails (ADR-0014)', () => {
+  const morningPrivate = (overrides: Partial<BookingDetail> = {}) => {
+    const base = booking();
+    return booking({
+      departure: { ...base.departure, periodName: 'Morning' },
+      isPrivate: true,
+      ...overrides,
+    });
+  };
+
+  it('tell the business the period and that the group has the departure to itself', () => {
+    const message = newOnlineBookingEmail('owner@example.test', {
+      organizationName: 'El Nido Tours',
+      booking: morningPrivate(),
+      url,
+    });
+    expect(message.subject).toBe(
+      'New online booking: Island Hopping Tour A (private trip), 8 Dec 2026, Morning · 08:00 (ABCD2345)',
+    );
+    expect(message.text).toContain('Trip: Island Hopping Tour A (private trip)');
+    expect(message.text).toContain('When: 8 Dec 2026, Morning · 08:00');
+  });
+
+  it('tell the guest the same, on the confirmation and on every request email', () => {
+    const confirmed = guestConfirmationEmail('ana@example.test', {
+      ...requestContext,
+      booking: morningPrivate(),
+    });
+    expect(confirmed.subject).toBe(
+      'Booking confirmed: Island Hopping Tour A (private trip), 8 Dec 2026, Morning · 08:00 (ABCD2345)',
+    );
+    expect(confirmed.text).toContain('Trip: Island Hopping Tour A (private trip)');
+    expect(confirmed.text).toContain('When: 8 Dec 2026, Morning · 08:00 (Asia/Manila time)');
+
+    const asked = request({
+      departure: { ...booking().departure, periodName: 'Sunset' },
+      isPrivate: true,
+    });
+    for (const message of [
+      guestRequestReceivedEmail('ana@example.test', {
+        ...requestContext,
+        booking: asked,
+        replyBy: '9 Dec 2026, 09:00',
+      }),
+      guestRequestDeclinedEmail('ana@example.test', { ...requestContext, booking: asked }),
+      guestRequestExpiredEmail('ana@example.test', { ...requestContext, booking: asked }),
+    ]) {
+      expect(message.subject).toContain(
+        'Island Hopping Tour A (private trip), 8 Dec 2026, Sunset · 08:00',
+      );
+    }
+  });
+
+  it('show a shared trip without a period as before, and keep a period name on one line', () => {
+    expect(
+      guestConfirmationEmail('ana@example.test', { ...requestContext, booking: booking() }).subject,
+    ).toBe('Booking confirmed: Island Hopping Tour A, 8 Dec 2026, 08:00 (ABCD2345)');
+    const odd = booking({ departure: { ...booking().departure, periodName: 'Early\nbird' } });
+    const message = guestConfirmationEmail('ana@example.test', { ...requestContext, booking: odd });
+    expect(message.subject).not.toContain('\n');
+    expect(message.text).toContain('When: 8 Dec 2026, Early bird · 08:00');
+  });
+});
