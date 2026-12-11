@@ -123,6 +123,7 @@ export default async function PublicServicePage({ params, searchParams }: Props)
             last={last}
             date={date}
             operatingWeekdays={service.operatingWeekdays}
+            closedDates={service.closedDates}
             tourType={service.tourType}
             durationDays={service.durationDays}
           />
@@ -151,7 +152,13 @@ export default async function PublicServicePage({ params, searchParams }: Props)
                     <DateCard
                       day={day}
                       selected={day.date === date}
-                      inTrip={trip !== null && day.date > trip.start && day.date <= trip.end}
+                      tripPart={
+                        trip === null || day.date <= trip.start || day.date > trip.end
+                          ? null
+                          : day.date === trip.end
+                            ? 'end'
+                            : 'middle'
+                      }
                       href={link({ from, date: day.date })}
                     />
                   </li>
@@ -178,9 +185,11 @@ export default async function PublicServicePage({ params, searchParams }: Props)
                 </h4>
                 {starts.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    {service.operatingWeekdays.includes(weekdayOf(date))
-                      ? 'This tour is closed on this date. Please pick another date.'
-                      : 'This tour does not run on this day of the week. Please pick another date.'}
+                    {!service.operatingWeekdays.includes(weekdayOf(date))
+                      ? 'This tour does not run on this day of the week. Please pick another date.'
+                      : service.closedDates.includes(date)
+                        ? 'This tour is closed on this date. Please pick another date.'
+                        : 'There are no start times left on this date. Please pick another date.'}
                   </p>
                 ) : (
                   <ul className="grid divide-y rounded-lg border" data-testid="public-departures">
@@ -229,21 +238,22 @@ const STATE_LABEL: Record<DaySummary['state'], string> = {
 function DateCard({
   day,
   selected,
-  inTrip,
+  tripPart,
   href,
 }: {
   day: DaySummary;
+  /** The date chosen: the trip's start. */
   selected: boolean;
-  /** One of the other days of the package chosen (ADR-0015 decision 5). */
-  inTrip: boolean;
+  /** Another day of the package chosen: its last day, or one between (ADR-0015 decision 5). */
+  tripPart: 'middle' | 'end' | null;
   href: string;
 }) {
   const label = cardLabel(day.date);
   const className = cn(
     'flex w-16 flex-col items-center rounded-lg border px-2 py-2 text-center text-sm',
-    selected
+    selected || tripPart === 'end'
       ? 'border-primary bg-primary text-primary-foreground'
-      : inTrip
+      : tripPart === 'middle'
         ? 'border-primary/40 bg-accent text-accent-foreground'
         : day.state === 'closed'
           ? 'text-muted-foreground'
@@ -254,12 +264,20 @@ function DateCard({
       <span className="text-xs">{label.weekday}</span>
       <span className="text-lg font-semibold tabular-nums">{label.day}</span>
       <span className="text-xs">{label.month}</span>
-      <span className={cn('mt-1 text-[11px]', !selected && 'text-muted-foreground')}>
-        {STATE_LABEL[day.state]}
+      <span
+        className={cn(
+          'mt-1 text-[11px]',
+          !selected && tripPart !== 'end' && 'text-muted-foreground',
+        )}
+      >
+        {tripPart === 'end' ? 'Trip ends' : STATE_LABEL[day.state]}
       </span>
     </>
   );
-  const name = `${formatLocalDate(day.date)}, ${STATE_LABEL[day.state].toLowerCase()}`;
+  const name =
+    tripPart === 'end'
+      ? `${formatLocalDate(day.date)}, last day of the trip`
+      : `${formatLocalDate(day.date)}, ${STATE_LABEL[day.state].toLowerCase()}`;
   // A date without starts cannot be chosen from the cards.
   if (day.state === 'closed' && !selected) {
     return (

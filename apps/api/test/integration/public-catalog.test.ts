@@ -241,6 +241,7 @@ describe('GET /api/v1/public/organizations/:slug', () => {
       inclusions: [],
       joinerEnabled: true,
       operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
+      closedDates: [],
       adultPrice: 140000,
       childPrice: 100000,
       infantPrice: 0,
@@ -468,6 +469,30 @@ describe('open dates on the public page (ADR-0015)', () => {
     expect((await list(serviceId)).map((d) => d.localDate)).toEqual([day(5)]);
   });
 
+  it('lists each tour’s upcoming closed dates in the catalog, earliest first, without notes', async () => {
+    const serviceId = await service(orgA, { departurePeriods: morning });
+    const other = await service(orgA, { departurePeriods: morning });
+    const close = (id: string, date: string) =>
+      db.serviceClosedDate.create({
+        data: {
+          organizationId: orgA,
+          serviceId: id,
+          date: new Date(`${date}T00:00:00Z`),
+          note: 'Staff only',
+        },
+      });
+    await close(serviceId, day(9));
+    await close(serviceId, day(3));
+    await close(serviceId, day(-2)); // past: not listed
+    await close(other, day(4));
+    const res = await catalog(slugA).set('x-forwarded-for', nextClientIp());
+    expect(res.status).toBe(200);
+    const body = publicCatalogResponseSchema.parse(res.body);
+    expect(body.services.find((s) => s.id === serviceId)?.closedDates).toEqual([day(3), day(9)]);
+    expect(body.services.find((s) => s.id === other)?.closedDates).toEqual([day(4)]);
+    expect(JSON.stringify(res.body)).not.toContain('Staff only');
+  });
+
   it('offers nothing for drafts, tours without start times, or another organization', async () => {
     const draft = await service(orgA, { departurePeriods: morning, status: 'DRAFT' });
     const noPeriods = await service(orgA);
@@ -523,7 +548,7 @@ describe('rate limits', () => {
     expect((await catalog(`zz-${short}`).set('x-forwarded-for', ip)).status).toBe(429);
 
     expect((await catalog(slugA).set('x-forwarded-for', nextClientIp())).status).toBe(200);
-  });
+  }, 20_000); // 120 requests in a row: slower than 5 s when the whole suite runs.
 
   it('counts requests without X-Forwarded-For too, in one shared bucket', async () => {
     // A separate app, so this shared bucket does not throttle the other tests' plain requests.

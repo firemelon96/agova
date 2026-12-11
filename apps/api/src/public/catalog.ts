@@ -3,6 +3,7 @@ import { loadProfile } from '../organizations/profile';
 import {
   PUBLIC_DEPARTURES_LIST_MAX,
   REQUEST_CUTOFF_HOURS,
+  SCHEDULE_AHEAD_MAX_DAYS,
   inclusionSchema,
   itineraryDaySchema,
   type PublicCatalogResponse,
@@ -32,6 +33,13 @@ export interface PublicOrganizationContext extends PublicOrganization {
 }
 
 const SLUG_SHAPE = /^[a-z0-9-]{3,40}$/;
+
+/** A calendar date `days` later. */
+function addLocalDays(date: string, days: number): string {
+  const at = new Date(`${date}T00:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + days);
+  return at.toISOString().slice(0, 10);
+}
 
 /** The organization with this public address, or null (also for an address that cannot exist). */
 export async function findPublicOrganization(
@@ -93,14 +101,26 @@ export async function getPublicCatalog(
     },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   });
+  const today = toLocal(new Date(), organization.timezone).date;
+  const [closed, profile] = await Promise.all([
+    closedDatesOf(
+      db,
+      organization.id,
+      services.map((s) => s.id),
+      today,
+      addLocalDays(today, SCHEDULE_AHEAD_MAX_DAYS),
+    ),
+    loadProfile(db, organization.id),
+  ]);
   const { id: _id, ...publicOrganization } = organization;
   return {
-    organization: { ...publicOrganization, profile: await loadProfile(db, organization.id) },
+    organization: { ...publicOrganization, profile },
     services: services.map((service) => ({
       ...service,
       // Stored as JSON, written only through the validated service API (ADR-0014).
       itinerary: z.array(itineraryDaySchema).parse(service.itinerary),
       inclusions: z.array(inclusionSchema).parse(service.inclusions),
+      closedDates: [...(closed.get(service.id) ?? [])].sort(),
       bookableOnline: bookableOnline(service, onlinePayments),
     })),
   };

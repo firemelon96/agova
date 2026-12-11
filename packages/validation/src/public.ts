@@ -77,9 +77,14 @@ export const publicServiceSchema = z.object({
   joinerEnabled: z.boolean(),
   /**
    * ISO days of the week the tour runs, 1 Monday to 7 Sunday (ADR-0015): the date picker greys out
-   * the others. Closed dates are not listed; a date without departures says so.
+   * the others.
    */
   operatingWeekdays: z.array(isoWeekdaySchema),
+  /**
+   * Dates the business closed, from today to SCHEDULE_AHEAD_MAX_DAYS ahead, earliest first: the
+   * date picker marks them. Staff notes are not shown.
+   */
+  closedDates: z.array(localDateSchema),
   /** Null only on a private-only tour. */
   adultPrice: z.int().nullable(),
   childPrice: z.int().nullable(),

@@ -48,6 +48,7 @@ const catalog: PublicCatalogResponse = {
       inclusions: [],
       joinerEnabled: true,
       operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
+      closedDates: [],
       adultPrice: 140000,
       childPrice: null,
       infantPrice: null,
