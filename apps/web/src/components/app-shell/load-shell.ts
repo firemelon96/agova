@@ -1,6 +1,7 @@
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getServerEnv } from '@/env';
+import { getRequests } from '@/lib/bookings';
 import { getCurrentUser } from '@/lib/current-user';
 import { LAST_ORGANIZATION_COOKIE, rememberedOrganization } from '@/lib/last-organization';
 import { getOrganization, getOrganizations } from '@/lib/organizations';
@@ -40,10 +41,16 @@ export async function loadShell(
           permissions: current.permissions,
         }
       : null;
+  // Guests' requests waiting for an answer, for the badge on Bookings (staff who answer them).
+  const requests =
+    viewed && viewed.permissions.includes('bookings:manage')
+      ? await getRequests(apiBaseUrl, cookieHeader, viewed.organization.id)
+      : null;
   return {
     user: me.state === 'signed-in' ? me.user : { name: 'Your account', email: '' },
     organizations,
     current: viewed,
+    waitingRequests: requests?.state === 'ok' ? requests.bookings.length : null,
     title: page === 'account' ? 'Account' : (viewed?.organization.name ?? 'Organization'),
   };
 }

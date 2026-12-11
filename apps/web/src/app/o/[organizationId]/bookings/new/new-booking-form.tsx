@@ -7,9 +7,8 @@ import {
   emptyBookingForm,
   parseMoneyInput,
   type BookingFormOutput,
+  type BookingDetail,
   type BookingFormValues,
-  type Departure,
-  type Service,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
@@ -27,13 +26,8 @@ import {
   apiErrorMessage,
   apiRequest,
 } from '@/lib/api-client';
-import { BOOKING_SOURCES, sourceLabel } from '@/lib/bookings';
+import { BOOKING_SOURCES, sourceLabel, type BookableDeparture } from '@/lib/bookings';
 import { formatMoney } from '@/lib/services';
-
-export interface BookableDeparture {
-  departure: Departure;
-  service: Service;
-}
 
 interface NewBookingFormProps {
   organizationId: string;
@@ -41,6 +35,8 @@ interface NewBookingFormProps {
   departures: BookableDeparture[];
   /** Preselected departure, or ''. */
   departureId: string;
+  /** Called with the new booking instead of opening its page (the calendar's dialog). */
+  onCreated?: (booking: BookingDetail) => void;
 }
 
 function count(value: string): number {
@@ -56,6 +52,7 @@ export function NewBookingForm({
   currency,
   departures,
   departureId,
+  onCreated,
 }: NewBookingFormProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -110,7 +107,8 @@ export function NewBookingForm({
         setError(API_GENERIC_ERROR);
         return;
       }
-      router.push(`/o/${organizationId}/bookings/${parsed.data.booking.id}?created=1`);
+      if (onCreated) onCreated(parsed.data.booking);
+      else router.push(`/o/${organizationId}/bookings/${parsed.data.booking.id}?created=1`);
     } catch {
       setError(API_NETWORK_ERROR);
     }

@@ -13,11 +13,12 @@ import { TextLink } from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { bookableDepartures } from '@/lib/bookings';
 import { addDays, formatLocalDate, getDepartures, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import { getServices } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
-import { NewBookingForm, type BookableDeparture } from './new-booking-form';
+import { NewBookingForm } from './new-booking-form';
 
 export const metadata = { title: 'New booking · Kumpas' };
 
@@ -80,27 +81,10 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
   if (departures.state === 'signed-out') redirect('/sign-in');
 
   const base = `/o/${current.organization.id}/bookings`;
-  const now = new Date().toISOString();
-  const serviceById = new Map(
-    services.state === 'ok' ? services.services.map((s) => [s.id, s]) : [],
-  );
   // Departures staff can still book; the API decides again when saving.
-  const bookable: BookableDeparture[] =
-    departures.state === 'ok'
-      ? departures.departures.flatMap((d) => {
-          const service = serviceById.get(d.serviceId);
-          if (
-            !service ||
-            service.status === 'ARCHIVED' ||
-            d.status !== 'SCHEDULED' ||
-            d.startsAt <= now ||
-            d.isPrivate ||
-            d.seatsLeft === 0
-          ) {
-            return [];
-          }
-          return [{ departure: d, service }];
-        })
+  const bookable =
+    departures.state === 'ok' && services.state === 'ok'
+      ? bookableDepartures(departures.departures, services.services)
       : [];
   const preselected = bookable.some((b) => b.departure.id === departureParam.data)
     ? (departureParam.data ?? '')

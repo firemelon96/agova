@@ -10,6 +10,7 @@ import {
   paymentIdSchema,
   recordPaymentRequestSchema,
   setBookingStatusRequestSchema,
+  updateBookingRequestSchema,
   voidPaymentRequestSchema,
   type PaymentKind,
   type BookingResponse,
@@ -28,6 +29,7 @@ import {
   listBookings,
   listRequests,
   setBookingStatus,
+  updateBooking,
   type BookingOrganization,
 } from './bookings';
 import { recordPayment, voidPayment } from './payments';
@@ -130,6 +132,26 @@ export function bookingsRouter({
       const bookingId = bookingIdOf(req, res);
       if (!bookingId) return;
       const body: BookingResponse = { booking: await getBooking(db, org(res), bookingId) };
+      res.json(body);
+    }),
+  );
+
+  // Guest details and notes only (owner decision, 2026-12-09); seats, price and status do not move.
+  router.patch(
+    '/:bookingId',
+    handle(async (req, res) => {
+      const bookingId = bookingIdOf(req, res);
+      if (!bookingId) return;
+      const input = parseBody(updateBookingRequestSchema, req, res);
+      if (!input) return;
+      const { booking, changed } = await updateBooking(db, org(res), bookingId, input);
+      if (changed) {
+        req.log.info(
+          { event: 'booking.updated', organizationId: org(res).id, bookingId },
+          'Booking updated',
+        );
+      }
+      const body: BookingResponse = { booking };
       res.json(body);
     }),
   );

@@ -41,6 +41,9 @@ function receivedTime(input: string | undefined): Date {
   return at;
 }
 
+export const REQUEST_WAITING_PAYMENT_MESSAGE =
+  'This request is waiting for an answer. Approve or decline it before recording a payment.';
+
 /**
  * Records money received from the guest (PAYMENT, any role) or given back (REFUND, owners and
  * admins). A refund cannot exceed what was paid. A request repeating an idempotency key gets the
@@ -99,6 +102,11 @@ export async function recordPayment(
     const booking = await db.$transaction(async (tx) => {
       const locked = await lockBooking(tx, organization, bookingId);
       if (!locked) throw new DomainError('NOT_FOUND', 'Booking not found');
+      // A request is answered first: approving it is what confirms it or asks for the deposit
+      // (pre-pilot fix, 2026-12-09).
+      if (kind === 'PAYMENT' && locked.status === 'PENDING' && locked.awaitingAnswer) {
+        throw new DomainError('CONFLICT', REQUEST_WAITING_PAYMENT_MESSAGE);
+      }
       if (kind === 'PAYMENT' && (locked.status === 'CANCELLED' || locked.status === 'EXPIRED')) {
         throw new DomainError(
           'CONFLICT',

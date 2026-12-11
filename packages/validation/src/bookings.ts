@@ -298,3 +298,19 @@ export const setBookingStatusRequestSchema = z.object({
   status: z.enum(['COMPLETED', 'NO_SHOW']),
 });
 export type SetBookingStatusRequest = z.input<typeof setBookingStatusRequestSchema>;
+
+/**
+ * PATCH .../bookings/:bookingId: the guest's contact details and the notes, sent whole (owner
+ * decision, 2026-12-09). Party, departure, price, source and status are not changed here: they
+ * move seats or money. A null email removes it.
+ */
+export const updateBookingRequestSchema = z.strictObject({
+  guest: z.strictObject({
+    name: guestNameSchema,
+    phone: guestPhoneSchema,
+    email: guestEmailSchema.nullable(),
+  }),
+  sourceNote: sourceNoteSchema,
+  notes: bookingNotesSchema,
+});
+export type UpdateBookingRequest = z.input<typeof updateBookingRequestSchema>;

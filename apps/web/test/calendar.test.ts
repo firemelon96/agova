@@ -7,10 +7,14 @@ import {
   eventPeople,
   eventTone,
   formatMonth,
+  formatWeek,
   holdsSeats,
+  localNow,
   monthGrid,
   monthOf,
   parseMonth,
+  toCalendarEvents,
+  weekStart,
 } from '../src/lib/calendar';
 
 describe('parseMonth', () => {
@@ -153,5 +157,50 @@ describe('event helpers', () => {
 
   it('counts everyone aboard', () => {
     expect(eventPeople({ adults: 2, children: 1, infants: 1 })).toBe(4);
+  });
+});
+
+describe('week helpers', () => {
+  it('starts weeks on the Sunday on or before the date', () => {
+    expect(weekStart('2026-12-09')).toBe('2026-12-06');
+    expect(weekStart('2026-12-06')).toBe('2026-12-06');
+    expect(weekStart('2027-01-02')).toBe('2026-12-27');
+  });
+
+  it('names the week, across months and years', () => {
+    expect(formatWeek('2026-12-06')).toBe('6 – 12 Dec 2026');
+    expect(formatWeek('2026-11-29')).toBe('29 Nov – 5 Dec 2026');
+    expect(formatWeek('2026-12-27')).toBe('27 Dec 2026 – 2 Jan 2027');
+  });
+});
+
+describe('localNow', () => {
+  it("gives the organization's wall-clock time without an offset", () => {
+    const instant = new Date('2026-12-09T17:30:05Z');
+    expect(localNow('Asia/Manila', instant)).toBe('2026-12-10T01:30:05');
+    expect(localNow('UTC', instant)).toBe('2026-12-09T17:30:05');
+    expect(localNow('America/Los_Angeles', instant)).toBe('2026-12-09T09:30:05');
+  });
+});
+
+describe('toCalendarEvents', () => {
+  const list = [
+    booking('b', '2026-12-08', '13:00'),
+    booking('a', '2026-12-08', '08:00'),
+    booking('c', '2026-12-08', '07:00', 'CANCELLED'),
+    { ...booking('s', '2026-12-09', '06:30'), source: 'WALK_IN' as const },
+  ];
+
+  it("places staff and online bookings at the departure's local date and time", () => {
+    // The UTC instant is ignored on purpose: FullCalendar runs in UTC mode on local times.
+    expect(toCalendarEvents(list, false)).toEqual([
+      { id: 'a', title: 'Guest a', start: '2026-12-08T08:00:00' },
+      { id: 'b', title: 'Guest b', start: '2026-12-08T13:00:00' },
+      { id: 's', title: 'Guest s', start: '2026-12-09T06:30:00' },
+    ]);
+  });
+
+  it('includes cancelled and expired ones only when asked', () => {
+    expect(toCalendarEvents(list, true).map((e) => e.id)).toEqual(['c', 'a', 'b', 's']);
   });
 });

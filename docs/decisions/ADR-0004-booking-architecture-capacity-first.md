@@ -402,6 +402,18 @@ Order of work:
         still record a payment on a waiting request.
   - [ ] When a settings endpoint can change the currency: refuse it once services or bookings
         exist.
+- [x] Editing a booking and the calendar (2026-12-09, owner decisions): staff edit only the
+      guest's name, phone and email, the source note and the notes, of staff and online bookings
+      alike (`PATCH .../bookings/:bookingId`, the whole set each time, unknown fields refused).
+      Party, departure, price, source, payments and status do not change there, since they move
+      seats or money; changing the party or moving to another departure needs its own decision
+      (repricing, a paid deposit, an open hold). Cancelled and expired bookings are not edited;
+      completed and no-show ones are. No history row is written for an edit (`updatedAt` only).
+      The Bookings page has Day | Week | Month: Week and Month are FullCalendar (read-only, no
+      dragging, since a booking's time is its departure's), each booking at its departure's local
+      time; clicking a booking opens a summary with Edit and Open booking, clicking a day opens
+      "New booking" in a dialog. Note: changing an online booking's phone or email changes what
+      "Find my booking" and later guest emails use.
 - [ ] Second slice: shared resources (boats, vans, guides).
 - [ ] Run 5–8 pilot interviews and revise these defaults where the answers differ.
 

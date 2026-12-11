@@ -1,6 +1,7 @@
-import type { BookingDetail, BookingPaymentSummary } from '@agova/validation';
+import type { BookingDetail, BookingPaymentSummary, Departure, Service } from '@agova/validation';
 import { describe, expect, it } from 'vitest';
 import {
+  bookableDepartures,
   formatInstant,
   getBooking,
   getBookings,
@@ -215,5 +216,66 @@ describe('getRequests (ADR-0004 decision 3)', () => {
     expect(await getRequests(BASE, COOKIE, ORG_ID, respondWith(url, 200, { x: 1 }))).toEqual({
       state: 'unavailable',
     });
+  });
+});
+
+describe('bookableDepartures', () => {
+  const now = '2026-12-09T03:00:00.000Z';
+  function service(id: string, status: Service['status'] = 'PUBLISHED'): Service {
+    return {
+      id,
+      name: `Tour ${id}`,
+      description: '',
+      status,
+      confirmationMode: 'INSTANT',
+      durationMinutes: 480,
+      defaultCapacity: 10,
+      adultPrice: 140000,
+      childPrice: null,
+      infantPrice: null,
+      privatePrice: null,
+      depositPercent: null,
+      fees: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+  }
+  function departure(id: string, over: Partial<Departure> = {}): Departure {
+    return {
+      id,
+      serviceId: 'open',
+      serviceName: 'Tour open',
+      startsAt: '2026-12-09T08:00:00.000Z',
+      localDate: '2026-12-09',
+      localTime: '16:00',
+      capacity: 10,
+      seatsTaken: 2,
+      seatsLeft: 8,
+      isPrivate: false,
+      status: 'SCHEDULED',
+      ...over,
+    };
+  }
+
+  it('keeps scheduled future departures with seats, of services not archived, with the service', () => {
+    const services = [service('open'), service('draft', 'DRAFT'), service('old', 'ARCHIVED')];
+    const result = bookableDepartures(
+      [
+        departure('ok'),
+        departure('draft', { serviceId: 'draft' }),
+        departure('archived', { serviceId: 'old' }),
+        departure('unknown', { serviceId: 'missing' }),
+        departure('started', { startsAt: now }),
+        departure('cancelled', { status: 'CANCELLED' }),
+        departure('private', { isPrivate: true }),
+        departure('full', { seatsLeft: 0 }),
+      ],
+      services,
+      now,
+    );
+    expect(result.map((b) => [b.departure.id, b.service.id])).toEqual([
+      ['ok', 'open'],
+      ['draft', 'draft'],
+    ]);
   });
 });

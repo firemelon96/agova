@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import {
   bookingResponseSchema,
   bookingsResponseSchema,
@@ -6,7 +7,9 @@ import {
   type BookingPaymentSummary,
   type BookingSource,
   type BookingStatus,
+  type Departure,
   recordablePaymentMethodSchema,
+  type Service,
   type PaymentMethod,
   type StaffBookingSource,
 } from '@agova/validation';
@@ -47,7 +50,8 @@ export async function getBookings(
 }
 
 /** Guests' requests waiting for an answer (ADR-0004 decision 3), soonest to expire first. */
-export async function getRequests(
+// Cached per request: the sidebar's badge and the Bookings page both use it.
+export const getRequests = cache(async function getRequests(
   apiBaseUrl: string,
   cookieHeader: string | null,
   organizationId: string,
@@ -64,7 +68,7 @@ export async function getRequests(
   if (result.status === 404) return { state: 'not-found' };
   const parsed = bookingsResponseSchema.safeParse(result.body);
   return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
-}
+});
 
 /** One booking with its payments and history. */
 export async function getBooking(
@@ -181,4 +185,35 @@ export function formatInstant(iso: string, timeZone: string): string {
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(iso));
+}
+
+export interface BookableDeparture {
+  departure: Departure;
+  service: Service;
+}
+
+/**
+ * Departures staff can still book, each with its service: scheduled, not started, not private,
+ * with seats left, of a service that is not archived. The API decides again when saving.
+ */
+export function bookableDepartures(
+  departures: readonly Departure[],
+  services: readonly Service[],
+  now: string = new Date().toISOString(),
+): BookableDeparture[] {
+  const serviceById = new Map(services.map((s) => [s.id, s]));
+  return departures.flatMap((d) => {
+    const service = serviceById.get(d.serviceId);
+    if (
+      !service ||
+      service.status === 'ARCHIVED' ||
+      d.status !== 'SCHEDULED' ||
+      d.startsAt <= now ||
+      d.isPrivate ||
+      d.seatsLeft === 0
+    ) {
+      return [];
+    }
+    return [{ departure: d, service }];
+  });
 }

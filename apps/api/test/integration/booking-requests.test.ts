@@ -21,9 +21,11 @@ import {
   HOLD_COOLDOWN_MESSAGE,
   holdLimitMessage,
   REQUEST_CUTOFF_MESSAGE,
+  REQUEST_EMAIL_KEPT_MESSAGE,
   REQUEST_EMAIL_MESSAGE,
   REQUEST_OPEN_MESSAGE,
 } from '../../src/bookings/bookings';
+import { REQUEST_WAITING_PAYMENT_MESSAGE } from '../../src/bookings/payments';
 import { createLogger } from '../../src/logger';
 import {
   APPROVE_NEEDS_PAYMENTS_MESSAGE,
@@ -950,5 +952,65 @@ describe('security review decisions (2026-12-08)', () => {
     expect(booking.guest.name).toBe(GUEST_NAME_HIDDEN);
     const ok = await requested(plain.slug, guestBody(dep, {}, { name: 'Ana Reyes' }));
     expect(ok.booking.guest.name).toBe('Ana Reyes');
+  });
+});
+
+describe('recording a payment on a request (pre-pilot fix, 2026-12-09)', () => {
+  const record = (bookingId: string) =>
+    request(app)
+      .post(`/api/v1/organizations/${plain.id}/bookings/${bookingId}/payments`)
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', owner.cookie)
+      .send({ idempotencyKey: randomUUID(), amount: 50000, method: 'CASH' });
+
+  it('is refused while the request waits, and allowed once it is approved', async () => {
+    const r = await newRequest(plain);
+    const res = await record(r.id);
+    expect(res.status).toBe(409);
+    expect(errorOf(res).message).toBe(REQUEST_WAITING_PAYMENT_MESSAGE);
+    expect(await db.payment.count({ where: { bookingId: r.id } })).toBe(0);
+    expect((await answer(owner, plain.id, r.id, 'approve')).status).toBe(200);
+    expect((await record(r.id)).status).toBe(201);
+  });
+});
+
+describe('editing a request (owner decision, 2026-12-08)', () => {
+  async function edit(bookingId: string, email: string | null) {
+    const current = await db.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: { guestName: true, guestPhone: true, sourceNote: true, notes: true },
+    });
+    return request(app)
+      .patch(`/api/v1/organizations/${plain.id}/bookings/${bookingId}`)
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', owner.cookie)
+      .send({
+        guest: { name: current.guestName, phone: current.guestPhone, email },
+        sourceNote: current.sourceNote,
+        notes: current.notes,
+      });
+  }
+  const emailOf = async (bookingId: string) =>
+    (await db.booking.findUniqueOrThrow({ where: { id: bookingId }, select: { guestEmail: true } }))
+      .guestEmail;
+
+  it('keeps an email on a request, waiting or answered, and allows another address', async () => {
+    const r = await newRequest(plain);
+    const before = await emailOf(r.id);
+    expect(before).not.toBeNull();
+
+    const removed = await edit(r.id, null);
+    expect(removed.status).toBe(409);
+    expect(errorOf(removed).message).toBe(REQUEST_EMAIL_KEPT_MESSAGE);
+    expect(await emailOf(r.id)).toBe(before);
+
+    const other = `new-${randomUUID().slice(0, 8)}@example.test`;
+    expect((await edit(r.id, other)).status).toBe(200);
+    expect(await emailOf(r.id)).toBe(other);
+
+    // Still a request once answered: the database requires its email (booking_request_email).
+    expect((await answer(owner, plain.id, r.id, 'approve')).status).toBe(200);
+    expect((await edit(r.id, null)).status).toBe(409);
+    expect(await emailOf(r.id)).toBe(other);
   });
 });

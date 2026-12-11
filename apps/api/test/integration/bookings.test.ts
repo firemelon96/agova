@@ -154,6 +154,13 @@ function post(who: Person, path: string, body: object, org = orgA) {
     .set('cookie', who.cookie)
     .send(body);
 }
+function patch(who: Person, path: string, body: object, org = orgA) {
+  return request(app)
+    .patch(`${base(org)}${path}`)
+    .set('origin', WEB_ORIGIN)
+    .set('cookie', who.cookie)
+    .send(body);
+}
 function get(who: Person, path = '', query: Record<string, string> = {}, org = orgA) {
   return request(app)
     .get(`${base(org)}${path}`)
@@ -719,6 +726,123 @@ describe('marking attendance', () => {
     const res = await post(staff, `/${b.id}/status`, { status: 'NO_SHOW' });
     expect(res.status).toBe(409);
     expect(errorOf(res).message).toContain('Only confirmed bookings can be marked.');
+  });
+});
+
+describe('editing bookings', () => {
+  const edit = {
+    guest: { name: 'Maria Santos', phone: '+63 918 555 0101', email: 'Maria@Example.TEST' },
+    sourceNote: 'Hotel Sol',
+    notes: 'Vegetarian lunch',
+  };
+
+  it('changes the guest and notes only, keeping seats, price, source and history', async () => {
+    const departureId = await departure(await feedService(), { capacity: 6 });
+    const b = await created(staff, booking(departureId, { adults: 2, source: 'HOTEL' }));
+    const res = await patch(staff, `/${b.id}`, edit);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const after = bookingResponseSchema.parse(res.body).booking;
+    expect(after.guest).toEqual({
+      name: 'Maria Santos',
+      phone: '+63 918 555 0101',
+      email: 'maria@example.test',
+    });
+    expect(after.sourceNote).toBe('Hotel Sol');
+    expect(after.notes).toBe('Vegetarian lunch');
+    expect(after).toMatchObject({
+      status: b.status,
+      source: 'HOTEL',
+      adults: 2,
+      seatsHeld: b.seatsHeld,
+      price: b.price,
+      departure: b.departure,
+      reference: b.reference,
+    });
+    expect(after.history).toHaveLength(1);
+    expect(await seats(departureId)).toMatchObject({ seatsTaken: 2 });
+    expect(logs()).toContain('"event":"booking.updated"');
+    expect(logs()).not.toContain('Maria');
+
+    // The same edit again changes nothing; a null email removes it.
+    expect((await patch(staff, `/${b.id}`, edit)).status).toBe(200);
+    const cleared = bookingResponseSchema.parse(
+      (await patch(staff, `/${b.id}`, { ...edit, guest: { ...edit.guest, email: null } })).body,
+    ).booking;
+    expect(cleared.guest.email).toBeNull();
+  });
+
+  it('edits online bookings and keeps them online', async () => {
+    const departureId = await departure(await service(orgA));
+    const b = await created(staff, booking(departureId));
+    await db.booking.update({ where: { id: b.id }, data: { source: 'ONLINE' } });
+    const after = bookingResponseSchema.parse((await patch(owner, `/${b.id}`, edit)).body).booking;
+    expect(after.source).toBe('ONLINE');
+    expect(after.guest.name).toBe('Maria Santos');
+  });
+
+  it('edits completed and no-show bookings but not cancelled or expired ones', async () => {
+    const departureId = await departure(await service(orgA));
+    const done = await created(staff, booking(departureId));
+    await db.booking.update({ where: { id: done.id }, data: { status: 'NO_SHOW' } });
+    expect((await patch(staff, `/${done.id}`, edit)).status).toBe(200);
+
+    const cancelled = await created(staff, booking(departureId));
+    await post(staff, `/${cancelled.id}/cancel`, { reason: 'Weather' });
+    const res = await patch(staff, `/${cancelled.id}`, edit);
+    expect(res.status).toBe(409);
+    expect(errorOf(res).message).toBe('This booking is cancelled and cannot be edited.');
+
+    const expired = await created(staff, booking(departureId));
+    await db.booking.update({ where: { id: expired.id }, data: { status: 'EXPIRED' } });
+    expect((await patch(staff, `/${expired.id}`, edit)).status).toBe(409);
+    expect(
+      bookingResponseSchema.parse((await get(staff, `/${expired.id}`)).body).booking.guest.name,
+    ).toBe('Juan Dela Cruz');
+  });
+
+  it('validates the request and refuses fields that move seats, money or status', async () => {
+    const departureId = await departure(await service(orgA));
+    const b = await created(staff, booking(departureId));
+    for (const body of [
+      { ...edit, adults: 5 },
+      { ...edit, status: 'CANCELLED' },
+      { ...edit, source: 'ONLINE' },
+      { ...edit, guest: { ...edit.guest, phone: '12' } },
+      { ...edit, guest: { ...edit.guest, email: 'nope' } },
+      { guest: edit.guest },
+      {},
+    ]) {
+      expect((await patch(staff, `/${b.id}`, body)).status, JSON.stringify(body)).toBe(400);
+    }
+    const unchanged = bookingResponseSchema.parse((await get(staff, `/${b.id}`)).body).booking;
+    expect(unchanged.guest.name).toBe('Juan Dela Cruz');
+    expect(unchanged.adults).toBe(1);
+  });
+
+  it("does not edit another organization's booking, and needs a member and the web origin", async () => {
+    const departureB = await departure(await service(orgB), { org: orgB });
+    const own = await created(ownerB, booking(departureB), orgB);
+    expect((await patch(owner, `/${own.id}`, edit)).status).toBe(404);
+    expect((await patch(owner, `/${own.id}`, edit, orgB)).status).toBe(404);
+    expect((await patch(outsider, `/${own.id}`, edit, orgB)).status).toBe(404);
+    expect((await patch(owner, '/not-a-uuid', edit)).status).toBe(404);
+    const noOrigin = await request(app)
+      .patch(`${base(orgB)}/${own.id}`)
+      .set('cookie', ownerB.cookie)
+      .send(edit);
+    expect(noOrigin.status).toBe(403);
+    expect(
+      (
+        await request(app)
+          .patch(`${base(orgB)}/${own.id}`)
+          .set('origin', WEB_ORIGIN)
+          .send(edit)
+      ).status,
+    ).toBe(401);
+    expect(
+      bookingResponseSchema.parse((await get(ownerB, `/${own.id}`, {}, orgB)).body).booking.guest
+        .name,
+    ).toBe('Juan Dela Cruz');
   });
 });
 

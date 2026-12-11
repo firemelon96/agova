@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   bookingFormSchema,
+  editBookingForm,
+  editBookingFormSchema,
   emptyBookingForm,
   emptyGuestBookingForm,
   emptyPaymentForm,
@@ -8,6 +10,7 @@ import {
   guestRequestFormSchema,
   paymentFormSchema,
 } from '../src/booking-forms';
+import { updateBookingRequestSchema } from '../src/bookings';
 
 const KEY = '019a0000-0000-7000-8000-0000000000aa';
 const DEPARTURE = '019a0000-0000-7000-8000-0000000000bb';
@@ -190,5 +193,73 @@ describe('guestRequestFormSchema (ADR-0004 decision 3)', () => {
     expect(
       guestRequestFormSchema.parse({ ...base, guestEmail: 'Juan@Example.test' }).guest.email,
     ).toBe('juan@example.test');
+  });
+});
+
+describe('editBookingFormSchema', () => {
+  const booking = {
+    guest: { name: 'Juan Dela Cruz', phone: '0917 123 4567', email: null },
+    sourceNote: 'Hotel Sol',
+    notes: '',
+  };
+
+  it('fills in from the booking and turns the form into the PATCH body', () => {
+    const values = {
+      ...editBookingForm(booking),
+      guestEmail: ' Juan@Example.TEST ',
+      notes: 'Vegan\nLate',
+    };
+    expect(editBookingFormSchema.parse(values)).toEqual({
+      guest: { name: 'Juan Dela Cruz', phone: '0917 123 4567', email: 'juan@example.test' },
+      sourceNote: 'Hotel Sol',
+      notes: 'Vegan\nLate',
+    });
+  });
+
+  it('sends a null email when it is emptied', () => {
+    const values = {
+      ...editBookingForm({ ...booking, guest: { ...booking.guest, email: 'a@b.test' } }),
+      guestEmail: '',
+    };
+    expect(editBookingFormSchema.parse(values).guest.email).toBeNull();
+  });
+
+  it('puts each error on its field', () => {
+    const result = editBookingFormSchema.safeParse({
+      ...editBookingForm(booking),
+      guestName: ' ',
+      guestPhone: '12',
+      guestEmail: 'not-an-email',
+    });
+    expect(result.success).toBe(false);
+    const paths = result.error?.issues.map((i) => i.path.join('.'));
+    expect(paths).toEqual(expect.arrayContaining(['guestName', 'guestPhone', 'guestEmail']));
+  });
+});
+
+describe('updateBookingRequestSchema', () => {
+  const body = {
+    guest: { name: 'Juan', phone: '0917 123 4567', email: null },
+    sourceNote: '',
+    notes: '',
+  };
+
+  it('accepts the guest and notes', () => {
+    expect(updateBookingRequestSchema.parse(body)).toEqual(body);
+  });
+
+  it('refuses fields that move seats, money or status, and missing fields', () => {
+    for (const extra of [
+      { adults: 3 },
+      { status: 'CANCELLED' },
+      { source: 'ONLINE' },
+      { departureId: 'x' },
+    ]) {
+      expect(updateBookingRequestSchema.safeParse({ ...body, ...extra }).success).toBe(false);
+    }
+    expect(
+      updateBookingRequestSchema.safeParse({ ...body, guest: { ...body.guest, extra: 1 } }).success,
+    ).toBe(false);
+    expect(updateBookingRequestSchema.safeParse({ guest: body.guest }).success).toBe(false);
   });
 });

@@ -10,8 +10,10 @@ import {
   guestPhoneSchema,
   overrideReasonSchema,
   sourceNoteSchema,
+  updateBookingRequestSchema,
   type CreateBookingRequest,
   type DeclineRequest,
+  type UpdateBookingRequest,
 } from './bookings';
 import { departureIdSchema } from './departures';
 import {
@@ -130,6 +132,52 @@ export const bookingFormSchema = z
   .pipe(createBookingRequestSchema);
 export type BookingFormValues = z.input<typeof bookingFormSchema>;
 export type BookingFormOutput = z.output<typeof bookingFormSchema>;
+
+/** The edit-booking form (guest and notes only). Its output is the body of PATCH .../bookings/:id. */
+export const editBookingFormSchema = z
+  .object({
+    guestName: guestNameSchema,
+    guestPhone: guestPhoneSchema,
+    guestEmail: z
+      .string()
+      .trim()
+      .refine(
+        (value) => value === '' || guestEmailSchema.safeParse(value).success,
+        'Enter a valid email address.',
+      ),
+    sourceNote: sourceNoteSchema,
+    notes: bookingNotesSchema,
+  })
+  .transform((values): UpdateBookingRequest => {
+    const email = values.guestEmail.toLowerCase();
+    return {
+      guest: {
+        name: values.guestName,
+        phone: values.guestPhone,
+        email: email === '' ? null : email,
+      },
+      sourceNote: values.sourceNote,
+      notes: values.notes,
+    };
+  })
+  .pipe(updateBookingRequestSchema);
+export type EditBookingFormValues = z.input<typeof editBookingFormSchema>;
+export type EditBookingFormOutput = z.output<typeof editBookingFormSchema>;
+
+/** The edit form filled in from a booking. */
+export function editBookingForm(booking: {
+  guest: { name: string; phone: string; email: string | null };
+  sourceNote: string;
+  notes: string;
+}): EditBookingFormValues {
+  return {
+    guestName: booking.guest.name,
+    guestPhone: booking.guest.phone,
+    guestEmail: booking.guest.email ?? '',
+    sourceNote: booking.sourceNote,
+    notes: booking.notes,
+  };
+}
 
 /** The form's fields before anything is typed; the key is made when the form opens. */
 export function emptyBookingForm(idempotencyKey: string, departureId = ''): BookingFormValues {

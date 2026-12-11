@@ -7,12 +7,12 @@ import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { OrganizationHeader } from '@/components/organization-header';
 import { Button } from '@/components/ui/button';
-import { monthOf, parseMonth } from '@/lib/calendar';
+import { monthOf, parseMonth, weekStart } from '@/lib/calendar';
 import { addDays, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../env';
 import { DayView } from './day-view';
-import { MonthView } from './month-view';
+import { CalendarView } from './calendar-view';
 import { ViewToggle } from './view-toggle';
 import { WaitingRequests } from './waiting-requests';
 
@@ -30,8 +30,9 @@ function single(value: string | string[] | undefined): string | undefined {
 }
 
 /**
- * Bookings (ADR-0004): the day's manifest, or a month calendar with each booking as an event
- * (owner decisions, 2026-12-07). `?view=month&month=YYYY-MM[&cancelled=1]` or `?date=YYYY-MM-DD`.
+ * Bookings (ADR-0004): the day's manifest, or a week or month calendar with each booking as an
+ * event (owner decisions, 2026-12-07 and 2026-12-09). `?date=YYYY-MM-DD`,
+ * `?view=week&date=YYYY-MM-DD[&cancelled=1]` or `?view=month&month=YYYY-MM[&cancelled=1]`.
  */
 export default async function BookingsPage({ params, searchParams }: BookingsPageProps) {
   const cookieHeader = (await headers()).get('cookie');
@@ -75,53 +76,63 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
     />
   );
 
-  if (single(query['view']) === 'month') {
-    const asked = parseMonth(single(query['month']));
-    const month =
-      asked !== null && asked >= monthOf(earliest) && asked <= monthOf(latest)
-        ? asked
-        : monthOf(today);
-    const dayHref = `${base}?${new URLSearchParams({
-      date: monthOf(today) === month ? today : `${month}-01`,
-    })}`;
-    return (
-      <main className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-10 sm:px-6">
-        {header}
-        {requests}
-        <Toolbar base={base} date={month === monthOf(today) ? today : `${month}-01`}>
-          <ViewToggle
-            current="month"
-            dayHref={dayHref}
-            monthHref={`${base}?view=month&month=${month}`}
-          />
-        </Toolbar>
-        <MonthView {...shared} month={month} showCancelled={single(query['cancelled']) === '1'} />
-      </main>
-    );
-  }
-
   const dateParam = localDateSchema.safeParse(single(query['date']));
   const date =
     dateParam.success && dateParam.data >= earliest && dateParam.data <= latest
       ? dateParam.data
       : today;
+  const view = single(query['view']);
+  const hrefs = (focus: string) => ({
+    dayHref: `${base}?${new URLSearchParams({ date: focus })}`,
+    weekHref: `${base}?${new URLSearchParams({ view: 'week', date: focus })}`,
+    monthHref: `${base}?${new URLSearchParams({ view: 'month', month: monthOf(focus) })}`,
+  });
+
+  if (view === 'month' || view === 'week') {
+    const asked = parseMonth(single(query['month']));
+    const month =
+      asked !== null && asked >= monthOf(earliest) && asked <= monthOf(latest)
+        ? asked
+        : monthOf(today);
+    // The day the other views open on: today when it is in the range shown.
+    const focus =
+      view === 'week'
+        ? weekStart(date) === weekStart(today)
+          ? today
+          : date
+        : monthOf(today) === month
+          ? today
+          : `${month}-01`;
+    return (
+      <main className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-10 sm:px-6">
+        {header}
+        {requests}
+        <CalendarView
+          {...shared}
+          view={view}
+          date={view === 'month' ? `${month}-01` : date}
+          earliest={earliest}
+          latest={latest}
+          showCancelled={single(query['cancelled']) === '1'}
+          toolbar={<ViewToggle current={view} {...hrefs(focus)} />}
+        />
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
       {header}
       {requests}
       <Toolbar base={base} date={date}>
-        <ViewToggle
-          current="day"
-          dayHref={`${base}?${new URLSearchParams({ date })}`}
-          monthHref={`${base}?${new URLSearchParams({ view: 'month', month: monthOf(date) })}`}
-        />
+        <ViewToggle current="day" {...hrefs(date)} />
       </Toolbar>
       <DayView {...shared} date={date} />
     </main>
   );
 }
 
-/** The view toggle and "New booking", above either view. */
+/** The view toggle and "New booking", above the day view. */
 function Toolbar({ base, date, children }: { base: string; date: string; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">

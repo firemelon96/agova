@@ -7,8 +7,6 @@ import { addDays } from './departures';
 
 /** Days in the grid: six weeks always, so the page does not change height between months. */
 export const CALENDAR_DAYS = 42;
-/** Events shown in one day on wide screens before "+N more". */
-export const EVENTS_PER_DAY = 3;
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
@@ -100,4 +98,71 @@ export function eventTone(status: BookingStatus): EventTone {
 /** Everyone aboard, or the seats a private booking holds. */
 export function eventPeople(b: Pick<Booking, 'adults' | 'children' | 'infants'>): number {
   return b.adults + b.children + b.infants;
+}
+
+// The FullCalendar views (owner decision, 2026-12-09): month and week grids drawn by FullCalendar,
+// in its UTC mode with each booking at its departure's local date and time, so the browser's own
+// timezone never moves an event.
+
+/** The Sunday on or before `date`. */
+export function weekStart(date: string): string {
+  return addDays(date, -new Date(`${date}T00:00:00Z`).getUTCDay());
+}
+
+/** "6 – 12 Dec 2026", or across months and years as needed, for the week starting `start`. */
+export function formatWeek(start: string): string {
+  const end = addDays(start, 6);
+  const fmt = (d: string, opts: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...opts }).format(
+      new Date(`${d}T00:00:00Z`),
+    );
+  const endText = fmt(end, { day: 'numeric', month: 'short', year: 'numeric' });
+  if (start.slice(0, 4) !== end.slice(0, 4)) {
+    return `${fmt(start, { day: 'numeric', month: 'short', year: 'numeric' })} – ${endText}`;
+  }
+  if (start.slice(0, 7) !== end.slice(0, 7)) {
+    return `${fmt(start, { day: 'numeric', month: 'short' })} – ${endText}`;
+  }
+  return `${fmt(start, { day: 'numeric' })} – ${endText}`;
+}
+
+/** The wall-clock time now in `timeZone`, as `YYYY-MM-DDTHH:mm:ss` without an offset. */
+export function localNow(timeZone: string, now: Date = new Date()): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  /** The departure's local date and time, `YYYY-MM-DDTHH:mm:00`, for FullCalendar's UTC mode. */
+  start: string;
+}
+
+/**
+ * FullCalendar events for the bookings, staff and online alike, in departure-time order.
+ * Cancelled and expired ones are left out unless `showCancelled`.
+ */
+export function toCalendarEvents(
+  bookings: readonly Booking[],
+  showCancelled: boolean,
+): CalendarEvent[] {
+  return [...bookingsByDay(bookings, showCancelled).values()].flat().map((b) => ({
+    id: b.id,
+    title: b.guest.name,
+    start: `${b.departure.localDate}T${b.departure.localTime}:00`,
+  }));
 }

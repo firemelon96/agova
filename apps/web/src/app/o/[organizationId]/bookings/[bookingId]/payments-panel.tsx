@@ -62,7 +62,11 @@ export function PaymentsPanel({
   const { payment: summary, currency } = booking;
   const base =
     `/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings/${booking.id}` as const;
-  const takesPayments = booking.status !== 'CANCELLED' && booking.status !== 'EXPIRED';
+  // A waiting request is answered first; the API refuses a payment until then.
+  const awaitingAnswer =
+    booking.status === 'PENDING' && booking.request !== null && booking.request.approvedAt === null;
+  const takesPayments =
+    booking.status !== 'CANCELLED' && booking.status !== 'EXPIRED' && !awaitingAnswer;
   const refundable = summary.paidAmount - summary.refundedAmount > 0;
 
   function done(text: string) {
@@ -171,6 +175,11 @@ export function PaymentsPanel({
         </ul>
       )}
 
+      {awaitingAnswer && (
+        <p className="text-sm text-muted-foreground" data-testid="payments-after-answer">
+          Approve or decline the request before recording a payment.
+        </p>
+      )}
       {mode === null ? (
         <div className="flex flex-wrap gap-2">
           {takesPayments && (

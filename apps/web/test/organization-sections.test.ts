@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { isAppPath } from '../src/components/site-chrome';
-import { activeSection, initials, organizationSections } from '../src/lib/organization-sections';
+import {
+  activeSection,
+  initials,
+  organizationSections,
+  requestBadge,
+} from '../src/lib/organization-sections';
 
 const ORG = '019a0000-0000-7000-8000-000000000001';
 const keys = (permissions: Parameters<typeof organizationSections>[1]) =>
@@ -73,5 +78,18 @@ describe('isAppPath', () => {
     ]) {
       expect(isAppPath(p), p).toBe(false);
     }
+  });
+});
+
+describe('requestBadge', () => {
+  it('shows nothing for no requests or an unknown count', () => {
+    expect(requestBadge(0)).toBeNull();
+    expect(requestBadge(null)).toBeNull();
+  });
+
+  it('shows the count, capped at 99+', () => {
+    expect(requestBadge(1)).toBe('1');
+    expect(requestBadge(99)).toBe('99');
+    expect(requestBadge(100)).toBe('99+');
   });
 });

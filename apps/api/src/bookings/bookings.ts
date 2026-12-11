@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import {
   ATTENDANCE_STATUSES,
   CANCELLABLE_STATUSES,
+  EDITABLE_STATUSES,
   depositFor,
   paymentSummary,
   priceBooking,
@@ -23,6 +24,7 @@ import {
   type Payment,
   type createBookingRequestSchema,
   type listBookingsQuerySchema,
+  type updateBookingRequestSchema,
 } from '@agova/validation';
 import type { z } from 'zod';
 import { localRange, toLocal } from '../departures/local-time';
@@ -1057,6 +1059,8 @@ export interface LockedBooking {
   seatsHeld: number;
   isPrivate: boolean;
   startsAt: Date;
+  /** A guest's request not answered yet (ADR-0004 decision 3). */
+  awaitingAnswer: boolean;
 }
 
 /** Locks the booking row for the rest of the transaction; null when not in this organization. */
@@ -1066,7 +1070,8 @@ export async function lockBooking(
   bookingId: string,
 ): Promise<LockedBooking | null> {
   const [row] = await tx.$queryRaw<LockedBooking[]>`
-    SELECT b.status::text AS status, b.currency, b."departureId", b."seatsHeld", b."isPrivate", d."startsAt"
+    SELECT b.status::text AS status, b.currency, b."departureId", b."seatsHeld", b."isPrivate", d."startsAt",
+      (b."isRequest" AND b."approvedAt" IS NULL) AS "awaitingAnswer"
     FROM booking b JOIN departure d ON d.id = b."departureId"
     WHERE b.id = ${bookingId}::uuid AND b."organizationId" = ${organization.id}::uuid
     FOR UPDATE OF b`;
@@ -1153,6 +1158,63 @@ export async function cancelBooking(
       data: { status: 'CANCELLED' },
     });
     return { booking: await loadDetail(tx, organization, bookingId), changed: true };
+  });
+}
+
+export const REQUEST_EMAIL_KEPT_MESSAGE =
+  'This booking came as a request, and requests are answered by email. Keep an email address.';
+
+/**
+ * Changes a booking's guest details and notes (owner decision, 2026-12-09), for staff and online
+ * bookings alike. Seats, price, source, payments and status stay as they are. Cancelled and
+ * expired bookings are refused, and so is removing the email from a booking that came as a
+ * request: requests are answered by email, and the database requires one (owner decision,
+ * 2026-12-08, `booking_request_email`). Returns `changed: false` when nothing differed.
+ */
+export async function updateBooking(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  bookingId: string,
+  input: z.output<typeof updateBookingRequestSchema>,
+): Promise<{ booking: BookingDetail; changed: boolean }> {
+  return db.$transaction(async (tx) => {
+    const locked = await lockBooking(tx, organization, bookingId);
+    if (!locked) throw new DomainError('NOT_FOUND', NOT_FOUND);
+    if (!isOneOf(locked.status, EDITABLE_STATUSES)) {
+      throw new DomainError(
+        'CONFLICT',
+        `This booking is ${STATUS_LABEL[locked.status]} and cannot be edited.`,
+      );
+    }
+    const data = {
+      guestName: input.guest.name,
+      guestPhone: input.guest.phone,
+      guestEmail: input.guest.email,
+      sourceNote: input.sourceNote,
+      notes: input.notes,
+    };
+    const current = await tx.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      select: {
+        guestName: true,
+        guestPhone: true,
+        guestEmail: true,
+        sourceNote: true,
+        notes: true,
+        isRequest: true,
+      },
+    });
+    if (current.isRequest && data.guestEmail === null) {
+      throw new DomainError('CONFLICT', REQUEST_EMAIL_KEPT_MESSAGE);
+    }
+    const changed = (Object.keys(data) as (keyof typeof data)[]).some(
+      (key) => current[key] !== data[key],
+    );
+    if (changed) {
+      // The row is locked and known to be this organization's (lockBooking above).
+      await tx.booking.update({ where: { id: bookingId }, data });
+    }
+    return { booking: await loadDetail(tx, organization, bookingId), changed };
   });
 }
 

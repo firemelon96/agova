@@ -25,6 +25,12 @@ export const ATTENDANCE_STATUSES = [
   'NO_SHOW',
 ] as const satisfies readonly BookingStatus[];
 
+/**
+ * Statuses whose guest details and notes staff can still edit (owner decision, 2026-12-09): every
+ * booking that holds its seats. Cancelled and expired bookings are kept as they ended.
+ */
+export const EDITABLE_STATUSES = SEAT_HOLDING_STATUSES;
+
 /** Seats a booking holds (rule 2: infants take a seat): its people, or every seat if private. */
 export function seatsFor(
   party: { adults: number; children: number; infants: number; isPrivate: boolean },

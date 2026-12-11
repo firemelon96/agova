@@ -39,6 +39,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -49,6 +50,7 @@ import {
   initials,
   organizationSections,
   type OrganizationSectionKey,
+  requestBadge,
 } from '@/lib/organization-sections';
 
 const SECTION_ICONS: Record<OrganizationSectionKey, LucideIcon> = {
@@ -66,6 +68,8 @@ export interface AppSidebarProps {
   organizations: OrganizationSummary[];
   /** The organization shown (viewed, or last opened on /account); null when there is none. */
   current: { organization: { id: string; name: string }; permissions: OrganizationAction[] } | null;
+  /** Guests' requests waiting for an answer, shown on Bookings; null when not known. */
+  waitingRequests?: number | null;
 }
 
 /**
@@ -73,7 +77,12 @@ export interface AppSidebarProps {
  * organization's sections, and the account menu. It collapses to icons on desktop and opens as a
  * sheet on phones. Navigation only: every page and the API check membership again.
  */
-export function AppSidebar({ user, organizations, current }: AppSidebarProps) {
+export function AppSidebar({
+  user,
+  organizations,
+  current,
+  waitingRequests = null,
+}: AppSidebarProps) {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -87,6 +96,7 @@ export function AppSidebar({ user, organizations, current }: AppSidebarProps) {
           <OrganizationNav
             organizationId={current.organization.id}
             permissions={current.permissions}
+            waitingRequests={waitingRequests}
           />
         )}
       </SidebarContent>
@@ -189,9 +199,11 @@ function OrganizationSwitcher({
 function OrganizationNav({
   organizationId,
   permissions,
+  waitingRequests,
 }: {
   organizationId: string;
   permissions: OrganizationAction[];
+  waitingRequests: number | null;
 }) {
   const pathname = usePathname();
   const close = useCloseOnNavigate();
@@ -205,6 +217,7 @@ function OrganizationNav({
           {sections.map((section) => {
             const Icon = SECTION_ICONS[section.key];
             const isActive = section.key === active;
+            const badge = section.key === 'bookings' ? requestBadge(waitingRequests) : null;
             return (
               <SidebarMenuItem key={section.key}>
                 <SidebarMenuButton asChild isActive={isActive} tooltip={section.label}>
@@ -215,8 +228,22 @@ function OrganizationNav({
                   >
                     <Icon aria-hidden="true" />
                     <span>{section.label}</span>
+                    {badge && (
+                      <span className="sr-only">
+                        , {waitingRequests === 1 ? '1 request' : `${badge} requests`} waiting
+                      </span>
+                    )}
                   </Link>
                 </SidebarMenuButton>
+                {badge && (
+                  <SidebarMenuBadge
+                    aria-hidden="true"
+                    className="bg-warning-subtle text-warning-text"
+                    data-testid="requests-badge"
+                  >
+                    {badge}
+                  </SidebarMenuBadge>
+                )}
               </SidebarMenuItem>
             );
           })}

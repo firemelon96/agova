@@ -60,3 +60,12 @@ export function initials(name: string): string {
   const letters = words.length > 1 ? [words[0]![0], words[words.length - 1]![0]] : [words[0]?.[0]];
   return letters.filter(Boolean).join('').toUpperCase() || '?';
 }
+
+/**
+ * The badge on Bookings for guests' requests waiting for an answer (pre-pilot fix, 2026-12-09):
+ * null for none, the count, or "99+".
+ */
+export function requestBadge(count: number | null): string | null {
+  if (count === null || count <= 0) return null;
+  return count > 99 ? '99+' : String(count);
+}
