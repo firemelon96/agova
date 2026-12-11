@@ -1,6 +1,7 @@
 import { GatewayError, type GatewayCheckout } from '@agova/payments';
 import { lockBooking, type Tx } from '../bookings/bookings';
 import { heldByPackage, packageDays, packageWindowFree } from '../bookings/package-window';
+import { isDateOpen } from '../departures/open-dates';
 
 // Applying a paid checkout to its payment and booking (ADR-0005). Shared by the webhook (part 5)
 // and the hold sweep (part 6), which asks PayMongo when a webhook has not arrived. Always inside
@@ -37,7 +38,8 @@ export const LATE_CONFIRMATION_REASON = 'Deposit paid after the hold ended; seat
  * - its amount and currency must equal the payment's, or nothing changes (logged for staff);
  * - the payment becomes SUCCEEDED with its method, time and the provider's payment id;
  * - a PENDING booking becomes CONFIRMED and its hold ends;
- * - an EXPIRED booking takes its seats again if they are free (CONFIRMED), else stays EXPIRED;
+ * - an EXPIRED booking takes its seats again if they are free and the tour still runs on its date
+ *   (CONFIRMED), else stays EXPIRED;
  * - a CANCELLED booking stays cancelled.
  * In the last two cases the money shows as owed back ("Refund due", from the payment summary).
  */
@@ -85,6 +87,11 @@ export async function applyPaidCheckout(
     // with the same guards as a new booking (a private trip needs the departure empty; on a
     // package tour, the rules of ADR-0014 decision 5).
     if (!(await packageAllows(tx, organizationId, booking))) {
+      return { outcome: 'REFUND_DUE', ...ids };
+    }
+    // A date closed (or a weekday made non-operating) since the hold ended takes no seats, as for
+    // a new booking (ADR-0015): the money is owed back (owner decision, 2026-12-12).
+    if (!(await dateStillOpen(tx, organizationId, booking.departureId))) {
       return { outcome: 'REFUND_DUE', ...ids };
     }
     const retaken = booking.isPrivate
@@ -139,6 +146,39 @@ async function packageAllows(
   await tx.$queryRaw`SELECT id FROM service WHERE id = ${departure.serviceId}::uuid FOR SHARE`;
   await tx.$queryRaw`SELECT id FROM departure WHERE id = ${departure.id}::uuid FOR UPDATE`;
   return !(await heldByPackage(tx, organizationId, departure, days));
+}
+
+/**
+ * Whether the tour still runs on the departure's local date. Under the service row's shared lock,
+ * which closing a date takes exclusively, as a new booking checks it (checkDateOpen). A package
+ * tour's lock was taken already (packageAllows); taking it again in the same transaction does not
+ * wait.
+ */
+async function dateStillOpen(
+  tx: Tx,
+  organizationId: string,
+  departureId: string,
+): Promise<boolean> {
+  const departure = await tx.departure.findFirst({
+    where: { id: departureId, organizationId },
+    select: {
+      startsAt: true,
+      service: { select: { id: true, operatingWeekdays: true } },
+    },
+  });
+  const organization = await tx.organization.findUnique({
+    where: { id: organizationId },
+    select: { timezone: true },
+  });
+  if (!departure || !organization) return false;
+  await tx.$queryRaw`SELECT id FROM service WHERE id = ${departure.service.id}::uuid FOR SHARE`;
+  return isDateOpen(
+    tx,
+    organizationId,
+    departure.service,
+    departure.startsAt,
+    organization.timezone,
+  );
 }
 
 async function confirm(

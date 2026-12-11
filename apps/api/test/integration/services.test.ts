@@ -13,6 +13,7 @@ import {
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DATE_HAS_BOOKINGS } from '../../src/catalog/closed-dates';
+import { TOUR_SHAPE_LOCKED } from '../../src/catalog/services';
 import { fromLocal, toLocal } from '../../src/departures/local-time';
 import { createOrganization } from '../../src/organizations/service';
 import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
@@ -690,50 +691,52 @@ describe('operating weekdays (ADR-0015)', () => {
   });
 });
 
-describe('closed dates (ADR-0015)', () => {
-  const DAY_MS = 86400000;
-  /** A date `days` from today in Manila (org A's timezone). */
-  const manilaDate = (days: number) =>
-    toLocal(new Date(Date.now() + days * DAY_MS), 'Asia/Manila').date;
-  const REFERENCE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const closedPath = (serviceId: string, date: string) => `/${serviceId}/closed-dates/${date}`;
+const DAY_MS = 86400000;
+/** A date `days` from today in Manila (org A's timezone). */
+const manilaDate = (days: number) =>
+  toLocal(new Date(Date.now() + days * DAY_MS), 'Asia/Manila').date;
+const REFERENCE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-  async function bookOn(serviceId: string, date: string, status: 'CONFIRMED' | 'CANCELLED') {
-    const departure = await db.departure.create({
-      data: {
-        organizationId: orgA,
-        serviceId,
-        startsAt: fromLocal(date, '08:00', 'Asia/Manila'),
-        capacity: 10,
-        seatsTaken: status === 'CONFIRMED' ? 1 : 0,
-      },
-    });
-    await db.booking.create({
-      data: {
-        organizationId: orgA,
-        departureId: departure.id,
-        idempotencyKey: randomUUID(),
-        reference: Array.from(
-          { length: 8 },
-          () => REFERENCE_ALPHABET[Math.floor(Math.random() * REFERENCE_ALPHABET.length)],
-        ).join(''),
-        status,
-        adults: 1,
-        seatsHeld: 1,
-        source: 'OTHER',
-        guestName: 'Guest',
-        guestPhone: '09171234567',
-        currency: 'PHP',
-        priceLines: [],
-        serviceName: 'Tour',
-        listPriceAmount: 0,
-        priceAmount: 0,
-        includedFeesAmount: 0,
-        payOnDayAmount: 0,
-        totalAmount: 0,
-      },
-    });
-  }
+/** A booking on a departure of `serviceId` at 08:00 on `date` (Manila), straight in the database. */
+async function bookOn(serviceId: string, date: string, status: 'CONFIRMED' | 'CANCELLED') {
+  const departure = await db.departure.create({
+    data: {
+      organizationId: orgA,
+      serviceId,
+      startsAt: fromLocal(date, '08:00', 'Asia/Manila'),
+      capacity: 10,
+      seatsTaken: status === 'CONFIRMED' ? 1 : 0,
+    },
+  });
+  await db.booking.create({
+    data: {
+      organizationId: orgA,
+      departureId: departure.id,
+      idempotencyKey: randomUUID(),
+      reference: Array.from(
+        { length: 8 },
+        () => REFERENCE_ALPHABET[Math.floor(Math.random() * REFERENCE_ALPHABET.length)],
+      ).join(''),
+      status,
+      adults: 1,
+      seatsHeld: 1,
+      source: 'OTHER',
+      guestName: 'Guest',
+      guestPhone: '09171234567',
+      currency: 'PHP',
+      priceLines: [],
+      serviceName: 'Tour',
+      listPriceAmount: 0,
+      priceAmount: 0,
+      includedFeesAmount: 0,
+      payOnDayAmount: 0,
+      totalAmount: 0,
+    },
+  });
+}
+
+describe('closed dates (ADR-0015)', () => {
+  const closedPath = (serviceId: string, date: string) => `/${serviceId}/closed-dates/${date}`;
 
   it('lets the owner and admins close a date with a note, reopen it, and repeat either step', async () => {
     const tour = await create(admin);
@@ -848,5 +851,61 @@ describe('closed dates (ADR-0015)', () => {
         data: { organizationId: orgB, serviceId: tour.id, date: new Date('2027-01-05') },
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe('changing a booked tour (owner decision, 2026-12-12)', () => {
+  const pkg = {
+    name: 'Coron, 3 days',
+    defaultCapacity: 12,
+    adultPrice: 1200000,
+    tourType: 'PACKAGE',
+    durationDays: 3,
+    durationNights: 2,
+    departurePeriods: [{ name: 'Morning', startTime: '08:00' }],
+  };
+
+  it('refuses a new tour type or number of days while trips not yet over have bookings', async () => {
+    const tour = await create(admin, pkg);
+    await bookOn(tour.id, manilaDate(5), 'CONFIRMED');
+    const longer = await write('patch', admin, `/${tour.id}`, {
+      durationDays: 4,
+      durationNights: 3,
+    });
+    expect(longer.status).toBe(409);
+    expect(errorOf(longer).message).toBe(TOUR_SHAPE_LOCKED);
+    const day = await write('patch', admin, `/${tour.id}`, {
+      tourType: 'DAY',
+      durationMinutes: 480,
+      durationDays: null,
+      durationNights: null,
+    });
+    expect(day.status).toBe(409);
+    // Everything else still changes, the same days sent again included (the form sends them).
+    const renamed = await write('patch', admin, `/${tour.id}`, {
+      name: 'Coron, 3 days and 2 nights',
+      tourType: 'PACKAGE',
+      durationDays: 3,
+      durationNights: 3,
+    });
+    expect(renamed.status).toBe(200);
+    const row = await db.service.findUniqueOrThrow({ where: { id: tour.id } });
+    expect([row.tourType, row.durationDays]).toEqual(['PACKAGE', 3]);
+  });
+
+  it('counts a package under way, but not cancelled bookings or trips that are over', async () => {
+    const running = await create(admin, pkg);
+    await bookOn(running.id, manilaDate(-1), 'CONFIRMED');
+    expect(
+      (await write('patch', admin, `/${running.id}`, { durationDays: 2, durationNights: 1 }))
+        .status,
+    ).toBe(409);
+
+    const done = await create(admin, pkg);
+    await bookOn(done.id, manilaDate(-5), 'CONFIRMED');
+    await bookOn(done.id, manilaDate(6), 'CANCELLED');
+    const res = await write('patch', admin, `/${done.id}`, { durationDays: 2, durationNights: 1 });
+    expect(res.status).toBe(200);
+    expect(serviceResponseSchema.parse(res.body).service.durationDays).toBe(2);
   });
 });

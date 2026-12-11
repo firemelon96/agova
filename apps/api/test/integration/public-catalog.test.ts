@@ -446,13 +446,16 @@ describe('open dates on the public page (ADR-0015)', () => {
     expect(await db.departure.count({ where: { serviceId } })).toBe(0);
   });
 
-  it('shows the departure where there is one; a cancelled or private one is not offered again', async () => {
+  it('shows the departure where there is one; a private one is not offered, a cancelled one is open again', async () => {
     const serviceId = await service(orgA, { departurePeriods: morning });
     const booked = await departure(serviceId, { startsAt: at8(day(5)), seatsTaken: 3 });
     await departure(serviceId, { startsAt: at8(day(6)), status: 'CANCELLED' });
     await departure(serviceId, { startsAt: at8(day(7)), seatsTaken: 10, isPrivate: true });
     const listed = await list(serviceId);
-    expect(listed.map((d) => [d.localDate, d.id, d.seatsLeft])).toEqual([[day(5), booked, 7]]);
+    expect(listed.map((d) => [d.localDate, d.id, d.seatsLeft])).toEqual([
+      [day(5), booked, 7],
+      [day(6), null, 10],
+    ]);
   });
 
   it('hides closed dates and weekdays the tour does not run, departures there included', async () => {

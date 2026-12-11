@@ -651,7 +651,7 @@ describe('open dates in the staff list (ADR-0015)', () => {
     ]);
   });
 
-  it('shows open dates only from now on, and not when only cancelled departures are asked for', async () => {
+  it('shows open dates only from now on, beside cancelled departures, and not when only cancelled ones are asked for', async () => {
     const serviceId = await service(orgA, { departurePeriods: morning });
     expect(await listed({ from: day(-3), to: day(-1), serviceId })).toEqual([]);
     expect(await listed({ from: day(3), to: day(3), serviceId, status: 'CANCELLED' })).toEqual([]);
@@ -667,8 +667,12 @@ describe('open dates in the staff list (ADR-0015)', () => {
         status: 'CANCELLED',
       },
     });
+    // The cancelled departure stays listed, and its start is open again beside it.
     const rows = await listed({ from: day(3), to: day(3), serviceId });
-    expect(rows.map((d) => d.status)).toEqual(['CANCELLED']);
+    expect(rows.map((d) => [d.status, d.id === null]).sort()).toEqual([
+      ['CANCELLED', false],
+      ['SCHEDULED', true],
+    ]);
   });
 
   it("never lists another organization's open dates", async () => {

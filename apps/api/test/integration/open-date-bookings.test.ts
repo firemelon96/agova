@@ -19,6 +19,7 @@ import {
 } from '../../src/departures/open-dates';
 import { createOrganization } from '../../src/organizations/service';
 import { secretKeyContext } from '../../src/payments/gateway';
+import { applyPaidCheckout } from '../../src/payments/settle';
 import { buildTestApp, nextClientIp, TEST_PAYMENT_KEYS_SECRET, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
 
@@ -278,21 +279,68 @@ describe('booking a start (ADR-0015 decision 4)', () => {
     );
   });
 
-  it('does not offer a cancelled start again', async () => {
+  it('offers a cancelled start again: booking it creates a new departure beside the cancelled one', async () => {
     const serviceId = await tour();
-    await db.departure.create({
+    const cancelled = await db.departure.create({
       data: {
         organizationId: org.id,
         serviceId,
         startsAt: new Date(startOn(5)),
-        capacity: 10,
+        capacity: 6,
         status: 'CANCELLED',
       },
     });
-    await expect(staffBook({ start: { serviceId, startsAt: startOn(5) } })).rejects.toThrow(
+    const { booking } = await staffBook({ start: { serviceId, startsAt: startOn(5) } });
+    expect(booking.departure.id).not.toBe(cancelled.id);
+    expect(booking.departure.startsAt).toBe(startOn(5));
+    expect(
+      (await departuresOf(serviceId)).map((d) => [d.status, d.seatsTaken, d.capacity]).sort(),
+    ).toEqual([
+      ['CANCELLED', 0, 6],
+      ['SCHEDULED', 2, 10],
+    ]);
+    // The cancelled departure itself still takes nothing.
+    await expect(staffBook({ departureId: cancelled.id })).rejects.toThrow(
       'This departure is cancelled.',
     );
-    expect(await db.departure.count({ where: { serviceId, status: 'SCHEDULED' } })).toBe(0);
+  });
+
+  it('a late deposit takes no seats on a date closed after its hold ended (owner decision, 2026-12-12)', async () => {
+    const serviceId = await tour({ depositPercent: 30 });
+    const res = await guestBook({ start: { serviceId, startsAt: startOn(5) } });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const { reference } = guestBookingResponseSchema.parse(res.body).booking;
+    const row = await db.booking.findUniqueOrThrow({
+      where: { reference },
+      include: { payments: true },
+    });
+    // The hold ends (as the sweep does: EXPIRED, seats back), then the business closes the date.
+    await db.booking.update({ where: { id: row.id }, data: { status: 'EXPIRED' } });
+    await db.departure.update({ where: { id: row.departureId }, data: { seatsTaken: 0 } });
+    await db.serviceClosedDate.create({
+      data: { organizationId: org.id, serviceId, date: new Date(`${day(5)}T00:00:00Z`) },
+    });
+
+    const attempt = row.payments[0]!;
+    const result = await db.$transaction((tx) =>
+      applyPaidCheckout(tx, org.id, {
+        checkoutId: attempt.providerReference!,
+        state: 'OTHER',
+        payment: {
+          id: `pay_${randomUUID()}`,
+          amount: attempt.amount,
+          currency: 'PHP',
+          paidAt: new Date(),
+          method: 'GCASH',
+        },
+      }),
+    );
+    expect(result.outcome).toBe('REFUND_DUE');
+    expect((await db.booking.findUniqueOrThrow({ where: { id: row.id } })).status).toBe('EXPIRED');
+    expect((await db.payment.findUniqueOrThrow({ where: { id: attempt.id } })).status).toBe(
+      'SUCCEEDED',
+    );
+    expect((await departuresOf(serviceId))[0]?.seatsTaken).toBe(0);
   });
 
   it("never books another organization's tour, archived tours for staff, or drafts for guests", async () => {

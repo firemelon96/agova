@@ -68,6 +68,12 @@ come later.
    time. Dropdowns, date pickers and popovers use the shadcn components (`select`, `popover`,
    `calendar`); the calendar adds `react-day-picker` (MIT) as a dependency (owner approval,
    2026-12-11).
+8. **A cancelled departure frees its start** (owner decision, 2026-12-12). The date and time are
+   offered again; booking it creates a new departure with the tour's default seats beside the
+   cancelled one, which keeps its cancelled bookings.
+9. **A late deposit takes no seats on a date closed since its hold ended** (owner decision,
+   2026-12-12): as for a departure that filled up, the booking stays expired and the payment
+   shows as owed back ("Refund due"). The same applies to a weekday made non-operating.
 
 ## Consequences
 
@@ -94,7 +100,7 @@ come later.
 - [x] Schema and contract: operating weekdays, closed dates; owner/admin routes to close and reopen
   (`GET`, `PUT`, `DELETE .../services/:serviceId/closed-dates[/:date]`, 2026-12-11).
 - [x] Open dates in the public and staff departure lists: open starts have `id` null; a cancelled
-  departure keeps its start from being offered again; staff departures carry `dateClosed`
+  departure frees its start, which is offered again (decision 8, 2026-12-12); staff departures carry `dateClosed`
   (2026-12-11). Booking screens list only created departures until booking by date.
 - [x] Booking by date and start time, creating the departure; scheduling refused for tours: a
   booking names `departureId` or `start` (`serviceId`, `startsAt`); every booking checks the date
@@ -102,3 +108,4 @@ come later.
 - [x] Public flow: date cards, date picker, start times, package date range; the public catalog
   sends `operatingWeekdays` so the picker greys out days a tour does not run (2026-12-11).
 - [x] Dashboard: operating days, closed-dates calendar, departures labels.
+- [x] Decisions 8 and 9 (2026-12-12), and ADR-0014's tour type and days locked while booked.

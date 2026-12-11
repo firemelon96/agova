@@ -133,6 +133,9 @@ export async function createService(
   return getService(db, organizationId, id);
 }
 
+export const TOUR_SHAPE_LOCKED =
+  'This tour has bookings for trips that are not over yet. Its tour type and number of days cannot change until they are cancelled or the trips end.';
+
 /**
  * Changes only the fields given. Existing bookings keep the prices they were sold at (ADR-0004),
  * so editing a published service is allowed. The tour rules (ADR-0014) are checked on the service
@@ -161,6 +164,26 @@ export async function updateService(
       throw new DomainError('BAD_REQUEST', 'Enter the duration.');
     }
     const merged = { ...current, ...input };
+    // A tour's type and a package's days decide which dates its bookings hold (ADR-0014 decision
+    // 5): not changed while it has bookings on trips not yet over (owner decision, 2026-12-12).
+    // Under the row lock, which bookings take shared, so none is made meanwhile.
+    const reshaped =
+      merged.tourType !== current.tourType ||
+      (merged.tourType === 'PACKAGE' && merged.durationDays !== current.durationDays);
+    if (reshaped) {
+      const booked = await tx.booking.count({
+        where: {
+          organizationId,
+          status: { in: ['PENDING', 'CONFIRMED'] },
+          departure: {
+            serviceId,
+            status: 'SCHEDULED',
+            startsAt: { gt: new Date(Date.now() - (storedDurationMinutes(current) ?? 0) * 60_000) },
+          },
+        },
+      });
+      if (booked > 0) throw new DomainError('CONFLICT', TOUR_SHAPE_LOCKED);
+    }
     const issue = tourConfigIssues(merged)[0];
     if (issue) throw new DomainError('BAD_REQUEST', issue.message);
     const durationMinutes = storedDurationMinutes(merged);

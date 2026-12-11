@@ -62,6 +62,9 @@ override. This ADR keeps the departure model.
 7. **Package details are information.** A package has a day-by-day itinerary (title, description,
    activities, destinations) and a list of what is included (accommodation, transfers, meals,
    activities, other). They are shown to guests; there is no accommodation or transfer booking.
+8. **Tour type and package days are locked while booked** (owner decision, 2026-12-12). They decide
+   which dates a booking holds (decision 5), so they cannot change while the tour has pending or
+   confirmed bookings on trips not yet over; other fields still change.
 
 ## Consequences
 

@@ -120,8 +120,9 @@ export function openStarts(
 }
 
 /**
- * The starts departures already take, of `serviceIds` on the instants `range`: every departure,
- * cancelled and private ones included. A cancelled start is not offered again.
+ * The starts departures already take, of `serviceIds` on the instants `range`: every scheduled
+ * departure, private ones included. A cancelled departure frees its start, which is offered again
+ * (owner decision, 2026-12-12).
  */
 export async function takenStarts(
   db: PrismaClient,
@@ -131,7 +132,12 @@ export async function takenStarts(
 ): Promise<Set<string>> {
   if (serviceIds.length === 0) return new Set();
   const rows = await db.departure.findMany({
-    where: { organizationId, serviceId: { in: [...serviceIds] }, startsAt: range },
+    where: {
+      organizationId,
+      serviceId: { in: [...serviceIds] },
+      startsAt: range,
+      status: 'SCHEDULED',
+    },
     select: { serviceId: true, startsAt: true },
   });
   return new Set(rows.map((d) => startKey(d.serviceId, d.startsAt)));
@@ -189,14 +195,25 @@ export async function checkDateOpen(
   startsAt: Date,
   timezone: string,
 ): Promise<void> {
+  if (!(await isDateOpen(db, organizationId, service, startsAt, timezone))) {
+    throw new DomainError('CONFLICT', DATE_CLOSED_MESSAGE);
+  }
+}
+
+/** Whether the tour runs on the local date of `startsAt` (checkDateOpen, without refusing). */
+export async function isDateOpen(
+  db: Db,
+  organizationId: string,
+  service: { id: string; operatingWeekdays: number[] },
+  startsAt: Date,
+  timezone: string,
+): Promise<boolean> {
   const date = toLocal(startsAt, timezone).date;
   const closed = await db.serviceClosedDate.findFirst({
     where: { organizationId, serviceId: service.id, date: new Date(`${date}T00:00:00Z`) },
     select: { id: true },
   });
-  if (!dateOpen(service, closed ? new Set([date]) : undefined, date)) {
-    throw new DomainError('CONFLICT', DATE_CLOSED_MESSAGE);
-  }
+  return dateOpen(service, closed ? new Set([date]) : undefined, date);
 }
 
 /**
@@ -238,7 +255,8 @@ export function periodAt(
  * service lock (shared, or exclusive for a private trip), after the start is checked (periodAt,
  * checkDateOpen). Two bookings creating the same start meet the one-per-start index: the second
  * insert waits for the first and then skips, and reads the departure it made. A cancelled
- * departure at the start keeps it from being offered again.
+ * departure at the start does not count: the index covers scheduled ones only, so a new departure
+ * is created beside it, with its own seats (owner decision, 2026-12-12).
  */
 export async function departureAtStart(
   tx: Db,
@@ -247,17 +265,21 @@ export async function departureAtStart(
   start: { startsAt: Date; periodName: string },
   capacity = service.defaultCapacity,
 ): Promise<{ id: string; serviceId: string; startsAt: Date; created: boolean }> {
+  // A cancelled departure at the start is left as it was; a new one takes the start.
   const find = () =>
-    tx.departure.findMany({
-      where: { organizationId, serviceId: service.id, startsAt: start.startsAt },
-      select: { id: true, status: true },
+    tx.departure.findFirst({
+      where: {
+        organizationId,
+        serviceId: service.id,
+        startsAt: start.startsAt,
+        status: 'SCHEDULED',
+      },
+      select: { id: true },
     });
-  const existing = await find();
-  const scheduled = existing.find((d) => d.status === 'SCHEDULED');
+  const scheduled = await find();
   if (scheduled) {
     return { id: scheduled.id, serviceId: service.id, startsAt: start.startsAt, created: false };
   }
-  if (existing.length > 0) throw new DomainError('CONFLICT', 'This departure is cancelled.');
   const { count } = await tx.departure.createMany({
     data: [
       {
@@ -270,7 +292,8 @@ export async function departureAtStart(
     ],
     skipDuplicates: true,
   });
-  const made = (await find()).find((d) => d.status === 'SCHEDULED');
-  if (!made) throw new DomainError('CONFLICT', 'This departure is cancelled.');
+  // The index allows one scheduled departure per start: a concurrent insert made it instead.
+  const made = await find();
+  if (!made) throw new Error('No scheduled departure at the start after inserting one');
   return { id: made.id, serviceId: service.id, startsAt: start.startsAt, created: count === 1 };
 }
