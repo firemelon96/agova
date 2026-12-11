@@ -235,9 +235,12 @@ export const guestBookingSchema = z.object({
   startsAt: z.iso.datetime(),
   localDate: localDateSchema,
   localTime: localTimeSchema,
+  /** The departure period, such as "Morning" (ADR-0014); null for a departure without one. */
+  periodName: z.string().nullable(),
   adults: z.int(),
   children: z.int(),
   infants: z.int(),
+  /** The group has the departure to itself (ADR-0014). */
   isPrivate: z.boolean(),
   guest: z.object({
     name: z.string(),

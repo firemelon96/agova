@@ -97,6 +97,7 @@ export function toGuestBooking(
     startsAt: booking.departure.startsAt,
     localDate: booking.departure.localDate,
     localTime: booking.departure.localTime,
+    periodName: booking.departure.periodName,
     adults: booking.adults,
     children: booking.children,
     infants: booking.infants,

@@ -398,10 +398,13 @@ describe('private trips online (ADR-0014 decision 6)', () => {
       privateAvailable: true,
       privateOnline: true,
     });
+    await db.departure.update({ where: { id: dep }, data: { periodName: 'Sunset' } });
     const before = Date.now();
     const res = await guestBook(dep, { isPrivate: true });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     const { booking } = guestBookingResponseSchema.parse(res.body);
+    // The guest's booking page names the period and the private trip.
+    expect(booking).toMatchObject({ isPrivate: true, periodName: 'Sunset' });
     const row = await db.booking.findUniqueOrThrow({
       where: { reference: booking.reference },
       select: { status: true, seatsHeld: true, depositAmount: true, holdExpiresAt: true },

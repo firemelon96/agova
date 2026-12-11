@@ -5,7 +5,7 @@ import { Notice } from '@/components/notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { bookingStatusLabel, formatInstant, partyLabel } from '@/lib/bookings';
-import { formatLocalDate } from '@/lib/departures';
+import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { requestState } from '@/lib/booking-requests';
 import { depositState } from '@/lib/payments';
 import { getGuestBooking } from '@/lib/public';
@@ -130,20 +130,20 @@ export default async function GuestBookingPage({ params, searchParams }: Props) 
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted-foreground">Trip</dt>
-            <dd className="break-words">{booking.serviceName}</dd>
+            <dd className="flex flex-wrap items-center gap-2 break-words">
+              <span className="min-w-0 break-words">{booking.serviceName}</span>
+              {booking.isPrivate && <Badge variant="secondary">Private trip</Badge>}
+            </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">When</dt>
             <dd>
-              {formatLocalDate(booking.localDate)} at {booking.localTime}
+              {formatLocalDate(booking.localDate)}, {departureTimeLabel(booking)}
             </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Who</dt>
-            <dd>
-              {partyLabel(booking)}
-              {booking.isPrivate ? ' · private trip' : ''}
-            </dd>
+            <dd>{partyLabel(booking)}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">Booked by</dt>

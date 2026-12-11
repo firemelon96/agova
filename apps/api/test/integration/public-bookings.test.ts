@@ -183,6 +183,7 @@ describe('guest booking', () => {
       adults: 2,
       children: 1,
       infants: 0,
+      periodName: null,
       isPrivate: false,
       guest: { name: 'Juan Dela Cruz', phone: '•••• 4567', email: 'j•••@example.test' },
       currency: 'PHP',

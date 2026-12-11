@@ -129,6 +129,7 @@ describe('getGuestBooking', () => {
       startsAt: '2026-12-10T00:00:00.000Z',
       localDate: '2026-12-10',
       localTime: '08:00',
+      periodName: null,
       adults: 2,
       children: 0,
       infants: 0,

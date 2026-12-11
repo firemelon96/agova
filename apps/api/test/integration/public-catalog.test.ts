@@ -535,7 +535,8 @@ describe('open dates on the public page (ADR-0015)', () => {
   });
 });
 
-describe('rate limits', () => {
+// Each test sends 120 requests in a row: slower than 5 s when the whole suite runs.
+describe('rate limits', { timeout: 20_000 }, () => {
   it(`allows ${PUBLIC_READS_PER_MINUTE} reads a minute per client IP, then 429 with Retry-After`, async () => {
     const ip = nextClientIp();
     for (let i = 0; i < PUBLIC_READS_PER_MINUTE; i++) {
@@ -551,7 +552,7 @@ describe('rate limits', () => {
     expect((await catalog(`zz-${short}`).set('x-forwarded-for', ip)).status).toBe(429);
 
     expect((await catalog(slugA).set('x-forwarded-for', nextClientIp())).status).toBe(200);
-  }, 20_000); // 120 requests in a row: slower than 5 s when the whole suite runs.
+  });
 
   it('counts requests without X-Forwarded-For too, in one shared bucket', async () => {
     // A separate app, so this shared bucket does not throttle the other tests' plain requests.
