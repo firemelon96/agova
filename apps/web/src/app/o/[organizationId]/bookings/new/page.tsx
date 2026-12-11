@@ -1,5 +1,5 @@
 import {
-  departureIdSchema,
+  departureKey,
   localDateSchema,
   organizationIdSchema,
   SCHEDULE_AHEAD_MAX_DAYS,
@@ -72,7 +72,7 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
     dateParam.data <= addDays(today, SCHEDULE_AHEAD_MAX_DAYS)
       ? dateParam.data
       : today;
-  const departureParam = departureIdSchema.safeParse(single(query['departureId']));
+  const departureParam = single(query['departure']) ?? '';
 
   const departures = await getDepartures(apiBaseUrl, cookieHeader, organizationId, {
     from: date,
@@ -86,10 +86,11 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
     departures.state === 'ok' && services.state === 'ok'
       ? bookableDepartures(departures.departures, services.services)
       : [];
-  const preselected = bookable.some((b) => b.departure.id === departureParam.data)
-    ? (departureParam.data ?? '')
-    : bookable.length === 1
-      ? (bookable[0]?.departure.id ?? '')
+  const keys = bookable.map((b) => departureKey(b.departure));
+  const preselected = keys.includes(departureParam)
+    ? departureParam
+    : keys.length === 1
+      ? (keys[0] ?? '')
       : '';
 
   return (
@@ -124,7 +125,7 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
           organizationId={current.organization.id}
           currency={current.organization.currency}
           departures={bookable}
-          departureId={preselected}
+          departureKey={preselected}
         />
       )}
       <div>

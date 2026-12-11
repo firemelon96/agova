@@ -15,7 +15,7 @@ import {
   type DeclineRequest,
   type UpdateBookingRequest,
 } from './bookings';
-import { departureIdSchema } from './departures';
+import { departureKeySchema } from './departures';
 import {
   recordablePaymentMethodSchema,
   recordPaymentRequestSchema,
@@ -62,7 +62,8 @@ export const bookingFormSchema = z
   .object({
     /** Made when the form opens; the same key on a retry returns the booking already made. */
     idempotencyKey: z.uuid(),
-    departureId: z.string().min(1, 'Pick a departure.').pipe(departureIdSchema),
+    /** The departure, or an open date's start, as departureKey names it (ADR-0015). */
+    departure: departureKeySchema,
     adults: count(1, 'Add at least one adult.'),
     children: count(0, 'Use zero or more.'),
     infants: count(0, 'Use zero or more.'),
@@ -106,7 +107,7 @@ export const bookingFormSchema = z
     const email = values.guestEmail.toLowerCase();
     return {
       idempotencyKey: values.idempotencyKey,
-      departureId: values.departureId,
+      ...values.departure,
       adults: values.adults,
       children: values.children,
       infants: values.infants,
@@ -180,10 +181,10 @@ export function editBookingForm(booking: {
 }
 
 /** The form's fields before anything is typed; the key is made when the form opens. */
-export function emptyBookingForm(idempotencyKey: string, departureId = ''): BookingFormValues {
+export function emptyBookingForm(idempotencyKey: string, departure = ''): BookingFormValues {
   return {
     idempotencyKey,
-    departureId,
+    departure,
     adults: '1',
     children: '0',
     infants: '0',
@@ -208,7 +209,8 @@ export function emptyBookingForm(idempotencyKey: string, departureId = ''): Book
 const guestFormFields = z.object({
   /** Made when the form opens; the same key on a retry returns the booking already made. */
   idempotencyKey: z.uuid(),
-  departureId: departureIdSchema,
+  /** The departure, or an open date's start, as departureKey names it (ADR-0015). */
+  departure: departureKeySchema,
   adults: count(1, 'Add at least one adult.'),
   children: count(0, 'Use zero or more.'),
   infants: count(0, 'Use zero or more.'),
@@ -230,7 +232,7 @@ function toGuestRequest(values: z.output<typeof guestFormFields>): GuestBookingR
   const email = values.guestEmail.toLowerCase();
   return {
     idempotencyKey: values.idempotencyKey,
-    departureId: values.departureId,
+    ...values.departure,
     adults: values.adults,
     children: values.children,
     infants: values.infants,
@@ -267,12 +269,12 @@ export type GuestBookingFormOutput = z.output<typeof guestBookingFormSchema>;
 
 export function emptyGuestBookingForm(
   idempotencyKey: string,
-  departureId: string,
+  departure: string,
   isPrivate = false,
 ): GuestBookingFormValues {
   return {
     idempotencyKey,
-    departureId,
+    departure,
     adults: '1',
     children: '0',
     infants: '0',

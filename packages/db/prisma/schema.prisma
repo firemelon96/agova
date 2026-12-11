@@ -214,44 +214,47 @@ enum TourType {
 }
 
 model Service {
-  id               String           @id @default(uuid(7)) @db.Uuid
-  organizationId   String           @db.Uuid
-  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name             String
-  description      String           @default("")
-  status           ServiceStatus    @default(DRAFT)
-  confirmationMode ConfirmationMode @default(INSTANT)
-  kind             ServiceKind      @default(TOUR)
-  tourType         TourType         @default(DAY)
+  id                String              @id @default(uuid(7)) @db.Uuid
+  organizationId    String              @db.Uuid
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name              String
+  description       String              @default("")
+  status            ServiceStatus       @default(DRAFT)
+  confirmationMode  ConfirmationMode    @default(INSTANT)
+  kind              ServiceKind         @default(TOUR)
+  tourType          TourType            @default(DAY)
   /// A day tour's duration; for a package, its days × 1,440, derived (checked in the database).
-  durationMinutes  Int
+  durationMinutes   Int
   /// A package's days (2-30) and nights (days or days - 1); null for a day tour.
-  durationDays     Int?
-  durationNights   Int?
+  durationDays      Int?
+  durationNights    Int?
   /// Joiners share a departure's seats; false for a private-only tour (ADR-0014).
-  joinerEnabled    Boolean          @default(true)
+  joinerEnabled     Boolean             @default(true)
   /// Named start times departures are scheduled at (DeparturePeriod in @agova/validation).
-  departurePeriods Json             @default("[]")
+  departurePeriods  Json                @default("[]")
   /// A package's day-by-day plan and what it includes (ItineraryDay and Inclusion in
   /// @agova/validation): information for guests, checked with Zod when read.
-  itinerary        Json             @default("[]")
-  inclusions       Json             @default("[]")
+  itinerary         Json                @default("[]")
+  inclusions        Json                @default("[]")
+  /// ISO days of the week the tour runs, 1 (Monday) to 7 (Sunday); all by default (ADR-0015).
+  operatingWeekdays Int[]               @default([1, 2, 3, 4, 5, 6, 7])
   /// Seats a new departure gets unless another number is given.
-  defaultCapacity  Int
+  defaultCapacity   Int
   /// Per-person prices; all null on a private-only tour, which takes every age (ADR-0014).
-  adultPrice       Int?
+  adultPrice        Int?
   /// Null: the service does not take children; likewise infants.
-  childPrice       Int?
-  infantPrice      Int?
+  childPrice        Int?
+  infantPrice       Int?
   /// Null: no private option. Otherwise the price for one group that takes every seat.
-  privatePrice     Int?
+  privatePrice      Int?
   /// Part of the price a guest pays online when booking, 1-100 (100: all of it); the rest is
   /// paid on the day (PD-004, ADR-0005). Null: nothing is paid online, as in slice 2.
-  depositPercent   Int?
-  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime         @updatedAt @db.Timestamptz(3)
-  fees             ServiceFee[]
-  departures       Departure[]
+  depositPercent    Int?
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @db.Timestamptz(3)
+  fees              ServiceFee[]
+  departures        Departure[]
+  closedDates       ServiceClosedDate[]
 
   // Target of composite foreign keys, so child rows cannot point at another organization's service.
   @@unique([id, organizationId])
@@ -282,6 +285,23 @@ model ServiceFee {
 
   @@unique([serviceId, position])
   @@map("service_fee")
+}
+
+/// A date a tour does not run (ADR-0015), in the organization's timezone. Closed by the owner or
+/// an admin; a date with bookings is not closed.
+model ServiceClosedDate {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @db.Uuid
+  serviceId      String   @db.Uuid
+  service        Service  @relation(fields: [serviceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  date           DateTime @db.Date
+  /// Why, for staff, such as "Typhoon". Not shown to guests.
+  note           String   @default("")
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([serviceId, date])
+  @@index([organizationId, date])
+  @@map("service_closed_date")
 }
 
 // Departures (ADR-0004, booking slice 1): a dated trip of one service with its own seat count.

@@ -36,6 +36,14 @@ export async function getDepartures(
   return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
 }
 
+/**
+ * Whether a departure has its row: open dates of a tour have none until first booked (ADR-0015,
+ * `id` null). Booking screens use only departures that exist until booking by date arrives.
+ */
+export function isCreated<T extends { id: string | null }>(d: T): d is T & { id: string } {
+  return d.id !== null;
+}
+
 /** Today's date (YYYY-MM-DD) in `timeZone`. */
 export function todayIn(timeZone: string, now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', {

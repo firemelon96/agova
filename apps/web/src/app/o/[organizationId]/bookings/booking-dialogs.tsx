@@ -2,6 +2,7 @@
 
 import { EDITABLE_STATUSES } from '@agova/booking';
 import {
+  departureKey,
   departuresResponseSchema,
   servicesResponseSchema,
   type Booking,
@@ -279,7 +280,9 @@ export function NewBookingDialog({
                 organizationId={organizationId}
                 currency={currency}
                 departures={day.departures}
-                departureId={day.departures.length === 1 ? day.departures[0]!.departure.id : ''}
+                departureKey={
+                  day.departures.length === 1 ? departureKey(day.departures[0]!.departure) : ''
+                }
                 onCreated={onCreated}
               />
             )}

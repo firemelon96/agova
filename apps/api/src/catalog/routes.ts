@@ -1,16 +1,23 @@
 import type { PrismaClient } from '@agova/db';
 import {
+  closeDateRequestSchema,
   createServiceRequestSchema,
+  listClosedDatesQuerySchema,
+  localDateSchema,
   replaceServiceFeesRequestSchema,
   serviceIdSchema,
   updateServiceRequestSchema,
+  type ClosedDateResponse,
+  type ClosedDatesResponse,
   type Service,
   type ServiceResponse,
   type ServicesResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
+import { sendError } from '../errors';
 import { handle, parseBody, pathId } from '../http';
 import { getMembership, requirePermission } from '../organizations/membership';
+import { closeDate, listClosedDates, reopenDate } from './closed-dates';
 import {
   createService,
   getService,
@@ -31,6 +38,14 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
   const orgId = (res: Response) => getMembership(res).organization.id;
   const serviceIdOf = (req: Request, res: Response) =>
     pathId(serviceIdSchema, 'serviceId', 'Service not found', req, res);
+  const dateOf = (req: Request, res: Response) => {
+    const parsed = localDateSchema.safeParse(req.params['date']);
+    if (!parsed.success) {
+      sendError(res, 400, 'BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid date');
+      return null;
+    }
+    return parsed.data;
+  };
   const send = (res: Response, service: Service, status = 200) => {
     const body: ServiceResponse = { service };
     res.status(status).json(body);
@@ -131,6 +146,63 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
         'Service fees replaced',
       );
       send(res, service);
+    }),
+  );
+
+  // Closed dates (ADR-0015): every member sees them; owners and admins close and reopen.
+  router.get(
+    '/:serviceId/closed-dates',
+    requirePermission('organization:view'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const query = listClosedDatesQuerySchema.safeParse(req.query);
+      if (!query.success) {
+        sendError(res, 400, 'BAD_REQUEST', query.error.issues[0]?.message ?? 'Invalid query');
+        return;
+      }
+      const body: ClosedDatesResponse = {
+        closedDates: await listClosedDates(db, orgId(res), serviceId, query.data),
+      };
+      res.json(body);
+    }),
+  );
+
+  router.put(
+    '/:serviceId/closed-dates/:date',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const date = dateOf(req, res);
+      if (!date) return;
+      const input = parseBody(closeDateRequestSchema, req, res);
+      if (!input) return;
+      const { id, timezone } = getMembership(res).organization;
+      const closedDate = await closeDate(db, { id, timezone }, serviceId, date, input);
+      req.log.info(
+        { event: 'service.date_closed', organizationId: id, serviceId, date },
+        'Service date closed',
+      );
+      const body: ClosedDateResponse = { closedDate };
+      res.json(body);
+    }),
+  );
+
+  router.delete(
+    '/:serviceId/closed-dates/:date',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const date = dateOf(req, res);
+      if (!date) return;
+      await reopenDate(db, orgId(res), serviceId, date);
+      req.log.info(
+        { event: 'service.date_reopened', organizationId: orgId(res), serviceId, date },
+        'Service date reopened',
+      );
+      res.status(204).end();
     }),
   );
 

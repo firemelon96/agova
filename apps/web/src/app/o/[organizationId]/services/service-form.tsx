@@ -26,10 +26,12 @@ import {
   type FieldPath,
 } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
+import { FormSelect } from '@/components/form-select';
 import { FormTextarea } from '@/components/form-textarea';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
-import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Checkbox } from '@/components/ui/checkbox';
+import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
 import {
   API_GENERIC_ERROR,
   API_NETWORK_ERROR,
@@ -79,9 +81,6 @@ const INCLUSION_OPTIONS: { value: InclusionCategory; label: string }[] = [
   { value: 'ACTIVITY', label: 'Activity' },
   { value: 'OTHER', label: 'Other' },
 ];
-
-const SELECT_CLASS =
-  'h-9 w-full rounded-md border border-input bg-transparent px-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30';
 
 type FormControl = Control<ServiceFormValues, unknown, ServiceFormOutput>;
 
@@ -133,6 +132,57 @@ function ChoiceField({
           <FieldError errors={[fieldState.error]} />
         </FieldSet>
       )}
+    />
+  );
+}
+
+const WEEKDAYS = [
+  { value: 1, short: 'Mon', name: 'Monday' },
+  { value: 2, short: 'Tue', name: 'Tuesday' },
+  { value: 3, short: 'Wed', name: 'Wednesday' },
+  { value: 4, short: 'Thu', name: 'Thursday' },
+  { value: 5, short: 'Fri', name: 'Friday' },
+  { value: 6, short: 'Sat', name: 'Saturday' },
+  { value: 7, short: 'Sun', name: 'Sunday' },
+] as const;
+
+/** The days of the week the tour runs (ADR-0015): open for booking on each, unless closed. */
+function WeekdaysField({ control }: { control: FormControl }) {
+  return (
+    <Controller
+      control={control}
+      name="operatingWeekdays"
+      render={({ field, fieldState }) => {
+        const days: number[] = field.value;
+        const toggle = (day: number, on: boolean) =>
+          field.onChange(on ? [...days, day].sort((a, b) => a - b) : days.filter((d) => d !== day));
+        return (
+          <FieldSet data-invalid={fieldState.invalid}>
+            <FieldLegend variant="label">Runs on</FieldLegend>
+            <p className="text-xs text-muted-foreground">
+              Guests can book every day ticked, unless you close the date.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {WEEKDAYS.map((day) => (
+                <label
+                  key={day.value}
+                  className="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent/40"
+                >
+                  <Checkbox
+                    checked={days.includes(day.value)}
+                    onCheckedChange={(checked) => toggle(day.value, checked === true)}
+                    onBlur={field.onBlur}
+                    aria-label={day.name}
+                    aria-invalid={fieldState.invalid || undefined}
+                  />
+                  <span aria-hidden="true">{day.short}</span>
+                </label>
+              ))}
+            </div>
+            <FieldError errors={[fieldState.error]} />
+          </FieldSet>
+        );
+      }}
     />
   );
 }
@@ -383,7 +433,7 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
 
       <RowsSection
         legend="Departure periods"
-        hint="Optional. Name the times this tour leaves, such as Morning at 08:00, and schedule departures by period. None: schedule by start time."
+        hint="Name the times this tour leaves, such as Morning at 08:00. Guests book each one on every day the tour runs. A tour without a departure period cannot be booked."
         error={errors.departurePeriods?.message ?? errors.departurePeriods?.root?.message}
         addLabel="Add period"
         canAdd={periods.fields.length < DEPARTURE_PERIODS_MAX}
@@ -417,6 +467,8 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
           </ul>
         )}
       </RowsSection>
+
+      <WeekdaysField control={form.control} />
 
       {isPackage && (
         <>
@@ -497,22 +549,11 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
                     key={item.id}
                     className="grid gap-3 sm:grid-cols-[11rem_1fr_auto] sm:items-start"
                   >
-                    <Controller
+                    <FormSelect
                       control={form.control}
                       name={`inclusions.${index}.category`}
-                      render={({ field, fieldState }) => (
-                        <Field data-invalid={fieldState.invalid} className="gap-2">
-                          <FieldLabel htmlFor={field.name}>Kind</FieldLabel>
-                          <select {...field} id={field.name} className={SELECT_CLASS}>
-                            {INCLUSION_OPTIONS.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
-                          <FieldError errors={[fieldState.error]} />
-                        </Field>
-                      )}
+                      label="Kind"
+                      options={INCLUSION_OPTIONS}
                     />
                     <FormField
                       control={form.control}

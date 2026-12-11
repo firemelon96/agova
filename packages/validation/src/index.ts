@@ -10,6 +10,7 @@ export * from './services';
 export * from './service-forms';
 export * from './departures';
 export * from './departure-forms';
+export * from './closed-dates';
 export * from './bookings';
 export * from './payments';
 export * from './gateway';

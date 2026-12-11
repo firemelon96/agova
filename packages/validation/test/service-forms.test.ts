@@ -75,6 +75,7 @@ describe('serviceFormSchema', () => {
       departurePeriods: [],
       itinerary: [],
       inclusions: [],
+      operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
     });
     expect(createServiceRequestSchema.parse(output)).toEqual(output);
   });
@@ -134,6 +135,7 @@ describe('serviceFormSchema', () => {
       departurePeriods: [],
       itinerary: [],
       inclusions: [],
+      operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
       fees: [
         {
           id: '019a0000-0000-7000-8000-000000000002',
@@ -287,6 +289,7 @@ describe('serviceFormSchema for tours (ADR-0014)', () => {
       status: 'DRAFT',
       kind: 'TOUR',
       durationMinutes: 4320,
+      operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
       fees: [],
       createdAt: '2026-12-06T00:00:00.000Z',
       updatedAt: '2026-12-06T00:00:00.000Z',
@@ -317,5 +320,16 @@ describe('serviceFeesFormSchema', () => {
       'Enter the fee name.',
       'Enter a price.',
     ]);
+  });
+});
+
+describe('operating days in the service form (ADR-0015)', () => {
+  it('sends the days picked, sorted, and asks for at least one', () => {
+    const values = { ...filled, operatingWeekdays: [7, 6] };
+    expect(serviceFormSchema.parse(values).operatingWeekdays).toEqual([6, 7]);
+    const none = serviceFormSchema.safeParse({ ...values, operatingWeekdays: [] });
+    expect(none.error?.issues.find((i) => i.path[0] === 'operatingWeekdays')?.message).toBe(
+      'Pick at least one day the tour runs.',
+    );
   });
 });

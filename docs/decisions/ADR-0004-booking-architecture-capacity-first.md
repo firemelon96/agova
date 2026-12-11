@@ -1,6 +1,6 @@
 # ADR-0004: Booking architecture and the first booking model (capacity-based departures)
 
-- Status: Accepted
+- Status: Accepted; for tours, scheduling departures is replaced by ADR-0015 (open by default)
 - Date: 2026-12-06
 - Decision owner: Product owner (PD-002)
 

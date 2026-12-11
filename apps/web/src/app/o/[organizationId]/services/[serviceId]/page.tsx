@@ -1,4 +1,9 @@
-import { organizationIdSchema, serviceIdSchema, type Service } from '@agova/validation';
+import {
+  CLOSED_DATES_RANGE_MAX_DAYS,
+  organizationIdSchema,
+  serviceIdSchema,
+  type Service,
+} from '@agova/validation';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
@@ -7,7 +12,6 @@ import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
 import { TourDetails } from '@/components/tour-details';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import {
   confirmationModeLabel,
@@ -16,12 +20,14 @@ import {
   formatTourDuration,
   tourTypeLabel,
   formatMoney,
+  getClosedDates,
   getService,
   serviceStatusLabel,
 } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
 import { ServiceForm } from '../service-form';
-import { ScheduleDeparturesForm } from './schedule-departures-form';
+import { addDays, todayIn } from '@/lib/departures';
+import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ServiceFeesForm } from './service-fees-form';
 import { ServiceStatusActions } from './service-status-actions';
 
@@ -65,6 +71,17 @@ export default async function ServicePage({ params }: ServicePageProps) {
   const { currency } = current.organization;
   const canManage = current.permissions.includes('services:manage');
   const departuresHref = `/o/${current.organization.id}/departures?serviceId=${service.id}`;
+  // Closed dates for the coming year, for owners and admins to manage (ADR-0015).
+  const today = todayIn(current.organization.timezone);
+  const lastClosable = addDays(today, CLOSED_DATES_RANGE_MAX_DAYS - 1);
+  const closed =
+    canManage && service.status !== 'ARCHIVED'
+      ? await getClosedDates(apiBaseUrl, cookieHeader, organizationId, serviceId, {
+          from: today,
+          to: lastClosable,
+        })
+      : null;
+  if (closed?.state === 'signed-out') redirect('/sign-in');
 
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
@@ -109,22 +126,30 @@ export default async function ServicePage({ params }: ServicePageProps) {
             <Card>
               <CardHeader>
                 <CardTitle>
-                  <h3>Schedule departures</h3>
+                  <h3>Open for booking</h3>
                 </CardTitle>
                 <CardDescription>
-                  Add dated trips with seats. Times already scheduled are skipped.{' '}
+                  {service.departurePeriods.length > 0
+                    ? 'Bookable every day it runs, at each departure period, with the default seats. Close the dates it does not run. '
+                    : 'Add a departure period above to open this tour for booking. '}
                   <TextLink href={departuresHref}>See this service’s departures</TextLink>
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <ScheduleDeparturesForm
-                  organizationId={current.organization.id}
-                  serviceId={service.id}
-                  defaultCapacity={service.defaultCapacity}
-                  periods={service.departurePeriods}
-                  today={todayIn(current.organization.timezone)}
-                  timezone={current.organization.timezone}
-                />
+                {closed?.state === 'ok' ? (
+                  <ClosedDatesCalendar
+                    organizationId={current.organization.id}
+                    serviceId={service.id}
+                    today={today}
+                    last={lastClosable}
+                    operatingWeekdays={service.operatingWeekdays}
+                    closedDates={closed.closedDates}
+                  />
+                ) : (
+                  <Notice tone="error">
+                    We could not load the closed dates right now. Please try again shortly.
+                  </Notice>
+                )}
               </CardContent>
             </Card>
           )}

@@ -14,6 +14,15 @@ import { z } from 'zod';
 import { holdLimit } from '../bookings/bookings';
 import { packageWindows } from '../bookings/package-window';
 import { localRange, toLocal } from '../departures/local-time';
+import {
+  OPEN_DATES_SERVICE_SELECT,
+  closedDatesOf,
+  dateOpen,
+  mergeOpenStarts,
+  openStarts,
+  startKey,
+  takenStarts,
+} from '../departures/open-dates';
 
 // What the public booking page reads (ADR-0004 slice 2). The organization comes only from its
 // slug; every query is scoped by the id found for it, never by an id from the request.
@@ -71,6 +80,7 @@ export async function getPublicCatalog(
       itinerary: true,
       inclusions: true,
       joinerEnabled: true,
+      operatingWeekdays: true,
       adultPrice: true,
       childPrice: true,
       infantPrice: true,
@@ -97,20 +107,31 @@ export async function getPublicCatalog(
 }
 
 /**
- * Departures guests may see on the local dates `from` to `to`: scheduled, not yet started, not
- * held by a private group, of a published service. Full ones are included.
+ * Departures guests may see on the local dates `from` to `to`, of published services: scheduled,
+ * not yet started, not held by a private group, on a date open for the tour, and the open starts
+ * of published tours no departure takes yet (ADR-0015, `id` null). Full ones are included.
  */
 export async function listPublicDepartures(
   db: PrismaClient,
   organization: PublicOrganizationContext,
   query: z.output<typeof publicDeparturesQuerySchema>,
 ): Promise<{ departures: PublicDeparture[]; truncated: boolean }> {
-  const rows = await db.departure.findMany({
+  const now = new Date();
+  const range = localRange(query.from, query.to, organization.timezone);
+  const serviceSelect = {
+    privatePrice: true,
+    depositPercent: true,
+    confirmationMode: true,
+    tourType: true,
+    durationDays: true,
+    operatingWeekdays: true,
+  } as const;
+  const found = await db.departure.findMany({
     where: {
       organizationId: organization.id,
       status: 'SCHEDULED',
       isPrivate: false,
-      startsAt: { ...localRange(query.from, query.to, organization.timezone), gt: new Date() },
+      startsAt: { ...range, gt: now },
       service: { status: 'PUBLISHED' },
       ...(query.serviceId ? { serviceId: query.serviceId } : {}),
     },
@@ -121,31 +142,79 @@ export async function listPublicDepartures(
       periodName: true,
       capacity: true,
       seatsTaken: true,
-      service: {
-        select: {
-          privatePrice: true,
-          depositPercent: true,
-          confirmationMode: true,
-          tourType: true,
-          durationDays: true,
-        },
-      },
+      service: { select: serviceSelect },
     },
     orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     take: PUBLIC_DEPARTURES_LIST_MAX + 1,
   });
-  const listed = rows.slice(0, PUBLIC_DEPARTURES_LIST_MAX);
+  type Row = (typeof found)[number] & { open?: true };
+  const rows: Row[] = found;
+  const services = await db.service.findMany({
+    where: {
+      organizationId: organization.id,
+      status: 'PUBLISHED',
+      ...(query.serviceId ? { id: query.serviceId } : {}),
+    },
+    select: { ...OPEN_DATES_SERVICE_SELECT, ...serviceSelect },
+  });
+  const closed = await closedDatesOf(
+    db,
+    organization.id,
+    [...new Set([...services.map((s) => s.id), ...rows.map((r) => r.serviceId)])],
+    query.from,
+    query.to,
+  );
+  const starts = openStarts(services, closed, {
+    ...query,
+    timezone: organization.timezone,
+    now,
+  });
+  const taken = await takenStarts(
+    db,
+    organization.id,
+    [...new Set(starts.map((s) => s.serviceId))],
+    range,
+  );
+  const byId = new Map(services.map((s) => [s.id, s]));
+  const { items: listed, truncated } = mergeOpenStarts(
+    rows,
+    starts,
+    taken,
+    PUBLIC_DEPARTURES_LIST_MAX,
+    (start): Row => {
+      const service = byId.get(start.serviceId);
+      if (!service) throw new Error('Open start of an unknown service');
+      return {
+        id: `open:${startKey(start.serviceId, start.startsAt)}`,
+        open: true,
+        serviceId: start.serviceId,
+        startsAt: start.startsAt,
+        periodName: start.periodName,
+        capacity: start.capacity,
+        seatsTaken: 0,
+        service,
+      };
+    },
+    // A departure on a date the business closed, or a weekday the tour does not run, takes no
+    // new bookings (ADR-0015); for a package only its start date counts.
+    (row) =>
+      dateOpen(
+        row.service,
+        closed.get(row.serviceId),
+        toLocal(row.startsAt, organization.timezone).date,
+      ),
+  );
   // Unpaid holds (deposits waiting, and requests waiting for an answer) take at most half of a
   // departure; the same rule refuses a booking.
-  const holds = (row: (typeof listed)[number]) =>
+  const holds = (row: Row) =>
     row.service.depositPercent !== null || row.service.confirmationMode === 'ON_REQUEST';
   const held = await heldSeatsOf(
     db,
-    listed.filter(holds).map((row) => row.id),
+    listed.filter((row) => holds(row) && !row.open).map((row) => row.id),
   );
   const windows = await packageWindows(db, organization.id, listed);
   // Requests close REQUEST_CUTOFF_HOURS before the departure (ADR-0004 decision 3).
-  const requestsCloseAt = new Date(Date.now() + REQUEST_CUTOFF_HOURS * 3_600_000);
+  const requestsCloseAt = new Date(now.getTime() + REQUEST_CUTOFF_HOURS * 3_600_000);
   return {
     departures: listed.map((row) => {
       const local = toLocal(row.startsAt, organization.timezone);
@@ -155,7 +224,7 @@ export async function listPublicDepartures(
       const privateAvailable =
         row.service.privatePrice !== null && row.seatsTaken === 0 && !window?.held && !window?.busy;
       return {
-        id: row.id,
+        id: row.open ? null : row.id,
         serviceId: row.serviceId,
         startsAt: row.startsAt.toISOString(),
         localDate: local.date,
@@ -176,7 +245,7 @@ export async function listPublicDepartures(
           row.service.depositPercent !== null,
       };
     }),
-    truncated: rows.length > PUBLIC_DEPARTURES_LIST_MAX,
+    truncated,
   };
 }
 

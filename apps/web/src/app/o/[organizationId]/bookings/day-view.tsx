@@ -1,4 +1,4 @@
-import { BOOKINGS_LIST_MAX, type Booking } from '@agova/validation';
+import { BOOKINGS_LIST_MAX, departureKey, type Booking } from '@agova/validation';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
@@ -14,7 +14,7 @@ import {
   paymentLabel,
   sourceLabel,
 } from '@/lib/bookings';
-import { addDays, formatLocalDate, getDepartures } from '@/lib/departures';
+import { addDays, formatLocalDate, getDepartures, isCreated } from '@/lib/departures';
 import { formatMoney } from '@/lib/services';
 
 /**
@@ -82,14 +82,15 @@ export async function DayView({
         <Notice tone="error">
           We could not load this day&apos;s bookings right now. Please try again shortly.
         </Notice>
-      ) : departures.departures.length === 0 ? (
+      ) : departures.departures.filter(isCreated).length === 0 ? (
         <Notice tone="info">No departures on this day.</Notice>
       ) : (
         <div className="grid gap-6">
           {bookings.truncated && (
             <Notice tone="info">Showing the first {BOOKINGS_LIST_MAX} bookings of this day.</Notice>
           )}
-          {departures.departures.map((d) => {
+          {/* Open dates without a departure have no bookings yet (ADR-0015). */}
+          {departures.departures.filter(isCreated).map((d) => {
             const list = byDeparture.get(d.id) ?? [];
             return (
               <section
@@ -121,7 +122,7 @@ export async function DayView({
                     {departureOpenForBooking(d, now) && (
                       <Button asChild variant="outline" size="sm">
                         <Link
-                          href={`${base}/new?${new URLSearchParams({ date, departureId: d.id })}`}
+                          href={`${base}/new?${new URLSearchParams({ date, departure: departureKey(d) })}`}
                           aria-label={`New booking on ${d.serviceName} at ${d.localTime}`}
                         >
                           Book

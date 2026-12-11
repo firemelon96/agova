@@ -10,7 +10,7 @@ import {
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from '../../src/organizations/service';
-import { toLocal } from '../../src/departures/local-time';
+import { fromLocal, toLocal, weekdayOf } from '../../src/departures/local-time';
 import { PUBLIC_READS_PER_MINUTE } from '../../src/public/routes';
 import { buildTestApp, nextClientIp } from '../helpers';
 import { integrationDb } from './db';
@@ -240,6 +240,7 @@ describe('GET /api/v1/public/organizations/:slug', () => {
       itinerary: [],
       inclusions: [],
       joinerEnabled: true,
+      operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
       adultPrice: 140000,
       childPrice: 100000,
       infantPrice: 0,
@@ -410,6 +411,99 @@ describe('GET /api/v1/public/organizations/:slug/departures', () => {
 
   it('is 404 for an unknown address', async () => {
     expect((await departures(`zz-${short}`, nextDays(1))).status).toBe(404);
+  });
+});
+
+describe('open dates on the public page (ADR-0015)', () => {
+  const morning = [{ name: 'Morning', startTime: '08:00' }];
+  /** The Manila date `days` from today. */
+  const day = (days: number) => toLocal(new Date(Date.now() + days * DAY), 'Asia/Manila').date;
+  const at8 = (date: string) => fromLocal(date, '08:00', 'Asia/Manila');
+  const list = async (serviceId: string, from = day(5), to = day(7), slug = slugA) => {
+    const res = await departures(slug, { from, to, serviceId });
+    expect(res.status).toBe(200);
+    return publicDeparturesResponseSchema.parse(res.body).departures;
+  };
+
+  it('offers every date at each start time, with the default seats and no departure row', async () => {
+    const serviceId = await service(orgA, { departurePeriods: morning, defaultCapacity: 12 });
+    const listed = await list(serviceId);
+    expect(listed).toEqual(
+      [day(5), day(6), day(7)].map((date) => ({
+        id: null,
+        serviceId,
+        startsAt: at8(date).toISOString(),
+        localDate: date,
+        localTime: '08:00',
+        periodName: 'Morning',
+        seatsLeft: 12,
+        onlineSeatsLeft: 12,
+        privateAvailable: true,
+        privateOnline: false,
+      })),
+    );
+    expect(await db.departure.count({ where: { serviceId } })).toBe(0);
+  });
+
+  it('shows the departure where there is one; a cancelled or private one is not offered again', async () => {
+    const serviceId = await service(orgA, { departurePeriods: morning });
+    const booked = await departure(serviceId, { startsAt: at8(day(5)), seatsTaken: 3 });
+    await departure(serviceId, { startsAt: at8(day(6)), status: 'CANCELLED' });
+    await departure(serviceId, { startsAt: at8(day(7)), seatsTaken: 10, isPrivate: true });
+    const listed = await list(serviceId);
+    expect(listed.map((d) => [d.localDate, d.id, d.seatsLeft])).toEqual([[day(5), booked, 7]]);
+  });
+
+  it('hides closed dates and weekdays the tour does not run, departures there included', async () => {
+    const offDay = weekdayOf(day(6));
+    const serviceId = await service(orgA, {
+      departurePeriods: morning,
+      operatingWeekdays: [1, 2, 3, 4, 5, 6, 7].filter((d) => d !== offDay),
+    });
+    await db.serviceClosedDate.create({
+      data: { organizationId: orgA, serviceId, date: new Date(`${day(7)}T00:00:00Z`) },
+    });
+    await departure(serviceId, { startsAt: at8(day(7)), seatsTaken: 2 });
+    await departure(serviceId, { startsAt: at8(day(6)), seatsTaken: 2 });
+    expect((await list(serviceId)).map((d) => d.localDate)).toEqual([day(5)]);
+  });
+
+  it('offers nothing for drafts, tours without start times, or another organization', async () => {
+    const draft = await service(orgA, { departurePeriods: morning, status: 'DRAFT' });
+    const noPeriods = await service(orgA);
+    const otherOrg = await service(orgB, { departurePeriods: morning });
+    expect(await list(draft)).toEqual([]);
+    expect(await list(noPeriods)).toEqual([]);
+    expect(await list(otherOrg)).toEqual([]);
+  });
+
+  it('closes open dates during a private package, and offers no private trip next to bookings', async () => {
+    const pkg = {
+      departurePeriods: morning,
+      tourType: 'PACKAGE' as const,
+      durationDays: 3,
+      durationNights: 2,
+      durationMinutes: 3 * 1440,
+    };
+    const privateTrip = await service(orgA, pkg);
+    await departure(privateTrip, { startsAt: at8(day(5)), seatsTaken: 10, isPrivate: true });
+    const held = await list(privateTrip, day(5), day(9));
+    expect(held.map((d) => [d.localDate, d.seatsLeft, d.privateAvailable])).toEqual([
+      [day(6), 0, false],
+      [day(7), 0, false],
+      [day(8), 10, true],
+      [day(9), 10, true],
+    ]);
+
+    const joiners = await service(orgA, pkg);
+    await departure(joiners, { startsAt: at8(day(5)), seatsTaken: 2 });
+    const busy = await list(joiners, day(5), day(8));
+    expect(busy.map((d) => [d.localDate, d.seatsLeft, d.privateAvailable])).toEqual([
+      [day(5), 8, false],
+      [day(6), 10, false],
+      [day(7), 10, false],
+      [day(8), 10, true],
+    ]);
   });
 });
 

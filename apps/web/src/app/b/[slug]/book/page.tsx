@@ -1,9 +1,10 @@
-import { departureIdSchema, localDateSchema } from '@agova/validation';
+import { departureKey, departureKeySchema, localDateSchema } from '@agova/validation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
+import { tripDates } from '@/lib/public-dates';
 import { getPublicDepartures } from '@/lib/public';
 import { departureOffer } from '@/lib/public-availability';
 import { BookingPolicies } from '../business-details';
@@ -24,7 +25,8 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
   const catalog = await loadCatalog(slug);
   if (catalog.state !== 'ok') return null;
   const query = await searchParams;
-  const departureId = departureIdSchema.safeParse(query['departure']);
+  // The departure, or an open date's start (ADR-0015), as departureKey names it.
+  const departureParam = departureKeySchema.safeParse(query['departure']);
   const date = localDateSchema.safeParse(query['date']);
 
   const back = (
@@ -40,7 +42,7 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
       <Notice tone="info">{message}</Notice>
     </div>
   );
-  if (!departureId.success || !date.success) {
+  if (!departureParam.success || !date.success) {
     return unavailable('Pick a trip and a departure time first.');
   }
 
@@ -52,7 +54,7 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
   if (result.state !== 'ok') {
     return unavailable('We could not load this departure right now. Please try again shortly.');
   }
-  const departure = result.departures.find((d) => d.id === departureId.data);
+  const departure = result.departures.find((d) => departureKey(d) === query['departure']);
   const service = departure && catalog.services.find((s) => s.id === departure.serviceId);
   if (!departure || !service) {
     return unavailable('This departure is no longer open for booking. Please pick another time.');
@@ -61,6 +63,8 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
     return unavailable(notBookableMessage(service, catalog.organization.name));
   }
   const offer = departureOffer(service, departure);
+  // A package's other days follow from its start date (ADR-0015 decision 5).
+  const trip = tripDates(service, departure.localDate);
   if (!offer.shared && !offer.private) {
     if (!service.joinerEnabled || departure.seatsLeft === 0) {
       return unavailable(
@@ -81,7 +85,7 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
       <div>
         <Button asChild variant="ghost" size="sm">
           <Link
-            href={`/b/${slug}/services/${service.id}?${new URLSearchParams({ from: departure.localDate })}`}
+            href={`/b/${slug}/services/${service.id}?${new URLSearchParams({ date: departure.localDate })}`}
           >
             ← Other times
           </Link>
@@ -92,7 +96,10 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
           {service.name}
         </h2>
         <p className="text-sm text-muted-foreground">
-          {formatLocalDate(departure.localDate)} at {departureTimeLabel(departure)} · {offer.label}
+          {trip.end === trip.start
+            ? formatLocalDate(departure.localDate)
+            : `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`}{' '}
+          at {departureTimeLabel(departure)} · {offer.label}
         </p>
       </section>
       <BookingPolicies profile={catalog.organization.profile} />

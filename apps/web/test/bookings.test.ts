@@ -228,6 +228,7 @@ describe('departureOpenForBooking', () => {
     startsAt: '2026-12-09T00:00:00.000Z',
     isPrivate: false,
     closedByPackage: false,
+    dateClosed: false,
     seatsLeft: 4,
   } as const;
   it('is open while scheduled, upcoming, shared, not closed by a package, with a seat', () => {
@@ -237,6 +238,7 @@ describe('departureOpenForBooking', () => {
       { startsAt: now },
       { isPrivate: true },
       { closedByPackage: true },
+      { dateClosed: true },
       { seatsLeft: 0 },
     ]) {
       expect(departureOpenForBooking({ ...open, ...change }, now)).toBe(false);
@@ -268,12 +270,13 @@ describe('bookableDepartures', () => {
       departurePeriods: [],
       itinerary: [],
       inclusions: [],
+      operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
       fees: [],
       createdAt: now,
       updatedAt: now,
     };
   }
-  function departure(id: string, over: Partial<Departure> = {}): Departure {
+  function departure(id: string | null, over: Partial<Departure> = {}): Departure {
     return {
       id,
       serviceId: 'open',
@@ -287,12 +290,13 @@ describe('bookableDepartures', () => {
       isPrivate: false,
       periodName: null,
       closedByPackage: false,
+      dateClosed: false,
       status: 'SCHEDULED',
       ...over,
     };
   }
 
-  it('keeps scheduled future departures with seats, of services not archived, with the service', () => {
+  it('keeps scheduled future departures and open dates with seats, of services not archived', () => {
     const services = [service('open'), service('draft', 'DRAFT'), service('old', 'ARCHIVED')];
     const result = bookableDepartures(
       [
@@ -305,6 +309,8 @@ describe('bookableDepartures', () => {
         departure('private', { isPrivate: true }),
         departure('full', { seatsLeft: 0 }),
         departure('closed', { closedByPackage: true }),
+        departure('date-closed', { dateClosed: true }),
+        departure(null),
       ],
       services,
       now,
@@ -312,6 +318,8 @@ describe('bookableDepartures', () => {
     expect(result.map((b) => [b.departure.id, b.service.id])).toEqual([
       ['ok', 'open'],
       ['draft', 'draft'],
+      // An open date without a departure (ADR-0015): booked by its start.
+      [null, 'open'],
     ]);
   });
 });

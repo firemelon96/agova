@@ -8,12 +8,20 @@ import {
   guestNameSchema,
   guestPhoneSchema,
 } from './bookings';
-import { daysInRange, departureIdSchema, localDateSchema, localTimeSchema } from './departures';
+import {
+  checkOneDeparture,
+  daysInRange,
+  departureIdSchema,
+  departureStartSchema,
+  localDateSchema,
+  localTimeSchema,
+} from './departures';
 import {
   CAPACITY_MAX,
   confirmationModeSchema,
   feeCollectionSchema,
   inclusionSchema,
+  isoWeekdaySchema,
   itineraryDaySchema,
   serviceIdSchema,
   tourTypeSchema,
@@ -67,6 +75,11 @@ export const publicServiceSchema = z.object({
   inclusions: z.array(inclusionSchema),
   /** False: a private-only tour, with no per-person prices (ADR-0014). */
   joinerEnabled: z.boolean(),
+  /**
+   * ISO days of the week the tour runs, 1 Monday to 7 Sunday (ADR-0015): the date picker greys out
+   * the others. Closed dates are not listed; a date without departures says so.
+   */
+  operatingWeekdays: z.array(isoWeekdaySchema),
   /** Null only on a private-only tour. */
   adultPrice: z.int().nullable(),
   childPrice: z.int().nullable(),
@@ -120,9 +133,13 @@ export const publicDeparturesQuerySchema = z
   });
 export type PublicDeparturesQuery = z.input<typeof publicDeparturesQuerySchema>;
 
-/** An upcoming departure open to guests: scheduled, not started, not taken by a private group. */
+/**
+ * An upcoming departure open to guests: scheduled, not started, not taken by a private group, on a
+ * date open for the tour (ADR-0015).
+ */
 export const publicDepartureSchema = z.object({
-  id: departureIdSchema,
+  /** Null: an open date with no departure row yet (ADR-0015); booking it creates the departure. */
+  id: departureIdSchema.nullable(),
   serviceId: serviceIdSchema,
   startsAt: z.iso.datetime({ offset: true }),
   localDate: localDateSchema,
@@ -169,26 +186,30 @@ const partyCount = z
  * POST /api/v1/public/organizations/:slug/bookings: a guest's booking (ADR-0004 slice 2). Strict:
  * a guest cannot send a source, a price or anything else staff may set.
  */
-export const guestBookingRequestSchema = z.strictObject({
-  /** A new UUID per booking the guest means to make, reused on a retry. */
-  idempotencyKey: z.uuid('Send a new UUID as the idempotency key.'),
-  departureId: departureIdSchema,
-  adults: partyCount.min(1, 'Add at least one adult.'),
-  children: partyCount.default(0),
-  infants: partyCount.default(0),
-  /**
-   * A private trip: online only on a tour booked instantly with a deposit (ADR-0014 decision 6);
-   * the API refuses it otherwise.
-   */
-  isPrivate: z.boolean().default(false),
-  guest: z.strictObject({
-    name: guestNameSchema,
-    phone: guestPhoneSchema,
-    /** Required for an on-request service: the business replies by email (checked by the API). */
-    email: guestEmailSchema.optional(),
-  }),
-  notes: bookingNotesSchema.default(''),
-});
+export const guestBookingRequestSchema = z
+  .strictObject({
+    /** A new UUID per booking the guest means to make, reused on a retry. */
+    idempotencyKey: z.uuid('Send a new UUID as the idempotency key.'),
+    /** A departure there is, or `start`: a tour's start on an open date (ADR-0015). */
+    departureId: departureIdSchema.optional(),
+    start: departureStartSchema.optional(),
+    adults: partyCount.min(1, 'Add at least one adult.'),
+    children: partyCount.default(0),
+    infants: partyCount.default(0),
+    /**
+     * A private trip: online only on a tour booked instantly with a deposit (ADR-0014 decision 6);
+     * the API refuses it otherwise.
+     */
+    isPrivate: z.boolean().default(false),
+    guest: z.strictObject({
+      name: guestNameSchema,
+      phone: guestPhoneSchema,
+      /** Required for an on-request service: the business replies by email (checked by the API). */
+      email: guestEmailSchema.optional(),
+    }),
+    notes: bookingNotesSchema.default(''),
+  })
+  .superRefine(checkOneDeparture);
 export type GuestBookingRequest = z.input<typeof guestBookingRequestSchema>;
 
 /** A booking reference: 8 characters without 0, 1, I or O; case and spaces are forgiven. */

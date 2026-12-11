@@ -99,10 +99,12 @@ export function DeparturesList({
           <ul className="grid gap-2">
             {group.departures.map((d) => {
               const upcoming = Date.parse(d.startsAt) > Date.parse(now);
+              // An open date without a departure (ADR-0015): its seats can change, which creates it.
+              const isOpen = d.id === null;
               const actionable = canManage && upcoming && d.status === 'SCHEDULED';
               return (
                 <li
-                  key={d.id}
+                  key={d.id ?? `${d.serviceId}@${d.startsAt}`}
                   data-testid="departure"
                   className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3"
                 >
@@ -123,6 +125,23 @@ export function DeparturesList({
                     </Link>
                   </span>
                   <span className="flex flex-wrap items-center gap-2 text-sm">
+                    {/* ADR-0015: a date closed for the tour, or one not booked yet. */}
+                    {d.dateClosed && d.status === 'SCHEDULED' && (
+                      <Badge
+                        variant="warning"
+                        title="The date is closed, or the tour does not run that day: no new bookings"
+                      >
+                        Date closed
+                      </Badge>
+                    )}
+                    {isOpen && (
+                      <Badge
+                        variant="outline"
+                        title="Open for booking. The departure is created by its first booking"
+                      >
+                        No bookings yet
+                      </Badge>
+                    )}
                     {d.status === 'CANCELLED' ? (
                       <Badge variant="danger">Cancelled</Badge>
                     ) : d.isPrivate ? (
@@ -156,15 +175,19 @@ export function DeparturesList({
                               Change seats
                             </DropdownMenuItem>
                           )}
-                          <DropdownMenuItem onSelect={() => open('cancel', d)}>
-                            Cancel departure
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => open('delete', d)}
-                          >
-                            Delete
-                          </DropdownMenuItem>
+                          {!isOpen && (
+                            <>
+                              <DropdownMenuItem onSelect={() => open('cancel', d)}>
+                                Cancel departure
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onSelect={() => open('delete', d)}
+                              >
+                                Delete
+                              </DropdownMenuItem>
+                            </>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     ) : (
@@ -221,7 +244,14 @@ export function DeparturesList({
           onClose={() => setPending(null)}
           onSubmit={(capacity) =>
             void run(
-              () => apiRequest(`${base}/${pending.departure.id}`, 'PATCH', { capacity }),
+              () =>
+                pending.departure.id === null
+                  ? apiRequest(`${base}/by-start`, 'PUT', {
+                      serviceId: pending.departure.serviceId,
+                      startsAt: pending.departure.startsAt,
+                      capacity,
+                    })
+                  : apiRequest(`${base}/${pending.departure.id}`, 'PATCH', { capacity }),
               'Seats changed.',
             )
           }

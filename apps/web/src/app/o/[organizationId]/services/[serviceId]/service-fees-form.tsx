@@ -13,11 +13,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Controller, useFieldArray, useForm } from 'react-hook-form';
+import { useFieldArray, useForm } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
+import { FormSelect } from '@/components/form-select';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import {
   API_GENERIC_ERROR,
   API_NETWORK_ERROR,
@@ -32,7 +32,10 @@ interface ServiceFeesFormProps {
   service: Service;
 }
 
-const COLLECTIONS = ['PAY_ON_DAY', 'INCLUDED'] as const;
+const COLLECTION_OPTIONS = (['PAY_ON_DAY', 'INCLUDED'] as const).map((value) => ({
+  value,
+  label: feeCollectionLabel(value),
+}));
 
 /**
  * Per-person fees such as an environmental fee (ADR-0004). They apply to adults and children,
@@ -106,26 +109,11 @@ export function ServiceFeesForm({ organizationId, currency, service }: ServiceFe
                 inputMode="decimal"
                 required
               />
-              <Controller
+              <FormSelect
                 control={form.control}
                 name={`fees.${index}.collection`}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid} className="gap-2">
-                    <FieldLabel htmlFor={field.name}>Collected</FieldLabel>
-                    <select
-                      {...field}
-                      id={field.name}
-                      className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
-                    >
-                      {COLLECTIONS.map((value) => (
-                        <option key={value} value={value}>
-                          {feeCollectionLabel(value)}
-                        </option>
-                      ))}
-                    </select>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                label="Collected"
+                options={COLLECTION_OPTIONS}
               />
               <Button
                 type="button"

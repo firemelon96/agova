@@ -310,6 +310,19 @@ export const serviceDescriptionSchema = z
   .max(SERVICE_DESCRIPTION_MAX_LENGTH, `Use at most ${SERVICE_DESCRIPTION_MAX_LENGTH} characters.`)
   .refine(isSafeText, UNSAFE_TEXT_MESSAGE);
 
+/** ISO days of the week, 1 (Monday) to 7 (Sunday). */
+export const ALL_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+export const isoWeekdaySchema = z.int().min(1).max(7);
+
+/**
+ * The days of the week a tour runs (ADR-0015): its open dates are every date on these days that
+ * is not closed. Deduplicated and sorted; at least one.
+ */
+export const operatingWeekdaysSchema = z
+  .array(isoWeekdaySchema)
+  .transform((days) => [...new Set(days)].sort((a, b) => a - b))
+  .refine((days) => days.length > 0, 'Pick at least one day the tour runs.');
+
 const serviceFields = {
   name: serviceNameSchema,
   description: serviceDescriptionSchema,
@@ -360,6 +373,7 @@ const serviceFields = {
     .max(PACKAGE_DAYS_MAX)
     .transform((days) => [...days].sort((a, b) => a.day - b.day)),
   inclusions: z.array(inclusionSchema).max(INCLUSIONS_MAX, `Use at most ${INCLUSIONS_MAX} items.`),
+  operatingWeekdays: operatingWeekdaysSchema,
 };
 
 /** POST /api/v1/organizations/:organizationId/services */
@@ -381,6 +395,7 @@ export const createServiceRequestSchema = z
     departurePeriods: serviceFields.departurePeriods.default([]),
     itinerary: serviceFields.itinerary.default([]),
     inclusions: serviceFields.inclusions.default([]),
+    operatingWeekdays: serviceFields.operatingWeekdays.default([...ALL_WEEKDAYS]),
   })
   .superRefine((value, ctx) => {
     for (const issue of tourConfigIssues(value)) {
@@ -446,6 +461,7 @@ export const serviceSchema = z.object({
   departurePeriods: z.array(departurePeriodSchema),
   itinerary: z.array(itineraryDaySchema),
   inclusions: z.array(inclusionSchema),
+  operatingWeekdays: z.array(isoWeekdaySchema),
   fees: z.array(serviceFeeSchema),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),

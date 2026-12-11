@@ -2,7 +2,9 @@ import { z } from 'zod';
 import {
   CAPACITY_MAX,
   confirmationModeSchema,
+  ALL_WEEKDAYS,
   DEPARTURE_PERIODS_MAX,
+  operatingWeekdaysSchema,
   departurePeriodSchema,
   DEPOSIT_PERCENT_MAX,
   DEPOSIT_PERCENT_MIN,
@@ -173,6 +175,8 @@ const serviceFormFields = z.object({
     )
     .max(PACKAGE_DAYS_MAX, `Use at most ${PACKAGE_DAYS_MAX} days.`),
   inclusions: z.array(inclusionSchema).max(INCLUSIONS_MAX, `Use at most ${INCLUSIONS_MAX} items.`),
+  /** The days of the week the tour runs (ADR-0015). */
+  operatingWeekdays: operatingWeekdaysSchema,
 });
 type ServiceFormFields = z.output<typeof serviceFormFields>;
 
@@ -199,6 +203,7 @@ function toServiceRequest(v: ServiceFormFields) {
     departurePeriods: v.departurePeriods,
     itinerary: isPackage ? v.itinerary.map((day, i) => ({ ...day, day: i + 1 })) : [],
     inclusions: isPackage ? v.inclusions : [],
+    operatingWeekdays: v.operatingWeekdays,
   };
 }
 
@@ -263,6 +268,7 @@ export const EMPTY_SERVICE_FORM: ServiceFormValues = {
   departurePeriods: [],
   itinerary: [],
   inclusions: [],
+  operatingWeekdays: [...ALL_WEEKDAYS],
 };
 
 /** How a service's booking modes show in the form. */
@@ -301,6 +307,7 @@ export function serviceToFormValues(service: Service): ServiceFormValues {
       destinations: day.destinations.join('\n'),
     })),
     inclusions: service.inclusions.map((i) => ({ ...i })),
+    operatingWeekdays: [...service.operatingWeekdays],
   };
 }
 

@@ -3,6 +3,7 @@ import {
   createDeparturesRequestSchema,
   departureIdSchema,
   listDeparturesQuerySchema,
+  setStartCapacityRequestSchema,
   updateDepartureRequestSchema,
   type CreateDeparturesResponse,
   type DepartureResponse,
@@ -17,6 +18,7 @@ import {
   createDepartures,
   deleteDeparture,
   listDepartures,
+  setStartCapacity,
   updateDepartureCapacity,
   type OrganizationContext,
 } from './departures';
@@ -91,6 +93,27 @@ export function departuresRouter({ db }: { db: PrismaClient }): Router {
       );
       const body: DepartureResponse = { departure };
       res.json(body);
+    }),
+  );
+
+  router.put(
+    '/by-start',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const input = parseBody(setStartCapacityRequestSchema, req, res);
+      if (!input) return;
+      const { departure, created } = await setStartCapacity(db, org(res), input);
+      req.log.info(
+        {
+          event: created ? 'departure.created_from_start' : 'departure.capacity_changed',
+          organizationId: org(res).id,
+          departureId: departure.id,
+          capacity: input.capacity,
+        },
+        created ? 'Departure created from a start' : 'Departure capacity changed',
+      );
+      const body: DepartureResponse = { departure };
+      res.status(created ? 201 : 200).json(body);
     }),
   );
 

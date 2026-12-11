@@ -1,6 +1,6 @@
 # ADR-0014: Tour services: day and package tours, joiner and private
 
-- Status: Accepted
+- Status: Accepted; for tours, scheduling departures is replaced by ADR-0015 (open by default)
 - Date: 2026-12-11
 - Decision owner: Product owner
 

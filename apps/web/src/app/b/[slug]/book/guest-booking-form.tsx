@@ -12,6 +12,7 @@ import {
   type GuestBookingFormValues,
   type PublicDeparture,
   type PublicService,
+  departureKey,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
@@ -70,7 +71,7 @@ export function GuestBookingForm({
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const form = useForm<GuestBookingFormValues, unknown, GuestBookingFormOutput>({
     resolver: zodResolver(onRequest ? guestRequestFormSchema : guestBookingFormSchema),
-    defaultValues: emptyGuestBookingForm(idempotencyKey, departure.id, !offer.shared),
+    defaultValues: emptyGuestBookingForm(idempotencyKey, departureKey(departure), !offer.shared),
   });
   const pending = form.formState.isSubmitting;
   const values = useWatch({ control: form.control });

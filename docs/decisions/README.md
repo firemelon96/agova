@@ -25,6 +25,8 @@ Do not mark an ADR Accepted unless the product owner has approved it.
 | [ADR-0011](ADR-0011-oauth-sign-in.md) | OAuth sign-in with Google, for invited users only | Accepted | 2026-12-06 |
 | [ADR-0012](ADR-0012-organization-roles.md) | Organization roles and membership rules for the pilot | Accepted | 2026-12-06 |
 | [ADR-0013](ADR-0013-product-name-kumpas.md) | Product name: Kumpas (formerly AGOVA) | Accepted | 2026-12-09 |
+| [ADR-0014](ADR-0014-tour-services.md) | Tour services: day and package tours, joiner and private | Accepted | 2026-12-11 |
+| [ADR-0015](ADR-0015-tours-open-by-default.md) | Tours open for booking by default, with closed dates | Accepted | 2026-12-11 |
 
 ADRs written before 2026-12-09 call the product AGOVA; it is now Kumpas (ADR-0013), and they are not rewritten.
 

@@ -111,11 +111,13 @@ describe('departureSchema', () => {
     isPrivate: false,
     periodName: null,
     closedByPackage: false,
+    dateClosed: false,
     status: 'SCHEDULED',
   };
 
-  it('accepts what the API sends', () => {
+  it('accepts what the API sends, an open date without a departure included (ADR-0015)', () => {
     expect(departureSchema.safeParse(departure).success).toBe(true);
+    expect(departureSchema.safeParse({ ...departure, id: null }).success).toBe(true);
   });
 
   it.each([

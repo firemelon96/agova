@@ -1,5 +1,7 @@
 import {
+  closedDatesResponseSchema,
   serviceResponseSchema,
+  type ClosedDate,
   servicesResponseSchema,
   type ConfirmationMode,
   type FeeCollection,
@@ -62,6 +64,36 @@ export async function getService(
   if (result.status === 404) return { state: 'not-found' };
   const parsed = serviceResponseSchema.safeParse(result.body);
   return parsed.success ? { state: 'ok', service: parsed.data.service } : { state: 'unavailable' };
+}
+
+export type ClosedDatesResult =
+  | { state: 'ok'; closedDates: ClosedDate[] }
+  | { state: 'not-found' }
+  | { state: 'signed-out' }
+  | { state: 'unavailable' };
+
+/** A tour's closed dates from `from` to `to` (ADR-0015). Every member may read them. */
+export async function getClosedDates(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  serviceId: string,
+  range: { from: string; to: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<ClosedDatesResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const result = await getJson(
+    `${servicesUrl(apiBaseUrl, organizationId, serviceId)}/closed-dates?${new URLSearchParams(range)}`,
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  if (result.status === 404) return { state: 'not-found' };
+  const parsed = closedDatesResponseSchema.safeParse(result.body);
+  return parsed.success
+    ? { state: 'ok', closedDates: parsed.data.closedDates }
+    : { state: 'unavailable' };
 }
 
 /**

@@ -47,6 +47,7 @@ const catalog: PublicCatalogResponse = {
       itinerary: [],
       inclusions: [],
       joinerEnabled: true,
+      operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
       adultPrice: 140000,
       childPrice: null,
       infantPrice: null,

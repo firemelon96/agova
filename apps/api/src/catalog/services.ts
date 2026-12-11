@@ -33,6 +33,7 @@ const SELECT = {
   departurePeriods: true,
   itinerary: true,
   inclusions: true,
+  operatingWeekdays: true,
   defaultCapacity: true,
   adultPrice: true,
   childPrice: true,

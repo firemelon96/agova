@@ -194,14 +194,19 @@ export interface BookableDeparture {
 
 /**
  * Whether staff can add a booking to a departure: scheduled, not started, not private, not closed
- * by a private package of its tour (ADR-0014 decision 5), and with a seat left. The API decides.
+ * by a private package of its tour (ADR-0014 decision 5), on a date open for the tour (ADR-0015),
+ * and with a seat left. The API decides.
  */
 export function departureOpenForBooking(
-  d: Pick<Departure, 'status' | 'startsAt' | 'isPrivate' | 'closedByPackage' | 'seatsLeft'>,
+  d: Pick<
+    Departure,
+    'status' | 'startsAt' | 'isPrivate' | 'closedByPackage' | 'dateClosed' | 'seatsLeft'
+  >,
   now: string,
 ): boolean {
   return (
     d.status === 'SCHEDULED' &&
+    !d.dateClosed &&
     d.startsAt > now &&
     !d.isPrivate &&
     !d.closedByPackage &&

@@ -11,6 +11,7 @@ import {
   paymentFormSchema,
 } from '../src/booking-forms';
 import { updateBookingRequestSchema } from '../src/bookings';
+import { departureKey } from '../src/departures';
 
 const KEY = '019a0000-0000-7000-8000-0000000000aa';
 const DEPARTURE = '019a0000-0000-7000-8000-0000000000bb';
@@ -78,7 +79,7 @@ describe('bookingFormSchema', () => {
       override: true,
     });
     expect(errors(result)).toMatchObject({
-      departureId: 'Pick a departure.',
+      departure: 'Pick a departure.',
       adults: 'Add at least one adult.',
       children: 'Enter a whole number.',
       source: 'Pick where the booking came from.',
@@ -158,6 +159,23 @@ describe('guestBookingFormSchema', () => {
     expect(guestBookingFormSchema.parse(guest()).guest).not.toHaveProperty('email');
   });
 
+  it('sends an open date by its start (ADR-0015), and refuses a key that names neither', () => {
+    const start = {
+      serviceId: '0190a000-0000-7000-8000-000000000003',
+      startsAt: '2027-03-01T00:00:00.000Z',
+    };
+    const request = guestBookingFormSchema.parse(
+      guest({ departure: departureKey({ id: null, ...start }) }),
+    );
+    expect(request).toMatchObject({ start });
+    expect(request).not.toHaveProperty('departureId');
+    for (const departure of ['nope', `${start.serviceId}@tomorrow`, `x@${start.startsAt}`]) {
+      expect(errors(guestBookingFormSchema.safeParse(guest({ departure })))).toEqual({
+        departure: 'Pick a departure.',
+      });
+    }
+  });
+
   it('sends a private trip when the guest chooses one (ADR-0014 decision 6)', () => {
     expect(emptyGuestBookingForm(KEY, DEPARTURE, true).isPrivate).toBe(true);
     expect(guestBookingFormSchema.parse(guest({ isPrivate: true })).isPrivate).toBe(true);
@@ -179,7 +197,7 @@ describe('guestBookingFormSchema', () => {
 describe('guestRequestFormSchema (ADR-0004 decision 3)', () => {
   const base = {
     idempotencyKey: '0190a000-0000-7000-8000-000000000009',
-    departureId: '0190a000-0000-7000-8000-000000000002',
+    departure: '0190a000-0000-7000-8000-000000000002',
     adults: '2',
     children: '0',
     infants: '0',

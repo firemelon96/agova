@@ -8,6 +8,7 @@ import {
   type createDeparturesRequestSchema,
   type Departure,
   type listDeparturesQuerySchema,
+  type setStartCapacityRequestSchema,
 } from '@agova/validation';
 import { z } from 'zod';
 import { packageWindows } from '../bookings/package-window';
@@ -20,6 +21,18 @@ import {
   toLocal,
   weekdayOf,
 } from './local-time';
+import {
+  OPEN_DATES_SERVICE_SELECT,
+  checkDateOpen,
+  closedDatesOf,
+  dateOpen,
+  departureAtStart,
+  periodAt,
+  mergeOpenStarts,
+  openStarts,
+  startKey,
+  takenStarts,
+} from './open-dates';
 
 // Departures (ADR-0004, booking slice 1). Every query is scoped by the organization of the
 // caller's membership (SAD §10.2). Seats taken change only in the booking module (part 5).
@@ -38,7 +51,7 @@ const SELECT = {
   isPrivate: true,
   periodName: true,
   status: true,
-  service: { select: { name: true, tourType: true, durationDays: true } },
+  service: { select: { name: true, tourType: true, durationDays: true, operatingWeekdays: true } },
 } as const;
 
 interface DepartureRow {
@@ -50,13 +63,25 @@ interface DepartureRow {
   isPrivate: boolean;
   periodName: string | null;
   status: 'SCHEDULED' | 'CANCELLED';
-  service: { name: string; tourType: 'DAY' | 'PACKAGE'; durationDays: number | null };
+  service: {
+    name: string;
+    tourType: 'DAY' | 'PACKAGE';
+    durationDays: number | null;
+    operatingWeekdays: number[];
+  };
+  /** An open start with no departure row (ADR-0015); `id` is only a key then. */
+  open?: true;
 }
 
-function toDeparture(row: DepartureRow, timezone: string, closedByPackage = false): Departure {
+function toDeparture(
+  row: DepartureRow,
+  timezone: string,
+  closedByPackage: boolean,
+  closedDates: ReadonlyMap<string, ReadonlySet<string>>,
+): Departure {
   const local = toLocal(row.startsAt, timezone);
   return {
-    id: row.id,
+    id: row.open ? null : row.id,
     serviceId: row.serviceId,
     serviceName: row.service.name,
     startsAt: row.startsAt.toISOString(),
@@ -69,25 +94,40 @@ function toDeparture(row: DepartureRow, timezone: string, closedByPackage = fals
     periodName: row.periodName,
     status: row.status,
     closedByPackage,
+    dateClosed: !dateOpen(row.service, closedDates.get(row.serviceId), local.date),
   };
 }
 
 /**
- * Departures with whether a private package of the same tour closes them (ADR-0014 decision 5),
- * worked out in one query.
+ * Departures with whether a private package of the same tour closes them (ADR-0014 decision 5)
+ * and whether their date is closed (ADR-0015), each worked out in one query. `closedDates`, when
+ * given, covers every listed date of every listed service.
  */
 async function toDepartures(
   db: PrismaClient,
   organization: OrganizationContext,
   rows: readonly DepartureRow[],
+  closedDates?: ReadonlyMap<string, ReadonlySet<string>>,
 ): Promise<Departure[]> {
+  if (rows.length === 0) return [];
   const windows = await packageWindows(
     db,
     organization.id,
     rows.filter((row) => row.status === 'SCHEDULED'),
   );
+  let closed = closedDates;
+  if (!closed) {
+    const dates = rows.map((row) => toLocal(row.startsAt, organization.timezone).date).sort();
+    closed = await closedDatesOf(
+      db,
+      organization.id,
+      [...new Set(rows.map((row) => row.serviceId))],
+      dates[0] ?? '',
+      dates[dates.length - 1] ?? '',
+    );
+  }
   return rows.map((row) =>
-    toDeparture(row, organization.timezone, windows.get(row.id)?.held ?? false),
+    toDeparture(row, organization.timezone, windows.get(row.id)?.held ?? false, closed),
   );
 }
 
@@ -132,6 +172,28 @@ const NOT_FOUND = 'Departure not found';
  * so nothing is guessed. Archived services get no new departures.
  */
 export async function createDepartures(
+  db: PrismaClient,
+  organization: OrganizationContext,
+  input: z.output<typeof createDeparturesRequestSchema>,
+): Promise<{ departures: Departure[]; skippedExisting: number; skippedPast: number }> {
+  const service = await db.service.findFirst({
+    where: { id: input.serviceId, organizationId: organization.id },
+    select: { kind: true },
+  });
+  if (!service) throw new DomainError('NOT_FOUND', 'Service not found');
+  // Tours are open every day they run (ADR-0015 decision 6); scheduling is kept for transfers.
+  if (service.kind === 'TOUR') throw new DomainError('BAD_REQUEST', TOURS_OPEN_MESSAGE);
+  return scheduleDepartures(db, organization, input);
+}
+
+export const TOURS_OPEN_MESSAGE =
+  'Tours are open for booking every day they run. Close the dates a tour does not run instead.';
+
+/**
+ * The schedule itself, as createDepartures describes, for services scheduled departure by
+ * departure (transfers, to come; ADR-0015 decision 6). Tours never reach it through the API.
+ */
+export async function scheduleDepartures(
   db: PrismaClient,
   organization: OrganizationContext,
   input: z.output<typeof createDeparturesRequestSchema>,
@@ -223,16 +285,20 @@ export async function createDepartures(
   };
 }
 
-/** Departures starting on the local dates `from` to `to`, earliest first. */
+/**
+ * Departures starting on the local dates `from` to `to`, and the open starts of tours not
+ * archived from now on (ADR-0015, unless only cancelled departures are asked for), earliest first.
+ */
 export async function listDepartures(
   db: PrismaClient,
   organization: OrganizationContext,
   query: z.output<typeof listDeparturesQuerySchema>,
 ): Promise<{ departures: Departure[]; truncated: boolean }> {
+  const range = localRange(query.from, query.to, organization.timezone);
   const rows = await db.departure.findMany({
     where: {
       organizationId: organization.id,
-      startsAt: localRange(query.from, query.to, organization.timezone),
+      startsAt: range,
       ...(query.serviceId ? { serviceId: query.serviceId } : {}),
       ...(query.status ? { status: query.status } : {}),
     },
@@ -240,10 +306,56 @@ export async function listDepartures(
     orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     take: DEPARTURES_LIST_MAX + 1,
   });
-  return {
-    departures: await toDepartures(db, organization, rows.slice(0, DEPARTURES_LIST_MAX)),
-    truncated: rows.length > DEPARTURES_LIST_MAX,
-  };
+  // Staff book drafts too; archived services take no new bookings.
+  const services =
+    query.status === 'CANCELLED'
+      ? []
+      : await db.service.findMany({
+          where: {
+            organizationId: organization.id,
+            status: { not: 'ARCHIVED' },
+            ...(query.serviceId ? { id: query.serviceId } : {}),
+          },
+          select: { ...OPEN_DATES_SERVICE_SELECT, name: true, tourType: true, durationDays: true },
+        });
+  const closed = await closedDatesOf(
+    db,
+    organization.id,
+    [...new Set([...services.map((s) => s.id), ...rows.map((r) => r.serviceId)])],
+    query.from,
+    query.to,
+  );
+  const starts = openStarts(services, closed, { ...query, timezone: organization.timezone });
+  const taken = await takenStarts(
+    db,
+    organization.id,
+    [...new Set(starts.map((s) => s.serviceId))],
+    range,
+  );
+  const byId = new Map(services.map((s) => [s.id, s]));
+  const { items, truncated } = mergeOpenStarts(
+    rows,
+    starts,
+    taken,
+    DEPARTURES_LIST_MAX,
+    (start): DepartureRow => {
+      const service = byId.get(start.serviceId);
+      if (!service) throw new Error('Open start of an unknown service');
+      return {
+        id: `open:${startKey(start.serviceId, start.startsAt)}`,
+        open: true,
+        serviceId: start.serviceId,
+        startsAt: start.startsAt,
+        capacity: start.capacity,
+        seatsTaken: 0,
+        isPrivate: false,
+        periodName: start.periodName,
+        status: 'SCHEDULED',
+        service,
+      };
+    },
+  );
+  return { departures: await toDepartures(db, organization, items, closed), truncated };
 }
 
 async function load(
@@ -257,6 +369,54 @@ async function load(
   });
   if (!row) throw new DomainError('NOT_FOUND', NOT_FOUND);
   return row;
+}
+
+/**
+ * Sets the seats of a tour's start (ADR-0015 decision 4): its departure is created with them when
+ * there is none, under the service lock, on a date the tour runs; otherwise its departure changes
+ * as updateDepartureCapacity does.
+ */
+export async function setStartCapacity(
+  db: PrismaClient,
+  organization: OrganizationContext,
+  input: z.output<typeof setStartCapacityRequestSchema>,
+): Promise<{ departure: Departure; created: boolean }> {
+  const startsAt = new Date(Date.parse(input.startsAt));
+  const result = await db.$transaction(async (tx) => {
+    // Shared, as a booking takes it: a private trip being booked, or a date being closed, waits.
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM service
+      WHERE id = ${input.serviceId}::uuid AND "organizationId" = ${organization.id}::uuid
+      FOR SHARE`;
+    if (locked.length === 0) throw new DomainError('NOT_FOUND', 'Service not found');
+    const service = await tx.service.findUniqueOrThrow({
+      where: { id: input.serviceId },
+      select: {
+        id: true,
+        status: true,
+        departurePeriods: true,
+        operatingWeekdays: true,
+        defaultCapacity: true,
+      },
+    });
+    if (service.status === 'ARCHIVED') {
+      throw new DomainError('CONFLICT', 'This service is archived. Publish it again to change it.');
+    }
+    const periodName = periodAt(service, startsAt, organization.timezone);
+    await checkDateOpen(tx, organization.id, service, startsAt, organization.timezone);
+    return departureAtStart(tx, organization.id, service, { startsAt, periodName }, input.capacity);
+  });
+  if (!result.created) {
+    return {
+      departure: await updateDepartureCapacity(db, organization, result.id, input.capacity),
+      created: false,
+    };
+  }
+  const [departure] = await toDepartures(db, organization, [
+    await load(db, organization, result.id),
+  ]);
+  if (!departure) throw new DomainError('NOT_FOUND', NOT_FOUND);
+  return { departure, created: true };
 }
 
 /**

@@ -114,7 +114,11 @@ export const createDeparturesRequestSchema = z
 export type CreateDeparturesRequest = z.input<typeof createDeparturesRequestSchema>;
 
 export const departureSchema = z.object({
-  id: departureIdSchema,
+  /**
+   * Null: an open date of a tour with no departure row yet (ADR-0015). It has the tour's default
+   * seats and none taken; booking it, or changing its seats, creates the departure.
+   */
+  id: departureIdSchema.nullable(),
   serviceId: serviceIdSchema,
   serviceName: z.string(),
   /** UTC, with a Z, so starts compare as strings. */
@@ -134,6 +138,11 @@ export const departureSchema = z.object({
    * decision 5): nothing can be booked on it until that booking ends.
    */
   closedByPackage: z.boolean(),
+  /**
+   * The business closed its start date for the tour, or the tour does not run on that weekday
+   * (ADR-0015): no new bookings. A departure already booked there stays and is listed.
+   */
+  dateClosed: z.boolean(),
 });
 export type Departure = z.infer<typeof departureSchema>;
 
@@ -146,7 +155,11 @@ export const createDeparturesResponseSchema = z.object({
 });
 export type CreateDeparturesResponse = z.infer<typeof createDeparturesResponseSchema>;
 
-/** GET .../departures?from=&to=[&serviceId=][&status=]: local dates, both included. */
+/**
+ * GET .../departures?from=&to=[&serviceId=][&status=]: local dates, both included. Lists the
+ * departures there are and, from now on, the open dates of tours not archived (`id` null,
+ * ADR-0015); a cancelled departure keeps its start from being offered again.
+ */
 export const listDeparturesQuerySchema = z
   .object({
     from: localDateSchema,
@@ -162,6 +175,83 @@ export const listDeparturesQuerySchema = z
       ctx.addIssue({ code: 'custom', path: ['to'], message: rangeMessage });
   });
 export type ListDeparturesQuery = z.input<typeof listDeparturesQuerySchema>;
+
+/**
+ * A tour's start on an open date (ADR-0015): the service and the start, UTC with a Z, as the
+ * departure lists send it. Booking it, or setting its seats, creates its departure.
+ */
+export const departureStartSchema = z.strictObject({
+  serviceId: serviceIdSchema,
+  startsAt: z.iso.datetime('Use the start as the departure list sends it.'),
+});
+export type DepartureStart = z.infer<typeof departureStartSchema>;
+
+export const PICK_DEPARTURE_MESSAGE = 'Pick a departure.';
+
+/**
+ * A booking names either a departure there is (`departureId`) or a start of a tour (`start`),
+ * never both (ADR-0015).
+ */
+export function checkOneDeparture(
+  value: { departureId?: string | undefined; start?: DepartureStart | undefined },
+  ctx: z.RefinementCtx,
+): void {
+  if ((value.departureId === undefined) === (value.start === undefined)) {
+    ctx.addIssue({ code: 'custom', path: ['departureId'], message: PICK_DEPARTURE_MESSAGE });
+  }
+}
+
+/**
+ * A departure as a form or a link names it: its id, or for an open date without a departure
+ * `serviceId@startsAt` (ADR-0015).
+ */
+export function departureKey(d: {
+  id: string | null;
+  serviceId: string;
+  startsAt: string;
+}): string {
+  return d.id ?? `${d.serviceId}@${d.startsAt}`;
+}
+
+/** A departure key (departureKey) read back into what a booking names. */
+export const departureKeySchema = z
+  .string()
+  .trim()
+  .min(1, PICK_DEPARTURE_MESSAGE)
+  .transform(
+    (
+      key,
+      ctx,
+    ):
+      | { departureId: string; start?: undefined }
+      | { start: DepartureStart; departureId?: undefined } => {
+      const at = key.indexOf('@');
+      if (at === -1) {
+        const id = departureIdSchema.safeParse(key);
+        if (id.success) return { departureId: id.data };
+      } else {
+        const start = departureStartSchema.safeParse({
+          serviceId: key.slice(0, at),
+          startsAt: key.slice(at + 1),
+        });
+        if (start.success) return { start: start.data };
+      }
+      ctx.addIssue({ code: 'custom', message: PICK_DEPARTURE_MESSAGE });
+      return z.NEVER;
+    },
+  );
+
+/**
+ * PUT .../departures/by-start: sets the seats of a tour's start, creating its departure when
+ * there is none (ADR-0015 decision 4). Otherwise as PATCH .../departures/:departureId.
+ */
+export const setStartCapacityRequestSchema = departureStartSchema.extend({
+  capacity: z
+    .int('Enter a whole number.')
+    .min(1, 'Use at least 1 seat.')
+    .max(CAPACITY_MAX, `Use at most ${CAPACITY_MAX} seats.`),
+});
+export type SetStartCapacityRequest = z.input<typeof setStartCapacityRequestSchema>;
 
 export const departuresResponseSchema = z.object({
   departures: z.array(departureSchema),

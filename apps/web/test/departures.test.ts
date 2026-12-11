@@ -5,6 +5,7 @@ import {
   formatLocalDate,
   getDepartures,
   groupByDate,
+  isCreated,
   todayIn,
 } from '../src/lib/departures';
 
@@ -35,6 +36,7 @@ function departure(localDate: string, localTime: string): Departure {
     isPrivate: false,
     periodName: null,
     closedByPackage: false,
+    dateClosed: false,
     status: 'SCHEDULED',
   };
 }
@@ -116,5 +118,13 @@ describe('dates', () => {
       ['2027-03-01', 2],
       ['2027-03-02', 1],
     ]);
+  });
+});
+
+describe('isCreated', () => {
+  it('tells departures from open dates without a departure (ADR-0015)', () => {
+    const created = departure('2027-03-01', '08:00');
+    const open = { ...created, id: null };
+    expect([created, open].filter(isCreated)).toEqual([created]);
   });
 });

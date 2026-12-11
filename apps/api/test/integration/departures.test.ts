@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createCredentialUser } from '@agova/auth';
 import {
+  createDeparturesRequestSchema,
   createDeparturesResponseSchema,
   departureResponseSchema,
   departuresResponseSchema,
@@ -9,6 +10,9 @@ import {
 } from '@agova/validation';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { scheduleDepartures, TOURS_OPEN_MESSAGE } from '../../src/departures/departures';
+import { fromLocal, toLocal, weekdayOf } from '../../src/departures/local-time';
+import { DomainError } from '../../src/http';
 import { createOrganization } from '../../src/organizations/service';
 import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
@@ -93,6 +97,27 @@ function create(who: Person, body: object, org = orgA) {
     .set('cookie', who.cookie)
     .send(body);
 }
+const ERROR_STATUS: Record<string, number> = { BAD_REQUEST: 400, NOT_FOUND: 404, CONFLICT: 409 };
+
+/**
+ * The API refuses to schedule tours (ADR-0015 decision 6); scheduling is kept for transfers. Its
+ * rules are tested on scheduleDepartures directly, answered as the route would answer.
+ */
+async function schedule(body: object, org = orgA): Promise<{ status: number; body: unknown }> {
+  const parsed = createDeparturesRequestSchema.safeParse(body);
+  const error = (code: string, message: string) => ({
+    status: ERROR_STATUS[code] ?? 500,
+    body: { error: { code, message } },
+  });
+  if (!parsed.success) return error('BAD_REQUEST', parsed.error.issues[0]?.message ?? '');
+  const timezone = org === orgA ? 'Asia/Manila' : org === orgB ? 'UTC' : 'America/New_York';
+  try {
+    return { status: 201, body: await scheduleDepartures(db, { id: org, timezone }, parsed.data) };
+  } catch (err) {
+    if (err instanceof DomainError) return error(err.code, err.message);
+    throw err;
+  }
+}
 function list(who: Person, query: Record<string, string>, org = orgA) {
   return request(app).get(base(org)).query(query).set('cookie', who.cookie);
 }
@@ -110,20 +135,20 @@ function write(
     .send(body);
 }
 async function createOne(serviceId: string, date = '2027-03-01', time = '08:00') {
-  const res = await create(owner, { serviceId, startDate: date, times: [time] });
+  const res = await schedule({ serviceId, startDate: date, times: [time] });
   expect(res.status).toBe(201);
   const departure = createDeparturesResponseSchema.parse(res.body).departures[0];
-  if (!departure) throw new Error('No departure created');
-  return departure;
+  if (!departure?.id) throw new Error('No departure created');
+  return { ...departure, id: departure.id };
 }
-function errorOf(res: request.Response) {
+function errorOf(res: { body: unknown }) {
   return errorResponseSchema.parse(res.body).error;
 }
 
 describe('creating departures', () => {
   it('creates one departure at a Manila wall-clock time, stored in UTC', async () => {
     const serviceId = await service(orgA);
-    const res = await create(owner, { serviceId, startDate: '2027-03-01', times: ['08:00'] });
+    const res = await schedule({ serviceId, startDate: '2027-03-01', times: ['08:00'] });
     expect(res.status).toBe(201);
     const body = createDeparturesResponseSchema.parse(res.body);
     expect(body).toMatchObject({ skippedExisting: 0, skippedPast: 0 });
@@ -143,7 +168,7 @@ describe('creating departures', () => {
 
   it('creates a schedule of weekdays and times, earliest first, with a capacity override', async () => {
     const serviceId = await service(orgA);
-    const res = await create(owner, {
+    const res = await schedule({
       serviceId,
       startDate: '2027-03-01',
       endDate: '2027-03-14',
@@ -168,7 +193,7 @@ describe('creating departures', () => {
 
     const again = createDeparturesResponseSchema.parse(
       (
-        await create(owner, {
+        await schedule({
           serviceId,
           startDate: '2027-03-01',
           endDate: '2027-03-14',
@@ -183,7 +208,7 @@ describe('creating departures', () => {
 
   it('skips starts that have passed', async () => {
     const serviceId = await service(orgA);
-    const res = await create(owner, { serviceId, startDate: '2020-01-01', times: ['08:00'] });
+    const res = await schedule({ serviceId, startDate: '2020-01-01', times: ['08:00'] });
     expect(res.status).toBe(201);
     expect(createDeparturesResponseSchema.parse(res.body)).toEqual({
       departures: [],
@@ -200,7 +225,7 @@ describe('creating departures', () => {
       endDate: '2027-04-07',
       times: ['08:00', '10:00'],
     };
-    const results = await Promise.all([1, 2, 3].map(() => create(owner, body)));
+    const results = await Promise.all([1, 2, 3].map(() => schedule(body)));
     expect(results.map((r) => r.status)).toEqual([201, 201, 201]);
     const created = results.reduce(
       (sum, r) => sum + createDeparturesResponseSchema.parse(r.body).departures.length,
@@ -224,7 +249,7 @@ describe('creating departures', () => {
     ],
   ])('refuses an invalid schedule %#', async (change, message) => {
     const serviceId = await service(orgA);
-    const res = await create(owner, {
+    const res = await schedule({
       serviceId,
       startDate: '2027-03-01',
       times: ['08:00'],
@@ -238,7 +263,7 @@ describe('creating departures', () => {
   it('refuses schedules more than two years ahead', async () => {
     const serviceId = await service(orgA);
     const year = new Date().getUTCFullYear() + 3;
-    const res = await create(owner, { serviceId, startDate: `${year}-01-01`, times: ['08:00'] });
+    const res = await schedule({ serviceId, startDate: `${year}-01-01`, times: ['08:00'] });
     expect(res.status).toBe(400);
     expect(errorOf(res).message).toContain('at most 2 years ahead');
     expect(await db.departure.count({ where: { serviceId } })).toBe(0);
@@ -247,8 +272,7 @@ describe('creating departures', () => {
   it('refuses a local time the clocks skip', async () => {
     const serviceId = await service(orgNy);
     // New York moves from 02:00 to 03:00 on 14 March 2027.
-    const res = await create(
-      ownerNy,
+    const res = await schedule(
       { serviceId, startDate: '2027-03-13', endDate: '2027-03-15', times: ['02:30'] },
       orgNy,
     );
@@ -257,9 +281,18 @@ describe('creating departures', () => {
     expect(await db.departure.count({ where: { serviceId } })).toBe(0);
   });
 
+  it('is refused for tours through the API (ADR-0015), for staff and other organizations too', async () => {
+    const serviceId = await service(orgA);
+    const body = { serviceId, startDate: '2027-03-01', times: ['08:00'] };
+    const res = await create(owner, body);
+    expect(res.status).toBe(400);
+    expect(errorOf(res).message).toBe(TOURS_OPEN_MESSAGE);
+    expect(await db.departure.count({ where: { serviceId } })).toBe(0);
+  });
+
   it('refuses archived services, staff, and other organizations', async () => {
     const archived = await service(orgA, { status: 'ARCHIVED' });
-    const res = await create(owner, {
+    const res = await schedule({
       serviceId: archived,
       startDate: '2027-03-01',
       times: ['08:00'],
@@ -289,16 +322,16 @@ describe('creating departures', () => {
         capacity: 10,
       })),
     });
-    const res = await create(owner, {
+    const res = await schedule({
       serviceId,
       startDate: '2027-03-01',
       times: ['08:00', '09:00'],
     });
     expect(res.status).toBe(409);
     expect(errorOf(res).message).toContain(`It has ${UPCOMING_DEPARTURES_PER_SERVICE_MAX - 1}`);
-    expect(
-      (await create(owner, { serviceId, startDate: '2027-03-01', times: ['08:00'] })).status,
-    ).toBe(201);
+    expect((await schedule({ serviceId, startDate: '2027-03-01', times: ['08:00'] })).status).toBe(
+      201,
+    );
   });
 });
 
@@ -504,7 +537,7 @@ describe('scheduling by departure period (ADR-0014)', () => {
 
   it('creates departures at the chosen periods, keeping each period name', async () => {
     const serviceId = await service(orgA, { departurePeriods: periods });
-    const res = await create(owner, {
+    const res = await schedule({
       serviceId,
       startDate: '2027-03-01',
       endDate: '2027-03-02',
@@ -527,12 +560,12 @@ describe('scheduling by departure period (ADR-0014)', () => {
 
   it('refuses times on a tour with periods, and an unknown period', async () => {
     const serviceId = await service(orgA, { departurePeriods: periods });
-    const byTime = await create(owner, { serviceId, startDate: '2027-03-01', times: ['08:00'] });
+    const byTime = await schedule({ serviceId, startDate: '2027-03-01', times: ['08:00'] });
     expect(byTime.status).toBe(400);
     expect(errorOf(byTime).message).toBe(
       'This tour is scheduled by departure period: Morning, Afternoon.',
     );
-    const unknown = await create(owner, { serviceId, startDate: '2027-03-01', periods: ['Night'] });
+    const unknown = await schedule({ serviceId, startDate: '2027-03-01', periods: ['Night'] });
     expect(unknown.status).toBe(400);
     expect(errorOf(unknown).message).toBe('This tour has no departure period called "Night".');
     expect(await db.departure.count({ where: { serviceId } })).toBe(0);
@@ -540,7 +573,7 @@ describe('scheduling by departure period (ADR-0014)', () => {
 
   it('refuses periods on a tour without them, and both or neither in one request', async () => {
     const serviceId = await service(orgA);
-    const byPeriod = await create(owner, {
+    const byPeriod = await schedule({
       serviceId,
       startDate: '2027-03-01',
       periods: ['Morning'],
@@ -550,7 +583,7 @@ describe('scheduling by departure period (ADR-0014)', () => {
       'This tour has no departure periods. Enter start times.',
     );
     for (const extra of [{ times: ['08:00'], periods: ['Morning'] }, {}]) {
-      const res = await create(owner, { serviceId, startDate: '2027-03-01', ...extra });
+      const res = await schedule({ serviceId, startDate: '2027-03-01', ...extra });
       expect(res.status).toBe(400);
     }
     expect(await db.departure.count({ where: { serviceId } })).toBe(0);
@@ -559,5 +592,105 @@ describe('scheduling by departure period (ADR-0014)', () => {
   it('departures scheduled by time have no period name', async () => {
     const departure = await createOne(await service(orgA));
     expect(departure.periodName).toBeNull();
+  });
+});
+
+describe('open dates in the staff list (ADR-0015)', () => {
+  const DAY_MS = 86400000;
+  const morning = [{ name: 'Morning', startTime: '08:00' }];
+  const day = (days: number) => toLocal(new Date(Date.now() + days * DAY_MS), 'Asia/Manila').date;
+  const at8 = (date: string) => fromLocal(date, '08:00', 'Asia/Manila');
+  const listed = async (query: Record<string, string>, who = staff, org = orgA) => {
+    const res = await list(who, query, org);
+    expect(res.status).toBe(200);
+    return departuresResponseSchema.parse(res.body).departures;
+  };
+
+  it('lists open dates of drafts and published tours, not archived ones, with no departure row', async () => {
+    const draft = await service(orgA, { departurePeriods: morning, name: `Draft ${tag}` });
+    const archived = await service(orgA, { departurePeriods: morning, status: 'ARCHIVED' });
+    const rows = await listed({ from: day(3), to: day(4), serviceId: draft });
+    expect(rows).toEqual(
+      [day(3), day(4)].map((date) => ({
+        id: null,
+        serviceId: draft,
+        serviceName: `Draft ${tag}`,
+        startsAt: at8(date).toISOString(),
+        localDate: date,
+        localTime: '08:00',
+        capacity: 20,
+        seatsTaken: 0,
+        seatsLeft: 20,
+        isPrivate: false,
+        periodName: 'Morning',
+        status: 'SCHEDULED',
+        closedByPackage: false,
+        dateClosed: false,
+      })),
+    );
+    expect(await listed({ from: day(3), to: day(4), serviceId: archived })).toEqual([]);
+    expect(await db.departure.count({ where: { serviceId: draft } })).toBe(0);
+  });
+
+  it('keeps departures on closed dates and off weekdays listed, marked closed, with no open dates there', async () => {
+    const offDay = weekdayOf(day(4));
+    const serviceId = await service(orgA, {
+      departurePeriods: morning,
+      operatingWeekdays: [1, 2, 3, 4, 5, 6, 7].filter((d) => d !== offDay),
+    });
+    await db.serviceClosedDate.create({
+      data: { organizationId: orgA, serviceId, date: new Date(`${day(5)}T00:00:00Z`) },
+    });
+    const booked = await db.departure.create({
+      data: { organizationId: orgA, serviceId, startsAt: at8(day(5)), capacity: 20, seatsTaken: 4 },
+    });
+    const rows = await listed({ from: day(3), to: day(5), serviceId });
+    expect(rows.map((d) => [d.localDate, d.id, d.dateClosed])).toEqual([
+      [day(3), null, false],
+      [day(5), booked.id, true],
+    ]);
+  });
+
+  it('shows open dates only from now on, and not when only cancelled departures are asked for', async () => {
+    const serviceId = await service(orgA, { departurePeriods: morning });
+    expect(await listed({ from: day(-3), to: day(-1), serviceId })).toEqual([]);
+    expect(await listed({ from: day(3), to: day(3), serviceId, status: 'CANCELLED' })).toEqual([]);
+    expect(await listed({ from: day(3), to: day(3), serviceId, status: 'SCHEDULED' })).toHaveLength(
+      1,
+    );
+    await db.departure.create({
+      data: {
+        organizationId: orgA,
+        serviceId,
+        startsAt: at8(day(3)),
+        capacity: 20,
+        status: 'CANCELLED',
+      },
+    });
+    const rows = await listed({ from: day(3), to: day(3), serviceId });
+    expect(rows.map((d) => d.status)).toEqual(['CANCELLED']);
+  });
+
+  it("never lists another organization's open dates", async () => {
+    const serviceId = await service(orgA, { departurePeriods: morning });
+    expect(await listed({ from: day(3), to: day(3), serviceId }, ownerB, orgB)).toEqual([]);
+    const all = await listed({ from: day(3), to: day(3) }, ownerB, orgB);
+    expect(all.some((d) => d.serviceId === serviceId)).toBe(false);
+  });
+
+  it('marks a departure changed on a closed date', async () => {
+    const serviceId = await service(orgA, { departurePeriods: morning });
+    const row = await db.departure.create({
+      data: { organizationId: orgA, serviceId, startsAt: at8(day(6)), capacity: 20 },
+    });
+    await db.serviceClosedDate.create({
+      data: { organizationId: orgA, serviceId, date: new Date(`${day(6)}T00:00:00Z`) },
+    });
+    const res = await write('patch', owner, `/${row.id}`, { capacity: 25 });
+    expect(res.status).toBe(200);
+    expect(departureResponseSchema.parse(res.body).departure).toMatchObject({
+      capacity: 25,
+      dateClosed: true,
+    });
   });
 });

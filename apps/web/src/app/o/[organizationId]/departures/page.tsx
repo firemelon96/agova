@@ -15,6 +15,13 @@ import { OrganizationHeader } from '@/components/organization-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { addDays, getDepartures, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import { getServices } from '@/lib/services';
@@ -37,6 +44,9 @@ function single(value: string | string[] | undefined): string | undefined {
 }
 
 /** The organization's departures by local date (ADR-0004). Every member sees them. */
+/** The filter's "All services" choice: not a service id, so the filter is dropped. */
+const ALL_SERVICES = 'all';
+
 export default async function DeparturesPage({ params, searchParams }: DeparturesPageProps) {
   const cookieHeader = (await headers()).get('cookie');
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
@@ -114,19 +124,19 @@ export default async function DeparturesPage({ params, searchParams }: Departure
         </div>
         <div className="grid gap-2">
           <Label htmlFor="serviceId">Service</Label>
-          <select
-            id="serviceId"
-            name="serviceId"
-            defaultValue={serviceId ?? ''}
-            className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm dark:bg-input/30"
-          >
-            <option value="">All services</option>
-            {serviceList.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
+          <Select name="serviceId" defaultValue={serviceId ?? ALL_SERVICES}>
+            <SelectTrigger id="serviceId">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_SERVICES}>All services</SelectItem>
+              {serviceList.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <Button type="submit" variant="outline">
           Show
@@ -156,7 +166,9 @@ export default async function DeparturesPage({ params, searchParams }: Departure
       ) : departures.departures.length === 0 ? (
         <Notice tone="info">
           No departures in these dates.{' '}
-          {canManage ? 'Schedule them from a service’s page.' : 'Owners and admins schedule them.'}
+          {canManage
+            ? 'A tour is open on the days it runs once it has a departure period: set them on its page.'
+            : 'A tour is open on the days it runs once owners or admins give it a departure period.'}
         </Notice>
       ) : (
         <>

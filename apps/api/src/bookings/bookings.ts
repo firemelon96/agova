@@ -22,12 +22,14 @@ import {
   type BookingSource,
   type BookingStatus,
   type Payment,
+  PICK_DEPARTURE_MESSAGE,
   type createBookingRequestSchema,
   type listBookingsQuerySchema,
   type updateBookingRequestSchema,
 } from '@agova/validation';
 import type { z } from 'zod';
 import { localRange, toLocal } from '../departures/local-time';
+import { checkDateOpen, departureAtStart, periodAt } from '../departures/open-dates';
 import { DomainError } from '../http';
 import { inboxKey } from '../inbox';
 import {
@@ -563,8 +565,18 @@ async function seatRefusal(
   if (departure.isPrivate) {
     return new DomainError('CONFLICT', 'A private booking holds this departure.');
   }
+  return capacityRefusal(departure.capacity, departure.seatsTaken, isPrivate, people);
+}
+
+/** Why a party does not fit a departure's seats. */
+function capacityRefusal(
+  capacity: number,
+  seatsTaken: number,
+  isPrivate: boolean,
+  people: number,
+): DomainError {
   if (isPrivate) {
-    if (departure.seatsTaken > 0) {
+    if (seatsTaken > 0) {
       return new DomainError(
         'CONFLICT',
         'This departure already has bookings. A private trip needs every seat free.',
@@ -572,15 +584,28 @@ async function seatRefusal(
     }
     return new DomainError(
       'CONFLICT',
-      `This departure has ${departure.capacity} seats, fewer than the group of ${people}.`,
+      `This departure has ${capacity} seats, fewer than the group of ${people}.`,
     );
   }
-  const left = departure.capacity - departure.seatsTaken;
+  const left = capacity - seatsTaken;
   return new DomainError(
     'CONFLICT',
     left === 0
       ? 'This departure is full.'
       : `Only ${left} ${left === 1 ? 'seat is' : 'seats are'} left.`,
+  );
+}
+
+/** Whether a booking already made is for the departure or start this request names. */
+function sameTarget(
+  made: { departureId: string; departure: { serviceId: string; startsAt: Date } },
+  input: Pick<NewBookingInput, 'departureId' | 'start'>,
+): boolean {
+  if (input.departureId !== undefined) return made.departureId === input.departureId;
+  return (
+    input.start !== undefined &&
+    made.departure.serviceId === input.start.serviceId &&
+    made.departure.startsAt.getTime() === Date.parse(input.start.startsAt)
   );
 }
 
@@ -616,6 +641,7 @@ export async function createBooking(
       select: {
         id: true,
         departureId: true,
+        departure: { select: { serviceId: true, startsAt: true } },
         adults: true,
         children: true,
         infants: true,
@@ -635,7 +661,7 @@ export async function createBooking(
     // that is not the one asked for.
     const override = input.priceOverride;
     if (
-      existing.departureId !== input.departureId ||
+      !sameTarget(existing, input) ||
       existing.adults !== input.adults ||
       existing.children !== input.children ||
       existing.infants !== input.infants ||
@@ -710,6 +736,101 @@ export async function createBooking(
   }
 }
 
+const DEPOSIT_SERVICE_SELECT = {
+  name: true,
+  status: true,
+  confirmationMode: true,
+  depositPercent: true,
+  tourType: true,
+  durationDays: true,
+  joinerEnabled: true,
+  adultPrice: true,
+  childPrice: true,
+  infantPrice: true,
+  privatePrice: true,
+  operatingWeekdays: true,
+  departurePeriods: true,
+  defaultCapacity: true,
+  fees: {
+    select: { name: true, amount: true, collection: true },
+    orderBy: { position: 'asc' },
+  },
+} as const;
+
+/**
+ * The departure a guest's deposit booking is for, read outside any transaction: the departure
+ * named, or the one at the tour's start, or for a start without one yet the departure it will
+ * create (`virtual`: the tour's default seats, none taken). Null when the booking will be refused
+ * anyway: the insert then gives the reason. A date the tour does not run is refused here.
+ */
+async function depositTarget(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  input: NewBookingInput,
+) {
+  const departureSelect = {
+    id: true,
+    serviceId: true,
+    startsAt: true,
+    status: true,
+    isPrivate: true,
+    capacity: true,
+    seatsTaken: true,
+    service: { select: DEPOSIT_SERVICE_SELECT },
+  } as const;
+  let target;
+  if (input.departureId !== undefined) {
+    const departure = await db.departure.findFirst({
+      where: { id: input.departureId, organizationId: organization.id },
+      select: departureSelect,
+    });
+    target = departure && { ...departure, virtual: false };
+  } else if (input.start !== undefined) {
+    const service = await db.service.findFirst({
+      where: { id: input.start.serviceId, organizationId: organization.id },
+      select: { ...DEPOSIT_SERVICE_SELECT, id: true },
+    });
+    if (!service) return null;
+    const startsAt = new Date(Date.parse(input.start.startsAt));
+    try {
+      periodAt(service, startsAt, organization.timezone);
+    } catch (err) {
+      if (err instanceof DomainError) return null;
+      throw err;
+    }
+    const departures = await db.departure.findMany({
+      where: { organizationId: organization.id, serviceId: service.id, startsAt },
+      select: departureSelect,
+    });
+    const scheduled = departures.find((d) => d.status === 'SCHEDULED');
+    if (scheduled) target = { ...scheduled, virtual: false };
+    else if (departures.length > 0) return null;
+    else {
+      target = {
+        // A key for the hold and package checks only; the insert creates the departure.
+        id: randomUUID(),
+        serviceId: service.id,
+        startsAt,
+        status: 'SCHEDULED' as const,
+        isPrivate: false,
+        capacity: service.defaultCapacity,
+        seatsTaken: 0,
+        service,
+        virtual: true,
+      };
+    }
+  }
+  if (!target) return null;
+  await checkDateOpen(
+    db,
+    organization.id,
+    { id: target.serviceId, operatingWeekdays: target.service.operatingWeekdays },
+    target.startsAt,
+    organization.timezone,
+  );
+  return target;
+}
+
 /**
  * For a guest booking whose service takes a deposit: the amount and a new booking's id and
  * reference, read outside any transaction (the insert checks them again under its lock). Null
@@ -721,37 +842,7 @@ async function draftDeposit(
   organization: BookingOrganization,
   input: NewBookingInput,
 ): Promise<{ draft: DepositDraft; percent: number } | null> {
-  const departure = await db.departure.findFirst({
-    where: { id: input.departureId, organizationId: organization.id },
-    select: {
-      id: true,
-      serviceId: true,
-      startsAt: true,
-      status: true,
-      isPrivate: true,
-      capacity: true,
-      seatsTaken: true,
-      service: {
-        select: {
-          name: true,
-          status: true,
-          confirmationMode: true,
-          depositPercent: true,
-          tourType: true,
-          durationDays: true,
-          joinerEnabled: true,
-          adultPrice: true,
-          childPrice: true,
-          infantPrice: true,
-          privatePrice: true,
-          fees: {
-            select: { name: true, amount: true, collection: true },
-            orderBy: { position: 'asc' },
-          },
-        },
-      },
-    },
-  });
+  const departure = await depositTarget(db, organization, input);
   const service = departure?.service;
   if (
     !departure ||
@@ -781,7 +872,9 @@ async function draftDeposit(
       ? departure.seatsTaken > 0 || people > departure.capacity
       : departure.seatsTaken + people > departure.capacity)
   ) {
-    throw await seatRefusal(db, departure.id, input.isPrivate, people);
+    throw departure.virtual
+      ? capacityRefusal(departure.capacity, 0, input.isPrivate, people)
+      : await seatRefusal(db, departure.id, input.isPrivate, people);
   }
   // Before opening a checkout, so a refused guest leaves none behind; checked again under the
   // departure's lock when the booking is saved. A private hold takes the whole departure and
@@ -815,11 +908,22 @@ async function insertBooking(
   deposit: DepositPlan | null = null,
 ): Promise<BookingDetail> {
   const actorId = channel.kind === 'STAFF' ? channel.actorId : null;
-  const departure = await tx.departure.findFirst({
-    where: { id: input.departureId, organizationId: organization.id },
-    select: { id: true, serviceId: true, startsAt: true },
-  });
-  if (!departure) throw new DomainError('NOT_FOUND', 'Departure not found');
+  // A departure there is, or a tour's start on an open date whose departure is created below,
+  // under the service lock (ADR-0015 decision 4).
+  let found: { id: string; serviceId: string; startsAt: Date } | null = null;
+  let serviceId: string;
+  if (input.departureId !== undefined) {
+    found = await tx.departure.findFirst({
+      where: { id: input.departureId, organizationId: organization.id },
+      select: { id: true, serviceId: true, startsAt: true },
+    });
+    if (!found) throw new DomainError('NOT_FOUND', 'Departure not found');
+    serviceId = found.serviceId;
+  } else if (input.start !== undefined) {
+    serviceId = input.start.serviceId;
+  } else {
+    throw new DomainError('BAD_REQUEST', PICK_DEPARTURE_MESSAGE);
+  }
   const now = new Date();
 
   // Share-lock the service: archiving, price edits and fee changes wait for this booking, so it
@@ -827,14 +931,22 @@ async function insertBooking(
   // shared bookings and new departures of the tour (which share-lock it too) wait, so none slips
   // into a private package's days while it is being booked (ADR-0014 decision 5). Always the
   // first lock a booking takes, so the two orders cannot deadlock.
-  if (input.isPrivate) {
-    await tx.$queryRaw`SELECT id FROM service WHERE id = ${departure.serviceId}::uuid FOR UPDATE`;
-  } else {
-    await tx.$queryRaw`SELECT id FROM service WHERE id = ${departure.serviceId}::uuid FOR SHARE`;
-  }
+  const locked = input.isPrivate
+    ? await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM service
+        WHERE id = ${serviceId}::uuid AND "organizationId" = ${organization.id}::uuid
+        FOR UPDATE`
+    : await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM service
+        WHERE id = ${serviceId}::uuid AND "organizationId" = ${organization.id}::uuid
+        FOR SHARE`;
+  if (locked.length === 0) throw new DomainError('NOT_FOUND', 'Departure not found');
   const service = await tx.service.findUniqueOrThrow({
-    where: { id: departure.serviceId },
+    where: { id: serviceId },
     select: {
+      departurePeriods: true,
+      operatingWeekdays: true,
+      defaultCapacity: true,
       name: true,
       status: true,
       confirmationMode: true,
@@ -858,6 +970,35 @@ async function insertBooking(
     if (service.status !== 'PUBLISHED') throw new DomainError('NOT_FOUND', 'Departure not found');
   } else if (service.status === 'ARCHIVED') {
     throw new DomainError('CONFLICT', 'This service is archived. Publish it again to book it.');
+  }
+  // Only on a date the tour runs and is not closed (ADR-0015), checked under the service lock.
+  // A start must be one of the tour's start times; its departure is created when there is none.
+  let departure: { id: string; serviceId: string; startsAt: Date };
+  if (found) {
+    await checkDateOpen(
+      tx,
+      organization.id,
+      { id: serviceId, operatingWeekdays: service.operatingWeekdays },
+      found.startsAt,
+      organization.timezone,
+    );
+    departure = found;
+  } else {
+    const startsAt = new Date(Date.parse(input.start?.startsAt ?? ''));
+    const periodName = periodAt(service, startsAt, organization.timezone, now);
+    await checkDateOpen(
+      tx,
+      organization.id,
+      { id: serviceId, operatingWeekdays: service.operatingWeekdays },
+      startsAt,
+      organization.timezone,
+    );
+    departure = await departureAtStart(
+      tx,
+      organization.id,
+      { id: serviceId, defaultCapacity: service.defaultCapacity },
+      { startsAt, periodName },
+    );
   }
 
   const party = {

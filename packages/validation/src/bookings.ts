@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import {
   DEPARTURE_RANGE_MAX_DAYS,
+  checkOneDeparture,
   daysInRange,
   departureIdSchema,
+  departureStartSchema,
   localDateSchema,
   localTimeSchema,
 } from './departures';
@@ -107,7 +109,9 @@ export const createBookingRequestSchema = z
      * returns the booking already made instead of booking the seats twice.
      */
     idempotencyKey: z.uuid('Send a new UUID as the idempotency key.'),
-    departureId: departureIdSchema,
+    /** A departure there is, or `start`: a tour's start on an open date (ADR-0015). */
+    departureId: departureIdSchema.optional(),
+    start: departureStartSchema.optional(),
     adults: partyCount.min(1, 'Add at least one adult.'),
     children: partyCount.default(0),
     infants: partyCount.default(0),
@@ -136,8 +140,9 @@ export const createBookingRequestSchema = z
       })
       .optional(),
   })
-  .superRefine(({ adults, children, infants }, ctx) => {
-    if (adults + children + infants > CAPACITY_MAX) {
+  .superRefine((value, ctx) => {
+    checkOneDeparture(value, ctx);
+    if (value.adults + value.children + value.infants > CAPACITY_MAX) {
       ctx.addIssue({
         code: 'custom',
         path: ['adults'],

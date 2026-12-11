@@ -9,6 +9,7 @@ import {
   type BookingFormOutput,
   type BookingDetail,
   type BookingFormValues,
+  departureKey,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
@@ -34,8 +35,8 @@ interface NewBookingFormProps {
   organizationId: string;
   currency: string;
   departures: BookableDeparture[];
-  /** Preselected departure, or ''. */
-  departureId: string;
+  /** Preselected departure as departureKey names it, or ''. */
+  departureKey: string;
   /** Called with the new booking instead of opening its page (the calendar's dialog). */
   onCreated?: (booking: BookingDetail) => void;
 }
@@ -52,7 +53,7 @@ export function NewBookingForm({
   organizationId,
   currency,
   departures,
-  departureId,
+  departureKey: preselected,
   onCreated,
 }: NewBookingFormProps) {
   const router = useRouter();
@@ -61,11 +62,11 @@ export function NewBookingForm({
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const form = useForm<BookingFormValues, unknown, BookingFormOutput>({
     resolver: zodResolver(bookingFormSchema),
-    defaultValues: emptyBookingForm(idempotencyKey, departureId),
+    defaultValues: emptyBookingForm(idempotencyKey, preselected),
   });
   const pending = form.formState.isSubmitting;
   const values = useWatch({ control: form.control });
-  const selected = departures.find((d) => d.departure.id === values.departureId);
+  const selected = departures.find((d) => departureKey(d.departure) === values.departure);
   const offersPrivate = selected?.service.privatePrice != null;
 
   const party = {
@@ -125,12 +126,12 @@ export function NewBookingForm({
     >
       <FormSelect
         control={form.control}
-        name="departureId"
+        name="departure"
         label="Departure"
         placeholder="Pick a departure"
         required
         options={departures.map(({ departure: d }) => ({
-          value: d.id,
+          value: departureKey(d),
           label: `${departureTimeLabel(d)} · ${d.serviceName} · ${d.seatsLeft} of ${d.capacity} seats left`,
         }))}
       />

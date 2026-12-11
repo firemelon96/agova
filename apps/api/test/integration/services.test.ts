@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { createCredentialUser } from '@agova/auth';
 import {
+  closedDateResponseSchema,
+  closedDatesResponseSchema,
   errorResponseSchema,
   SERVICES_PER_ORGANIZATION_MAX,
   organizationResponseSchema,
@@ -10,6 +12,8 @@ import {
 } from '@agova/validation';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DATE_HAS_BOOKINGS } from '../../src/catalog/closed-dates';
+import { fromLocal, toLocal } from '../../src/departures/local-time';
 import { createOrganization } from '../../src/organizations/service';
 import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
@@ -82,6 +86,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Bookings keep their departures (ON DELETE RESTRICT), so they go first.
+  await db.booking.deleteMany({ where: { organizationId: { in: orgIds } } });
   await db.organization.deleteMany({ where: { id: { in: orgIds } } });
   await db.user.deleteMany({ where: { email: { in: userEmails } } });
   await db.$disconnect();
@@ -106,7 +112,7 @@ function get(who: Person, path = '', org = orgA) {
     .set('cookie', who.cookie);
 }
 function write(
-  method: 'post' | 'patch' | 'put',
+  method: 'post' | 'patch' | 'put' | 'delete',
   who: Person,
   path: string,
   body: object = {},
@@ -649,5 +655,198 @@ describe('tours (ADR-0014)', () => {
     await expect(
       db.service.update({ where: { id: tour.id }, data: { joinerEnabled: false } }),
     ).rejects.toThrow(/service_modes_check/);
+  });
+});
+
+describe('operating weekdays (ADR-0015)', () => {
+  it('runs a new tour every day, and saves the days given sorted without repeats', async () => {
+    const tour = await create(admin);
+    expect(tour.operatingWeekdays).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    const res = await write('patch', admin, `/${tour.id}`, { operatingWeekdays: [6, 1, 6, 7] });
+    expect(res.status).toBe(200);
+    expect(serviceResponseSchema.parse(res.body).service.operatingWeekdays).toEqual([1, 6, 7]);
+  });
+
+  it('refuses a tour that runs on no day, and days that do not exist', async () => {
+    const tour = await create(admin);
+    const none = await write('patch', admin, `/${tour.id}`, { operatingWeekdays: [] });
+    expect(none.status).toBe(400);
+    expect(errorOf(none).message).toBe('Pick at least one day the tour runs.');
+    expect((await write('patch', admin, `/${tour.id}`, { operatingWeekdays: [0] })).status).toBe(
+      400,
+    );
+  });
+
+  it('is backed by database checks', async () => {
+    const tour = await create(admin);
+    for (const operatingWeekdays of [[], [0], [8], [1, 2, 3, 4, 5, 6, 7, 1]]) {
+      await expect(
+        db.service.update({ where: { id: tour.id }, data: { operatingWeekdays } }),
+      ).rejects.toThrow(/service_operating_weekdays_check/);
+    }
+    await expect(
+      db.$executeRaw`UPDATE service SET "operatingWeekdays" = NULL WHERE id = ${tour.id}::uuid`,
+    ).rejects.toThrow(/service_operating_weekdays_check/);
+  });
+});
+
+describe('closed dates (ADR-0015)', () => {
+  const DAY_MS = 86400000;
+  /** A date `days` from today in Manila (org A's timezone). */
+  const manilaDate = (days: number) =>
+    toLocal(new Date(Date.now() + days * DAY_MS), 'Asia/Manila').date;
+  const REFERENCE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const closedPath = (serviceId: string, date: string) => `/${serviceId}/closed-dates/${date}`;
+
+  async function bookOn(serviceId: string, date: string, status: 'CONFIRMED' | 'CANCELLED') {
+    const departure = await db.departure.create({
+      data: {
+        organizationId: orgA,
+        serviceId,
+        startsAt: fromLocal(date, '08:00', 'Asia/Manila'),
+        capacity: 10,
+        seatsTaken: status === 'CONFIRMED' ? 1 : 0,
+      },
+    });
+    await db.booking.create({
+      data: {
+        organizationId: orgA,
+        departureId: departure.id,
+        idempotencyKey: randomUUID(),
+        reference: Array.from(
+          { length: 8 },
+          () => REFERENCE_ALPHABET[Math.floor(Math.random() * REFERENCE_ALPHABET.length)],
+        ).join(''),
+        status,
+        adults: 1,
+        seatsHeld: 1,
+        source: 'OTHER',
+        guestName: 'Guest',
+        guestPhone: '09171234567',
+        currency: 'PHP',
+        priceLines: [],
+        serviceName: 'Tour',
+        listPriceAmount: 0,
+        priceAmount: 0,
+        includedFeesAmount: 0,
+        payOnDayAmount: 0,
+        totalAmount: 0,
+      },
+    });
+  }
+
+  it('lets the owner and admins close a date with a note, reopen it, and repeat either step', async () => {
+    const tour = await create(admin);
+    const date = manilaDate(10);
+    const closed = await write('put', owner, closedPath(tour.id, date), { note: ' Typhoon ' });
+    expect(closed.status).toBe(200);
+    expect(closedDateResponseSchema.parse(closed.body).closedDate).toEqual({
+      date,
+      note: 'Typhoon',
+    });
+    const again = await write('put', admin, closedPath(tour.id, date), {});
+    expect(closedDateResponseSchema.parse(again.body).closedDate).toEqual({ date, note: '' });
+    expect(await db.serviceClosedDate.count({ where: { serviceId: tour.id } })).toBe(1);
+    expect(logs()).toContain('"event":"service.date_closed"');
+
+    const list = await get(
+      staff,
+      `/${tour.id}/closed-dates?from=${manilaDate(0)}&to=${manilaDate(30)}`,
+    );
+    expect(list.status).toBe(200);
+    expect(closedDatesResponseSchema.parse(list.body).closedDates).toEqual([{ date, note: '' }]);
+
+    expect((await write('delete', admin, closedPath(tour.id, date))).status).toBe(204);
+    expect((await write('delete', admin, closedPath(tour.id, date))).status).toBe(204);
+    expect(await db.serviceClosedDate.count({ where: { serviceId: tour.id } })).toBe(0);
+  });
+
+  it('lists dates in order within the range only', async () => {
+    const tour = await create(admin);
+    for (const days of [20, 5, 40]) {
+      expect((await write('put', admin, closedPath(tour.id, manilaDate(days)))).status).toBe(200);
+    }
+    const list = await get(
+      owner,
+      `/${tour.id}/closed-dates?from=${manilaDate(0)}&to=${manilaDate(30)}`,
+    );
+    expect(closedDatesResponseSchema.parse(list.body).closedDates.map((c) => c.date)).toEqual([
+      manilaDate(5),
+      manilaDate(20),
+    ]);
+    const tooWide = await get(
+      owner,
+      `/${tour.id}/closed-dates?from=${manilaDate(0)}&to=${manilaDate(400)}`,
+    );
+    expect(tooWide.status).toBe(400);
+  });
+
+  it('refuses a date with bookings until they are cancelled', async () => {
+    const tour = await create(admin);
+    const date = manilaDate(12);
+    await bookOn(tour.id, date, 'CONFIRMED');
+    const refused = await write('put', admin, closedPath(tour.id, date));
+    expect(refused.status).toBe(409);
+    expect(errorOf(refused).message).toBe(DATE_HAS_BOOKINGS);
+    expect(await db.serviceClosedDate.count({ where: { serviceId: tour.id } })).toBe(0);
+
+    await db.booking.updateMany({
+      where: { departure: { serviceId: tour.id } },
+      data: { status: 'CANCELLED' },
+    });
+    await db.departure.updateMany({ where: { serviceId: tour.id }, data: { seatsTaken: 0 } });
+    expect((await write('put', admin, closedPath(tour.id, date))).status).toBe(200);
+  });
+
+  it('closes a date whose only bookings are cancelled, and the dates next to a booked one', async () => {
+    const tour = await create(admin);
+    await bookOn(tour.id, manilaDate(14), 'CANCELLED');
+    await bookOn(tour.id, manilaDate(16), 'CONFIRMED');
+    expect((await write('put', admin, closedPath(tour.id, manilaDate(14)))).status).toBe(200);
+    expect((await write('put', admin, closedPath(tour.id, manilaDate(15)))).status).toBe(200);
+    expect((await write('put', admin, closedPath(tour.id, manilaDate(17)))).status).toBe(200);
+  });
+
+  it('refuses past dates, dates beyond two years, bad dates and bad notes', async () => {
+    const tour = await create(admin);
+    expect((await write('put', admin, closedPath(tour.id, manilaDate(0)))).status).toBe(200);
+    const past = await write('put', admin, closedPath(tour.id, manilaDate(-1)));
+    expect(past.status).toBe(400);
+    expect(errorOf(past).message).toBe('Pick today or a later date.');
+    expect((await write('put', admin, closedPath(tour.id, manilaDate(731)))).status).toBe(400);
+    expect((await write('put', admin, closedPath(tour.id, '2027-02-30'))).status).toBe(400);
+    expect((await write('delete', admin, closedPath(tour.id, 'tomorrow'))).status).toBe(400);
+    const longNote = await write('put', admin, closedPath(tour.id, manilaDate(3)), {
+      note: 'x'.repeat(201),
+    });
+    expect(longNote.status).toBe(400);
+  });
+
+  it('refuses staff (403), other organizations and outsiders (404); changes nothing', async () => {
+    const tour = await create(admin);
+    const date = manilaDate(8);
+    expect((await write('put', staff, closedPath(tour.id, date))).status).toBe(403);
+    expect((await write('put', ownerB, closedPath(tour.id, date))).status).toBe(404);
+    expect((await write('put', ownerB, closedPath(tour.id, date), {}, orgB)).status).toBe(404);
+    expect((await write('delete', ownerB, closedPath(tour.id, date), {}, orgB)).status).toBe(404);
+    const list = await get(ownerB, `/${tour.id}/closed-dates?from=${date}&to=${date}`, orgB);
+    expect(list.status).toBe(404);
+    expect((await get(outsider, `/${tour.id}/closed-dates?from=${date}&to=${date}`)).status).toBe(
+      404,
+    );
+    expect(await db.serviceClosedDate.count({ where: { serviceId: tour.id } })).toBe(0);
+
+    await write('put', admin, closedPath(tour.id, date));
+    expect((await write('delete', staff, closedPath(tour.id, date))).status).toBe(403);
+    expect(await db.serviceClosedDate.count({ where: { serviceId: tour.id } })).toBe(1);
+  });
+
+  it("cannot attach a closed date to another organization's service, even in the database", async () => {
+    const tour = await create(admin);
+    await expect(
+      db.serviceClosedDate.create({
+        data: { organizationId: orgB, serviceId: tour.id, date: new Date('2027-01-05') },
+      }),
+    ).rejects.toThrow();
   });
 });
