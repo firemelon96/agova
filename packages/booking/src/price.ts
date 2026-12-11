@@ -10,8 +10,14 @@ import {
 
 export interface PricedService {
   name: string;
-  adultPrice: number;
-  /** Null: the service does not take children; likewise infants and the private option. */
+  /** False: a private-only tour, which has no per-person prices and takes every age (ADR-0014). */
+  joinerEnabled: boolean;
+  /** Null only on a private-only tour. */
+  adultPrice: number | null;
+  /**
+   * Null: a tour with joiners does not take children; likewise infants. Null private price: no
+   * private option.
+   */
   childPrice: number | null;
   infantPrice: number | null;
   privatePrice: number | null;
@@ -31,7 +37,7 @@ export interface PriceOverride {
   reason: string;
 }
 
-export type PriceRefusal = 'NO_CHILDREN' | 'NO_INFANTS' | 'NO_PRIVATE' | 'TOO_LARGE';
+export type PriceRefusal = 'NO_CHILDREN' | 'NO_INFANTS' | 'NO_PRIVATE' | 'NO_SHARED' | 'TOO_LARGE';
 
 export type PriceResult =
   { ok: true; price: BookingPrice } | { ok: false; refusal: PriceRefusal; message: string };
@@ -40,6 +46,7 @@ const REFUSALS: Record<PriceRefusal, string> = {
   NO_CHILDREN: 'This service does not take children.',
   NO_INFANTS: 'This service does not take infants.',
   NO_PRIVATE: 'This service has no private option.',
+  NO_SHARED: 'This tour is private only. Book it as a private trip.',
   TOO_LARGE: 'This booking is too large to total. Split it into smaller bookings.',
 };
 
@@ -69,14 +76,20 @@ export function priceBooking(
   party: Party,
   override?: PriceOverride,
 ): PriceResult {
-  // A missing child or infant price means the service does not take them, private trips too.
-  if (party.children > 0 && service.childPrice === null) return refuse('NO_CHILDREN');
-  if (party.infants > 0 && service.infantPrice === null) return refuse('NO_INFANTS');
+  if (!party.isPrivate && (!service.joinerEnabled || service.adultPrice === null)) {
+    return refuse('NO_SHARED');
+  }
+  // On a tour with joiners, a missing child or infant price means it does not take them, private
+  // trips too. A private-only tour takes every age (ADR-0014).
+  if (service.joinerEnabled) {
+    if (party.children > 0 && service.childPrice === null) return refuse('NO_CHILDREN');
+    if (party.infants > 0 && service.infantPrice === null) return refuse('NO_INFANTS');
+  }
   const lines: BookingPriceLine[] = [];
   if (party.isPrivate) {
     if (service.privatePrice === null) return refuse('NO_PRIVATE');
     lines.push(line('PRIVATE', 'Private trip', 1, service.privatePrice));
-  } else {
+  } else if (service.adultPrice !== null) {
     lines.push(line('ADULT', 'Adult', party.adults, service.adultPrice));
     if (party.children > 0) {
       lines.push(line('CHILD', 'Child', party.children, service.childPrice ?? 0));

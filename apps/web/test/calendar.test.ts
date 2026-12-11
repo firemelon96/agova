@@ -87,6 +87,7 @@ function booking(
       startsAt: `${localDate}T00:00:00.000Z`,
       localDate,
       localTime,
+      periodName: null,
     },
     adults: 2,
     children: 1,

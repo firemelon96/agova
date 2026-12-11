@@ -4,6 +4,7 @@ import { priceBooking, seatsFor, type PricedService } from '../src';
 
 const tour: PricedService = {
   name: 'Tour A',
+  joinerEnabled: true,
   adultPrice: 140000,
   childPrice: 100000,
   infantPrice: 0,
@@ -143,6 +144,48 @@ describe('priceBooking', () => {
         { adults: 1, children: 0, infants: 1, isPrivate: true },
       ),
     ).toMatchObject({ ok: false, refusal: 'NO_INFANTS' });
+  });
+
+  it('refuses shared seats on a private-only tour (ADR-0014)', () => {
+    const privateOnly = {
+      ...tour,
+      joinerEnabled: false,
+      adultPrice: null,
+      childPrice: null,
+      infantPrice: null,
+    };
+    const result = priceBooking(privateOnly, {
+      adults: 2,
+      children: 0,
+      infants: 0,
+      isPrivate: false,
+    });
+    expect(result).toEqual({
+      ok: false,
+      refusal: 'NO_SHARED',
+      message: 'This tour is private only. Book it as a private trip.',
+    });
+  });
+
+  it('takes every age on a private-only tour, priced per group (ADR-0014)', () => {
+    const privateOnly = {
+      ...tour,
+      joinerEnabled: false,
+      adultPrice: null,
+      childPrice: null,
+      infantPrice: null,
+    };
+    const price = priced(
+      priceBooking(privateOnly, { adults: 2, children: 2, infants: 1, isPrivate: true }),
+    );
+    expect(price.lines[0]).toEqual({
+      kind: 'PRIVATE',
+      label: 'Private trip',
+      quantity: 1,
+      unitAmount: 900000,
+      amount: 900000,
+    });
+    expect(price.listPriceAmount).toBe(900000);
   });
 
   it('refuses totals over the booking maximum', () => {

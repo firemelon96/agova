@@ -31,7 +31,7 @@ import {
   sourceLabel,
   type BookableDeparture,
 } from '@/lib/bookings';
-import { formatLocalDate } from '@/lib/departures';
+import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { formatMoney } from '@/lib/services';
 import { EditBookingForm } from './edit-booking-form';
 import { NewBookingForm } from './new/new-booking-form';
@@ -87,7 +87,7 @@ function BookingPanel({
         <DialogTitle>{editing ? 'Edit booking' : booking.guest.name}</DialogTitle>
         <DialogDescription>
           {booking.departure.serviceName} · {formatLocalDate(booking.departure.localDate)},{' '}
-          {booking.departure.localTime} · Ref. {booking.reference}
+          {departureTimeLabel(booking.departure)} · Ref. {booking.reference}
         </DialogDescription>
       </DialogHeader>
       {editing ? (

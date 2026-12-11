@@ -198,6 +198,21 @@ enum ConfirmationMode {
   @@map("confirmation_mode")
 }
 
+/// What a service is (ADR-0014). Only tours for now; transfers and appointments come later.
+enum ServiceKind {
+  TOUR
+
+  @@map("service_kind")
+}
+
+/// DAY: within one day, a duration in minutes. PACKAGE: several days and nights (ADR-0014).
+enum TourType {
+  DAY
+  PACKAGE
+
+  @@map("tour_type")
+}
+
 model Service {
   id               String           @id @default(uuid(7)) @db.Uuid
   organizationId   String           @db.Uuid
@@ -206,10 +221,25 @@ model Service {
   description      String           @default("")
   status           ServiceStatus    @default(DRAFT)
   confirmationMode ConfirmationMode @default(INSTANT)
+  kind             ServiceKind      @default(TOUR)
+  tourType         TourType         @default(DAY)
+  /// A day tour's duration; for a package, its days × 1,440, derived (checked in the database).
   durationMinutes  Int
+  /// A package's days (2-30) and nights (days or days - 1); null for a day tour.
+  durationDays     Int?
+  durationNights   Int?
+  /// Joiners share a departure's seats; false for a private-only tour (ADR-0014).
+  joinerEnabled    Boolean          @default(true)
+  /// Named start times departures are scheduled at (DeparturePeriod in @agova/validation).
+  departurePeriods Json             @default("[]")
+  /// A package's day-by-day plan and what it includes (ItineraryDay and Inclusion in
+  /// @agova/validation): information for guests, checked with Zod when read.
+  itinerary        Json             @default("[]")
+  inclusions       Json             @default("[]")
   /// Seats a new departure gets unless another number is given.
   defaultCapacity  Int
-  adultPrice       Int
+  /// Per-person prices; all null on a private-only tour, which takes every age (ADR-0014).
+  adultPrice       Int?
   /// Null: the service does not take children; likewise infants.
   childPrice       Int?
   infantPrice      Int?
@@ -276,6 +306,8 @@ model Departure {
   seatsTaken     Int             @default(0)
   /// Set while a private booking holds every seat (ADR-0004).
   isPrivate      Boolean         @default(false)
+  /// The tour's departure period this was scheduled for (ADR-0014), as named then.
+  periodName     String?
   status         DepartureStatus @default(SCHEDULED)
   createdAt      DateTime        @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime        @updatedAt @db.Timestamptz(3)

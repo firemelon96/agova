@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { CAPACITY_MAX, serviceIdSchema } from './services';
+import {
+  CAPACITY_MAX,
+  DEPARTURE_PERIODS_MAX,
+  departurePeriodSchema,
+  serviceIdSchema,
+} from './services';
 
 // Departures (ADR-0004, booking slice 1): dated trips of a service. Dates and times are the
 // organization's local wall-clock time; the API stores UTC instants.
@@ -48,8 +53,9 @@ const rangeMessage = `Use at most ${DEPARTURE_RANGE_MAX_DAYS} days.`;
 
 /**
  * POST /api/v1/organizations/:organizationId/departures: one departure, or a schedule. Every
- * listed weekday from `startDate` to `endDate`, at each of `times`, in the organization's
- * timezone. Starts in the past, and starts the service already has, are skipped and counted.
+ * listed weekday from `startDate` to `endDate`, in the organization's timezone, at each of the
+ * tour's chosen `periods` (by name) or, for a tour without periods, at each of `times`
+ * (ADR-0014). Starts in the past, and starts the service already has, are skipped and counted.
  */
 export const createDeparturesRequestSchema = z
   .object({
@@ -64,11 +70,20 @@ export const createDeparturesRequestSchema = z
       .max(7)
       .default([1, 2, 3, 4, 5, 6, 7])
       .transform((days) => [...new Set(days)].sort()),
+    /** For a tour without departure periods. */
     times: z
       .array(localTimeSchema)
       .min(1, 'Add at least one start time.')
       .max(DEPARTURE_TIMES_MAX, `Use at most ${DEPARTURE_TIMES_MAX} start times.`)
-      .transform((times) => [...new Set(times)].sort()),
+      .transform((times) => [...new Set(times)].sort())
+      .optional(),
+    /** For a tour with departure periods: the names of the ones to schedule. */
+    periods: z
+      .array(departurePeriodSchema.shape.name)
+      .min(1, 'Pick at least one departure period.')
+      .max(DEPARTURE_PERIODS_MAX)
+      .transform((names) => [...new Set(names)])
+      .optional(),
     /** Seats on each departure. Defaults to the service's seats per departure. */
     capacity: z
       .int('Enter a whole number.')
@@ -77,7 +92,14 @@ export const createDeparturesRequestSchema = z
       .optional(),
   })
   .transform(({ endDate, ...rest }) => ({ ...rest, endDate: endDate ?? rest.startDate }))
-  .superRefine(({ startDate, endDate }, ctx) => {
+  .superRefine(({ startDate, endDate, times, periods }, ctx) => {
+    if ((times === undefined) === (periods === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['times'],
+        message: 'Give either departure periods or start times.',
+      });
+    }
     const days = daysInRange(startDate, endDate);
     if (days < 1) {
       ctx.addIssue({
@@ -104,7 +126,14 @@ export const departureSchema = z.object({
   seatsTaken: z.int(),
   seatsLeft: z.int(),
   isPrivate: z.boolean(),
+  /** The tour's departure period it was scheduled for, as named then (ADR-0014). */
+  periodName: z.string().nullable(),
   status: departureStatusSchema,
+  /**
+   * A private package of the same tour holds a departure overlapping this one (ADR-0014
+   * decision 5): nothing can be booked on it until that booking ends.
+   */
+  closedByPackage: z.boolean(),
 });
 export type Departure = z.infer<typeof departureSchema>;
 

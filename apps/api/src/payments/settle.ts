@@ -1,5 +1,6 @@
 import { GatewayError, type GatewayCheckout } from '@agova/payments';
 import { lockBooking, type Tx } from '../bookings/bookings';
+import { heldByPackage, packageDays, packageWindowFree } from '../bookings/package-window';
 
 // Applying a paid checkout to its payment and booking (ADR-0005). Shared by the webhook (part 5)
 // and the hold sweep (part 6), which asks PayMongo when a webhook has not arrived. Always inside
@@ -81,7 +82,11 @@ export async function applyPaidCheckout(
   }
   if (booking.status === 'EXPIRED') {
     // The hold ended and its seats went back: take them again only if they are still free,
-    // with the same guards as a new booking (a private trip needs the departure empty).
+    // with the same guards as a new booking (a private trip needs the departure empty; on a
+    // package tour, the rules of ADR-0014 decision 5).
+    if (!(await packageAllows(tx, organizationId, booking))) {
+      return { outcome: 'REFUND_DUE', ...ids };
+    }
     const retaken = booking.isPrivate
       ? await tx.$executeRaw`
           UPDATE departure
@@ -103,6 +108,37 @@ export async function applyPaidCheckout(
   }
   if (booking.status === 'CANCELLED') return { outcome: 'REFUND_DUE', ...ids };
   return { outcome: 'RECORDED', ...ids };
+}
+
+/**
+ * On a package tour, whether a late booking may take its seats again: a private one needs the
+ * other departures during its days free (locked in id order), a shared one needs no private
+ * package holding them. Locks the departure first, as the guarded update would.
+ */
+async function packageAllows(
+  tx: Tx,
+  organizationId: string,
+  booking: { departureId: string; isPrivate: boolean },
+): Promise<boolean> {
+  const departure = await tx.departure.findFirst({
+    where: { id: booking.departureId, organizationId },
+    select: {
+      id: true,
+      serviceId: true,
+      startsAt: true,
+      service: { select: { tourType: true, durationDays: true } },
+    },
+  });
+  const days = departure ? packageDays(departure.service) : null;
+  if (!departure || days === null) return true;
+  // The service first, as a new booking locks it (exclusively for a private one).
+  if (booking.isPrivate) {
+    await tx.$queryRaw`SELECT id FROM service WHERE id = ${departure.serviceId}::uuid FOR UPDATE`;
+    return packageWindowFree(tx, organizationId, departure, days);
+  }
+  await tx.$queryRaw`SELECT id FROM service WHERE id = ${departure.serviceId}::uuid FOR SHARE`;
+  await tx.$queryRaw`SELECT id FROM departure WHERE id = ${departure.id}::uuid FOR UPDATE`;
+  return !(await heldByPackage(tx, organizationId, departure, days));
 }
 
 async function confirm(

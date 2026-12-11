@@ -13,8 +13,11 @@ import { CAPACITY_MAX } from './services';
 
 export const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
-/** The schedule form on a service's page. Its output is the body of POST .../departures. */
-export function departureScheduleFormSchema(serviceId: string) {
+/**
+ * The schedule form on a service's page. Its output is the body of POST .../departures. A tour
+ * with departure periods picks from them (`usesPeriods`); one without enters start times.
+ */
+export function departureScheduleFormSchema(serviceId: string, usesPeriods = false) {
   return z
     .object({
       startDate: z.string().min(1, 'Pick the first date.').pipe(localDateSchema),
@@ -25,10 +28,15 @@ export function departureScheduleFormSchema(serviceId: string) {
           'Use a date such as 2026-12-24.',
         ),
       weekdays: z.array(z.int().min(1).max(7)).min(1, 'Pick at least one day.'),
-      times: z
-        .array(z.object({ value: z.string().min(1, 'Enter a time.').pipe(localTimeSchema) }))
-        .min(1, 'Add at least one start time.')
-        .max(DEPARTURE_TIMES_MAX, `Use at most ${DEPARTURE_TIMES_MAX} start times.`),
+      times: usesPeriods
+        ? z.array(z.object({ value: z.string() }))
+        : z
+            .array(z.object({ value: z.string().min(1, 'Enter a time.').pipe(localTimeSchema) }))
+            .min(1, 'Add at least one start time.')
+            .max(DEPARTURE_TIMES_MAX, `Use at most ${DEPARTURE_TIMES_MAX} start times.`),
+      periods: usesPeriods
+        ? z.array(z.string()).min(1, 'Pick at least one departure period.')
+        : z.array(z.string()),
       /** Empty: the service's seats per departure. */
       capacity: z
         .string()
@@ -43,14 +51,16 @@ export function departureScheduleFormSchema(serviceId: string) {
             .optional(),
         ),
     })
-    .transform(({ startDate, endDate, weekdays, times, capacity }): CreateDeparturesRequest => ({
-      serviceId,
-      startDate,
-      ...(endDate === '' ? {} : { endDate }),
-      weekdays,
-      times: times.map((t) => t.value),
-      ...(capacity === undefined ? {} : { capacity }),
-    }))
+    .transform(
+      ({ startDate, endDate, weekdays, times, periods, capacity }): CreateDeparturesRequest => ({
+        serviceId,
+        startDate,
+        ...(endDate === '' ? {} : { endDate }),
+        weekdays,
+        ...(usesPeriods ? { periods } : { times: times.map((t) => t.value) }),
+        ...(capacity === undefined ? {} : { capacity }),
+      }),
+    )
     .pipe(createDeparturesRequestSchema);
 }
 export type DepartureScheduleFormValues = z.input<ReturnType<typeof departureScheduleFormSchema>>;

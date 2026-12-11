@@ -14,7 +14,7 @@ import {
   paymentLabel,
   sourceLabel,
 } from '@/lib/bookings';
-import { formatLocalDate } from '@/lib/departures';
+import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import { formatMoney } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
@@ -147,7 +147,7 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
             <dt className="text-muted-foreground">Departure</dt>
             <dd className="break-words">
               {b.departure.serviceName}, {formatLocalDate(b.departure.localDate)} at{' '}
-              {b.departure.localTime}
+              {departureTimeLabel(b.departure)}
             </dd>
           </div>
           <div>

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Notice } from '@/components/notice';
 import { formatInstant, getRequests, partyLabel } from '@/lib/bookings';
-import { formatLocalDate } from '@/lib/departures';
+import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 
 interface WaitingRequestsProps {
   apiBaseUrl: string;
@@ -47,7 +47,7 @@ export async function WaitingRequests({
                 <span className="font-medium break-words">{b.guest.name}</span>
                 <span className="text-sm text-muted-foreground break-words">
                   {b.departure.serviceName}, {formatLocalDate(b.departure.localDate)} at{' '}
-                  {b.departure.localTime} · {partyLabel(b)}
+                  {departureTimeLabel(b.departure)} · {partyLabel(b)}
                 </span>
               </span>
               {b.holdExpiresAt && (

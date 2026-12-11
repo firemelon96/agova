@@ -27,6 +27,7 @@ import {
   apiRequest,
 } from '@/lib/api-client';
 import { BOOKING_SOURCES, sourceLabel, type BookableDeparture } from '@/lib/bookings';
+import { departureTimeLabel } from '@/lib/departures';
 import { formatMoney } from '@/lib/services';
 
 interface NewBookingFormProps {
@@ -130,7 +131,7 @@ export function NewBookingForm({
         required
         options={departures.map(({ departure: d }) => ({
           value: d.id,
-          label: `${d.localTime} · ${d.serviceName} · ${d.seatsLeft} of ${d.capacity} seats left`,
+          label: `${departureTimeLabel(d)} · ${d.serviceName} · ${d.seatsLeft} of ${d.capacity} seats left`,
         }))}
       />
 

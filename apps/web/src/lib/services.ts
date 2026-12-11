@@ -85,6 +85,37 @@ export function formatDuration(minutes: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
+/**
+ * A tour's length as guests and staff read it: "8 h" for a day tour, "3 days, 2 nights" for a
+ * package (ADR-0014).
+ */
+export function formatTourDuration(service: {
+  tourType: 'DAY' | 'PACKAGE';
+  durationMinutes: number;
+  durationDays: number | null;
+  durationNights: number | null;
+}): string {
+  if (service.tourType !== 'PACKAGE' || service.durationDays === null) {
+    return formatDuration(service.durationMinutes);
+  }
+  const nights = service.durationNights ?? 0;
+  return `${service.durationDays} days, ${nights} ${nights === 1 ? 'night' : 'nights'}`;
+}
+
+/** Who can book a tour (ADR-0014 decision 2), as staff read it. */
+export function bookingModesLabel(service: {
+  joinerEnabled: boolean;
+  privatePrice: number | null;
+}): string {
+  if (!service.joinerEnabled) return 'Private groups only';
+  return service.privatePrice === null ? 'Joiners' : 'Joiners and private groups';
+}
+
+/** "Day tour" or "Package tour". */
+export function tourTypeLabel(tourType: 'DAY' | 'PACKAGE'): string {
+  return tourType === 'PACKAGE' ? 'Package tour' : 'Day tour';
+}
+
 const STATUS_LABELS: Record<ServiceStatus, string> = {
   DRAFT: 'Draft',
   PUBLISHED: 'Published',

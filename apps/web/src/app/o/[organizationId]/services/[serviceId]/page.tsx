@@ -5,13 +5,16 @@ import { Notice } from '@/components/notice';
 import { OrganizationHeader } from '@/components/organization-header';
 import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
+import { TourDetails } from '@/components/tour-details';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import {
   confirmationModeLabel,
   feeCollectionLabel,
-  formatDuration,
+  bookingModesLabel,
+  formatTourDuration,
+  tourTypeLabel,
   formatMoney,
   getService,
   serviceStatusLabel,
@@ -118,6 +121,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
                   organizationId={current.organization.id}
                   serviceId={service.id}
                   defaultCapacity={service.defaultCapacity}
+                  periods={service.departurePeriods}
                   today={todayIn(current.organization.timezone)}
                   timezone={current.organization.timezone}
                 />
@@ -160,12 +164,24 @@ function ServiceDetails({ service, currency }: { service: Service; currency: str
   const money = (minor: number | null, none: string) =>
     minor === null ? none : formatMoney(minor, currency);
   const rows: [string, string][] = [
-    ['Duration', formatDuration(service.durationMinutes)],
+    ['Tour type', tourTypeLabel(service.tourType)],
+    ['Duration', formatTourDuration(service)],
     ['Seats per departure', String(service.defaultCapacity)],
-    ['Adult', money(service.adultPrice, '')],
-    ['Child', money(service.childPrice, 'No children')],
-    ['Infant', money(service.infantPrice, 'No infants')],
+    ['Who can book', bookingModesLabel(service)],
+    ...(service.joinerEnabled
+      ? ([
+          ['Adult', money(service.adultPrice, '')],
+          ['Child', money(service.childPrice, 'No children')],
+          ['Infant', money(service.infantPrice, 'No infants')],
+        ] as [string, string][])
+      : []),
     ['Private trip', money(service.privatePrice, 'No private option')],
+    [
+      'Departure periods',
+      service.departurePeriods.length === 0
+        ? 'None: scheduled by start time'
+        : service.departurePeriods.map((p) => `${p.name} ${p.startTime}`).join(', '),
+    ],
     ['Guest bookings', confirmationModeLabel(service.confirmationMode)],
     [
       'Deposit',
@@ -188,6 +204,7 @@ function ServiceDetails({ service, currency }: { service: Service; currency: str
             </div>
           ))}
         </dl>
+        <TourDetails service={service} />
         {service.fees.length > 0 && (
           <div className="grid gap-2">
             <h3 className="text-sm font-medium">Fees per person</h3>

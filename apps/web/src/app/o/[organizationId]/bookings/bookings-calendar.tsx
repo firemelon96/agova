@@ -15,6 +15,7 @@ import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { bookingStatusLabel, sourceLabel } from '@/lib/bookings';
 import { eventPeople, eventTone, toCalendarEvents, type EventTone } from '@/lib/calendar';
+import { departureTimeLabel } from '@/lib/departures';
 import { cn } from '@/lib/utils';
 import { BookingDialog, NewBookingDialog } from './booking-dialogs';
 
@@ -44,7 +45,7 @@ function useNarrow(): boolean {
 function eventLabel(b: Booking): string {
   const people = eventPeople(b);
   return [
-    b.departure.localTime,
+    departureTimeLabel(b.departure),
     b.departure.serviceName,
     b.guest.name,
     `${people} ${people === 1 ? 'person' : 'people'}${b.isPrivate ? ', private' : ''}`,

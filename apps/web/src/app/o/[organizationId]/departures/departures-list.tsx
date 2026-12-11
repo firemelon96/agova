@@ -32,7 +32,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { API_NETWORK_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
-import { formatLocalDate, groupByDate } from '@/lib/departures';
+import { departureTimeLabel, formatLocalDate, groupByDate } from '@/lib/departures';
 
 interface DeparturesListProps {
   organizationId: string;
@@ -46,7 +46,7 @@ interface DeparturesListProps {
 type Pending = { kind: 'cancel' | 'delete' | 'seats'; departure: Departure } | null;
 
 function describe(d: Departure): string {
-  return `${d.serviceName} on ${formatLocalDate(d.localDate)} at ${d.localTime}`;
+  return `${d.serviceName} on ${formatLocalDate(d.localDate)} at ${departureTimeLabel(d)}`;
 }
 
 /** Departures grouped by local date, with seats left and, for managers, their actions. */
@@ -106,8 +106,13 @@ export function DeparturesList({
                   data-testid="departure"
                   className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3"
                 >
-                  <span className="w-14 font-mono text-sm font-medium tabular-nums">
-                    {d.localTime}
+                  <span className="min-w-14 text-sm font-medium tabular-nums">
+                    <span className="font-mono">{d.localTime}</span>
+                    {d.periodName !== null && (
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {d.periodName}
+                      </span>
+                    )}
                   </span>
                   <span className="min-w-0 flex-1 break-words">
                     <Link
@@ -122,6 +127,10 @@ export function DeparturesList({
                       <Badge variant="danger">Cancelled</Badge>
                     ) : d.isPrivate ? (
                       <Badge variant="info">Private</Badge>
+                    ) : d.closedByPackage ? (
+                      <Badge variant="info" title="A private package of this tour holds these days">
+                        Closed: private package
+                      </Badge>
                     ) : d.seatsLeft === 0 ? (
                       <Badge variant="warning">Full</Badge>
                     ) : (

@@ -495,3 +495,69 @@ describe('database rules', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('scheduling by departure period (ADR-0014)', () => {
+  const periods = [
+    { name: 'Morning', startTime: '08:00' },
+    { name: 'Afternoon', startTime: '13:30' },
+  ];
+
+  it('creates departures at the chosen periods, keeping each period name', async () => {
+    const serviceId = await service(orgA, { departurePeriods: periods });
+    const res = await create(owner, {
+      serviceId,
+      startDate: '2027-03-01',
+      endDate: '2027-03-02',
+      periods: ['afternoon', 'Morning'],
+    });
+    expect(res.status).toBe(201);
+    const { departures } = createDeparturesResponseSchema.parse(res.body);
+    expect(departures.map((d) => [d.localDate, d.localTime, d.periodName])).toEqual([
+      ['2027-03-01', '08:00', 'Morning'],
+      ['2027-03-01', '13:30', 'Afternoon'],
+      ['2027-03-02', '08:00', 'Morning'],
+      ['2027-03-02', '13:30', 'Afternoon'],
+    ]);
+
+    const listed = departuresResponseSchema.parse(
+      (await list(staff, { from: '2027-03-01', to: '2027-03-01', serviceId })).body,
+    ).departures;
+    expect(listed.map((d) => d.periodName)).toEqual(['Morning', 'Afternoon']);
+  });
+
+  it('refuses times on a tour with periods, and an unknown period', async () => {
+    const serviceId = await service(orgA, { departurePeriods: periods });
+    const byTime = await create(owner, { serviceId, startDate: '2027-03-01', times: ['08:00'] });
+    expect(byTime.status).toBe(400);
+    expect(errorOf(byTime).message).toBe(
+      'This tour is scheduled by departure period: Morning, Afternoon.',
+    );
+    const unknown = await create(owner, { serviceId, startDate: '2027-03-01', periods: ['Night'] });
+    expect(unknown.status).toBe(400);
+    expect(errorOf(unknown).message).toBe('This tour has no departure period called "Night".');
+    expect(await db.departure.count({ where: { serviceId } })).toBe(0);
+  });
+
+  it('refuses periods on a tour without them, and both or neither in one request', async () => {
+    const serviceId = await service(orgA);
+    const byPeriod = await create(owner, {
+      serviceId,
+      startDate: '2027-03-01',
+      periods: ['Morning'],
+    });
+    expect(byPeriod.status).toBe(400);
+    expect(errorOf(byPeriod).message).toBe(
+      'This tour has no departure periods. Enter start times.',
+    );
+    for (const extra of [{ times: ['08:00'], periods: ['Morning'] }, {}]) {
+      const res = await create(owner, { serviceId, startDate: '2027-03-01', ...extra });
+      expect(res.status).toBe(400);
+    }
+    expect(await db.departure.count({ where: { serviceId } })).toBe(0);
+  });
+
+  it('departures scheduled by time have no period name', async () => {
+    const departure = await createOne(await service(orgA));
+    expect(departure.periodName).toBeNull();
+  });
+});

@@ -15,14 +15,34 @@ export function bookVerb(service: Pick<PublicService, 'confirmationMode'>): stri
   return service.confirmationMode === 'ON_REQUEST' ? 'Request' : 'Book';
 }
 
+/**
+ * Whether guests book this service's private trip on the page: booked instantly, with a deposit
+ * paid online (ADR-0014 decision 6). The departures list says when a departure is still free.
+ */
+export function privateBookedOnline(
+  service: Pick<
+    PublicService,
+    'privatePrice' | 'confirmationMode' | 'depositPercent' | 'bookableOnline'
+  >,
+): boolean {
+  return (
+    service.privatePrice !== null &&
+    service.confirmationMode === 'INSTANT' &&
+    service.depositPercent !== null &&
+    service.bookableOnline
+  );
+}
+
 export function PriceList({ service, currency }: { service: PublicService; currency: string }) {
   const money = (minor: number) => (minor === 0 ? 'Free' : formatMoney(minor, currency));
   return (
     <div className="grid gap-2 text-sm">
       <ul className="grid gap-1">
-        <li>
-          <span className="font-semibold">{money(service.adultPrice)}</span> per adult
-        </li>
+        {service.adultPrice !== null && (
+          <li>
+            <span className="font-semibold">{money(service.adultPrice)}</span> per adult
+          </li>
+        )}
         {service.childPrice !== null && (
           <li>
             <span className="font-semibold">{money(service.childPrice)}</span> per child
@@ -59,13 +79,19 @@ export function PriceList({ service, currency }: { service: PublicService; curre
           .
         </p>
       )}
-      {service.childPrice === null && (
+      {service.joinerEnabled && service.childPrice === null && (
         <p className="text-muted-foreground">This trip does not take children.</p>
       )}
       {service.privatePrice !== null && (
-        <p className="text-muted-foreground">
-          Private trip for your group: {formatMoney(service.privatePrice, currency)}. Contact the
-          business to book one.
+        <p className={service.joinerEnabled ? 'text-muted-foreground' : undefined}>
+          {service.joinerEnabled
+            ? 'Private trip for your group'
+            : 'Private trips only, for your group'}
+          : <span className="font-semibold">{formatMoney(service.privatePrice, currency)}</span>
+          {!service.joinerEnabled && ', guests of every age'}.{' '}
+          {privateBookedOnline(service)
+            ? 'Choose it when you book.'
+            : 'Contact the business to book one.'}
         </p>
       )}
     </div>

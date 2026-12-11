@@ -1,4 +1,4 @@
-import type { PublicDeparture } from '@agova/validation';
+import type { PublicDeparture, PublicService } from '@agova/validation';
 
 const seatCount = (n: number) => `${n} ${n === 1 ? 'seat' : 'seats'}`;
 
@@ -37,4 +37,55 @@ export function partyTooLarge(
   return online < departure.seatsLeft
     ? `Only ${seatCount(online)} can be booked online right now. Book fewer guests or contact the business.`
     : `Only ${online} ${online === 1 ? 'seat is' : 'seats are'} left.`;
+}
+
+export interface DepartureOffer {
+  /** What the departure says on the public page. */
+  label: string;
+  /** Shared seats can be booked online. */
+  shared: boolean;
+  /** A private trip can be booked online (ADR-0014 decision 6). */
+  private: boolean;
+}
+
+/**
+ * How a guest can book a departure online: shared seats on a tour with joiners, a private trip
+ * when the API says `privateOnline`. A private trip the business must book is mentioned only.
+ */
+export function departureOffer(
+  service: Pick<PublicService, 'joinerEnabled'>,
+  departure: Pick<
+    PublicDeparture,
+    'seatsLeft' | 'onlineSeatsLeft' | 'privateAvailable' | 'privateOnline'
+  >,
+): DepartureOffer {
+  const privateNote = departure.privateOnline
+    ? 'Private trip available'
+    : departure.privateAvailable
+      ? 'Private trip: contact the business'
+      : null;
+  if (!service.joinerEnabled) {
+    return {
+      label: privateNote ?? 'Not available',
+      shared: false,
+      private: departure.privateOnline,
+    };
+  }
+  const shared = departureAvailability(departure);
+  return {
+    label:
+      privateNote && departure.seatsLeft > 0 ? `${shared.label} · ${privateNote}` : shared.label,
+    shared: shared.bookable,
+    private: departure.privateOnline,
+  };
+}
+
+/** Why a private group is too large for the departure, or null (it needs every seat free). */
+export function groupTooLarge(
+  departure: Pick<PublicDeparture, 'seatsLeft'>,
+  people: number,
+): string | null {
+  return people <= departure.seatsLeft
+    ? null
+    : `A private trip on this departure takes up to ${departure.seatsLeft} guests.`;
 }

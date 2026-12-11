@@ -1,4 +1,4 @@
-import { BOOKINGS_LIST_MAX, type Booking, type Departure } from '@agova/validation';
+import { BOOKINGS_LIST_MAX, type Booking } from '@agova/validation';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   bookingStatusLabel,
+  departureOpenForBooking,
   getBookings,
   partyLabel,
   paymentLabel,
@@ -15,11 +16,6 @@ import {
 } from '@/lib/bookings';
 import { addDays, formatLocalDate, getDepartures } from '@/lib/departures';
 import { formatMoney } from '@/lib/services';
-
-/** Whether staff can still add a booking to the departure (the API decides). */
-function bookable(d: Departure, now: string): boolean {
-  return d.status === 'SCHEDULED' && d.startsAt > now && !d.isPrivate && d.seatsLeft > 0;
-}
 
 /**
  * The day's manifest (ADR-0004): each departure of the date with its bookings, guests, party,
@@ -104,19 +100,25 @@ export async function DayView({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 id={`departure-${d.id}`} className="font-semibold break-words">
-                    <span className="font-mono tabular-nums">{d.localTime}</span> {d.serviceName}
+                    <span className="font-mono tabular-nums">{d.localTime}</span>{' '}
+                    {d.periodName !== null && (
+                      <span className="text-muted-foreground">{d.periodName} · </span>
+                    )}
+                    {d.serviceName}
                   </h3>
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     {d.status === 'CANCELLED' ? (
                       <Badge variant="danger">Cancelled</Badge>
                     ) : d.isPrivate ? (
                       <Badge variant="info">Private</Badge>
+                    ) : d.closedByPackage ? (
+                      <Badge variant="info">Closed: private package</Badge>
                     ) : (
                       <span className="text-muted-foreground tabular-nums">
                         {d.seatsTaken} of {d.capacity} seats taken
                       </span>
                     )}
-                    {bookable(d, now) && (
+                    {departureOpenForBooking(d, now) && (
                       <Button asChild variant="outline" size="sm">
                         <Link
                           href={`${base}/new?${new URLSearchParams({ date, departureId: d.id })}`}

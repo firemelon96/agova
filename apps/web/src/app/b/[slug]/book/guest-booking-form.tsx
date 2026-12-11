@@ -16,7 +16,7 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
 import { FormTextarea } from '@/components/form-textarea';
 import { Notice } from '@/components/notice';
@@ -31,7 +31,7 @@ import {
 import { bookingLinkPath } from '@/lib/booking-link';
 import { safePayUrl } from '@/lib/payments';
 import { formatMoney } from '@/lib/services';
-import { partyTooLarge } from '@/lib/public-availability';
+import { groupTooLarge, partyTooLarge, type DepartureOffer } from '@/lib/public-availability';
 
 interface GuestBookingFormProps {
   slug: string;
@@ -39,6 +39,8 @@ interface GuestBookingFormProps {
   currency: string;
   service: PublicService;
   departure: PublicDeparture;
+  /** Shared, private, or both (ADR-0014 decision 6); at least one. */
+  offer: Pick<DepartureOffer, 'shared' | 'private'>;
 }
 
 function count(value: string | undefined): number {
@@ -49,6 +51,8 @@ function count(value: string | undefined): number {
  * The guest's booking form (ADR-0004 slice 2). The total is worked out as the guest types, with
  * the API's own rules (packages/booking); the API's price is the one saved. Paid on the day, or
  * for a service with a deposit (ADR-0005), the deposit on PayMongo's page and the rest on the day.
+ * Shared or private among the ways the departure offers online (ADR-0014 decision 6): a private
+ * trip always has a deposit, and holds the whole departure while the guest pays.
  */
 export function GuestBookingForm({
   slug,
@@ -56,6 +60,7 @@ export function GuestBookingForm({
   currency,
   service,
   departure,
+  offer,
 }: GuestBookingFormProps) {
   const router = useRouter();
   // A request the business approves (ADR-0004 decision 3): nothing is paid when it is sent.
@@ -65,20 +70,26 @@ export function GuestBookingForm({
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const form = useForm<GuestBookingFormValues, unknown, GuestBookingFormOutput>({
     resolver: zodResolver(onRequest ? guestRequestFormSchema : guestBookingFormSchema),
-    defaultValues: emptyGuestBookingForm(idempotencyKey, departure.id),
+    defaultValues: emptyGuestBookingForm(idempotencyKey, departure.id, !offer.shared),
   });
   const pending = form.formState.isSubmitting;
   const values = useWatch({ control: form.control });
+  const isPrivate = offer.private && (values.isPrivate ?? !offer.shared);
   const party = {
     adults: count(values.adults),
     children: count(values.children),
     infants: count(values.infants),
-    isPrivate: false,
+    isPrivate,
   };
+  // A private-only tour takes guests of every age (ADR-0014 decision 2).
+  const takesChildren = !service.joinerEnabled || service.childPrice !== null;
+  const takesInfants = !service.joinerEnabled || service.infantPrice !== null;
   const quote = priceBooking(service, party);
   const deposit = quote.ok ? depositFor(quote.price.priceAmount, service.depositPercent) : null;
   const people = party.adults + party.children + party.infants;
-  const seatsWarning = partyTooLarge(departure, people);
+  const seatsWarning = isPrivate
+    ? groupTooLarge(departure, people)
+    : partyTooLarge(departure, people);
 
   async function onSubmit(request: GuestBookingFormOutput) {
     setError(null);
@@ -122,11 +133,59 @@ export function GuestBookingForm({
       aria-label={onRequest ? 'Request this trip' : 'Book this trip'}
       className="grid gap-6"
     >
+      {offer.shared && offer.private && (
+        <Controller
+          control={form.control}
+          name="isPrivate"
+          render={({ field }) => (
+            <FieldSet>
+              <FieldLegend variant="label">How you travel</FieldLegend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[
+                  {
+                    value: false,
+                    label: 'Shared',
+                    hint: 'Join other guests on this departure.',
+                  },
+                  {
+                    value: true,
+                    label: 'Private',
+                    hint:
+                      service.privatePrice !== null
+                        ? `Just your group, for ${formatMoney(service.privatePrice, currency)}.`
+                        : 'Just your group.',
+                  },
+                ].map((option) => (
+                  <label
+                    key={option.label}
+                    className="flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm has-checked:border-primary has-checked:bg-accent/40 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+                  >
+                    <input
+                      type="radio"
+                      name={field.name}
+                      value={String(option.value)}
+                      checked={field.value === option.value}
+                      onChange={() => field.onChange(option.value)}
+                      onBlur={field.onBlur}
+                      className="mt-0.5 accent-primary"
+                    />
+                    <span className="grid gap-0.5">
+                      <span className="font-medium">{option.label}</span>
+                      <span className="text-muted-foreground">{option.hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </FieldSet>
+          )}
+        />
+      )}
+
       <FieldSet>
         <FieldLegend variant="label">Who is coming</FieldLegend>
         <div className="grid grid-cols-3 gap-3">
           <FormField control={form.control} name="adults" label="Adults" inputMode="numeric" />
-          {service.childPrice !== null && (
+          {takesChildren && (
             <FormField
               control={form.control}
               name="children"
@@ -134,11 +193,15 @@ export function GuestBookingForm({
               inputMode="numeric"
             />
           )}
-          {service.infantPrice !== null && (
+          {takesInfants && (
             <FormField control={form.control} name="infants" label="Infants" inputMode="numeric" />
           )}
         </div>
-        <p className="text-xs text-muted-foreground">Everyone aboard takes a seat, infants too.</p>
+        <p className="text-xs text-muted-foreground">
+          {isPrivate
+            ? 'The whole departure is yours: one price for the group.'
+            : 'Everyone aboard takes a seat, infants too.'}
+        </p>
       </FieldSet>
 
       <FieldSet>
@@ -238,8 +301,9 @@ export function GuestBookingForm({
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Next you pay the deposit on PayMongo&apos;s secure page (card, GCash, Maya or QR
-                  Ph). Your seats are held for {BOOKING_HOLD_MINUTES} minutes while you pay; the
-                  booking is confirmed once PayMongo tells us the deposit is paid.
+                  Ph). {isPrivate ? 'The departure is' : 'Your seats are'} held for{' '}
+                  {BOOKING_HOLD_MINUTES} minutes while you pay; the booking is confirmed once
+                  PayMongo tells us the deposit is paid.
                 </p>
               </>
             )}

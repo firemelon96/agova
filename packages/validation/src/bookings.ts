@@ -193,6 +193,8 @@ export const bookingSchema = z.object({
     startsAt: z.iso.datetime(),
     localDate: localDateSchema,
     localTime: localTimeSchema,
+    /** The departure's period, such as Morning (ADR-0014); null when scheduled by time. */
+    periodName: z.string().nullable(),
   }),
   adults: z.int(),
   children: z.int(),

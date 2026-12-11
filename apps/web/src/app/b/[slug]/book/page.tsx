@@ -3,9 +3,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
-import { formatLocalDate } from '@/lib/departures';
+import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { getPublicDepartures } from '@/lib/public';
-import { departureAvailability } from '@/lib/public-availability';
+import { departureOffer } from '@/lib/public-availability';
 import { BookingPolicies } from '../business-details';
 import { loadCatalog, publicContext } from '../data';
 import { notBookableMessage } from '../price-list';
@@ -60,10 +60,17 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
   if (!service.bookableOnline) {
     return unavailable(notBookableMessage(service, catalog.organization.name));
   }
-  if (departure.seatsLeft === 0) {
-    return unavailable('This departure is full. Please pick another time.');
-  }
-  if (departure.onlineSeatsLeft <= 0) {
+  const offer = departureOffer(service, departure);
+  if (!offer.shared && !offer.private) {
+    if (!service.joinerEnabled || departure.seatsLeft === 0) {
+      return unavailable(
+        departure.privateAvailable
+          ? `A private trip on this departure is booked with ${catalog.organization.name}. Please contact them or pick another time.`
+          : service.joinerEnabled
+            ? 'This departure is full. Please pick another time.'
+            : 'This departure is not available. Please pick another time.',
+      );
+    }
     return unavailable(
       `The seats left on this departure can only be booked with ${catalog.organization.name} right now. Please contact them or pick another time.`,
     );
@@ -85,8 +92,7 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
           {service.name}
         </h2>
         <p className="text-sm text-muted-foreground">
-          {formatLocalDate(departure.localDate)} at {departure.localTime} ·{' '}
-          {departureAvailability(departure).label}
+          {formatLocalDate(departure.localDate)} at {departureTimeLabel(departure)} · {offer.label}
         </p>
       </section>
       <BookingPolicies profile={catalog.organization.profile} />
@@ -96,6 +102,7 @@ export default async function PublicBookPage({ params, searchParams }: Props) {
         currency={catalog.organization.currency}
         service={service}
         departure={departure}
+        offer={offer}
       />
     </div>
   );

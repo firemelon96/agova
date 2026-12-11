@@ -1,13 +1,18 @@
 import type { PrismaClient } from '@agova/db';
 import {
   SERVICES_PER_ORGANIZATION_MAX,
+  departurePeriodSchema,
+  inclusionSchema,
+  itineraryDaySchema,
+  storedDurationMinutes,
+  tourConfigIssues,
   type Service,
   type ServiceStatus,
   type createServiceRequestSchema,
   type replaceServiceFeesRequestSchema,
   type updateServiceRequestSchema,
 } from '@agova/validation';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { DomainError } from '../http';
 
 // Service catalog (ADR-0004, booking slice 1). Every query is scoped by the organization id of
@@ -19,7 +24,15 @@ const SELECT = {
   description: true,
   status: true,
   confirmationMode: true,
+  kind: true,
+  tourType: true,
   durationMinutes: true,
+  durationDays: true,
+  durationNights: true,
+  joinerEnabled: true,
+  departurePeriods: true,
+  itinerary: true,
+  inclusions: true,
   defaultCapacity: true,
   adultPrice: true,
   childPrice: true,
@@ -34,10 +47,33 @@ const SELECT = {
   },
 } as const;
 
-type ServiceRow = Omit<Service, 'createdAt' | 'updatedAt'> & { createdAt: Date; updatedAt: Date };
+type ServiceRow = Omit<
+  Service,
+  'createdAt' | 'updatedAt' | 'departurePeriods' | 'itinerary' | 'inclusions'
+> & {
+  createdAt: Date;
+  updatedAt: Date;
+  departurePeriods: unknown;
+  itinerary: unknown;
+  inclusions: unknown;
+};
 
+const details = {
+  departurePeriods: z.array(departurePeriodSchema),
+  itinerary: z.array(itineraryDaySchema),
+  inclusions: z.array(inclusionSchema),
+};
+
+/** The stored JSON details, checked: they were written by this API from validated input. */
 function toService(row: ServiceRow): Service {
-  return { ...row, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
+  return {
+    ...row,
+    departurePeriods: details.departurePeriods.parse(row.departurePeriods),
+    itinerary: details.itinerary.parse(row.itinerary),
+    inclusions: details.inclusions.parse(row.inclusions),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
 }
 
 const NOT_FOUND = 'Service not found';
@@ -83,15 +119,23 @@ export async function createService(
         `An organization can have at most ${SERVICES_PER_ORGANIZATION_MAX} services. Archived ones count too.`,
       );
     }
-    return (await tx.service.create({ data: { ...input, organizationId }, select: { id: true } }))
-      .id;
+    // The schema checked the tour rules; a package's minutes come from its days (ADR-0014).
+    const durationMinutes = storedDurationMinutes(input);
+    if (durationMinutes === null) throw new DomainError('BAD_REQUEST', 'Enter the duration.');
+    return (
+      await tx.service.create({
+        data: { ...input, durationMinutes, organizationId },
+        select: { id: true },
+      })
+    ).id;
   });
   return getService(db, organizationId, id);
 }
 
 /**
  * Changes only the fields given. Existing bookings keep the prices they were sold at (ADR-0004),
- * so editing a published service is allowed.
+ * so editing a published service is allowed. The tour rules (ADR-0014) are checked on the service
+ * with the changes applied, under a lock on its row, and a package's minutes follow its days.
  */
 export async function updateService(
   db: PrismaClient,
@@ -99,11 +143,30 @@ export async function updateService(
   serviceId: string,
   input: z.output<typeof updateServiceRequestSchema>,
 ): Promise<Service> {
-  const { count } = await db.service.updateMany({
-    where: { id: serviceId, organizationId },
-    data: input,
+  await db.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM service WHERE id = ${serviceId}::uuid AND "organizationId" = ${organizationId}::uuid
+      FOR UPDATE`;
+    if (locked.length === 0) throw new DomainError('NOT_FOUND', NOT_FOUND);
+    const current = toService(
+      await tx.service.findUniqueOrThrow({ where: { id: serviceId }, select: SELECT }),
+    );
+    // A package's stored minutes are derived: turning it into a day tour needs its own minutes.
+    if (
+      current.tourType === 'PACKAGE' &&
+      input.tourType === 'DAY' &&
+      input.durationMinutes === undefined
+    ) {
+      throw new DomainError('BAD_REQUEST', 'Enter the duration.');
+    }
+    const merged = { ...current, ...input };
+    const issue = tourConfigIssues(merged)[0];
+    if (issue) throw new DomainError('BAD_REQUEST', issue.message);
+    const durationMinutes = storedDurationMinutes(merged);
+    if (durationMinutes === null) throw new DomainError('BAD_REQUEST', 'Enter the duration.');
+    // The row is locked and known to be this organization's (above).
+    await tx.service.update({ where: { id: serviceId }, data: { ...input, durationMinutes } });
   });
-  if (count === 0) throw new DomainError('NOT_FOUND', NOT_FOUND);
   return getService(db, organizationId, serviceId);
 }
 

@@ -2,6 +2,7 @@ import type { BookingDetail, BookingPaymentSummary, Departure, Service } from '@
 import { describe, expect, it } from 'vitest';
 import {
   bookableDepartures,
+  departureOpenForBooking,
   formatInstant,
   getBooking,
   getBookings,
@@ -48,6 +49,7 @@ const booking: BookingDetail = {
     startsAt: '2027-03-01T00:00:00.000Z',
     localDate: '2027-03-01',
     localTime: '08:00',
+    periodName: null,
   },
   adults: 2,
   children: 0,
@@ -219,6 +221,29 @@ describe('getRequests (ADR-0004 decision 3)', () => {
   });
 });
 
+describe('departureOpenForBooking', () => {
+  const now = '2026-12-08T00:00:00.000Z';
+  const open = {
+    status: 'SCHEDULED',
+    startsAt: '2026-12-09T00:00:00.000Z',
+    isPrivate: false,
+    closedByPackage: false,
+    seatsLeft: 4,
+  } as const;
+  it('is open while scheduled, upcoming, shared, not closed by a package, with a seat', () => {
+    expect(departureOpenForBooking(open, now)).toBe(true);
+    for (const change of [
+      { status: 'CANCELLED' as const },
+      { startsAt: now },
+      { isPrivate: true },
+      { closedByPackage: true },
+      { seatsLeft: 0 },
+    ]) {
+      expect(departureOpenForBooking({ ...open, ...change }, now)).toBe(false);
+    }
+  });
+});
+
 describe('bookableDepartures', () => {
   const now = '2026-12-09T03:00:00.000Z';
   function service(id: string, status: Service['status'] = 'PUBLISHED'): Service {
@@ -228,13 +253,21 @@ describe('bookableDepartures', () => {
       description: '',
       status,
       confirmationMode: 'INSTANT',
+      kind: 'TOUR',
+      tourType: 'DAY',
       durationMinutes: 480,
+      durationDays: null,
+      durationNights: null,
+      joinerEnabled: true,
       defaultCapacity: 10,
       adultPrice: 140000,
       childPrice: null,
       infantPrice: null,
       privatePrice: null,
       depositPercent: null,
+      departurePeriods: [],
+      itinerary: [],
+      inclusions: [],
       fees: [],
       createdAt: now,
       updatedAt: now,
@@ -252,6 +285,8 @@ describe('bookableDepartures', () => {
       seatsTaken: 2,
       seatsLeft: 8,
       isPrivate: false,
+      periodName: null,
+      closedByPackage: false,
       status: 'SCHEDULED',
       ...over,
     };
@@ -269,6 +304,7 @@ describe('bookableDepartures', () => {
         departure('cancelled', { status: 'CANCELLED' }),
         departure('private', { isPrivate: true }),
         departure('full', { seatsLeft: 0 }),
+        departure('closed', { closedByPackage: true }),
       ],
       services,
       now,

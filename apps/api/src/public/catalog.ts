@@ -3,13 +3,16 @@ import { loadProfile } from '../organizations/profile';
 import {
   PUBLIC_DEPARTURES_LIST_MAX,
   REQUEST_CUTOFF_HOURS,
+  inclusionSchema,
+  itineraryDaySchema,
   type PublicCatalogResponse,
   type PublicDeparture,
   type PublicOrganization,
   type publicDeparturesQuerySchema,
 } from '@agova/validation';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { holdLimit } from '../bookings/bookings';
+import { packageWindows } from '../bookings/package-window';
 import { localRange, toLocal } from '../departures/local-time';
 
 // What the public booking page reads (ADR-0004 slice 2). The organization comes only from its
@@ -62,6 +65,12 @@ export async function getPublicCatalog(
       description: true,
       confirmationMode: true,
       durationMinutes: true,
+      tourType: true,
+      durationDays: true,
+      durationNights: true,
+      itinerary: true,
+      inclusions: true,
+      joinerEnabled: true,
       adultPrice: true,
       childPrice: true,
       infantPrice: true,
@@ -79,6 +88,9 @@ export async function getPublicCatalog(
     organization: { ...publicOrganization, profile: await loadProfile(db, organization.id) },
     services: services.map((service) => ({
       ...service,
+      // Stored as JSON, written only through the validated service API (ADR-0014).
+      itinerary: z.array(itineraryDaySchema).parse(service.itinerary),
+      inclusions: z.array(inclusionSchema).parse(service.inclusions),
       bookableOnline: bookableOnline(service, onlinePayments),
     })),
   };
@@ -106,9 +118,18 @@ export async function listPublicDepartures(
       id: true,
       serviceId: true,
       startsAt: true,
+      periodName: true,
       capacity: true,
       seatsTaken: true,
-      service: { select: { privatePrice: true, depositPercent: true, confirmationMode: true } },
+      service: {
+        select: {
+          privatePrice: true,
+          depositPercent: true,
+          confirmationMode: true,
+          tourType: true,
+          durationDays: true,
+        },
+      },
     },
     orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     take: PUBLIC_DEPARTURES_LIST_MAX + 1,
@@ -122,18 +143,24 @@ export async function listPublicDepartures(
     db,
     listed.filter(holds).map((row) => row.id),
   );
+  const windows = await packageWindows(db, organization.id, listed);
   // Requests close REQUEST_CUTOFF_HOURS before the departure (ADR-0004 decision 3).
   const requestsCloseAt = new Date(Date.now() + REQUEST_CUTOFF_HOURS * 3_600_000);
   return {
     departures: listed.map((row) => {
       const local = toLocal(row.startsAt, organization.timezone);
-      const seatsLeft = Math.max(0, row.capacity - row.seatsTaken);
+      const window = windows.get(row.id);
+      // Closed by a private package of the same tour (ADR-0014 decision 5): nothing to book.
+      const seatsLeft = window?.held ? 0 : Math.max(0, row.capacity - row.seatsTaken);
+      const privateAvailable =
+        row.service.privatePrice !== null && row.seatsTaken === 0 && !window?.held && !window?.busy;
       return {
         id: row.id,
         serviceId: row.serviceId,
         startsAt: row.startsAt.toISOString(),
         localDate: local.date,
         localTime: local.time,
+        periodName: row.periodName,
         seatsLeft,
         onlineSeatsLeft:
           row.service.confirmationMode === 'ON_REQUEST' && row.startsAt <= requestsCloseAt
@@ -141,7 +168,12 @@ export async function listPublicDepartures(
             : !holds(row)
               ? seatsLeft
               : Math.min(seatsLeft, Math.max(0, holdLimit(row.capacity) - (held.get(row.id) ?? 0))),
-        privateAvailable: row.service.privatePrice !== null && row.seatsTaken === 0,
+        privateAvailable,
+        // Online only with a deposit paid within the hold (ADR-0014 decision 6).
+        privateOnline:
+          privateAvailable &&
+          row.service.confirmationMode === 'INSTANT' &&
+          row.service.depositPercent !== null,
       };
     }),
     truncated: rows.length > PUBLIC_DEPARTURES_LIST_MAX,

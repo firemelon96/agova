@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatDuration } from '@/lib/services';
+import { formatTourDuration, tourTypeLabel } from '@/lib/services';
 import { BookingPolicies, BusinessContact } from './business-details';
 import { loadCatalog } from './data';
 import { notBookableMessage, PriceList } from './price-list';
@@ -86,7 +86,9 @@ function ServiceCard({
           {service.name}
           {onRequest && <Badge variant="secondary">On request</Badge>}
         </CardTitle>
-        <CardDescription>{formatDuration(service.durationMinutes)}</CardDescription>
+        <CardDescription>
+          {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
+        </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
         {service.description && (

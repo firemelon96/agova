@@ -2,21 +2,35 @@ import { z } from 'zod';
 import {
   CAPACITY_MAX,
   confirmationModeSchema,
+  DEPARTURE_PERIODS_MAX,
+  departurePeriodSchema,
   DEPOSIT_PERCENT_MAX,
   DEPOSIT_PERCENT_MIN,
   depositPercentSchema,
   feeCollectionSchema,
   feeNameSchema,
+  INCLUSIONS_MAX,
+  ITINERARY_DESCRIPTION_MAX_LENGTH,
+  multiLineText,
+  inclusionSchema,
+  ITINERARY_ITEM_MAX_LENGTH,
+  ITINERARY_ITEMS_MAX,
+  itineraryDaySchema,
   moneySchema,
+  PACKAGE_DAYS_MAX,
   SERVICE_DURATION_MAX_MINUTES,
   SERVICE_FEES_MAX,
   serviceDescriptionSchema,
   serviceNameSchema,
+  tourConfigIssues,
+  tourTypeSchema,
   type Service,
+  type TourConfig,
 } from './services';
 
-// Form schemas for the service pages. People type amounts in pesos ("1,400.50") and durations in
-// hours and minutes; these schemas turn them into the API's centavos and minutes. The API checks
+// Form schemas for the service pages. People type amounts in pesos ("1,400.50"), a day tour's
+// duration in hours and minutes and a package's in days and nights; these schemas turn them into
+// the API's centavos and minutes. The API checks
 // everything again and decides.
 
 const MONEY_INPUT = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/;
@@ -70,83 +84,223 @@ const DEPOSIT_HINT = `Enter a whole percentage from ${DEPOSIT_PERCENT_MIN} to ${
 
 const durationMessage = `Use between 1 minute and ${SERVICE_DURATION_MAX_MINUTES / 60} hours.`;
 
-/** The create and edit form of a service. Its output is the API's request body. */
-export const serviceFormSchema = z
-  .object({
-    name: serviceNameSchema,
-    description: serviceDescriptionSchema,
-    durationHours: wholeNumber('Enter whole hours.'),
-    durationMinutes: wholeNumber('Enter whole minutes.').pipe(
-      z.int().max(59, 'Use 0 to 59 minutes.'),
-    ),
-    defaultCapacity: wholeNumber('Enter a whole number.').pipe(
-      z
-        .int()
-        .min(1, 'Use at least 1 seat.')
-        .max(CAPACITY_MAX, `Use at most ${CAPACITY_MAX} seats.`),
-    ),
-    adultPrice: money(true),
-    childPrice: money(false),
-    infantPrice: money(false),
-    privatePrice: money(false),
-    confirmationMode: confirmationModeSchema,
-    /** Empty: no deposit. "30" or "30%": 30 percent. */
-    depositPercent: z
-      .string()
-      .trim()
-      .transform((value, ctx) => {
-        const text = value.replace(/\s*%$/, '');
-        if (text === '') return null;
-        if (!/^\d{1,3}$/.test(text)) {
-          ctx.addIssue({ code: 'custom', message: DEPOSIT_HINT });
-          return z.NEVER;
-        }
-        return Number(text);
-      })
-      .pipe(depositPercentSchema),
-  })
-  .superRefine(({ durationHours, durationMinutes }, ctx) => {
-    const total = durationHours * 60 + durationMinutes;
-    if (total < 1 || total > SERVICE_DURATION_MAX_MINUTES) {
-      ctx.addIssue({ code: 'custom', path: ['durationHours'], message: durationMessage });
+/** An optional whole number: empty is null. */
+function optionalWhole(message: string) {
+  return z
+    .string()
+    .trim()
+    .regex(/^\d{0,6}$/, message)
+    .transform((value) => (value === '' ? null : Number(value)));
+}
+
+/**
+ * Who can book a tour (ADR-0014 decision 2): joiners sharing a departure's seats, private groups
+ * taking every seat, or both. Stored as `joinerEnabled` and a private price.
+ */
+export const bookingModesSchema = z.enum(['BOTH', 'JOINERS', 'PRIVATE']);
+export type BookingModes = z.infer<typeof bookingModesSchema>;
+
+/** One line per item, empty lines dropped. */
+const itemLines = z
+  .string()
+  .transform((text) =>
+    text
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== ''),
+  )
+  .pipe(
+    z
+      .array(
+        z
+          .string()
+          .max(
+            ITINERARY_ITEM_MAX_LENGTH,
+            `Keep each line to ${ITINERARY_ITEM_MAX_LENGTH} characters.`,
+          ),
+      )
+      .max(ITINERARY_ITEMS_MAX, `Use at most ${ITINERARY_ITEMS_MAX} lines.`),
+  );
+
+const itineraryDayFields = itineraryDaySchema.shape;
+
+/** The form's fields, before the rules across them. */
+const serviceFormFields = z.object({
+  name: serviceNameSchema,
+  description: serviceDescriptionSchema,
+  tourType: tourTypeSchema,
+  durationHours: optionalWhole('Enter whole hours.'),
+  durationMinutes: optionalWhole('Enter whole minutes.').pipe(
+    z.int().max(59, 'Use 0 to 59 minutes.').nullable(),
+  ),
+  durationDays: optionalWhole('Enter whole days.'),
+  durationNights: optionalWhole('Enter whole nights.'),
+  defaultCapacity: wholeNumber('Enter a whole number.').pipe(
+    z.int().min(1, 'Use at least 1 seat.').max(CAPACITY_MAX, `Use at most ${CAPACITY_MAX} seats.`),
+  ),
+  bookingModes: bookingModesSchema,
+  adultPrice: money(false),
+  childPrice: money(false),
+  infantPrice: money(false),
+  privatePrice: money(false),
+  confirmationMode: confirmationModeSchema,
+  /** Empty: no deposit. "30" or "30%": 30 percent. */
+  depositPercent: z
+    .string()
+    .trim()
+    .transform((value, ctx) => {
+      const text = value.replace(/\s*%$/, '');
+      if (text === '') return null;
+      if (!/^\d{1,3}$/.test(text)) {
+        ctx.addIssue({ code: 'custom', message: DEPOSIT_HINT });
+        return z.NEVER;
+      }
+      return Number(text);
+    })
+    .pipe(depositPercentSchema),
+  departurePeriods: z
+    .array(departurePeriodSchema)
+    .max(DEPARTURE_PERIODS_MAX, `Use at most ${DEPARTURE_PERIODS_MAX} departure periods.`),
+  /** A package's days, in order: the first row is day 1. */
+  itinerary: z
+    .array(
+      z.object({
+        title: itineraryDayFields.title,
+        description: multiLineText(ITINERARY_DESCRIPTION_MAX_LENGTH),
+        activities: itemLines,
+        destinations: itemLines,
+      }),
+    )
+    .max(PACKAGE_DAYS_MAX, `Use at most ${PACKAGE_DAYS_MAX} days.`),
+  inclusions: z.array(inclusionSchema).max(INCLUSIONS_MAX, `Use at most ${INCLUSIONS_MAX} items.`),
+});
+type ServiceFormFields = z.output<typeof serviceFormFields>;
+
+/** The API's request body: the fields the tour type and booking modes do not use are cleared. */
+function toServiceRequest(v: ServiceFormFields) {
+  const isPackage = v.tourType === 'PACKAGE';
+  const joiners = v.bookingModes !== 'PRIVATE';
+  const privateTrips = v.bookingModes !== 'JOINERS';
+  return {
+    name: v.name,
+    description: v.description,
+    tourType: v.tourType,
+    durationMinutes: isPackage ? null : (v.durationHours ?? 0) * 60 + (v.durationMinutes ?? 0),
+    durationDays: isPackage ? v.durationDays : null,
+    durationNights: isPackage ? v.durationNights : null,
+    defaultCapacity: v.defaultCapacity,
+    joinerEnabled: joiners,
+    adultPrice: joiners ? v.adultPrice : null,
+    childPrice: joiners ? v.childPrice : null,
+    infantPrice: joiners ? v.infantPrice : null,
+    privatePrice: privateTrips ? v.privatePrice : null,
+    confirmationMode: v.confirmationMode,
+    depositPercent: v.depositPercent,
+    departurePeriods: v.departurePeriods,
+    itinerary: isPackage ? v.itinerary.map((day, i) => ({ ...day, day: i + 1 })) : [],
+    inclusions: isPackage ? v.inclusions : [],
+  };
+}
+
+/** Where a tour rule's message shows in the form. */
+const ISSUE_FIELD: Partial<Record<keyof TourConfig, keyof ServiceFormFields>> = {
+  durationDays: 'durationDays',
+  durationNights: 'durationNights',
+  itinerary: 'itinerary',
+  inclusions: 'inclusions',
+  departurePeriods: 'departurePeriods',
+  joinerEnabled: 'bookingModes',
+};
+
+/**
+ * The create and edit form of a service (ADR-0004, ADR-0014). Its output is the API's request
+ * body; the API checks the same rules again and decides.
+ */
+export const serviceFormSchema = serviceFormFields
+  .superRefine((v, ctx) => {
+    const issue = (path: string, message: string) =>
+      ctx.addIssue({ code: 'custom', path: [path], message });
+    if (v.tourType === 'DAY') {
+      if (v.durationHours === null) issue('durationHours', 'Enter whole hours.');
+      else {
+        const total = v.durationHours * 60 + (v.durationMinutes ?? 0);
+        if (total < 1 || total > SERVICE_DURATION_MAX_MINUTES)
+          issue('durationHours', durationMessage);
+      }
+    }
+    if (v.bookingModes !== 'PRIVATE' && v.adultPrice === null)
+      issue('adultPrice', 'Enter a price.');
+    if (v.bookingModes !== 'JOINERS' && v.privatePrice === null) {
+      issue('privatePrice', 'Enter the private trip price.');
+    }
+    // The rules across fields the form does not already check above.
+    for (const rule of tourConfigIssues(toServiceRequest(v))) {
+      const field = ISSUE_FIELD[rule.path];
+      if (field) issue(field, rule.message);
     }
   })
-  .transform(({ durationHours, durationMinutes, ...rest }) => ({
-    ...rest,
-    durationMinutes: durationHours * 60 + durationMinutes,
-  }));
+  .transform(toServiceRequest);
 export type ServiceFormValues = z.input<typeof serviceFormSchema>;
 export type ServiceFormOutput = z.output<typeof serviceFormSchema>;
 
-/** A new service's form: an empty draft that confirms instantly. */
+/** A new service's form: an empty draft day tour, for joiners, that confirms instantly. */
 export const EMPTY_SERVICE_FORM: ServiceFormValues = {
   name: '',
   description: '',
+  tourType: 'DAY',
   durationHours: '',
   durationMinutes: '0',
+  durationDays: '',
+  durationNights: '',
   defaultCapacity: '',
+  bookingModes: 'JOINERS',
   adultPrice: '',
   childPrice: '',
   infantPrice: '',
   privatePrice: '',
   confirmationMode: 'INSTANT',
   depositPercent: '',
+  departurePeriods: [],
+  itinerary: [],
+  inclusions: [],
 };
+
+/** How a service's booking modes show in the form. */
+export function bookingModesOf(
+  service: Pick<Service, 'joinerEnabled' | 'privatePrice'>,
+): BookingModes {
+  if (!service.joinerEnabled) return 'PRIVATE';
+  return service.privatePrice === null ? 'JOINERS' : 'BOTH';
+}
 
 /** An existing service as form values, for editing. */
 export function serviceToFormValues(service: Service): ServiceFormValues {
+  const minutes = service.durationMinutes;
+  const isPackage = service.tourType === 'PACKAGE';
   return {
     name: service.name,
     description: service.description,
-    durationHours: String(Math.trunc(service.durationMinutes / 60)),
-    durationMinutes: String(service.durationMinutes % 60),
+    tourType: service.tourType,
+    durationHours: isPackage ? '' : String(Math.trunc(minutes / 60)),
+    durationMinutes: isPackage ? '0' : String(minutes % 60),
+    durationDays: service.durationDays === null ? '' : String(service.durationDays),
+    durationNights: service.durationNights === null ? '' : String(service.durationNights),
     defaultCapacity: String(service.defaultCapacity),
+    bookingModes: bookingModesOf(service),
     adultPrice: formatMoneyInput(service.adultPrice),
     childPrice: formatMoneyInput(service.childPrice),
     infantPrice: formatMoneyInput(service.infantPrice),
     privatePrice: formatMoneyInput(service.privatePrice),
     confirmationMode: service.confirmationMode,
     depositPercent: service.depositPercent === null ? '' : String(service.depositPercent),
+    departurePeriods: service.departurePeriods.map((p) => ({ ...p })),
+    itinerary: service.itinerary.map((day) => ({
+      title: day.title,
+      description: day.description,
+      activities: day.activities.join('\n'),
+      destinations: day.destinations.join('\n'),
+    })),
+    inclusions: service.inclusions.map((i) => ({ ...i })),
   };
 }
 

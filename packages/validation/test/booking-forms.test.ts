@@ -158,6 +158,11 @@ describe('guestBookingFormSchema', () => {
     expect(guestBookingFormSchema.parse(guest()).guest).not.toHaveProperty('email');
   });
 
+  it('sends a private trip when the guest chooses one (ADR-0014 decision 6)', () => {
+    expect(emptyGuestBookingForm(KEY, DEPARTURE, true).isPrivate).toBe(true);
+    expect(guestBookingFormSchema.parse(guest({ isPrivate: true })).isPrivate).toBe(true);
+  });
+
   it('puts each error on its field, in words for the guest', () => {
     const result = guestBookingFormSchema.safeParse(
       guest({ adults: '0', guestName: ' ', guestPhone: 'call me', guestEmail: 'nope' }),
@@ -178,6 +183,7 @@ describe('guestRequestFormSchema (ADR-0004 decision 3)', () => {
     adults: '2',
     children: '0',
     infants: '0',
+    isPrivate: false,
     guestName: 'Juan',
     guestPhone: '0917 123 4567',
     guestEmail: '',

@@ -234,6 +234,12 @@ describe('GET /api/v1/public/organizations/:slug', () => {
       description: '',
       confirmationMode: 'INSTANT',
       durationMinutes: 480,
+      tourType: 'DAY',
+      durationDays: null,
+      durationNights: null,
+      itinerary: [],
+      inclusions: [],
+      joinerEnabled: true,
       adultPrice: 140000,
       childPrice: 100000,
       infantPrice: 0,
@@ -278,6 +284,42 @@ describe('GET /api/v1/public/organizations/:slug', () => {
     expect((await catalog(`pg-${short}`)).status).toBe(200);
     await db.organization.update({ where: { id }, data: { slug: null } });
     expect((await catalog(`pg-${short}`)).status).toBe(404);
+  });
+});
+
+describe('package tours on the public page (ADR-0014 decision 7)', () => {
+  it('shows a package’s days, nights, itinerary and what it includes', async () => {
+    const itinerary = [
+      {
+        day: 1,
+        title: 'Arrival in El Nido',
+        description: 'Check in and sunset.',
+        activities: ['Sunset viewing'],
+        destinations: ['Las Cabanas'],
+      },
+      { day: 2, title: 'Tour A', description: '', activities: [], destinations: ['Big Lagoon'] },
+    ];
+    const inclusions = [
+      { category: 'ACCOMMODATION', description: '2 nights, beachfront room' },
+      { category: 'MEAL', description: 'Daily breakfast' },
+    ];
+    const id = await service(orgA, {
+      name: `Package ${short}`,
+      tourType: 'PACKAGE',
+      durationDays: 3,
+      durationNights: 2,
+      durationMinutes: 3 * 1440,
+      itinerary,
+      inclusions,
+    });
+    const body = publicCatalogResponseSchema.parse((await catalog(slugA)).body);
+    expect(body.services.find((s) => s.id === id)).toMatchObject({
+      tourType: 'PACKAGE',
+      durationDays: 3,
+      durationNights: 2,
+      itinerary,
+      inclusions,
+    });
   });
 });
 
@@ -331,7 +373,9 @@ describe('GET /api/v1/public/organizations/:slug/departures', () => {
         'localDate',
         'localTime',
         'onlineSeatsLeft',
+        'periodName',
         'privateAvailable',
+        'privateOnline',
         'seatsLeft',
         'serviceId',
         'startsAt',
@@ -404,13 +448,18 @@ describe('rate limits', () => {
     ).toBe(429);
   });
 
-  it('puts forged chains and invalid values in one shared bucket', async () => {
-    const fresh = buildTestApp({ db }).app;
-    const get = () => request(fresh).get(`/api/v1/public/organizations/${slugA}`);
-    for (let i = 0; i < PUBLIC_READS_PER_MINUTE; i++) {
-      // A different forged chain each time still counts against the same bucket.
-      await get().set('x-forwarded-for', `198.51.100.${i % 250}, 203.0.113.1`);
-    }
-    expect((await get().set('x-forwarded-for', 'not-an-ip')).status).toBe(429);
-  });
+  // 121 sequential reads: slow when the whole suite shares the database.
+  it(
+    'puts forged chains and invalid values in one shared bucket',
+    { timeout: 20_000 },
+    async () => {
+      const fresh = buildTestApp({ db }).app;
+      const get = () => request(fresh).get(`/api/v1/public/organizations/${slugA}`);
+      for (let i = 0; i < PUBLIC_READS_PER_MINUTE; i++) {
+        // A different forged chain each time still counts against the same bucket.
+        await get().set('x-forwarded-for', `198.51.100.${i % 250}, 203.0.113.1`);
+      }
+      expect((await get().set('x-forwarded-for', 'not-an-ip')).status).toBe(429);
+    },
+  );
 });

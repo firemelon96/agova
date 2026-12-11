@@ -107,6 +107,196 @@ export const depositPercentSchema = z
   .max(DEPOSIT_PERCENT_MAX, `Use at most ${DEPOSIT_PERCENT_MAX}%.`)
   .nullable();
 
+// Tours (ADR-0014). Every service is a tour for now: a DAY tour (minutes) or a PACKAGE tour
+// (days and nights, an itinerary and what it includes), sold to joiners, private groups or both.
+
+export const serviceKindSchema = z.enum(['TOUR']);
+export type ServiceKind = z.infer<typeof serviceKindSchema>;
+
+export const tourTypeSchema = z.enum(['DAY', 'PACKAGE']);
+export type TourType = z.infer<typeof tourTypeSchema>;
+
+export const PACKAGE_DAYS_MIN = 2;
+export const PACKAGE_DAYS_MAX = 30;
+export const DEPARTURE_PERIODS_MAX = 6;
+export const PERIOD_NAME_MAX_LENGTH = 40;
+export const ITINERARY_TITLE_MAX_LENGTH = 120;
+export const ITINERARY_DESCRIPTION_MAX_LENGTH = 2000;
+export const ITINERARY_ITEMS_MAX = 20;
+export const ITINERARY_ITEM_MAX_LENGTH = 120;
+export const INCLUSIONS_MAX = 30;
+export const INCLUSION_MAX_LENGTH = 200;
+/** Minutes in a package day: a package's minutes are its days times this (ADR-0014). */
+export const MINUTES_PER_DAY = 1440;
+
+/** A named start time departures are scheduled at, in the organization's timezone. */
+export const departurePeriodSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Enter the period name.')
+    .max(PERIOD_NAME_MAX_LENGTH, `Use at most ${PERIOD_NAME_MAX_LENGTH} characters.`)
+    .refine(isOneLine, NO_LINE_BREAKS),
+  startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a 24-hour time such as 08:00.'),
+});
+export type DeparturePeriod = z.infer<typeof departurePeriodSchema>;
+
+const itineraryItems = z
+  .array(oneLineText(ITINERARY_ITEM_MAX_LENGTH).pipe(z.string().min(1, 'Remove empty items.')))
+  .max(ITINERARY_ITEMS_MAX, `Use at most ${ITINERARY_ITEMS_MAX} items.`);
+
+/** One day of a package's plan. */
+export const itineraryDaySchema = z.object({
+  day: z.int('Enter a whole day number.').min(1, 'Days start at 1.').max(PACKAGE_DAYS_MAX),
+  title: oneLineText(ITINERARY_TITLE_MAX_LENGTH).pipe(
+    z.string().min(1, 'Enter a title for the day.'),
+  ),
+  description: multiLineText(ITINERARY_DESCRIPTION_MAX_LENGTH).default(''),
+  activities: itineraryItems.default([]),
+  destinations: itineraryItems.default([]),
+});
+export type ItineraryDay = z.infer<typeof itineraryDaySchema>;
+
+export const inclusionCategorySchema = z.enum([
+  'ACCOMMODATION',
+  'TRANSFER',
+  'MEAL',
+  'ACTIVITY',
+  'OTHER',
+]);
+export type InclusionCategory = z.infer<typeof inclusionCategorySchema>;
+
+/** Something a package includes. Information for guests, not a booking (ADR-0014). */
+export const inclusionSchema = z.object({
+  category: inclusionCategorySchema,
+  description: oneLineText(INCLUSION_MAX_LENGTH).pipe(
+    z.string().min(1, 'Describe what is included.'),
+  ),
+});
+export type Inclusion = z.infer<typeof inclusionSchema>;
+
+/** The fields the tour rules read, as a service stores them or a request leaves them. */
+export interface TourConfig {
+  tourType: TourType;
+  durationMinutes: number | null;
+  durationDays: number | null;
+  durationNights: number | null;
+  joinerEnabled: boolean;
+  adultPrice: number | null;
+  childPrice: number | null;
+  infantPrice: number | null;
+  privatePrice: number | null;
+  departurePeriods: readonly DeparturePeriod[];
+  itinerary: readonly ItineraryDay[];
+  inclusions: readonly Inclusion[];
+}
+
+export interface TourIssue {
+  path: keyof TourConfig;
+  message: string;
+}
+
+/**
+ * Rules across a tour's fields (ADR-0014), for a new service or a service with changes applied:
+ * - a day tour has minutes and no days, nights, itinerary or inclusions;
+ * - a package has 2-30 days and as many nights or one fewer, and an itinerary within its days,
+ *   one entry per day; its minutes are derived and not read here;
+ * - it offers joiners, a private option, or both; joiners need an adult price, and a private-only
+ *   tour has no per-person prices (it takes every age);
+ * - departure periods have different names and start times.
+ */
+export function tourConfigIssues(c: TourConfig): TourIssue[] {
+  const issues: TourIssue[] = [];
+  if (c.tourType === 'DAY') {
+    if (c.durationMinutes === null)
+      issues.push({ path: 'durationMinutes', message: 'Enter the duration.' });
+    if (c.durationDays !== null || c.durationNights !== null) {
+      issues.push({ path: 'durationDays', message: 'A day tour has no days and nights.' });
+    }
+    if (c.itinerary.length > 0) {
+      issues.push({ path: 'itinerary', message: 'A day tour has no day-by-day itinerary.' });
+    }
+    if (c.inclusions.length > 0) {
+      issues.push({ path: 'inclusions', message: 'Only package tours list what is included.' });
+    }
+  } else if (c.durationDays === null) {
+    issues.push({ path: 'durationDays', message: 'Enter the number of days.' });
+  } else if (c.durationDays < PACKAGE_DAYS_MIN || c.durationDays > PACKAGE_DAYS_MAX) {
+    issues.push({
+      path: 'durationDays',
+      message: `A package lasts ${PACKAGE_DAYS_MIN} to ${PACKAGE_DAYS_MAX} days.`,
+    });
+  } else {
+    const days = c.durationDays;
+    if (c.durationNights === null || (c.durationNights !== days && c.durationNights !== days - 1)) {
+      issues.push({
+        path: 'durationNights',
+        message: `A ${days}-day package has ${days - 1} or ${days} nights.`,
+      });
+    }
+    const seen = new Set<number>();
+    for (const entry of c.itinerary) {
+      if (entry.day > days) {
+        issues.push({
+          path: 'itinerary',
+          message: `Day ${entry.day} is past the package's ${days} days.`,
+        });
+        break;
+      }
+      if (seen.has(entry.day)) {
+        issues.push({ path: 'itinerary', message: `Day ${entry.day} is listed twice.` });
+        break;
+      }
+      seen.add(entry.day);
+    }
+  }
+  if (!c.joinerEnabled && c.privatePrice === null) {
+    issues.push({ path: 'joinerEnabled', message: 'Offer joiners, a private option, or both.' });
+  }
+  if (c.joinerEnabled && c.adultPrice === null) {
+    issues.push({ path: 'adultPrice', message: 'Enter the adult price.' });
+  }
+  if (
+    !c.joinerEnabled &&
+    (c.adultPrice !== null || c.childPrice !== null || c.infantPrice !== null)
+  ) {
+    issues.push({
+      path: 'adultPrice',
+      message: 'A private-only tour has no per-person prices: remove them.',
+    });
+  }
+  const names = new Set<string>();
+  const times = new Set<string>();
+  for (const period of c.departurePeriods) {
+    const name = period.name.toLowerCase();
+    if (names.has(name)) {
+      issues.push({ path: 'departurePeriods', message: `"${period.name}" is listed twice.` });
+      break;
+    }
+    if (times.has(period.startTime)) {
+      issues.push({
+        path: 'departurePeriods',
+        message: `Two periods start at ${period.startTime}. Give each its own time.`,
+      });
+      break;
+    }
+    names.add(name);
+    times.add(period.startTime);
+  }
+  return issues;
+}
+
+/** The minutes a tour stores: a day tour's own, or a package's days in minutes (ADR-0014). */
+export function storedDurationMinutes(
+  c: Pick<TourConfig, 'tourType' | 'durationMinutes' | 'durationDays'>,
+): number | null {
+  return c.tourType === 'PACKAGE'
+    ? c.durationDays === null
+      ? null
+      : c.durationDays * MINUTES_PER_DAY
+    : c.durationMinutes;
+}
+
 export const serviceNameSchema = z
   .string()
   .trim()
@@ -124,18 +314,35 @@ const serviceFields = {
   name: serviceNameSchema,
   description: serviceDescriptionSchema,
   confirmationMode: confirmationModeSchema,
+  tourType: tourTypeSchema,
+  /** A day tour's duration. Not read for a package, whose minutes come from its days. */
   durationMinutes: z
     .int('Enter whole minutes.')
     .min(1, 'Use at least 1 minute.')
-    .max(SERVICE_DURATION_MAX_MINUTES, 'Use at most 7 days.'),
+    .max(SERVICE_DURATION_MAX_MINUTES, 'Use at most 7 days.')
+    .nullable(),
+  /** A package's days and nights; null for a day tour. */
+  durationDays: z
+    .int('Enter whole days.')
+    .min(1, 'Use at least 1 day.')
+    .max(PACKAGE_DAYS_MAX)
+    .nullable(),
+  durationNights: z
+    .int('Enter whole nights.')
+    .min(0, 'Use zero or more.')
+    .max(PACKAGE_DAYS_MAX)
+    .nullable(),
+  /** Joiners share a departure's seats. False: a private-only tour. */
+  joinerEnabled: z.boolean(),
   defaultCapacity: z
     .int('Enter a whole number.')
     .min(1, 'Use at least 1 seat.')
     .max(CAPACITY_MAX, `Use at most ${CAPACITY_MAX} seats.`),
-  adultPrice: moneySchema,
-  /** Null: the service does not take children. */
+  /** Null only on a private-only tour. */
+  adultPrice: moneySchema.nullable(),
+  /** Null: a tour with joiners does not take children (a private-only tour takes every age). */
   childPrice: moneySchema.nullable(),
-  /** Null: the service does not take infants. */
+  /** Null: a tour with joiners does not take infants. */
   infantPrice: moneySchema.nullable(),
   /** Null: no private option. Otherwise one group's price for every seat of a departure. */
   privatePrice: moneySchema.nullable(),
@@ -144,21 +351,48 @@ const serviceFields = {
    * online when booking, rounded up (ADR-0005). Needs a connected PayMongo account.
    */
   depositPercent: depositPercentSchema,
+  departurePeriods: z
+    .array(departurePeriodSchema)
+    .max(DEPARTURE_PERIODS_MAX, `Use at most ${DEPARTURE_PERIODS_MAX} departure periods.`),
+  /** A package's plan, in day order. */
+  itinerary: z
+    .array(itineraryDaySchema)
+    .max(PACKAGE_DAYS_MAX)
+    .transform((days) => [...days].sort((a, b) => a.day - b.day)),
+  inclusions: z.array(inclusionSchema).max(INCLUSIONS_MAX, `Use at most ${INCLUSIONS_MAX} items.`),
 };
 
 /** POST /api/v1/organizations/:organizationId/services */
-export const createServiceRequestSchema = z.object({
-  ...serviceFields,
-  description: serviceFields.description.default(''),
-  confirmationMode: serviceFields.confirmationMode.default('INSTANT'),
-  childPrice: serviceFields.childPrice.default(null),
-  infantPrice: serviceFields.infantPrice.default(null),
-  privatePrice: serviceFields.privatePrice.default(null),
-  depositPercent: serviceFields.depositPercent.default(null),
-});
+export const createServiceRequestSchema = z
+  .object({
+    ...serviceFields,
+    description: serviceFields.description.default(''),
+    confirmationMode: serviceFields.confirmationMode.default('INSTANT'),
+    tourType: serviceFields.tourType.default('DAY'),
+    durationMinutes: serviceFields.durationMinutes.default(null),
+    durationDays: serviceFields.durationDays.default(null),
+    durationNights: serviceFields.durationNights.default(null),
+    joinerEnabled: serviceFields.joinerEnabled.default(true),
+    adultPrice: serviceFields.adultPrice.default(null),
+    childPrice: serviceFields.childPrice.default(null),
+    infantPrice: serviceFields.infantPrice.default(null),
+    privatePrice: serviceFields.privatePrice.default(null),
+    depositPercent: serviceFields.depositPercent.default(null),
+    departurePeriods: serviceFields.departurePeriods.default([]),
+    itinerary: serviceFields.itinerary.default([]),
+    inclusions: serviceFields.inclusions.default([]),
+  })
+  .superRefine((value, ctx) => {
+    for (const issue of tourConfigIssues(value)) {
+      ctx.addIssue({ code: 'custom', path: [issue.path], message: issue.message });
+    }
+  });
 export type CreateServiceRequest = z.input<typeof createServiceRequestSchema>;
 
-/** PATCH /api/v1/organizations/:organizationId/services/:serviceId: only the fields given change. */
+/**
+ * PATCH /api/v1/organizations/:organizationId/services/:serviceId: only the fields given change.
+ * The tour rules (`tourConfigIssues`) are checked by the API on the service with them applied.
+ */
 export const updateServiceRequestSchema = z
   .object(serviceFields)
   .partial()
@@ -196,13 +430,22 @@ export const serviceSchema = z.object({
   description: z.string(),
   status: serviceStatusSchema,
   confirmationMode: confirmationModeSchema,
+  kind: serviceKindSchema,
+  tourType: tourTypeSchema,
+  /** A day tour's minutes, or a package's days in minutes. */
   durationMinutes: z.int(),
+  durationDays: z.int().nullable(),
+  durationNights: z.int().nullable(),
+  joinerEnabled: z.boolean(),
   defaultCapacity: z.int(),
-  adultPrice: z.int(),
+  adultPrice: z.int().nullable(),
   childPrice: z.int().nullable(),
   infantPrice: z.int().nullable(),
   privatePrice: z.int().nullable(),
   depositPercent: z.int().nullable(),
+  departurePeriods: z.array(departurePeriodSchema),
+  itinerary: z.array(itineraryDaySchema),
+  inclusions: z.array(inclusionSchema),
   fees: z.array(serviceFeeSchema),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),

@@ -60,14 +60,21 @@ describe('serviceFormSchema', () => {
     expect(output).toEqual({
       name: 'Tour A',
       description: '',
+      tourType: 'DAY',
       durationMinutes: 510,
+      durationDays: null,
+      durationNights: null,
       defaultCapacity: 20,
+      joinerEnabled: true,
       adultPrice: 140000,
       childPrice: null,
       infantPrice: 0,
       privatePrice: null,
       confirmationMode: 'INSTANT',
       depositPercent: null,
+      departurePeriods: [],
+      itinerary: [],
+      inclusions: [],
     });
     expect(createServiceRequestSchema.parse(output)).toEqual(output);
   });
@@ -84,6 +91,7 @@ describe('serviceFormSchema', () => {
 
   it.each([
     [{ adultPrice: '' }, 'adultPrice', 'Enter a price.'],
+    [{ durationHours: '' }, 'durationHours', 'whole hours'],
     [{ childPrice: '12.345' }, 'childPrice', 'such as 1400'],
     [{ privatePrice: '1,000,000.01' }, 'privatePrice', 'too large'],
     [{ durationHours: '0', durationMinutes: '0' }, 'durationHours', 'between 1 minute'],
@@ -111,13 +119,21 @@ describe('serviceFormSchema', () => {
       description: 'Lagoons',
       status: 'DRAFT',
       confirmationMode: 'ON_REQUEST',
+      kind: 'TOUR',
+      tourType: 'DAY',
       durationMinutes: 510,
+      durationDays: null,
+      durationNights: null,
+      joinerEnabled: true,
       defaultCapacity: 20,
       adultPrice: 140050,
       childPrice: null,
       infantPrice: 0,
       privatePrice: 900000,
       depositPercent: 30,
+      departurePeriods: [],
+      itinerary: [],
+      inclusions: [],
       fees: [
         {
           id: '019a0000-0000-7000-8000-000000000002',
@@ -148,6 +164,147 @@ describe('serviceFormSchema', () => {
     expect(serviceFeesFormSchema.parse(feesToFormValues(service))).toEqual({
       fees: [{ name: 'Eco fee', amount: 40000, collection: 'PAY_ON_DAY' }],
     });
+  });
+});
+
+describe('serviceFormSchema for tours (ADR-0014)', () => {
+  const pkg = {
+    ...filled,
+    tourType: 'PACKAGE' as const,
+    durationHours: '',
+    durationDays: '3',
+    durationNights: '2',
+    itinerary: [
+      {
+        title: ' Arrival ',
+        description: 'Check in.',
+        activities: 'Sunset viewing\n\n Dinner ',
+        destinations: 'Las Cabanas',
+      },
+      { title: 'Island hopping', description: '', activities: '', destinations: '' },
+    ],
+    inclusions: [{ category: 'MEAL' as const, description: 'Daily breakfast' }],
+  };
+
+  it('sends a package with days and nights, numbering its itinerary days in order', () => {
+    const output = serviceFormSchema.parse(pkg);
+    expect(output).toMatchObject({
+      tourType: 'PACKAGE',
+      durationMinutes: null,
+      durationDays: 3,
+      durationNights: 2,
+      itinerary: [
+        {
+          day: 1,
+          title: 'Arrival',
+          description: 'Check in.',
+          activities: ['Sunset viewing', 'Dinner'],
+          destinations: ['Las Cabanas'],
+        },
+        { day: 2, title: 'Island hopping', description: '', activities: [], destinations: [] },
+      ],
+      inclusions: [{ category: 'MEAL', description: 'Daily breakfast' }],
+    });
+    expect(createServiceRequestSchema.safeParse(output).success).toBe(true);
+  });
+
+  it('clears what a day tour does not use', () => {
+    const output = serviceFormSchema.parse({ ...pkg, tourType: 'DAY', durationHours: '8' });
+    expect(output).toMatchObject({
+      durationMinutes: 510,
+      durationDays: null,
+      durationNights: null,
+      itinerary: [],
+      inclusions: [],
+    });
+  });
+
+  it('sends the prices of the booking modes chosen', () => {
+    const prices = { adultPrice: '1400', childPrice: '1000', privatePrice: '9000' };
+    expect(serviceFormSchema.parse({ ...filled, ...prices, bookingModes: 'BOTH' })).toMatchObject({
+      joinerEnabled: true,
+      adultPrice: 140000,
+      privatePrice: 900000,
+    });
+    expect(
+      serviceFormSchema.parse({ ...filled, ...prices, bookingModes: 'JOINERS' }),
+    ).toMatchObject({ joinerEnabled: true, privatePrice: null });
+    expect(
+      serviceFormSchema.parse({ ...filled, ...prices, bookingModes: 'PRIVATE' }),
+    ).toMatchObject({
+      joinerEnabled: false,
+      adultPrice: null,
+      childPrice: null,
+      infantPrice: null,
+      privatePrice: 900000,
+    });
+  });
+
+  it.each([
+    [{ bookingModes: 'BOTH' }, 'privatePrice', 'Enter the private trip price.'],
+    [{ bookingModes: 'PRIVATE', adultPrice: '' }, 'privatePrice', 'Enter the private trip price.'],
+    [{ ...pkg, durationDays: '' }, 'durationDays', 'Enter the number of days.'],
+    [{ ...pkg, durationDays: '1' }, 'durationDays', 'A package lasts 2 to 30 days.'],
+    [{ ...pkg, durationNights: '4' }, 'durationNights', 'A 3-day package has 2 or 3 nights.'],
+    [
+      {
+        ...pkg,
+        durationDays: '2',
+        durationNights: '1',
+        itinerary: [...pkg.itinerary, pkg.itinerary[1]],
+      },
+      'itinerary',
+      "Day 3 is past the package's 2 days.",
+    ],
+    [
+      {
+        departurePeriods: [
+          { name: 'Morning', startTime: '08:00' },
+          { name: 'morning', startTime: '13:00' },
+        ],
+      },
+      'departurePeriods',
+      '"morning" is listed twice.',
+    ],
+    [{ departurePeriods: [{ name: 'Morning', startTime: '8am' }] }, 'departurePeriods', '24-hour'],
+    [
+      { ...pkg, itinerary: [{ title: '', description: '', activities: '', destinations: '' }] },
+      'itinerary',
+      'title',
+    ],
+  ])('refuses %j', (change, path, message) => {
+    const result = serviceFormSchema.safeParse({ ...filled, ...change });
+    expect(result.success).toBe(false);
+    const issue = result.error?.issues.find((i) => i.path[0] === path);
+    expect(issue?.message).toContain(message);
+  });
+
+  it('turns a package back into the same form values', () => {
+    const output = serviceFormSchema.parse(pkg);
+    const service: Service = {
+      ...output,
+      id: '019a0000-0000-7000-8000-000000000003',
+      status: 'DRAFT',
+      kind: 'TOUR',
+      durationMinutes: 4320,
+      fees: [],
+      createdAt: '2026-12-06T00:00:00.000Z',
+      updatedAt: '2026-12-06T00:00:00.000Z',
+    };
+    const values = serviceToFormValues(service);
+    expect(values).toMatchObject({
+      tourType: 'PACKAGE',
+      durationDays: '3',
+      durationNights: '2',
+      bookingModes: 'JOINERS',
+    });
+    expect(values.itinerary[0]).toEqual({
+      title: 'Arrival',
+      description: 'Check in.',
+      activities: 'Sunset viewing\nDinner',
+      destinations: 'Las Cabanas',
+    });
+    expect(serviceFormSchema.parse(values)).toEqual(output);
   });
 });
 

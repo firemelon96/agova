@@ -13,7 +13,10 @@ import {
   CAPACITY_MAX,
   confirmationModeSchema,
   feeCollectionSchema,
+  inclusionSchema,
+  itineraryDaySchema,
   serviceIdSchema,
+  tourTypeSchema,
 } from './services';
 
 // The public booking page (ADR-0004 slice 2): what anyone with the link may read, without an
@@ -55,7 +58,17 @@ export const publicServiceSchema = z.object({
    */
   confirmationMode: confirmationModeSchema,
   durationMinutes: z.int(),
-  adultPrice: z.int(),
+  /** A day tour, or a package over several days (ADR-0014); days and nights only on a package. */
+  tourType: tourTypeSchema,
+  durationDays: z.int().nullable(),
+  durationNights: z.int().nullable(),
+  /** A package's day-by-day plan and what it includes: information only (ADR-0014 decision 7). */
+  itinerary: z.array(itineraryDaySchema),
+  inclusions: z.array(inclusionSchema),
+  /** False: a private-only tour, with no per-person prices (ADR-0014). */
+  joinerEnabled: z.boolean(),
+  /** Null only on a private-only tour. */
+  adultPrice: z.int().nullable(),
   childPrice: z.int().nullable(),
   infantPrice: z.int().nullable(),
   privatePrice: z.int().nullable(),
@@ -114,6 +127,8 @@ export const publicDepartureSchema = z.object({
   startsAt: z.iso.datetime({ offset: true }),
   localDate: localDateSchema,
   localTime: localTimeSchema,
+  /** The tour's departure period, such as Morning (ADR-0014); null when scheduled by time. */
+  periodName: z.string().nullable(),
   /**
    * 0 when full: full departures are listed so guests see the day's times. The capacity is not
    * sent, so seats sold cannot be worked out; when a private trip is possible, every seat is free.
@@ -126,8 +141,16 @@ export const publicDepartureSchema = z.object({
    * within REQUEST_CUTOFF_HOURS of the start. The same rules refuse a booking.
    */
   onlineSeatsLeft: z.int(),
-  /** The service offers a private trip and no seat is taken yet. */
+  /**
+   * The service offers a private trip and no seat is taken yet (on a package tour, none on the
+   * tour's other departures during its days either). The business can book it.
+   */
   privateAvailable: z.boolean(),
+  /**
+   * A guest can book the private trip online: the tour is booked instantly with a deposit, paid
+   * within the hold (ADR-0014 decision 6). Otherwise private means contacting the business.
+   */
+  privateOnline: z.boolean(),
 });
 export type PublicDeparture = z.infer<typeof publicDepartureSchema>;
 
@@ -153,7 +176,10 @@ export const guestBookingRequestSchema = z.strictObject({
   adults: partyCount.min(1, 'Add at least one adult.'),
   children: partyCount.default(0),
   infants: partyCount.default(0),
-  /** Refused when true until slice 3: guests contact the business for private trips. */
+  /**
+   * A private trip: online only on a tour booked instantly with a deposit (ADR-0014 decision 6);
+   * the API refuses it otherwise.
+   */
   isPrivate: z.boolean().default(false),
   guest: z.strictObject({
     name: guestNameSchema,

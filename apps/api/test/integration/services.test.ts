@@ -464,3 +464,190 @@ describe('organization currency', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('tours (ADR-0014)', () => {
+  const packageTour = {
+    name: 'Coron and El Nido, 3 days',
+    defaultCapacity: 12,
+    adultPrice: 1200000,
+    tourType: 'PACKAGE',
+    durationDays: 3,
+    durationNights: 2,
+    departurePeriods: [{ name: 'Morning', startTime: '07:30' }],
+    itinerary: [
+      { day: 2, title: 'Island hopping', activities: ['Snorkelling'], destinations: ['Kayangan'] },
+      { day: 1, title: 'Arrival', destinations: ['Coron town'] },
+    ],
+    inclusions: [
+      { category: 'ACCOMMODATION', description: '2 nights in a beach hotel' },
+      { category: 'TRANSFER', description: 'Airport transfers' },
+    ],
+  };
+
+  it('makes existing-style services day tours with joiners', async () => {
+    const service = await create(admin);
+    expect(service).toMatchObject({
+      kind: 'TOUR',
+      tourType: 'DAY',
+      durationMinutes: islandTour.durationMinutes,
+      durationDays: null,
+      durationNights: null,
+      joinerEnabled: true,
+      departurePeriods: [],
+      itinerary: [],
+      inclusions: [],
+    });
+  });
+
+  it('creates a package with its days in minutes, itinerary in day order and inclusions', async () => {
+    const service = await create(admin, packageTour);
+    expect(service).toMatchObject({
+      tourType: 'PACKAGE',
+      durationDays: 3,
+      durationNights: 2,
+      durationMinutes: 3 * 1440,
+      departurePeriods: [{ name: 'Morning', startTime: '07:30' }],
+      inclusions: packageTour.inclusions,
+    });
+    expect(service.itinerary).toEqual([
+      { day: 1, title: 'Arrival', description: '', activities: [], destinations: ['Coron town'] },
+      {
+        day: 2,
+        title: 'Island hopping',
+        description: '',
+        activities: ['Snorkelling'],
+        destinations: ['Kayangan'],
+      },
+    ]);
+  });
+
+  it('creates a private-only tour without per-person prices', async () => {
+    const service = await create(admin, {
+      name: 'Private island day',
+      durationMinutes: 480,
+      defaultCapacity: 8,
+      joinerEnabled: false,
+      privatePrice: 1500000,
+    });
+    expect(service).toMatchObject({
+      joinerEnabled: false,
+      adultPrice: null,
+      childPrice: null,
+      infantPrice: null,
+      privatePrice: 1500000,
+    });
+  });
+
+  it.each([
+    [{ ...islandTour, tourType: 'PACKAGE' }, 'Enter the number of days.'],
+    [{ ...packageTour, durationNights: 0 }, 'A 3-day package has 2 or 3 nights.'],
+    [
+      { ...islandTour, joinerEnabled: false, privatePrice: null },
+      'Offer joiners, a private option, or both.',
+    ],
+    [
+      { ...islandTour, joinerEnabled: false },
+      'A private-only tour has no per-person prices: remove them.',
+    ],
+    [
+      { ...islandTour, itinerary: packageTour.itinerary },
+      'A day tour has no day-by-day itinerary.',
+    ],
+    [
+      {
+        ...islandTour,
+        departurePeriods: [
+          { name: 'AM', startTime: '08:00' },
+          { name: 'Early', startTime: '08:00' },
+        ],
+      },
+      'Two periods start at 08:00. Give each its own time.',
+    ],
+  ])('refuses a tour that breaks a rule (%#)', async (body, message) => {
+    const res = await write('post', admin, '', body);
+    expect(res.status).toBe(400);
+    expect(errorOf(res).message).toBe(message);
+  });
+
+  it('checks the rules on the service with the changes applied', async () => {
+    const day = await create(admin);
+    // Turning off joiners keeps the per-person prices, which a private-only tour may not have.
+    const half = await write('patch', admin, `/${day.id}`, { joinerEnabled: false });
+    expect(half.status).toBe(400);
+    expect(errorOf(half).message).toBe(
+      'A private-only tour has no per-person prices: remove them.',
+    );
+    const privateOnly = await write('patch', admin, `/${day.id}`, {
+      joinerEnabled: false,
+      adultPrice: null,
+      childPrice: null,
+      infantPrice: null,
+    });
+    expect(privateOnly.status).toBe(200);
+
+    // To a package: the days are needed, and the minutes follow them.
+    const noDays = await write('patch', admin, `/${day.id}`, { tourType: 'PACKAGE' });
+    expect(noDays.status).toBe(400);
+    expect(errorOf(noDays).message).toBe('Enter the number of days.');
+    const pkg = await write('patch', admin, `/${day.id}`, {
+      tourType: 'PACKAGE',
+      durationDays: 4,
+      durationNights: 3,
+    });
+    expect(pkg.status).toBe(200);
+    expect(serviceResponseSchema.parse(pkg.body).service.durationMinutes).toBe(4 * 1440);
+    const longer = await write('patch', admin, `/${day.id}`, {
+      durationDays: 5,
+      durationNights: 4,
+    });
+    expect(serviceResponseSchema.parse(longer.body).service.durationMinutes).toBe(5 * 1440);
+
+    // Back to a day tour: its own minutes are needed, and the days must go.
+    const noMinutes = await write('patch', admin, `/${day.id}`, {
+      tourType: 'DAY',
+      durationDays: null,
+      durationNights: null,
+    });
+    expect(noMinutes.status).toBe(400);
+    expect(errorOf(noMinutes).message).toBe('Enter the duration.');
+    const back = await write('patch', admin, `/${day.id}`, {
+      tourType: 'DAY',
+      durationMinutes: 300,
+      durationDays: null,
+      durationNights: null,
+    });
+    expect(back.status).toBe(200);
+    expect(serviceResponseSchema.parse(back.body).service).toMatchObject({
+      tourType: 'DAY',
+      durationMinutes: 300,
+      durationDays: null,
+    });
+  });
+
+  it("does not change another organization's tour, and staff cannot change tours", async () => {
+    const tour = await create(admin, packageTour);
+    const other = await write(
+      'patch',
+      ownerB,
+      `/${tour.id}`,
+      { durationDays: 2, durationNights: 1 },
+      orgB,
+    );
+    expect(other.status).toBe(404);
+    expect(
+      (await write('patch', staff, `/${tour.id}`, { durationDays: 2, durationNights: 1 })).status,
+    ).toBe(403);
+    const row = await db.service.findUniqueOrThrow({ where: { id: tour.id } });
+    expect(row.durationDays).toBe(3);
+  });
+
+  it('is backed by database checks', async () => {
+    const tour = await create(admin, packageTour);
+    await expect(
+      db.service.update({ where: { id: tour.id }, data: { durationMinutes: 480 } }),
+    ).rejects.toThrow(/service_duration_check/);
+    await expect(
+      db.service.update({ where: { id: tour.id }, data: { joinerEnabled: false } }),
+    ).rejects.toThrow(/service_modes_check/);
+  });
+});

@@ -8,7 +8,13 @@ import { OrganizationHeader } from '@/components/organization-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { getOrganization } from '@/lib/organizations';
-import { formatDuration, formatMoney, getServices, serviceStatusLabel } from '@/lib/services';
+import {
+  formatMoney,
+  formatTourDuration,
+  getServices,
+  serviceStatusLabel,
+  tourTypeLabel,
+} from '@/lib/services';
 import { getServerEnv } from '../../../../env';
 
 export const metadata = { title: 'Services · Kumpas' };
@@ -92,8 +98,11 @@ export default async function ServicesPage({ params }: ServicesPageProps) {
                 <span className="grid gap-1">
                   <span className="font-medium break-words">{service.name}</span>
                   <span className="text-sm text-muted-foreground">
-                    {formatMoney(service.adultPrice, current.organization.currency)} per adult ·{' '}
-                    {formatDuration(service.durationMinutes)} · {service.defaultCapacity} seats
+                    {service.adultPrice === null
+                      ? 'Private only'
+                      : `${formatMoney(service.adultPrice, current.organization.currency)} per adult`}{' '}
+                    · {tourTypeLabel(service.tourType)} · {formatTourDuration(service)} ·{' '}
+                    {service.defaultCapacity} seats
                   </span>
                 </span>
                 <Badge variant={STATUS_VARIANTS[service.status]}>

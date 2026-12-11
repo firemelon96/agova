@@ -4,11 +4,13 @@ import {
   DEPARTURES_PER_REQUEST_MAX,
   SCHEDULE_AHEAD_MAX_DAYS,
   UPCOMING_DEPARTURES_PER_SERVICE_MAX,
+  departurePeriodSchema,
   type createDeparturesRequestSchema,
   type Departure,
   type listDeparturesQuerySchema,
 } from '@agova/validation';
-import type { z } from 'zod';
+import { z } from 'zod';
+import { packageWindows } from '../bookings/package-window';
 import { DomainError } from '../http';
 import {
   datesBetween,
@@ -34,8 +36,9 @@ const SELECT = {
   capacity: true,
   seatsTaken: true,
   isPrivate: true,
+  periodName: true,
   status: true,
-  service: { select: { name: true } },
+  service: { select: { name: true, tourType: true, durationDays: true } },
 } as const;
 
 interface DepartureRow {
@@ -45,11 +48,12 @@ interface DepartureRow {
   capacity: number;
   seatsTaken: number;
   isPrivate: boolean;
+  periodName: string | null;
   status: 'SCHEDULED' | 'CANCELLED';
-  service: { name: string };
+  service: { name: string; tourType: 'DAY' | 'PACKAGE'; durationDays: number | null };
 }
 
-function toDeparture(row: DepartureRow, timezone: string): Departure {
+function toDeparture(row: DepartureRow, timezone: string, closedByPackage = false): Departure {
   const local = toLocal(row.startsAt, timezone);
   return {
     id: row.id,
@@ -62,8 +66,62 @@ function toDeparture(row: DepartureRow, timezone: string): Departure {
     seatsTaken: row.seatsTaken,
     seatsLeft: row.capacity - row.seatsTaken,
     isPrivate: row.isPrivate,
+    periodName: row.periodName,
     status: row.status,
+    closedByPackage,
   };
+}
+
+/**
+ * Departures with whether a private package of the same tour closes them (ADR-0014 decision 5),
+ * worked out in one query.
+ */
+async function toDepartures(
+  db: PrismaClient,
+  organization: OrganizationContext,
+  rows: readonly DepartureRow[],
+): Promise<Departure[]> {
+  const windows = await packageWindows(
+    db,
+    organization.id,
+    rows.filter((row) => row.status === 'SCHEDULED'),
+  );
+  return rows.map((row) =>
+    toDeparture(row, organization.timezone, windows.get(row.id)?.held ?? false),
+  );
+}
+
+/**
+ * The start times a schedule uses (ADR-0014): the chosen departure periods of a tour that has
+ * them, named as the tour names them, or the start times given for a tour without periods.
+ */
+function scheduleTimes(
+  storedPeriods: unknown,
+  input: Pick<z.output<typeof createDeparturesRequestSchema>, 'times' | 'periods'>,
+): { time: string; periodName: string | null }[] {
+  const periods = z.array(departurePeriodSchema).parse(storedPeriods);
+  if (periods.length === 0) {
+    if (!input.times) {
+      throw new DomainError(
+        'BAD_REQUEST',
+        'This tour has no departure periods. Enter start times.',
+      );
+    }
+    return input.times.map((time) => ({ time, periodName: null }));
+  }
+  if (!input.periods) {
+    throw new DomainError(
+      'BAD_REQUEST',
+      `This tour is scheduled by departure period: ${periods.map((p) => p.name).join(', ')}.`,
+    );
+  }
+  return input.periods.map((name) => {
+    const period = periods.find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (!period) {
+      throw new DomainError('BAD_REQUEST', `This tour has no departure period called "${name}".`);
+    }
+    return { time: period.startTime, periodName: period.name };
+  });
 }
 
 const NOT_FOUND = 'Departure not found';
@@ -80,19 +138,20 @@ export async function createDepartures(
 ): Promise<{ departures: Departure[]; skippedExisting: number; skippedPast: number }> {
   const service = await db.service.findFirst({
     where: { id: input.serviceId, organizationId: organization.id },
-    select: { id: true, status: true, defaultCapacity: true },
+    select: { id: true, status: true, defaultCapacity: true, departurePeriods: true },
   });
   if (!service) throw new DomainError('NOT_FOUND', 'Service not found');
   if (service.status === 'ARCHIVED') {
     throw new DomainError('CONFLICT', 'This service is archived. Publish it again to schedule it.');
   }
 
-  const starts: Date[] = [];
+  const times = scheduleTimes(service.departurePeriods, input);
+  const starts: { startsAt: Date; periodName: string | null }[] = [];
   for (const date of datesBetween(input.startDate, input.endDate)) {
     if (!input.weekdays.includes(weekdayOf(date))) continue;
-    for (const time of input.times) {
+    for (const { time, periodName } of times) {
       try {
-        starts.push(fromLocal(date, time, organization.timezone));
+        starts.push({ startsAt: fromLocal(date, time, organization.timezone), periodName });
       } catch (err) {
         if (err instanceof LocalTimeError) throw new DomainError('BAD_REQUEST', err.message);
         throw err;
@@ -100,7 +159,7 @@ export async function createDepartures(
     }
   }
   const latest = new Date(Date.now() + SCHEDULE_AHEAD_MAX_DAYS * 86400000);
-  if (starts.some((start) => start > latest)) {
+  if (starts.some((start) => start.startsAt > latest)) {
     throw new DomainError(
       'BAD_REQUEST',
       `Schedule at most ${SCHEDULE_AHEAD_MAX_DAYS / 365} years ahead.`,
@@ -113,7 +172,7 @@ export async function createDepartures(
     );
   }
   const now = new Date();
-  const upcoming = starts.filter((start) => start > now);
+  const upcoming = starts.filter((start) => start.startsAt > now);
   const skippedPast = starts.length - upcoming.length;
   const capacity = input.capacity ?? service.defaultCapacity;
 
@@ -141,10 +200,11 @@ export async function createDepartures(
     if (upcoming.length === 0) return [];
     // Starts the service already has meet the one-per-start index and are skipped.
     return tx.departure.createManyAndReturn({
-      data: upcoming.map((startsAt) => ({
+      data: upcoming.map(({ startsAt, periodName }) => ({
         organizationId: organization.id,
         serviceId: service.id,
         startsAt,
+        periodName,
         capacity,
       })),
       skipDuplicates: true,
@@ -153,9 +213,11 @@ export async function createDepartures(
   });
 
   return {
-    departures: created
-      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
-      .map((row) => toDeparture(row, organization.timezone)),
+    departures: await toDepartures(
+      db,
+      organization,
+      created.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime()),
+    ),
     skippedExisting: upcoming.length - created.length,
     skippedPast,
   };
@@ -179,9 +241,7 @@ export async function listDepartures(
     take: DEPARTURES_LIST_MAX + 1,
   });
   return {
-    departures: rows
-      .slice(0, DEPARTURES_LIST_MAX)
-      .map((row) => toDeparture(row, organization.timezone)),
+    departures: await toDepartures(db, organization, rows.slice(0, DEPARTURES_LIST_MAX)),
     truncated: rows.length > DEPARTURES_LIST_MAX,
   };
 }
@@ -240,7 +300,8 @@ export async function updateDepartureCapacity(
     }
     throw new DomainError('CONFLICT', 'This departure changed meanwhile. Try again.');
   }
-  return toDeparture(row, organization.timezone);
+  const [departure] = await toDepartures(db, organization, [row]);
+  return departure!;
 }
 
 /**
@@ -271,7 +332,8 @@ export async function cancelDeparture(
       'This departure has bookings. Cancel them first, then cancel the departure.',
     );
   }
-  return toDeparture(row, organization.timezone);
+  const [departure] = await toDepartures(db, organization, [row]);
+  return departure!;
 }
 
 /**

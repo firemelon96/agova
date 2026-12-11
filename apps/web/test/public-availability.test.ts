@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { departureAvailability, partyTooLarge } from '../src/lib/public-availability';
+import {
+  departureAvailability,
+  departureOffer,
+  groupTooLarge,
+  partyTooLarge,
+} from '../src/lib/public-availability';
 
 describe('departureAvailability', () => {
   it('says full, and offers no booking', () => {
@@ -44,5 +49,77 @@ describe('partyTooLarge', () => {
 
   it('names the seats left when the departure is the limit', () => {
     expect(partyTooLarge({ seatsLeft: 1, onlineSeatsLeft: 1 }, 2)).toBe('Only 1 seat is left.');
+  });
+});
+
+describe('departureOffer (ADR-0014 decision 6)', () => {
+  const free = { seatsLeft: 10, onlineSeatsLeft: 5, privateAvailable: true, privateOnline: true };
+  const joiners = { joinerEnabled: true };
+  const privateOnly = { joinerEnabled: false };
+
+  it('offers shared seats and a private trip on an empty departure', () => {
+    expect(departureOffer(joiners, free)).toEqual({
+      label: '10 seats left · 5 can be booked online now · Private trip available',
+      shared: true,
+      private: true,
+    });
+  });
+
+  it('mentions a private trip the business books, without offering it', () => {
+    expect(departureOffer(joiners, { ...free, onlineSeatsLeft: 10, privateOnline: false })).toEqual(
+      { label: '10 seats left · Private trip: contact the business', shared: true, private: false },
+    );
+  });
+
+  it('offers only shared seats once a seat is taken, and nothing when full', () => {
+    const taken = {
+      seatsLeft: 6,
+      onlineSeatsLeft: 6,
+      privateAvailable: false,
+      privateOnline: false,
+    };
+    expect(departureOffer(joiners, taken)).toEqual({
+      label: '6 seats left',
+      shared: true,
+      private: false,
+    });
+    expect(departureOffer(joiners, { ...taken, seatsLeft: 0, onlineSeatsLeft: 0 })).toEqual({
+      label: 'Full',
+      shared: false,
+      private: false,
+    });
+  });
+
+  it('on a private-only tour, offers only the private trip', () => {
+    expect(departureOffer(privateOnly, free)).toEqual({
+      label: 'Private trip available',
+      shared: false,
+      private: true,
+    });
+    expect(departureOffer(privateOnly, { ...free, privateOnline: false })).toEqual({
+      label: 'Private trip: contact the business',
+      shared: false,
+      private: false,
+    });
+    const closed = {
+      seatsLeft: 0,
+      onlineSeatsLeft: 0,
+      privateAvailable: false,
+      privateOnline: false,
+    };
+    expect(departureOffer(privateOnly, closed)).toEqual({
+      label: 'Not available',
+      shared: false,
+      private: false,
+    });
+  });
+});
+
+describe('groupTooLarge', () => {
+  it('allows a group up to the departure’s seats', () => {
+    expect(groupTooLarge({ seatsLeft: 8 }, 8)).toBeNull();
+    expect(groupTooLarge({ seatsLeft: 8 }, 9)).toBe(
+      'A private trip on this departure takes up to 8 guests.',
+    );
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { departureSchema } from '../src/departures';
+import { createDeparturesRequestSchema, departureSchema } from '../src/departures';
 import { departureCapacityFormSchema, departureScheduleFormSchema } from '../src/departure-forms';
 
 const SERVICE_ID = '019a0000-0000-7000-8000-000000000001';
@@ -9,6 +9,7 @@ const filled = {
   endDate: '',
   weekdays: [1, 2, 3, 4, 5, 6, 7],
   times: [{ value: '13:30' }, { value: '08:00' }],
+  periods: [] as string[],
   capacity: '',
 };
 
@@ -46,6 +47,49 @@ describe('departureScheduleFormSchema', () => {
   });
 });
 
+describe('departureScheduleFormSchema for a tour with departure periods (ADR-0014)', () => {
+  const byPeriod = departureScheduleFormSchema(SERVICE_ID, true);
+  const form = { ...filled, times: [], periods: ['Morning', 'Afternoon'] };
+
+  it('sends the chosen periods and no times', () => {
+    expect(byPeriod.parse(form)).toEqual({
+      serviceId: SERVICE_ID,
+      startDate: '2027-03-01',
+      endDate: '2027-03-01',
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      periods: ['Morning', 'Afternoon'],
+    });
+  });
+
+  it('needs at least one period', () => {
+    const result = byPeriod.safeParse({ ...form, periods: [] });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe('Pick at least one departure period.');
+  });
+});
+
+describe('createDeparturesRequestSchema', () => {
+  const base = { serviceId: SERVICE_ID, startDate: '2027-03-01' };
+
+  it('takes periods or times, not both or neither', () => {
+    expect(
+      createDeparturesRequestSchema.parse({ ...base, periods: ['Night', 'Night'] }),
+    ).toMatchObject({
+      periods: ['Night'],
+    });
+    expect(createDeparturesRequestSchema.parse({ ...base, times: ['08:00'] })).toMatchObject({
+      times: ['08:00'],
+    });
+    for (const body of [base, { ...base, times: ['08:00'], periods: ['Night'] }]) {
+      const result = createDeparturesRequestSchema.safeParse(body);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.message).toBe(
+        'Give either departure periods or start times.',
+      );
+    }
+  });
+});
+
 describe('departureCapacityFormSchema', () => {
   it('reads a seat count', () => {
     expect(departureCapacityFormSchema.parse({ capacity: ' 25 ' })).toEqual({ capacity: 25 });
@@ -65,6 +109,8 @@ describe('departureSchema', () => {
     seatsTaken: 0,
     seatsLeft: 20,
     isPrivate: false,
+    periodName: null,
+    closedByPackage: false,
     status: 'SCHEDULED',
   };
 

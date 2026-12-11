@@ -33,6 +33,8 @@ function departure(localDate: string, localTime: string): Departure {
     seatsTaken: 0,
     seatsLeft: 20,
     isPrivate: false,
+    periodName: null,
+    closedByPackage: false,
     status: 'SCHEDULED',
   };
 }

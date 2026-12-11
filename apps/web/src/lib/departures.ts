@@ -51,6 +51,11 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 }
 
+/** "Morning · 08:00" for a departure of a tour's period (ADR-0014), else "08:00". */
+export function departureTimeLabel(d: { localTime: string; periodName: string | null }): string {
+  return d.periodName === null ? d.localTime : `${d.periodName} · ${d.localTime}`;
+}
+
 /** "Mon, 1 Mar 2027" for a calendar date. */
 export function formatLocalDate(date: string): string {
   return new Intl.DateTimeFormat('en-GB', {

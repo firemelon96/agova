@@ -6,6 +6,7 @@ import {
   departureScheduleFormSchema,
   WEEKDAY_LABELS,
   type CreateDeparturesResponse,
+  type DeparturePeriod,
   type DepartureScheduleFormOutput,
   type DepartureScheduleFormValues,
 } from '@agova/validation';
@@ -29,6 +30,8 @@ interface ScheduleDeparturesFormProps {
   organizationId: string;
   serviceId: string;
   defaultCapacity: number;
+  /** The tour's departure periods; empty: it is scheduled by start time (ADR-0014). */
+  periods: DeparturePeriod[];
   /** Today in the organization's timezone, YYYY-MM-DD. */
   today: string;
   timezone: string;
@@ -45,16 +48,22 @@ function summary(result: CreateDeparturesResponse): string {
 
 /**
  * Schedules departures of a service (ADR-0004): one date, or every chosen weekday between two
- * dates, at each start time, in the organization's timezone.
+ * dates, for each chosen departure period of a tour that has them (ADR-0014), else at each start
+ * time, in the organization's timezone.
  */
 export function ScheduleDeparturesForm({
   organizationId,
   serviceId,
   defaultCapacity,
+  periods,
   today,
   timezone,
 }: ScheduleDeparturesFormProps) {
-  const schema = useMemo(() => departureScheduleFormSchema(serviceId), [serviceId]);
+  const usesPeriods = periods.length > 0;
+  const schema = useMemo(
+    () => departureScheduleFormSchema(serviceId, usesPeriods),
+    [serviceId, usesPeriods],
+  );
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
     response: CreateDeparturesResponse;
@@ -67,7 +76,8 @@ export function ScheduleDeparturesForm({
       startDate: today,
       endDate: '',
       weekdays: [1, 2, 3, 4, 5, 6, 7],
-      times: [{ value: '08:00' }],
+      times: usesPeriods ? [] : [{ value: '08:00' }],
+      periods: periods.map((p) => p.name),
       capacity: '',
     },
   });
@@ -153,48 +163,88 @@ export function ScheduleDeparturesForm({
           </FieldSet>
         )}
       />
-      <FieldSet>
-        <FieldLegend variant="label">Start times ({timezone})</FieldLegend>
-        <ul className="flex flex-wrap gap-3">
-          {times.fields.map((item, index) => (
-            <li key={item.id} className="flex items-start gap-1">
-              <div className="w-36">
-                <FormField
-                  control={form.control}
-                  name={`times.${index}.value`}
-                  label={`Time ${index + 1}`}
-                  type="time"
-                  required
-                />
+      {usesPeriods ? (
+        <Controller
+          control={form.control}
+          name="periods"
+          render={({ field, fieldState }) => (
+            <FieldSet data-invalid={fieldState.invalid}>
+              <FieldLegend variant="label">Departure periods ({timezone})</FieldLegend>
+              <div className="flex flex-wrap gap-2">
+                {periods.map((period) => {
+                  const checked = field.value.includes(period.name);
+                  return (
+                    <label
+                      key={period.name}
+                      className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm has-checked:border-primary has-checked:bg-accent/40 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          field.onChange(
+                            checked
+                              ? field.value.filter((name) => name !== period.name)
+                              : [...field.value, period.name],
+                          )
+                        }
+                        onBlur={field.onBlur}
+                        className="accent-primary"
+                      />
+                      {period.name}
+                      <span className="text-muted-foreground tabular-nums">{period.startTime}</span>
+                    </label>
+                  );
+                })}
               </div>
-              {times.fields.length > 1 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="mt-6"
-                  onClick={() => times.remove(index)}
-                  aria-label={`Remove time ${index + 1}`}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={times.fields.length >= DEPARTURE_TIMES_MAX}
-            onClick={() => times.append({ value: '' })}
-          >
-            <Plus aria-hidden /> Add time
-          </Button>
-        </div>
-        <FieldError errors={[form.formState.errors.times?.root ?? form.formState.errors.times]} />
-      </FieldSet>
+              <FieldError errors={[fieldState.error]} />
+            </FieldSet>
+          )}
+        />
+      ) : (
+        <FieldSet>
+          <FieldLegend variant="label">Start times ({timezone})</FieldLegend>
+          <ul className="flex flex-wrap gap-3">
+            {times.fields.map((item, index) => (
+              <li key={item.id} className="flex items-start gap-1">
+                <div className="w-36">
+                  <FormField
+                    control={form.control}
+                    name={`times.${index}.value`}
+                    label={`Time ${index + 1}`}
+                    type="time"
+                    required
+                  />
+                </div>
+                {times.fields.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="mt-6"
+                    onClick={() => times.remove(index)}
+                    aria-label={`Remove time ${index + 1}`}
+                  >
+                    <Trash2 aria-hidden />
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={times.fields.length >= DEPARTURE_TIMES_MAX}
+              onClick={() => times.append({ value: '' })}
+            >
+              <Plus aria-hidden /> Add time
+            </Button>
+          </div>
+          <FieldError errors={[form.formState.errors.times?.root ?? form.formState.errors.times]} />
+        </FieldSet>
+      )}
       <div className="sm:w-1/2">
         <FormField
           control={form.control}

@@ -4,6 +4,8 @@ import {
   feeCollectionLabel,
   formatDuration,
   formatMoney,
+  formatTourDuration,
+  tourTypeLabel,
   getService,
   getServices,
 } from '../src/lib/services';
@@ -29,13 +31,21 @@ const service: Service = {
   description: '',
   status: 'PUBLISHED',
   confirmationMode: 'INSTANT',
+  kind: 'TOUR',
+  tourType: 'DAY',
   durationMinutes: 480,
+  durationDays: null,
+  durationNights: null,
+  joinerEnabled: true,
   defaultCapacity: 20,
   adultPrice: 140000,
   childPrice: null,
   infantPrice: 0,
   privatePrice: null,
   depositPercent: null,
+  departurePeriods: [],
+  itinerary: [],
+  inclusions: [],
   fees: [],
   createdAt: '2026-12-06T00:00:00.000Z',
   updatedAt: '2026-12-06T00:00:00.000Z',
@@ -107,6 +117,33 @@ describe('formatting', () => {
     expect(formatDuration(480)).toBe('8 h');
     expect(formatDuration(510)).toBe('8 h 30 min');
     expect(formatDuration(2880)).toBe('48 h');
+  });
+
+  it('formats a package in days and nights, a day tour in hours (ADR-0014)', () => {
+    const day = {
+      tourType: 'DAY',
+      durationMinutes: 480,
+      durationDays: null,
+      durationNights: null,
+    } as const;
+    expect(formatTourDuration(day)).toBe('8 h');
+    expect(
+      formatTourDuration({
+        tourType: 'PACKAGE',
+        durationMinutes: 4320,
+        durationDays: 3,
+        durationNights: 2,
+      }),
+    ).toBe('3 days, 2 nights');
+    expect(
+      formatTourDuration({
+        tourType: 'PACKAGE',
+        durationMinutes: 2880,
+        durationDays: 2,
+        durationNights: 1,
+      }),
+    ).toBe('2 days, 1 night');
+    expect([tourTypeLabel('DAY'), tourTypeLabel('PACKAGE')]).toEqual(['Day tour', 'Package tour']);
   });
 
   it('names fee collection plainly', () => {

@@ -39,6 +39,7 @@ function booking(overrides: Partial<BookingDetail> = {}): BookingDetail {
       startsAt: '2026-12-08T00:00:00.000Z',
       localDate: '2026-12-08',
       localTime: '08:00',
+      periodName: null,
     },
     adults: 2,
     children: 1,

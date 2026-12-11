@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
-import { addDays, formatLocalDate, todayIn } from '@/lib/departures';
+import { addDays, departureTimeLabel, formatLocalDate, todayIn } from '@/lib/departures';
 import { getPublicDepartures } from '@/lib/public';
-import { departureAvailability } from '@/lib/public-availability';
-import { formatDuration } from '@/lib/services';
+import { departureOffer } from '@/lib/public-availability';
+import { formatTourDuration, tourTypeLabel } from '@/lib/services';
 import { loadCatalog, publicContext } from '../../data';
 import { bookVerb, notBookableMessage, PriceList } from '../../price-list';
+import { TourDetails } from '@/components/tour-details';
 
 /** Days of departures shown at once. */
 const DAYS_SHOWN = 7;
@@ -76,12 +77,15 @@ export default async function PublicServicePage({ params, searchParams }: Props)
         <h2 id="service-heading" className="text-xl font-semibold tracking-tight break-words">
           {service.name}
         </h2>
-        <p className="text-sm text-muted-foreground">{formatDuration(service.durationMinutes)}</p>
+        <p className="text-sm text-muted-foreground">
+          {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
+        </p>
         {service.description && (
           <p className="text-sm break-words whitespace-pre-line">{service.description}</p>
         )}
         <PriceList service={service} currency={organization.currency} />
       </section>
+      <TourDetails service={service} />
 
       <section aria-labelledby="dates-heading" className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -123,18 +127,18 @@ export default async function PublicServicePage({ params, searchParams }: Props)
                   <h4 className="text-sm font-medium">{formatLocalDate(day.date)}</h4>
                   <ul className="grid divide-y rounded-lg border">
                     {day.departures.map((d) => {
-                      const availability = departureAvailability(d);
+                      const offer = departureOffer(service, d);
                       return (
                         <li key={d.id} className="flex items-center justify-between gap-3 p-3">
                           <div>
-                            <p className="font-semibold tabular-nums">{d.localTime}</p>
-                            <p className="text-sm text-muted-foreground">{availability.label}</p>
+                            <p className="font-semibold tabular-nums">{departureTimeLabel(d)}</p>
+                            <p className="text-sm text-muted-foreground">{offer.label}</p>
                           </div>
-                          {bookable && availability.bookable && (
+                          {bookable && (offer.shared || offer.private) && (
                             <Button asChild size="sm">
                               <Link
                                 href={`/b/${slug}/book?${new URLSearchParams({ departure: d.id, date: d.localDate })}`}
-                                aria-label={`${bookVerb(service)} ${service.name} on ${formatLocalDate(d.localDate)} at ${d.localTime}`}
+                                aria-label={`${bookVerb(service)} ${service.name} on ${formatLocalDate(d.localDate)}, ${departureTimeLabel(d)}`}
                               >
                                 {bookVerb(service)}
                               </Link>

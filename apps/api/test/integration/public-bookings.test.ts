@@ -247,7 +247,7 @@ describe('guest booking', () => {
     expect(logs()).not.toContain('555 0199');
   });
 
-  it('refuses private trips until slice 3, and takes no seats', async () => {
+  it('refuses private trips on tours without a deposit (ADR-0014 decision 6), and takes no seats', async () => {
     const departureId = await departure(await service(orgA), { capacity: 8 });
     const res = await book(slugA, guestBody(departureId, { isPrivate: true }));
     expect(res.status).toBe(409);

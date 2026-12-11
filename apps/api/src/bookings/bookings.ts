@@ -30,6 +30,12 @@ import type { z } from 'zod';
 import { localRange, toLocal } from '../departures/local-time';
 import { DomainError } from '../http';
 import { inboxKey } from '../inbox';
+import {
+  PACKAGE_HELD_MESSAGE,
+  heldByPackage,
+  lockPackageWindow,
+  packageDays,
+} from './package-window';
 
 // Bookings (ADR-0004, booking slice 1, part 5). Every query is scoped by the organization of the
 // caller's membership (SAD §10.2). Seats are taken and given back here only, in the same
@@ -233,6 +239,11 @@ async function checkOpenRequest(
 
 export const PRICE_CHANGED_MESSAGE =
   'The price of this trip just changed. Please check it and book again.';
+/**
+ * Guests book a private trip online only on a tour that takes a deposit, paid within the usual
+ * hold (owner decision, 2026-12-11; ADR-0014 decision 6): an unpaid private booking would take a
+ * whole departure. On other tours, and on on-request tours, they contact the business.
+ */
 export const GUEST_PRIVATE_MESSAGE =
   'Private trips are booked with the business. Please contact them to book one.';
 
@@ -271,7 +282,13 @@ const SELECT = {
   createdAt: true,
   createdBy: { select: { id: true, name: true } },
   departure: {
-    select: { id: true, serviceId: true, startsAt: true, service: { select: { name: true } } },
+    select: {
+      id: true,
+      serviceId: true,
+      startsAt: true,
+      periodName: true,
+      service: { select: { name: true } },
+    },
   },
 } as const;
 
@@ -340,7 +357,13 @@ interface BookingRow {
   approvedBy: { id: string; name: string } | null;
   createdAt: Date;
   createdBy: { id: string; name: string } | null;
-  departure: { id: string; serviceId: string; startsAt: Date; service: { name: string } };
+  departure: {
+    id: string;
+    serviceId: string;
+    startsAt: Date;
+    periodName: string | null;
+    service: { name: string };
+  };
 }
 
 interface PaymentRow {
@@ -418,6 +441,7 @@ function toBooking(row: BookingRow, timezone: string, sums: PaymentSums): Bookin
       startsAt: row.departure.startsAt.toISOString(),
       localDate: local.date,
       localTime: local.time,
+      periodName: row.departure.periodName,
     },
     adults: row.adults,
     children: row.children,
@@ -578,11 +602,6 @@ export async function createBooking(
   if (channel.kind === 'GUEST' && (input.source !== 'ONLINE' || input.priceOverride)) {
     throw new DomainError('BAD_REQUEST', 'Guests book online, at the listed price.');
   }
-  // One unpaid request would take every seat of a departure: private trips wait for deposits and
-  // holds in slice 3 (owner decision, 2026-12-07).
-  if (channel.kind === 'GUEST' && input.isPrivate) {
-    throw new DomainError('CONFLICT', GUEST_PRIVATE_MESSAGE);
-  }
   if (channel.kind === 'STAFF' && input.source === 'ONLINE') {
     throw new DomainError('BAD_REQUEST', 'Only the public booking page makes online bookings.');
   }
@@ -706,6 +725,7 @@ async function draftDeposit(
     where: { id: input.departureId, organizationId: organization.id },
     select: {
       id: true,
+      serviceId: true,
       startsAt: true,
       status: true,
       isPrivate: true,
@@ -717,6 +737,9 @@ async function draftDeposit(
           status: true,
           confirmationMode: true,
           depositPercent: true,
+          tourType: true,
+          durationDays: true,
+          joinerEnabled: true,
           adultPrice: true,
           childPrice: true,
           infantPrice: true,
@@ -754,13 +777,23 @@ async function draftDeposit(
     departure.status !== 'SCHEDULED' ||
     departure.startsAt <= new Date() ||
     departure.isPrivate ||
-    departure.seatsTaken + people > departure.capacity
+    (input.isPrivate
+      ? departure.seatsTaken > 0 || people > departure.capacity
+      : departure.seatsTaken + people > departure.capacity)
   ) {
-    throw await seatRefusal(db, departure.id, false, people);
+    throw await seatRefusal(db, departure.id, input.isPrivate, people);
   }
   // Before opening a checkout, so a refused guest leaves none behind; checked again under the
-  // departure's lock when the booking is saved.
-  await checkHoldLimit(db, departure.id, departure.capacity, people);
+  // departure's lock when the booking is saved. A private hold takes the whole departure and
+  // is not counted in the unpaid-hold share (ADR-0014 decision 6); the cooldown still applies.
+  const days = packageDays(service);
+  if (days !== null && !input.isPrivate) {
+    const own = { id: departure.id, serviceId: departure.serviceId, startsAt: departure.startsAt };
+    if (await heldByPackage(db, organization.id, own, days)) {
+      throw new DomainError('CONFLICT', PACKAGE_HELD_MESSAGE);
+    }
+  }
+  if (!input.isPrivate) await checkHoldLimit(db, departure.id, departure.capacity, people);
   await checkHoldCooldown(db, organization.id, departure.id, input.guest);
   return {
     percent: service.depositPercent,
@@ -784,14 +817,21 @@ async function insertBooking(
   const actorId = channel.kind === 'STAFF' ? channel.actorId : null;
   const departure = await tx.departure.findFirst({
     where: { id: input.departureId, organizationId: organization.id },
-    select: { id: true, serviceId: true },
+    select: { id: true, serviceId: true, startsAt: true },
   });
   if (!departure) throw new DomainError('NOT_FOUND', 'Departure not found');
   const now = new Date();
 
   // Share-lock the service: archiving, price edits and fee changes wait for this booking, so it
-  // is priced from one consistent version of the service.
-  await tx.$queryRaw`SELECT id FROM service WHERE id = ${departure.serviceId}::uuid FOR SHARE`;
+  // is priced from one consistent version of the service. A private booking locks it exclusively:
+  // shared bookings and new departures of the tour (which share-lock it too) wait, so none slips
+  // into a private package's days while it is being booked (ADR-0014 decision 5). Always the
+  // first lock a booking takes, so the two orders cannot deadlock.
+  if (input.isPrivate) {
+    await tx.$queryRaw`SELECT id FROM service WHERE id = ${departure.serviceId}::uuid FOR UPDATE`;
+  } else {
+    await tx.$queryRaw`SELECT id FROM service WHERE id = ${departure.serviceId}::uuid FOR SHARE`;
+  }
   const service = await tx.service.findUniqueOrThrow({
     where: { id: departure.serviceId },
     select: {
@@ -799,6 +839,9 @@ async function insertBooking(
       status: true,
       confirmationMode: true,
       depositPercent: true,
+      tourType: true,
+      durationDays: true,
+      joinerEnabled: true,
       adultPrice: true,
       childPrice: true,
       infantPrice: true,
@@ -823,6 +866,13 @@ async function insertBooking(
     infants: input.infants,
     isPrivate: input.isPrivate,
   };
+  if (
+    channel.kind === 'GUEST' &&
+    party.isPrivate &&
+    (service.confirmationMode === 'ON_REQUEST' || service.depositPercent === null)
+  ) {
+    throw new DomainError('CONFLICT', GUEST_PRIVATE_MESSAGE);
+  }
   const priced = priceBooking(service, party, input.priceOverride);
   if (!priced.ok) throw new DomainError('BAD_REQUEST', priced.message);
   const { price } = priced;
@@ -830,6 +880,11 @@ async function insertBooking(
   // lock: a deposit set or a price changed since the checkout opened refuses the booking.
   const depositAmount =
     channel.kind === 'GUEST' ? depositFor(price.priceAmount, service.depositPercent) : null;
+  // A private trip online is always paid within the hold (ADR-0014 decision 6): one with nothing
+  // to pay, such as a price of 0, is booked with the business.
+  if (channel.kind === 'GUEST' && party.isPrivate && depositAmount === null) {
+    throw new DomainError('CONFLICT', GUEST_PRIVATE_MESSAGE);
+  }
   // A guest's booking of an on-request service is a request: it holds its seats, unpaid, until
   // the business approves or declines it (ADR-0004 decision 3). A deposit is asked for only once
   // approved, so it needs the organization's online checkout as an instant booking would.
@@ -854,6 +909,13 @@ async function insertBooking(
   // Requests close REQUEST_CUTOFF_HOURS before the departure; other bookings at its start.
   const notAfter = isRequest ? new Date(now.getTime() + REQUEST_CUTOFF_HOURS * HOUR_MS) : now;
 
+  // A private package also needs the other departures of its tour during its days free, and
+  // closes them (ADR-0014 decision 5): they are locked first, in id order.
+  const days = packageDays(service);
+  if (days !== null && input.isPrivate) {
+    await lockPackageWindow(tx, organization.id, departure, days);
+  }
+
   // The guarded seat update: scheduled, not started, in this organization, and room for the
   // party. A private booking needs an empty departure and takes every seat.
   const taken = input.isPrivate
@@ -876,6 +938,14 @@ async function insertBooking(
   if (capacity === undefined || startsAt === undefined) {
     throw await seatRefusal(tx, departure.id, input.isPrivate, people, isRequest ? notAfter : null);
   }
+  // Under the departure's lock, taken just above (see heldByPackage).
+  if (
+    days !== null &&
+    !input.isPrivate &&
+    (await heldByPackage(tx, organization.id, departure, days))
+  ) {
+    throw new DomainError('CONFLICT', PACKAGE_HELD_MESSAGE);
+  }
   const holdExpiresAt = isRequest
     ? requestReplyBy(now, startsAt)
     : deposit
@@ -883,7 +953,8 @@ async function insertBooking(
       : null;
   // A hold: the update above locks the departure, so holds booked at the same moment are counted
   // one after another and cannot pass the limit together.
-  if (status === 'PENDING') {
+  // A private hold takes the whole departure and is not counted (ADR-0014 decision 6).
+  if (status === 'PENDING' && !party.isPrivate) {
     await checkHoldLimit(tx, departure.id, capacity, seatsFor(party, capacity));
   }
   // One waiting request per phone number or inbox on a departure (owner decision, 2026-12-08,

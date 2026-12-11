@@ -202,7 +202,8 @@ export function emptyBookingForm(idempotencyKey: string, departureId = ''): Book
 
 /**
  * The guest's booking form on the public page (ADR-0004 slice 2). Output: the body of
- * POST /api/v1/public/organizations/:slug/bookings. No private trips online until slice 3.
+ * POST /api/v1/public/organizations/:slug/bookings. Shared or private, among the modes the
+ * departure offers online (ADR-0014 decision 6).
  */
 const guestFormFields = z.object({
   /** Made when the form opens; the same key on a retry returns the booking already made. */
@@ -211,6 +212,7 @@ const guestFormFields = z.object({
   adults: count(1, 'Add at least one adult.'),
   children: count(0, 'Use zero or more.'),
   infants: count(0, 'Use zero or more.'),
+  isPrivate: z.boolean(),
   // Guests read "your", not "the guest's"; the shared schema checks the rest.
   guestName: z.string().trim().min(1, 'Enter your name.').pipe(guestNameSchema),
   guestPhone: guestPhoneSchema,
@@ -232,6 +234,7 @@ function toGuestRequest(values: z.output<typeof guestFormFields>): GuestBookingR
     adults: values.adults,
     children: values.children,
     infants: values.infants,
+    isPrivate: values.isPrivate,
     guest: {
       name: values.guestName,
       phone: values.guestPhone,
@@ -265,6 +268,7 @@ export type GuestBookingFormOutput = z.output<typeof guestBookingFormSchema>;
 export function emptyGuestBookingForm(
   idempotencyKey: string,
   departureId: string,
+  isPrivate = false,
 ): GuestBookingFormValues {
   return {
     idempotencyKey,
@@ -272,6 +276,7 @@ export function emptyGuestBookingForm(
     adults: '1',
     children: '0',
     infants: '0',
+    isPrivate,
     guestName: '',
     guestPhone: '',
     guestEmail: '',

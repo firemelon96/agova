@@ -193,8 +193,25 @@ export interface BookableDeparture {
 }
 
 /**
- * Departures staff can still book, each with its service: scheduled, not started, not private,
- * with seats left, of a service that is not archived. The API decides again when saving.
+ * Whether staff can add a booking to a departure: scheduled, not started, not private, not closed
+ * by a private package of its tour (ADR-0014 decision 5), and with a seat left. The API decides.
+ */
+export function departureOpenForBooking(
+  d: Pick<Departure, 'status' | 'startsAt' | 'isPrivate' | 'closedByPackage' | 'seatsLeft'>,
+  now: string,
+): boolean {
+  return (
+    d.status === 'SCHEDULED' &&
+    d.startsAt > now &&
+    !d.isPrivate &&
+    !d.closedByPackage &&
+    d.seatsLeft > 0
+  );
+}
+
+/**
+ * Departures staff can still book, each with its service (departureOpenForBooking), of a service
+ * that is not archived. The API decides again when saving.
  */
 export function bookableDepartures(
   departures: readonly Departure[],
@@ -204,14 +221,7 @@ export function bookableDepartures(
   const serviceById = new Map(services.map((s) => [s.id, s]));
   return departures.flatMap((d) => {
     const service = serviceById.get(d.serviceId);
-    if (
-      !service ||
-      service.status === 'ARCHIVED' ||
-      d.status !== 'SCHEDULED' ||
-      d.startsAt <= now ||
-      d.isPrivate ||
-      d.seatsLeft === 0
-    ) {
+    if (!service || service.status === 'ARCHIVED' || !departureOpenForBooking(d, now)) {
       return [];
     }
     return [{ departure: d, service }];
