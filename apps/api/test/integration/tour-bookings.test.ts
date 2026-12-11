@@ -258,7 +258,7 @@ describe('private packages (ADR-0014 decision 5)', () => {
     expect((await staffBook(after)).booking.status).toBe('CONFIRMED');
     expect((await staffBook(otherTour)).booking.status).toBe('CONFIRMED');
 
-    // Guests see them closed.
+    // Guests see them closed, not full.
     const listed = await publicDepartures(tour);
     for (const closed of [before, next, last]) {
       expect(listed.get(closed)).toMatchObject({
@@ -266,9 +266,14 @@ describe('private packages (ADR-0014 decision 5)', () => {
         onlineSeatsLeft: 0,
         privateAvailable: false,
         privateOnline: false,
+        closed: true,
       });
     }
-    expect(listed.get(after)).toMatchObject({ seatsLeft: 8, privateAvailable: false });
+    expect(listed.get(after)).toMatchObject({
+      seatsLeft: 8,
+      privateAvailable: false,
+      closed: false,
+    });
 
     const cancelled = await cancelBooking(db, org, ownerId, booking.id, 'Group cancelled');
     expect(cancelled.changed).toBe(true);

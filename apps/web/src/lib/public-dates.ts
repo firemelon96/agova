@@ -36,7 +36,10 @@ export type DayState = 'open' | 'full' | 'closed';
 
 export interface DaySummary {
   date: string;
-  /** open: a start can be booked online; full: starts, none bookable online; closed: no starts. */
+  /**
+   * open: a start can be booked online; full: starts, none bookable online; closed: no starts, or
+   * every start closed by a private package.
+   */
   state: DayState;
   /** Starts that can be booked online. */
   bookable: number;
@@ -56,9 +59,11 @@ export function daySummaries(
       const offer = departureOffer(service, d);
       return offer.shared || offer.private;
     }).length;
+    // Every start closed by a private package (ADR-0014 decision 5) reads as closed, not full.
+    const open = starts.filter((d) => !d.closed).length;
     days.push({
       date,
-      state: bookable > 0 ? 'open' : starts.length > 0 ? 'full' : 'closed',
+      state: bookable > 0 ? 'open' : open > 0 ? 'full' : 'closed',
       bookable,
     });
   }

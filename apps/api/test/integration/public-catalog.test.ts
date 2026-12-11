@@ -371,6 +371,7 @@ describe('GET /api/v1/public/organizations/:slug/departures', () => {
     expect([first.localDate, first.localTime]).toEqual([local.date, local.time]);
     expect(keysOf(res.body, 'departures')).toEqual(
       [
+        'closed',
         'id',
         'localDate',
         'localTime',
@@ -441,6 +442,7 @@ describe('open dates on the public page (ADR-0015)', () => {
         onlineSeatsLeft: 12,
         privateAvailable: true,
         privateOnline: false,
+        closed: false,
       })),
     );
     expect(await db.departure.count({ where: { serviceId } })).toBe(0);

@@ -53,7 +53,13 @@ describe('partyTooLarge', () => {
 });
 
 describe('departureOffer (ADR-0014 decision 6)', () => {
-  const free = { seatsLeft: 10, onlineSeatsLeft: 5, privateAvailable: true, privateOnline: true };
+  const free = {
+    seatsLeft: 10,
+    onlineSeatsLeft: 5,
+    privateAvailable: true,
+    privateOnline: true,
+    closed: false,
+  };
   const joiners = { joinerEnabled: true };
   const privateOnly = { joinerEnabled: false };
 
@@ -71,12 +77,26 @@ describe('departureOffer (ADR-0014 decision 6)', () => {
     );
   });
 
+  it('says closed, offering nothing, on a departure a private package of the tour has (ADR-0014)', () => {
+    const shut = {
+      seatsLeft: 0,
+      onlineSeatsLeft: 0,
+      privateAvailable: false,
+      privateOnline: false,
+      closed: true,
+    };
+    const offered = { label: 'Closed', shared: false, private: false };
+    expect(departureOffer(joiners, shut)).toEqual(offered);
+    expect(departureOffer(privateOnly, shut)).toEqual(offered);
+  });
+
   it('offers only shared seats once a seat is taken, and nothing when full', () => {
     const taken = {
       seatsLeft: 6,
       onlineSeatsLeft: 6,
       privateAvailable: false,
       privateOnline: false,
+      closed: false,
     };
     expect(departureOffer(joiners, taken)).toEqual({
       label: '6 seats left',
@@ -106,6 +126,7 @@ describe('departureOffer (ADR-0014 decision 6)', () => {
       onlineSeatsLeft: 0,
       privateAvailable: false,
       privateOnline: false,
+      closed: false,
     };
     expect(departureOffer(privateOnly, closed)).toEqual({
       label: 'Not available',

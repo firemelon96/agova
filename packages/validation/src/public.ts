@@ -173,6 +173,11 @@ export const publicDepartureSchema = z.object({
    * within the hold (ADR-0014 decision 6). Otherwise private means contacting the business.
    */
   privateOnline: z.boolean(),
+  /**
+   * Closed by a private package of the same tour during its days (ADR-0014 decision 5): nothing
+   * to book, though no seat on it is taken. `seatsLeft` is then 0; the page says closed, not full.
+   */
+  closed: z.boolean(),
 });
 export type PublicDeparture = z.infer<typeof publicDepartureSchema>;
 

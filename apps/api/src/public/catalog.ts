@@ -263,6 +263,7 @@ export async function listPublicDepartures(
           privateAvailable &&
           row.service.confirmationMode === 'INSTANT' &&
           row.service.depositPercent !== null,
+        closed: window?.held ?? false,
       };
     }),
     truncated,

@@ -56,9 +56,11 @@ export function departureOffer(
   service: Pick<PublicService, 'joinerEnabled'>,
   departure: Pick<
     PublicDeparture,
-    'seatsLeft' | 'onlineSeatsLeft' | 'privateAvailable' | 'privateOnline'
+    'seatsLeft' | 'onlineSeatsLeft' | 'privateAvailable' | 'privateOnline' | 'closed'
   >,
 ): DepartureOffer {
+  // A private package of the same tour has these days (ADR-0014 decision 5): closed, not full.
+  if (departure.closed) return { label: 'Closed', shared: false, private: false };
   const privateNote = departure.privateOnline
     ? 'Private trip available'
     : departure.privateAvailable

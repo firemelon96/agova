@@ -55,6 +55,7 @@ describe('daySummaries', () => {
     onlineSeatsLeft: 10,
     privateAvailable: false,
     privateOnline: false,
+    closed: false,
     ...over,
   });
 
@@ -74,6 +75,22 @@ describe('daySummaries', () => {
       { date: '2027-03-02', state: 'full', bookable: 0 },
       { date: '2027-03-03', state: 'closed', bookable: 0 },
     ]);
+  });
+
+  it('says closed, not full, when a private package has every start of the date (ADR-0014)', () => {
+    const shut = { seatsLeft: 0, onlineSeatsLeft: 0, closed: true };
+    const days = daySummaries(
+      '2027-03-01',
+      '2027-03-02',
+      [
+        start('2027-03-01', shut),
+        start('2027-03-01', { ...shut, localTime: '13:00' }),
+        start('2027-03-02', shut),
+        start('2027-03-02', { seatsLeft: 0, onlineSeatsLeft: 0, localTime: '13:00' }),
+      ],
+      { joinerEnabled: true },
+    );
+    expect(days.map((d) => d.state)).toEqual(['closed', 'full']);
   });
 
   it('counts a private trip guests can book online on a private-only tour', () => {
