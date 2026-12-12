@@ -122,7 +122,7 @@ export async function DayView({
                     {departureOpenForBooking(d, now) && (
                       <Button asChild variant="outline" size="sm">
                         <Link
-                          href={`${base}/new?${new URLSearchParams({ date, departure: departureKey(d) })}`}
+                          href={`${base}/new?${new URLSearchParams({ date, service: d.serviceId, departure: departureKey(d) })}`}
                           aria-label={`New booking on ${d.serviceName} at ${d.localTime}`}
                         >
                           Book

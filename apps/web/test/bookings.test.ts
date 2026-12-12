@@ -1,8 +1,7 @@
-import type { BookingDetail, BookingPaymentSummary, Departure, Service } from '@agova/validation';
+import type { BookingDetail, BookingPaymentSummary } from '@agova/validation';
 import { describe, expect, it } from 'vitest';
 import {
   awaitingAnswer,
-  bookableDepartures,
   bookingStatusLine,
   departureOpenForBooking,
   departureSeatsLine,
@@ -246,84 +245,6 @@ describe('departureOpenForBooking', () => {
     ]) {
       expect(departureOpenForBooking({ ...open, ...change }, now)).toBe(false);
     }
-  });
-});
-
-describe('bookableDepartures', () => {
-  const now = '2026-12-09T03:00:00.000Z';
-  function service(id: string, status: Service['status'] = 'PUBLISHED'): Service {
-    return {
-      id,
-      name: `Tour ${id}`,
-      description: '',
-      status,
-      confirmationMode: 'INSTANT',
-      kind: 'TOUR',
-      tourType: 'DAY',
-      durationMinutes: 480,
-      durationDays: null,
-      durationNights: null,
-      joinerEnabled: true,
-      defaultCapacity: 10,
-      adultPrice: 140000,
-      childPrice: null,
-      infantPrice: null,
-      privatePrice: null,
-      depositPercent: null,
-      departurePeriods: [],
-      itinerary: [],
-      inclusions: [],
-      operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
-      fees: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-  }
-  function departure(id: string | null, over: Partial<Departure> = {}): Departure {
-    return {
-      id,
-      serviceId: 'open',
-      serviceName: 'Tour open',
-      startsAt: '2026-12-09T08:00:00.000Z',
-      localDate: '2026-12-09',
-      localTime: '16:00',
-      capacity: 10,
-      seatsTaken: 2,
-      seatsLeft: 8,
-      isPrivate: false,
-      periodName: null,
-      closedByPackage: false,
-      dateClosed: false,
-      status: 'SCHEDULED',
-      ...over,
-    };
-  }
-
-  it('keeps scheduled future departures and open dates with seats, of services not archived', () => {
-    const services = [service('open'), service('draft', 'DRAFT'), service('old', 'ARCHIVED')];
-    const result = bookableDepartures(
-      [
-        departure('ok'),
-        departure('draft', { serviceId: 'draft' }),
-        departure('archived', { serviceId: 'old' }),
-        departure('unknown', { serviceId: 'missing' }),
-        departure('started', { startsAt: now }),
-        departure('cancelled', { status: 'CANCELLED' }),
-        departure('private', { isPrivate: true }),
-        departure('full', { seatsLeft: 0 }),
-        departure('closed', { closedByPackage: true }),
-        departure('date-closed', { dateClosed: true }),
-        departure(null),
-      ],
-      services,
-      now,
-    );
-    expect(result.map((b) => [b.departure.id, b.service.id])).toEqual([
-      ['ok', 'open'],
-      ['draft', 'draft'],
-      // An open date without a departure (ADR-0015): booked by its start.
-      [null, 'open'],
-    ]);
   });
 });
 

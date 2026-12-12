@@ -5,9 +5,12 @@ import {
   closedDatesLine,
   dayChoices,
   departureChoice,
+  departureWhen,
   monthRange,
   openDates,
   privateOnly,
+  seatCheck,
+  seatsLeftLine,
   stepCounter,
   stepProgress,
   tripCardLine,
@@ -132,5 +135,71 @@ describe('dates', () => {
         { date: '2026-12-24', note: ' ' },
       ]),
     ).toBe("Closed dates can't be picked: 15 Dec (Typhoon), 24 Dec.");
+  });
+});
+
+describe('the seats check', () => {
+  const before = departure({ seatsTaken: 15, seatsLeft: 5 });
+  const shared = (people: number) => ({ people, isPrivate: false });
+
+  it('says when the party fits, and that seats are held only on confirming', () => {
+    expect(departureWhen(before)).toBe('Mon, 14 Dec 2026 at 13:00');
+    expect(seatCheck(before, before, shared(3), NOW)).toEqual({
+      ok: true,
+      message:
+        '5 seats are free on Mon, 14 Dec 2026 at 13:00. Seats are held only when you confirm.',
+    });
+  });
+
+  it('refuses a party bigger than the seats left', () => {
+    expect(seatCheck(before, before, shared(6), NOW)).toEqual({
+      ok: false,
+      message:
+        'Only 5 seats are left on the 13:00 departure. Go back to change the party or the departure.',
+    });
+  });
+
+  it('says someone booked meanwhile', () => {
+    const now = departure({ seatsTaken: 19, seatsLeft: 1 });
+    expect(seatCheck(now, before, shared(3), NOW).message).toBe(
+      'Someone booked while you were filling this in. Only 1 seat is left now. Go back to change the party or the departure.',
+    );
+    const full = departure({ seatsTaken: 20, seatsLeft: 0 });
+    expect(seatCheck(full, before, shared(1), NOW)).toMatchObject({ ok: false });
+    expect(seatCheck(full, before, shared(1), NOW).message).toMatch(/^Someone booked/);
+  });
+
+  it('refuses a departure gone or closed', () => {
+    expect(seatCheck(null, before, shared(1), NOW).ok).toBe(false);
+    expect(
+      seatCheck(departure({ ...before, dateClosed: true }), before, shared(1), NOW).message,
+    ).toBe(
+      'This departure can no longer be booked (closed). Go back to change the party or the departure.',
+    );
+  });
+
+  it('needs every seat free for a private trip', () => {
+    const empty = departure({ seatsTaken: 0, seatsLeft: 20 });
+    expect(seatCheck(empty, empty, { people: 4, isPrivate: true }, NOW)).toMatchObject({
+      ok: true,
+      message:
+        'All 20 seats are free on Mon, 14 Dec 2026 at 13:00. Seats are held only when you confirm.',
+    });
+    expect(seatCheck(empty, empty, { people: 21, isPrivate: true }, NOW).ok).toBe(false);
+    expect(seatCheck(before, before, { people: 4, isPrivate: true }, NOW).message).toMatch(
+      /^This departure already has bookings/,
+    );
+    expect(seatCheck(before, empty, { people: 4, isPrivate: true }, NOW).message).toMatch(
+      /^Someone booked/,
+    );
+  });
+
+  it('gives the seats left after saving', () => {
+    expect(seatsLeftLine({ seatsLeft: 5, capacity: 20, isPrivate: false })).toBe(
+      '5 of 20 seats are left on that departure.',
+    );
+    expect(seatsLeftLine({ seatsLeft: 0, capacity: 12, isPrivate: true })).toBe(
+      'The group has every seat on that departure.',
+    );
   });
 });

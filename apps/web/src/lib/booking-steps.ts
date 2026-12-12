@@ -150,3 +150,81 @@ export function closedDatesLine(closed: readonly ClosedDate[]): string | null {
 export function guestsStepSubtitle(serviceName: string, d: Departure): string {
   return `${stepCounter('guests')} ${serviceName}, ${formatLocalDate(d.localDate)}, ${departureTimeLabel(d)}.`;
 }
+
+export interface SeatCheck {
+  /** The party fits: staff can go on. */
+  ok: boolean;
+  message: string;
+}
+
+const seatWord = (n: number) => (n === 1 ? '1 seat is' : `${n} seats are`);
+
+/** "Mon, 14 Dec 2026 at 13:00". */
+export function departureWhen(d: Pick<Departure, 'localDate' | 'localTime'>): string {
+  return `${formatLocalDate(d.localDate)} at ${d.localTime}`;
+}
+
+/**
+ * The seats check before the price (the NewBookingFlow board): the departure as read again just
+ * now against the party, with `before` as it was when staff picked it. The same reasons the API
+ * gives; it checks again when the booking is confirmed, and seats are held only then.
+ */
+export function seatCheck(
+  fresh: Departure | null,
+  before: Departure,
+  party: { people: number; isPrivate: boolean },
+  now: string,
+): SeatCheck {
+  const back = 'Go back to change the party or the departure.';
+  if (fresh === null) {
+    return { ok: false, message: `This departure is no longer listed. ${back}` };
+  }
+  const choice = departureChoice(fresh, now);
+  const bookedMeanwhile = fresh.seatsTaken > before.seatsTaken || fresh.isPrivate;
+  if (!choice.open) {
+    return {
+      ok: false,
+      message: bookedMeanwhile
+        ? `Someone booked while you were filling this in. ${back}`
+        : `This departure can no longer be booked (${choice.status.toLowerCase()}). ${back}`,
+    };
+  }
+  if (party.isPrivate) {
+    if (fresh.seatsTaken > 0) {
+      return {
+        ok: false,
+        message: bookedMeanwhile
+          ? `Someone booked while you were filling this in. A private trip needs every seat free. ${back}`
+          : `This departure already has bookings. A private trip needs every seat free. ${back}`,
+      };
+    }
+    if (party.people > fresh.capacity) {
+      return {
+        ok: false,
+        message: `This departure has ${fresh.capacity} seats, fewer than the group of ${party.people}. ${back}`,
+      };
+    }
+    return {
+      ok: true,
+      message: `All ${fresh.capacity} seats are free on ${departureWhen(fresh)}. Seats are held only when you confirm.`,
+    };
+  }
+  if (party.people > fresh.seatsLeft) {
+    return {
+      ok: false,
+      message: bookedMeanwhile
+        ? `Someone booked while you were filling this in. Only ${seatWord(fresh.seatsLeft)} left now. ${back}`
+        : `Only ${seatWord(fresh.seatsLeft)} left on the ${fresh.localTime} departure. ${back}`,
+    };
+  }
+  return {
+    ok: true,
+    message: `${seatWord(fresh.seatsLeft)} free on ${departureWhen(fresh)}. Seats are held only when you confirm.`,
+  };
+}
+
+/** After saving: "5 of 20 seats are left on that departure." */
+export function seatsLeftLine(d: Pick<Departure, 'seatsLeft' | 'capacity' | 'isPrivate'>): string {
+  if (d.isPrivate) return 'The group has every seat on that departure.';
+  return `${d.seatsLeft} of ${d.capacity} ${d.capacity === 1 ? 'seat is' : 'seats are'} left on that departure.`;
+}

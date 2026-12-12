@@ -1,24 +1,14 @@
-import {
-  departureKey,
-  localDateSchema,
-  organizationIdSchema,
-  SCHEDULE_AHEAD_MAX_DAYS,
-} from '@agova/validation';
+import { localDateSchema, organizationIdSchema, SCHEDULE_AHEAD_MAX_DAYS } from '@agova/validation';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { OrganizationHeader } from '@/components/organization-header';
-import { TextLink } from '@/components/text-link';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { bookableDepartures } from '@/lib/bookings';
-import { addDays, formatLocalDate, getDepartures, todayIn } from '@/lib/departures';
+import { addDays, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
-import { getServices } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
-import { NewBookingForm } from './new-booking-form';
+import { NewBookingPageFlow } from './new-booking-page-flow';
 
 export const metadata = { title: 'New booking · Kumpas' };
 
@@ -31,16 +21,13 @@ function single(value: string | string[] | undefined): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-/** A staff booking (ADR-0004): pick a departure of the day, the party and the guest. */
+/** A staff booking (ADR-0004) in steps, on its own page; `?date=` starts the date step there. */
 export default async function NewBookingPage({ params, searchParams }: NewBookingPageProps) {
   const cookieHeader = (await headers()).get('cookie');
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
-  const [current, services] = await Promise.all([
-    getOrganization(apiBaseUrl, cookieHeader, organizationId),
-    getServices(apiBaseUrl, cookieHeader, organizationId),
-  ]);
+  const current = await getOrganization(apiBaseUrl, cookieHeader, organizationId);
   if (current.state === 'signed-out') redirect('/sign-in');
   if (current.state === 'not-found') notFound();
   if (current.state === 'unavailable') {
@@ -65,72 +52,35 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
 
   const query = await searchParams;
   const today = todayIn(current.organization.timezone);
+  const latest = addDays(today, SCHEDULE_AHEAD_MAX_DAYS);
   const dateParam = localDateSchema.safeParse(single(query['date']));
   const date =
-    dateParam.success &&
-    dateParam.data >= today &&
-    dateParam.data <= addDays(today, SCHEDULE_AHEAD_MAX_DAYS)
+    dateParam.success && dateParam.data >= today && dateParam.data <= latest
       ? dateParam.data
       : today;
-  const departureParam = single(query['departure']) ?? '';
-
-  const departures = await getDepartures(apiBaseUrl, cookieHeader, organizationId, {
-    from: date,
-    to: date,
-  });
-  if (departures.state === 'signed-out') redirect('/sign-in');
-
-  const base = `/o/${current.organization.id}/bookings`;
-  // Departures staff can still book; the API decides again when saving.
-  const bookable =
-    departures.state === 'ok' && services.state === 'ok'
-      ? bookableDepartures(departures.departures, services.services)
-      : [];
-  const keys = bookable.map((b) => departureKey(b.departure));
-  const preselected = keys.includes(departureParam)
-    ? departureParam
-    : keys.length === 1
-      ? (keys[0] ?? '')
-      : '';
+  // From the day view's Book: the flow opens on the date step with this departure picked.
+  const service = single(query['service']);
+  const departure = single(query['departure']);
+  const picked = service && departure ? { serviceId: service, departure } : undefined;
 
   return (
-    <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+    <main className="mx-auto grid w-full max-w-2xl gap-6 px-4 py-10 sm:px-6">
       {header}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="grid gap-1">
-          <h2 className="text-xl font-semibold tracking-tight">New booking</h2>
-          <p className="text-sm text-muted-foreground">{formatLocalDate(date)}</p>
-        </div>
-        <form method="get" action={`${base}/new`} className="flex items-end gap-2">
-          <div className="grid gap-2">
-            <Label htmlFor="date">Date</Label>
-            <Input id="date" name="date" type="date" defaultValue={date} min={today} required />
-          </div>
-          <Button type="submit" variant="outline">
-            Show
-          </Button>
-        </form>
-      </div>
-      {departures.state !== 'ok' || services.state !== 'ok' ? (
-        <Notice tone="error">
-          We could not load this day&apos;s departures right now. Please try again shortly.
-        </Notice>
-      ) : bookable.length === 0 ? (
-        <Notice tone="info">
-          No departures left to book on this day. Pick another date, or{' '}
-          <TextLink href={`/o/${current.organization.id}/departures`}>see the departures</TextLink>.
-        </Notice>
-      ) : (
-        <NewBookingForm
+      <div className="rounded-xl border p-4 sm:p-6">
+        <NewBookingPageFlow
           organizationId={current.organization.id}
           currency={current.organization.currency}
-          departures={bookable}
-          departureKey={preselected}
+          today={today}
+          latest={latest}
+          date={date}
+          picked={picked}
         />
-      )}
+      </div>
       <div>
         <Button asChild variant="ghost" size="sm">
-          <Link href={`${base}?${new URLSearchParams({ date })}`}>← Back to the day</Link>
+          <Link href={`/o/${current.organization.id}/bookings?${new URLSearchParams({ date })}`}>
+            ← Back to the day
+          </Link>
         </Button>
       </div>
     </main>

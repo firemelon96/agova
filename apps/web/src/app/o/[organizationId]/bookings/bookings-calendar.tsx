@@ -11,7 +11,7 @@ import './calendar.css';
 import type { Booking, BookingDetail } from '@agova/validation';
 import { Clock, Globe, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
@@ -27,7 +27,7 @@ import {
 } from '@/lib/calendar';
 import { departureTimeLabel } from '@/lib/departures';
 import { cn } from '@/lib/utils';
-import { BookingDialog, NewBookingDialog } from './booking-dialogs';
+import { BookingDialog } from './booking-dialogs';
 import { NewBookingSteps } from './new-booking-steps';
 
 // Booking colours (wireframes canvas, Bookings calendar): the status triplets; pending also has
@@ -138,9 +138,6 @@ export function BookingsCalendar({
   // A saved edit shows at once; the refreshed list replaces it.
   const [edited, setEdited] = useState<Booking | null>(null);
   const [newDate, setNewDate] = useState<string | null>(null);
-  // For review while the steps are built (plan item 21, part 4): ?flow=steps opens the New
-  // booking dialog in steps. Removed when the steps replace the form (part 5).
-  const steps = useSearchParams().get('flow') === 'steps';
 
   const byId = useMemo(() => new Map((bookings ?? []).map((b) => [b.id, b])), [bookings]);
   const events = useMemo(
@@ -329,42 +326,20 @@ export function BookingsCalendar({
           router.refresh();
         }}
       />
-      {steps ? (
-        <NewBookingSteps
-          organizationId={organizationId}
-          currency={currency}
-          today={today}
-          latest={latest}
-          date={newDate}
-          onOpenChange={(open) => {
-            if (!open) setNewDate(null);
-          }}
-          onCreated={(created: BookingDetail) => {
-            setNewDate(null);
-            setEdited(created);
-            setSelectedId(created.id);
-            router.refresh();
-          }}
-        />
-      ) : (
-        <NewBookingDialog
-          organizationId={organizationId}
-          currency={currency}
-          today={today}
-          latest={latest}
-          date={newDate}
-          onDateChange={setNewDate}
-          onOpenChange={(open) => {
-            if (!open) setNewDate(null);
-          }}
-          onCreated={(created: BookingDetail) => {
-            setNewDate(null);
-            setEdited(created);
-            setSelectedId(created.id);
-            router.refresh();
-          }}
-        />
-      )}
+      <NewBookingSteps
+        organizationId={organizationId}
+        currency={currency}
+        today={today}
+        latest={latest}
+        date={newDate}
+        onOpenChange={(open) => {
+          if (!open) setNewDate(null);
+        }}
+        onCreated={(created: BookingDetail) => {
+          setEdited(created);
+          router.refresh();
+        }}
+      />
     </>
   );
 }

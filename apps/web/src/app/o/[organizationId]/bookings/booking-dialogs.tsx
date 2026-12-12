@@ -1,19 +1,10 @@
 'use client';
 
 import { EDITABLE_STATUSES } from '@agova/booking';
-import {
-  departureKey,
-  departuresResponseSchema,
-  REQUEST_PAY_MIN_MINUTES,
-  servicesResponseSchema,
-  type Booking,
-  type BookingDetail,
-} from '@agova/validation';
+import { REQUEST_PAY_MIN_MINUTES, type Booking, type BookingDetail } from '@agova/validation';
 import { Globe } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Notice } from '@/components/notice';
-import { TextLink } from '@/components/text-link';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -22,25 +13,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { apiRequest } from '@/lib/api-client';
 import {
   awaitingAnswer,
-  bookableDepartures,
   bookingStatusLine,
   departureSeatsLine,
   formatInstant,
   partyLabel,
   paymentLabel,
   sourceLabel,
-  type BookableDeparture,
 } from '@/lib/bookings';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { formatMoney } from '@/lib/services';
 import { RequestActions } from './[bookingId]/request-actions';
 import { EditBookingForm } from './edit-booking-form';
-import { NewBookingForm } from './new/new-booking-form';
 
 const EDITABLE: ReadonlySet<string> = new Set(EDITABLE_STATUSES);
 
@@ -237,125 +222,5 @@ function BookingSummary({
         </Button>
       </div>
     </div>
-  );
-}
-
-type DayState =
-  { state: 'loading' } | { state: 'error' } | { state: 'ok'; departures: BookableDeparture[] };
-
-/** Loads the departures staff can still book on `date`, through the web origin (ADR-0009). */
-function useBookableDepartures(organizationId: string, date: string | null): DayState {
-  const [result, setResult] = useState<{ date: string; day: DayState } | null>(null);
-  useEffect(() => {
-    if (date === null) return;
-    let live = true;
-    const base = `/api/v1/organizations/${organizationId}` as const;
-    void (async () => {
-      let day: DayState;
-      try {
-        const [departuresRes, servicesRes] = await Promise.all([
-          apiRequest(`${base}/departures?${new URLSearchParams({ from: date, to: date })}`, 'GET'),
-          apiRequest(`${base}/services`, 'GET'),
-        ]);
-        const departures =
-          departuresRes.ok && departuresResponseSchema.safeParse(await departuresRes.json());
-        const services =
-          servicesRes.ok && servicesResponseSchema.safeParse(await servicesRes.json());
-        day =
-          departures && departures.success && services && services.success
-            ? {
-                state: 'ok',
-                departures: bookableDepartures(departures.data.departures, services.data.services),
-              }
-            : { state: 'error' };
-      } catch {
-        day = { state: 'error' };
-      }
-      if (live) setResult({ date, day });
-    })();
-    return () => {
-      live = false;
-    };
-  }, [organizationId, date]);
-  return result !== null && result.date === date ? result.day : { state: 'loading' };
-}
-
-/**
- * "New booking" from the calendar (owner decision, 2026-12-09): the staff booking form for a day
- * picked on the calendar or in the dialog. The API checks the seats again when saving.
- */
-export function NewBookingDialog({
-  organizationId,
-  currency,
-  today,
-  latest,
-  date,
-  onDateChange,
-  onOpenChange,
-  onCreated,
-}: {
-  organizationId: string;
-  currency: string;
-  today: string;
-  latest: string;
-  /** The day being booked; null closes the dialog. */
-  date: string | null;
-  onDateChange: (date: string) => void;
-  onOpenChange: (open: boolean) => void;
-  onCreated: (booking: BookingDetail) => void;
-}) {
-  const day = useBookableDepartures(organizationId, date);
-  return (
-    <Dialog open={date !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
-        {date !== null && (
-          <>
-            <DialogHeader>
-              <DialogTitle>New booking</DialogTitle>
-              <DialogDescription>{formatLocalDate(date)}</DialogDescription>
-            </DialogHeader>
-            <div className="grid max-w-48 gap-2">
-              <Label htmlFor="new-booking-date">Date</Label>
-              <Input
-                id="new-booking-date"
-                type="date"
-                value={date}
-                min={today}
-                max={latest}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (value >= today && value <= latest) onDateChange(value);
-                }}
-              />
-            </div>
-            {day.state === 'loading' ? (
-              <p className="text-sm text-muted-foreground" role="status">
-                Loading departures…
-              </p>
-            ) : day.state === 'error' ? (
-              <Notice tone="error">
-                We could not load this day&apos;s departures right now. Please try again shortly.
-              </Notice>
-            ) : day.departures.length === 0 ? (
-              <Notice tone="info">
-                No departures left to book on this day. Pick another date, or{' '}
-                <TextLink href={`/o/${organizationId}/departures`}>see the departures</TextLink>.
-              </Notice>
-            ) : (
-              <NewBookingForm
-                key={date}
-                organizationId={organizationId}
-                currency={currency}
-                departures={day.departures}
-                departureKey={
-                  day.departures.length === 1 ? departureKey(day.departures[0]!.departure) : ''
-                }
-                onCreated={onCreated}
-              />
-            )}
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }

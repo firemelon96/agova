@@ -9,7 +9,6 @@ import {
   type BookingStatus,
   type Departure,
   recordablePaymentMethodSchema,
-  type Service,
   type PaymentMethod,
   type StaffBookingSource,
 } from '@agova/validation';
@@ -188,11 +187,6 @@ export function formatInstant(iso: string, timeZone: string): string {
   }).format(new Date(iso));
 }
 
-export interface BookableDeparture {
-  departure: Departure;
-  service: Service;
-}
-
 /**
  * Whether staff can add a booking to a departure: scheduled, not started, not private, not closed
  * by a private package of its tour (ADR-0014 decision 5), on a date open for the tour (ADR-0015),
@@ -213,25 +207,6 @@ export function departureOpenForBooking(
     !d.closedByPackage &&
     d.seatsLeft > 0
   );
-}
-
-/**
- * Departures staff can still book, each with its service (departureOpenForBooking), of a service
- * that is not archived. The API decides again when saving.
- */
-export function bookableDepartures(
-  departures: readonly Departure[],
-  services: readonly Service[],
-  now: string = new Date().toISOString(),
-): BookableDeparture[] {
-  const serviceById = new Map(services.map((s) => [s.id, s]));
-  return departures.flatMap((d) => {
-    const service = serviceById.get(d.serviceId);
-    if (!service || service.status === 'ARCHIVED' || !departureOpenForBooking(d, now)) {
-      return [];
-    }
-    return [{ departure: d, service }];
-  });
 }
 
 /** Whether a pending booking is a guest's request still waiting for the business's answer. */

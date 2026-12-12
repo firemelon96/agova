@@ -1,17 +1,15 @@
 import { localDateSchema, organizationIdSchema, SCHEDULE_AHEAD_MAX_DAYS } from '@agova/validation';
-import { Plus } from 'lucide-react';
 import { headers } from 'next/headers';
-import type { ReactNode } from 'react';
-import Link from 'next/link';
+import type { ComponentProps, ReactNode } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { OrganizationHeader } from '@/components/organization-header';
-import { Button } from '@/components/ui/button';
 import { monthOf, parseMonth, statusFilterFrom, weekStart } from '@/lib/calendar';
 import { addDays, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../env';
 import { DayView } from './day-view';
+import { NewBookingButton } from './new-booking-button';
 import { CalendarView } from './calendar-view';
 import { ViewToggle } from './view-toggle';
 import { WaitingRequests } from './waiting-requests';
@@ -132,7 +130,13 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
       {header}
       {requests}
-      <Toolbar base={base} date={date}>
+      <Toolbar
+        organizationId={current.organization.id}
+        currency={current.organization.currency}
+        today={today}
+        latest={latest}
+        date={date}
+      >
         <ViewToggle current="day" {...hrefs(date)} />
       </Toolbar>
       <DayView {...shared} date={date} />
@@ -141,15 +145,14 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
 }
 
 /** The view toggle and "New booking", above the day view. */
-function Toolbar({ base, date, children }: { base: string; date: string; children: ReactNode }) {
+function Toolbar({
+  children,
+  ...props
+}: ComponentProps<typeof NewBookingButton> & { children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       {children}
-      <Button asChild>
-        <Link href={`${base}/new?${new URLSearchParams({ date })}`}>
-          <Plus aria-hidden /> New booking
-        </Link>
-      </Button>
+      <NewBookingButton {...props} />
     </div>
   );
 }
