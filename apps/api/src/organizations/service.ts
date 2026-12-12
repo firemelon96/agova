@@ -133,14 +133,21 @@ export async function setOrganizationPlan(
   organizationId: string,
   plan: OrganizationPlan,
 ): Promise<{ id: string; name: string; plan: OrganizationPlan } | null> {
-  const updated = await db.organization.updateMany({
-    where: { id: organizationId },
-    data: { plan },
-  });
-  if (updated.count === 0) return null;
-  return db.organization.findUnique({
-    where: { id: organizationId },
-    select: { id: true, name: true, plan: true },
+  // Leaving "Website" takes the published site down at once and keeps both copies (ADR-0017
+  // decision 7); moving back does not show it again until it is published.
+  return db.$transaction(async (tx) => {
+    const updated = await tx.organization.updateMany({
+      where: { id: organizationId },
+      data: { plan },
+    });
+    if (updated.count === 0) return null;
+    if (plan !== 'WEBSITE') {
+      await tx.organizationSite.updateMany({ where: { organizationId }, data: { live: false } });
+    }
+    return tx.organization.findUnique({
+      where: { id: organizationId },
+      select: { id: true, name: true, plan: true },
+    });
   });
 }
 

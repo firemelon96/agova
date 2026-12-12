@@ -483,6 +483,7 @@ Guest customers should receive a secure booking reference/access mechanism. Avoi
 | Payments | /api/v1/payments/* |
 | Webhooks | /api/v1/webhooks/:provider |
 | Reports | /api/v1/organizations/:orgId/reports/* (built: `reports/overview`, ADR-0016) |
+| Website | /api/v1/organizations/:orgId/website (read; `draft`, `publish`, `unpublish`) and /api/v1/public/organizations/:slug/website (built, ADR-0017) |
 
 ## 15. Infrastructure and deployment
 

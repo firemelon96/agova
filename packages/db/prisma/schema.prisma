@@ -136,6 +136,7 @@ model Organization {
   services       Service[]
   gateway        OrganizationGateway?
   profile        OrganizationProfile?
+  site           OrganizationSite?
   gatewayChanges GatewayChange[]
   emailOutbox    EmailOutbox[]
   webhookEvents  WebhookEvent[]
@@ -682,6 +683,22 @@ model WebhookEvent {
 /// slogan, description, location, links and booking policies. Edited by the owner and admins
 /// (settings:manage). Every field is optional; empty means not shown. Lengths are checked by the
 /// shared schema and by database checks; links are https on the expected sites only.
+/// A business's website from a preset (ADR-0017): a draft that saving changes, and the copy that
+/// publishing made. `live` says whether the published copy shows at /b/<slug>; unpublishing and
+/// leaving the "Website" plan turn it off and keep both copies. The content is checked by
+/// websiteContentSchema in packages/validation before it is stored.
+model OrganizationSite {
+  organizationId String       @id @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  draft          Json
+  published      Json?
+  live           Boolean      @default(false)
+  publishedAt    DateTime?    @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@map("organization_site")
+}
+
 model OrganizationProfile {
   organizationId     String       @id @db.Uuid
   organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)

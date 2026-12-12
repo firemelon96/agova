@@ -27,6 +27,7 @@ import { getOrganizationProfile, updateOrganizationProfile } from './profile';
 import type { SupportContact } from './emails';
 import { gatewayRouter } from '../payments/routes';
 import { reportsRouter } from '../reports/routes';
+import { websiteRouter } from '../website/routes';
 import {
   addMember,
   changeMemberRole,
@@ -119,6 +120,7 @@ export function organizationsRouter({
   router.use('/:organizationId/services', servicesRouter({ db }));
   router.use('/:organizationId/departures', departuresRouter({ db }));
   router.use('/:organizationId/reports', reportsRouter({ db }));
+  router.use('/:organizationId/website', websiteRouter({ db }));
   router.use(
     '/:organizationId/bookings',
     bookingsRouter({ db, payments, webOrigin, linkKey, notifier }),

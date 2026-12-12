@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@agova/db';
 import type { PaymentGatewayClient } from '@agova/payments';
 import {
+  type PublicWebsiteResponse,
   bookingLookupRequestSchema,
   bookingReferenceSchema,
   guestBookingRequestSchema,
@@ -14,6 +15,7 @@ import { Router, type Request, type Response } from 'express';
 import { sendError } from '../errors';
 import { createBooking } from '../bookings/bookings';
 import { handle, parseBody } from '../http';
+import { getPublicWebsite } from '../website/service';
 import { guestCheckout, onlinePaymentsOpen } from '../payments/checkout';
 import {
   bookingLinkKey,
@@ -113,6 +115,18 @@ export function publicRouter({
         organization,
         await onlinePaymentsOpen({ db, ...payments }, organization),
       );
+      res.json(body);
+    }),
+  );
+
+  // The published website, or `{ website: null }` when none shows (ADR-0017): /b/<slug> then
+  // shows the trip list.
+  router.get(
+    '/organizations/:slug/website',
+    handle(async (req, res) => {
+      const organization = await organizationOf(req, res);
+      if (!organization) return;
+      const body: PublicWebsiteResponse = await getPublicWebsite(db, organization.id);
       res.json(body);
     }),
   );
