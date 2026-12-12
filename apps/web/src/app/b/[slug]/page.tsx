@@ -1,27 +1,30 @@
-import type { PublicService } from '@agova/validation';
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatTourDuration, tourTypeLabel } from '@/lib/services';
+import { notFound } from 'next/navigation';
 import { BookingPolicies, BusinessContact } from './business-details';
-import { loadCatalog } from './data';
-import { notBookableMessage, PriceList } from './price-list';
+import { CoastSite } from './coast-site';
+import { loadCatalog, loadWebsite } from './data';
+import { PublicShell } from './public-shell';
+import { TripList } from './trip-list';
 
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 200);
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const catalog = await loadCatalog((await params).slug);
+  const { slug } = await params;
+  const [catalog, website] = await Promise.all([loadCatalog(slug), loadWebsite(slug)]);
   if (catalog.state !== 'ok') return { title: 'Book online' };
   const { name, profile } = catalog.organization;
-  const title = `Book with ${name}`;
+  const title = website ? name : `Book with ${name}`;
   // Shown when the page's link is shared (ADR-0006 decision 6).
-  const description = (profile.slogan || profile.description || `Book a trip with ${name}.`)
-    .replace(/\s+/g, ' ')
-    .slice(0, 200);
+  const description = oneLine(
+    (website && (website.content.cover.tagline || website.content.about.body)) ||
+      profile.slogan ||
+      profile.description ||
+      `Book a trip with ${name}.`,
+  );
   return {
     title,
     description,
@@ -30,90 +33,35 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-/** The business's trips open for booking (ADR-0004 slice 2). */
+/**
+ * The business's published website (ADR-0017) or, without one, its trips open for booking
+ * (ADR-0004 slice 2).
+ */
 export default async function PublicCatalogPage({ params }: Props) {
   const { slug } = await params;
-  const catalog = await loadCatalog(slug);
-  // The layout handles not found and unavailable.
-  if (catalog.state !== 'ok') return null;
-  const { organization, services } = catalog;
+  const [catalog, website] = await Promise.all([loadCatalog(slug), loadWebsite(slug)]);
+  if (catalog.state === 'not-found') notFound();
+  if (catalog.state === 'ok' && website) {
+    return <CoastSite slug={slug} content={website.content} catalog={catalog} />;
+  }
 
   return (
-    <div className="grid gap-8">
-      {organization.profile.description && (
-        <p className="break-words whitespace-pre-line" data-testid="business-description">
-          {organization.profile.description}
-        </p>
+    <PublicShell slug={slug}>
+      {catalog.state === 'ok' && (
+        <div className="grid gap-8">
+          {catalog.organization.profile.description && (
+            <p className="break-words whitespace-pre-line" data-testid="business-description">
+              {catalog.organization.profile.description}
+            </p>
+          )}
+          <TripList slug={slug} catalog={catalog} />
+          <BookingPolicies profile={catalog.organization.profile} />
+          <BusinessContact
+            businessName={catalog.organization.name}
+            profile={catalog.organization.profile}
+          />
+        </div>
       )}
-      {services.length === 0 ? (
-        <p className="text-muted-foreground">
-          {organization.name} has no trips open for online booking yet.
-        </p>
-      ) : (
-        <section aria-labelledby="trips-heading" className="grid gap-4">
-          <h2 id="trips-heading" className="text-lg font-semibold">
-            Trips
-          </h2>
-          <ul className="grid gap-4">
-            {services.map((service) => (
-              <li key={service.id}>
-                <ServiceCard
-                  slug={slug}
-                  service={service}
-                  currency={organization.currency}
-                  businessName={organization.name}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <BookingPolicies profile={organization.profile} />
-      <BusinessContact businessName={organization.name} profile={organization.profile} />
-    </div>
-  );
-}
-
-function ServiceCard({
-  slug,
-  service,
-  currency,
-  businessName,
-}: {
-  slug: string;
-  service: PublicService;
-  currency: string;
-  businessName: string;
-}) {
-  const onRequest = service.confirmationMode === 'ON_REQUEST';
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex flex-wrap items-center gap-2 text-lg break-words">
-          {service.name}
-          {onRequest && <Badge variant="secondary">On request</Badge>}
-        </CardTitle>
-        <CardDescription>
-          {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        {service.description && (
-          <p className="text-sm break-words whitespace-pre-line">{service.description}</p>
-        )}
-        <PriceList service={service} currency={currency} />
-        {!service.bookableOnline ? (
-          <p className="text-sm">{notBookableMessage(service, businessName)}</p>
-        ) : (
-          <div>
-            <Button asChild>
-              <Link href={`/b/${slug}/services/${service.id}`}>
-                See dates and {onRequest ? 'request' : 'book'}
-              </Link>
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    </PublicShell>
   );
 }

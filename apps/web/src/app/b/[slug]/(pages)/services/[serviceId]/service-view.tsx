@@ -22,8 +22,8 @@ import {
 } from '@/lib/public-dates';
 import { departureOffer } from '@/lib/public-availability';
 import { formatTourDuration, tourTypeLabel } from '@/lib/services';
-import { loadCatalog, publicContext } from '../../data';
-import { bookVerb, notBookableMessage, PriceList } from '../../price-list';
+import { loadCatalog, publicContext } from '../../../data';
+import { bookVerb, notBookableMessage, PriceList } from '../../../price-list';
 import { TourDetails } from '@/components/tour-details';
 import { cn } from '@/lib/utils';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';

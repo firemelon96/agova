@@ -2,9 +2,11 @@ import {
   guestBookingResponseSchema,
   publicCatalogResponseSchema,
   publicDeparturesResponseSchema,
+  publicWebsiteResponseSchema,
   type GuestBookingResponse,
   type PublicCatalogResponse,
   type PublicDeparture,
+  type PublicWebsiteResponse,
 } from '@agova/validation';
 import { cache } from 'react';
 
@@ -59,6 +61,26 @@ export const getPublicCatalog = cache(
       await getPublicJson(`${apiBaseUrl}${slugPath(slug)}`, forwardedFor, fetchImpl),
       (b) => {
         const parsed = publicCatalogResponseSchema.safeParse(b);
+        return parsed.success ? parsed.data : null;
+      },
+    ),
+);
+
+/**
+ * The business's published website, or `website: null` when none shows (ADR-0017): the page then
+ * shows the trip list. Cached per request: metadata and page both use it.
+ */
+export const getPublicWebsite = cache(
+  async (
+    apiBaseUrl: string,
+    forwardedFor: string | null,
+    slug: string,
+    fetchImpl: typeof fetch = fetch,
+  ): Promise<PublicResult<PublicWebsiteResponse>> =>
+    parseResult(
+      await getPublicJson(`${apiBaseUrl}${slugPath(slug)}/website`, forwardedFor, fetchImpl),
+      (b) => {
+        const parsed = publicWebsiteResponseSchema.safeParse(b);
         return parsed.success ? parsed.data : null;
       },
     ),

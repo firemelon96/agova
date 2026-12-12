@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { BookingView } from '@/app/b/[slug]/bookings/[reference]/booking-view';
+import { BookingView } from '@/app/b/[slug]/(pages)/bookings/[reference]/booking-view';
 
 // The link carries the booking's token: never send it as a referrer, never index the page.
 // next.config.ts also sends Referrer-Policy: no-referrer for these pages.

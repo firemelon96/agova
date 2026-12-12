@@ -4,15 +4,11 @@ import type { ReactNode } from 'react';
 import { Notice } from '@/components/notice';
 import { loadCatalog } from './data';
 
-/** A business's public booking page (ADR-0004 slice 2): its name, and each page below it. */
-export default async function PublicBookingLayout({
-  children,
-  params,
-}: {
-  children: ReactNode;
-  params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
+/**
+ * A business's public booking page (ADR-0004 slice 2): its name, and the page below it. Used by
+ * the trip list and every page under it; a published website draws its own (ADR-0017).
+ */
+export async function PublicShell({ slug, children }: { slug: string; children: ReactNode }) {
   const catalog = await loadCatalog(slug);
   if (catalog.state === 'not-found') notFound();
   return (

@@ -6,9 +6,9 @@ import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { tripDates } from '@/lib/public-dates';
 import { getPublicDepartures } from '@/lib/public';
 import { departureOffer } from '@/lib/public-availability';
-import { BookingPolicies } from '../business-details';
-import { loadCatalog, publicContext } from '../data';
-import { notBookableMessage } from '../price-list';
+import { BookingPolicies } from '../../business-details';
+import { loadCatalog, publicContext } from '../../data';
+import { notBookableMessage } from '../../price-list';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
 import { GuestBookingForm } from './guest-booking-form';
 

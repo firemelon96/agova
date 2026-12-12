@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { BookView } from '@/app/b/[slug]/book/book-view';
+import { BookView } from '@/app/b/[slug]/(pages)/book/book-view';
 
 export const metadata: Metadata = { title: 'Book your trip' };
 

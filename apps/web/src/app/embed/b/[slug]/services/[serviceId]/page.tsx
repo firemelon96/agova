@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { findService, ServiceView } from '@/app/b/[slug]/services/[serviceId]/service-view';
+import { findService, ServiceView } from '@/app/b/[slug]/(pages)/services/[serviceId]/service-view';
 
 interface Props {
   params: Promise<{ slug: string; serviceId: string }>;
