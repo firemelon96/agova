@@ -123,8 +123,9 @@ AGOVA is a multi-tenant SaaS. Each business operates within an organization/work
 | Payments | Decision-gated | Integrate one provider first after merchant ownership and payment policy are confirmed. |
 | Notifications | Required, basic | Booking confirmation and key status emails; queue delivery asynchronously. |
 | Embedded widget | Recommended after hosted flow | Use the same API and booking domain; avoid separate booking logic. |
+| Business website | Added (owner decision, 2026-12-12; ADR-0017) | Built from a preset by owners and admins, shown at `/b/<slug>`; trips stay live and booking is unchanged. One preset, no images in the first release; own domains after hosting (PD-007). |
 | Analytics | Basic | Booking counts and status summaries; advanced reporting later. |
-| SaaS subscriptions | Later | Do not confuse business subscription billing with customer booking payments. |
+| SaaS subscriptions | Later | Do not confuse business subscription billing with customer booking payments. Two plans exist as a setting without billing: "Booking page and widget" and "Website" (ADR-0017). |
 | AI features | Later | Only introduce after a concrete workflow and measurable value are defined. |
 
 ### 3.3 Booking model strategy
