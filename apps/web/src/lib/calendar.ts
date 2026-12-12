@@ -179,46 +179,59 @@ export function localNow(timeZone: string, now: Date = new Date()): string {
 }
 
 export interface CalendarEvent {
-  /** The booking's id, or `<id>~<day>` for the later days of a package. */
+  /** The booking's id. */
   id: string;
   title: string;
-  /** The local date and time, `YYYY-MM-DDTHH:mm:00`, for FullCalendar's UTC mode. */
+  /**
+   * A day tour: the local date and time, `YYYY-MM-DDTHH:mm:00`, for FullCalendar's UTC mode. A
+   * package: its first date, `YYYY-MM-DD`.
+   */
   start: string;
+  /** A package only: the day after its last day (FullCalendar's end is exclusive). */
+  end?: string;
+  /** A package is drawn as one bar across its days, not at a time. */
+  allDay?: boolean;
   extendedProps: {
     bookingId: string;
-    /** Day of the trip, 1 on the departure's day. */
-    day: number;
     /** The trip's days: 1 for a day tour. */
     days: number;
   };
 }
 
+/** The last day of a trip of `days` days that starts on `date`. */
+export function tripEnd(date: string, days: number): string {
+  return addDays(date, Math.max(1, days) - 1);
+}
+
 /**
- * FullCalendar events for the bookings that pass the filter, in departure-time order. A package
- * booking (ADR-0014) also shows on each later day of the trip, before that day's departures,
- * since it is already under way (wireframes canvas, Bookings calendar). `packageDays` gives the
- * days of each package service by id.
+ * FullCalendar events for the bookings that pass the filter, in departure-time order. A day tour
+ * is an event at its departure's time; a package booking (ADR-0014) is one bar from its first to
+ * its last day, so it reads as a date range beside the day tours. `packageDays` gives the days
+ * of each package service by id.
  */
 export function toCalendarEvents(
   bookings: readonly Booking[],
   filter: StatusFilter,
   packageDays: Readonly<Record<string, number>> = {},
 ): CalendarEvent[] {
-  return [...bookingsByDay(bookings, filter).values()].flat().flatMap((b) => {
+  return [...bookingsByDay(bookings, filter).values()].flat().map((b): CalendarEvent => {
     const days = packageDays[b.departure.serviceId] ?? 1;
-    const first: CalendarEvent = {
-      id: b.id,
-      title: b.guest.name,
-      start: `${b.departure.localDate}T${b.departure.localTime}:00`,
-      extendedProps: { bookingId: b.id, day: 1, days },
-    };
-    const later = Array.from({ length: days - 1 }, (_, i): CalendarEvent => ({
-      id: `${b.id}~${i + 2}`,
-      title: b.guest.name,
-      start: `${addDays(b.departure.localDate, i + 1)}T00:00:00`,
-      extendedProps: { bookingId: b.id, day: i + 2, days },
-    }));
-    return [first, ...later];
+    const extendedProps = { bookingId: b.id, days };
+    return days > 1
+      ? {
+          id: b.id,
+          title: b.guest.name,
+          start: b.departure.localDate,
+          end: addDays(b.departure.localDate, days),
+          allDay: true,
+          extendedProps,
+        }
+      : {
+          id: b.id,
+          title: b.guest.name,
+          start: `${b.departure.localDate}T${b.departure.localTime}:00`,
+          extendedProps,
+        };
   });
 }
 

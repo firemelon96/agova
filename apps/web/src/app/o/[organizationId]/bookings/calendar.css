@@ -1,9 +1,11 @@
 /*
  * FullCalendar's classic theme on the app's own tokens (docs/design-system.md), in place of its
- * palette.css. Set on the calendar's wrapper, so light and dark follow the `.dark` class like the
- * rest of the app. Events draw their own colours (bookings-calendar.tsx).
+ * palette.css. Set on the root, not the calendar's wrapper: the "+N more" popover is placed at the
+ * end of <body>, outside the wrapper, and was transparent without them. The `.dark` class sits on
+ * <html> too, so light and dark still follow the rest of the app. Events draw their own colours
+ * (bookings-calendar.tsx).
  */
-.bookings-calendar {
+:root {
   --fc-classic-button: var(--secondary);
   --fc-classic-button-border: var(--border);
   --fc-classic-button-strong: var(--accent);
@@ -37,9 +39,34 @@
 
   --fc-classic-border: var(--border);
   --fc-classic-strong-border: var(--input);
+}
 
+.bookings-calendar {
   overflow: hidden;
   border-radius: var(--radius-lg);
   color: var(--foreground);
   font-size: 0.875rem;
+}
+
+/*
+ * The "+N more" popover, on the app's popover surface (docs/design-system.md: dialogs and menus
+ * use `popover`). FullCalendar gives it role="dialog" and an id with "_popover-"; its classes are
+ * generated, so they are not used here.
+ */
+body > [role='dialog'][id*='_popover-'] {
+  min-width: 16rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 0.875rem;
+}
+
+/* Its header: the day, then the close button. */
+body > [role='dialog'][id*='_popover-'] > div:nth-child(2) {
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  font-weight: 600;
 }

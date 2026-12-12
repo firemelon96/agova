@@ -9,7 +9,7 @@ import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/classic/theme.css';
 import './calendar.css';
 import type { Booking, BookingDetail } from '@agova/validation';
-import { Clock, Globe, Plus } from 'lucide-react';
+import { CalendarRange, Clock, Globe, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -21,11 +21,12 @@ import {
   eventTone,
   showsCancelled,
   toCalendarEvents,
+  tripEnd,
   type ClosedDayNote,
   type EventTone,
   type StatusFilter,
 } from '@/lib/calendar';
-import { departureTimeLabel } from '@/lib/departures';
+import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { cn } from '@/lib/utils';
 import { BookingDialog } from './booking-dialogs';
 import { NewBookingSteps } from './new-booking-steps';
@@ -37,6 +38,15 @@ const TONE_CLASSES: Record<EventTone, string> = {
   pending: 'border-warning/40 bg-warning-subtle text-warning-text',
   done: 'border-border bg-muted text-muted-foreground',
   cancelled: 'border-dashed border-border bg-transparent text-muted-foreground line-through',
+};
+
+// A package booking is one bar across its days, marked by a solid edge where the trip starts and
+// a date-range icon, so it reads apart from the day tours' chips (owner request, 2026-12-12).
+const PACKAGE_EDGE: Record<EventTone, string> = {
+  confirmed: 'border-l-success',
+  pending: 'border-l-warning',
+  done: 'border-l-muted-foreground',
+  cancelled: 'border-l-muted-foreground',
 };
 
 const NARROW = '(max-width: 639px)';
@@ -59,10 +69,15 @@ function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function eventLabel(b: Booking, day = 1, days = 1): string {
+function eventLabel(b: Booking, days = 1): string {
   const people = eventPeople(b);
+  const start = b.departure.localDate;
   return [
-    ...(days > 1 ? [`Day ${day} of ${days}`] : []),
+    ...(days > 1
+      ? [
+          `Package, ${days} days, ${formatLocalDate(start)} to ${formatLocalDate(tripEnd(start, days))}`,
+        ]
+      : []),
     departureTimeLabel(b.departure),
     b.departure.serviceName,
     b.guest.name,
@@ -283,24 +298,59 @@ export function BookingsCalendar({
           eventContent={(info) => {
             const b = byId.get(String(info.event.extendedProps['bookingId']));
             if (!b) return info.event.title;
-            const day = Number(info.event.extendedProps['day']);
             const days = Number(info.event.extendedProps['days']);
+            const label = eventLabel(b, days);
+            const tone = eventTone(b.status);
+            if (days > 1) {
+              // A package: one bar from the first to the last day. A bar that carries on from the
+              // week before, or into the next, has no edge or rounding on that side.
+              return (
+                <span
+                  title={label}
+                  aria-label={label}
+                  data-testid="calendar-event"
+                  data-package=""
+                  className={cn(
+                    'flex w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-sm border px-1 py-0.5 text-xs leading-tight font-medium',
+                    TONE_CLASSES[tone],
+                    info.isStart
+                      ? cn('border-l-4 [border-left-style:solid]', PACKAGE_EDGE[tone])
+                      : 'rounded-l-none border-l-0',
+                    !info.isEnd && 'rounded-r-none border-r-0',
+                  )}
+                >
+                  {b.status === 'PENDING' && (
+                    <Clock aria-hidden="true" className="size-3 shrink-0" />
+                  )}
+                  <CalendarRange aria-hidden="true" className="size-3 shrink-0" />
+                  {info.isStart && (
+                    <span className="shrink-0 font-mono tabular-nums">{b.departure.localTime}</span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate">
+                    {b.guest.name}
+                    {info.isStart ? '' : ' (continued)'}
+                  </span>
+                  <span className="shrink-0 tabular-nums">
+                    · {eventPeople(b)} · {days} days
+                  </span>
+                  {b.source === 'ONLINE' && (
+                    <Globe aria-hidden="true" className="size-3 shrink-0" />
+                  )}
+                </span>
+              );
+            }
             return (
               <span
-                title={eventLabel(b, day, days)}
-                aria-label={eventLabel(b, day, days)}
+                title={label}
+                aria-label={label}
                 data-testid="calendar-event"
                 className={cn(
                   'flex w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-sm border px-1 py-0.5 text-xs leading-tight',
-                  TONE_CLASSES[eventTone(b.status)],
+                  TONE_CLASSES[tone],
                 )}
               >
                 {b.status === 'PENDING' && <Clock aria-hidden="true" className="size-3 shrink-0" />}
-                {day === 1 ? (
-                  <span className="shrink-0 font-mono tabular-nums">{b.departure.localTime}</span>
-                ) : (
-                  <span className="shrink-0">Day {day}</span>
-                )}
+                <span className="shrink-0 font-mono tabular-nums">{b.departure.localTime}</span>
                 <span className="min-w-0 flex-1 truncate">{b.guest.name}</span>
                 <span className="shrink-0 tabular-nums">· {eventPeople(b)}</span>
                 {b.source === 'ONLINE' && <Globe aria-hidden="true" className="size-3 shrink-0" />}
@@ -383,6 +433,19 @@ function Legend({ status }: { status: StatusFilter }) {
           <Swatch tone="cancelled">Abc</Swatch> Cancelled, expired
         </li>
       )}
+      <li className="inline-flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'inline-flex h-4 w-12 items-center gap-0.5 rounded-sm border border-l-4 px-1',
+            TONE_CLASSES.confirmed,
+            PACKAGE_EDGE.confirmed,
+          )}
+        >
+          <CalendarRange className="size-2.5" />
+        </span>
+        Package tour: one bar from its first to its last day
+      </li>
       <li className="inline-flex items-center gap-1.5">
         <span
           aria-hidden="true"

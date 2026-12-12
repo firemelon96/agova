@@ -18,6 +18,7 @@ import {
   showsCancelled,
   statusFilterFrom,
   toCalendarEvents,
+  tripEnd,
   weekStart,
 } from '../src/lib/calendar';
 
@@ -210,7 +211,7 @@ describe('toCalendarEvents', () => {
 
   it("places staff and online bookings at the departure's local date and time", () => {
     // The UTC instant is ignored on purpose: FullCalendar runs in UTC mode on local times.
-    const one = (id: string) => ({ bookingId: id, day: 1, days: 1 });
+    const one = (id: string) => ({ bookingId: id, days: 1 });
     expect(toCalendarEvents(list, 'active')).toEqual([
       { id: 'a', title: 'Guest a', start: '2026-12-08T08:00:00', extendedProps: one('a') },
       { id: 'b', title: 'Guest b', start: '2026-12-08T13:00:00', extendedProps: one('b') },
@@ -224,40 +225,33 @@ describe('toCalendarEvents', () => {
 });
 
 describe('package days', () => {
-  it('shows a package booking on each later day of the trip, before that day starts', () => {
-    const pkg = {
-      ...booking('p', '2026-12-30', '07:30'),
-      departure: { ...booking('p', '2026-12-30', '07:30').departure, serviceId: 'svc-pkg' },
-    };
-    expect(toCalendarEvents([pkg], 'active', { 'svc-pkg': 3 })).toEqual([
+  const pkg = (status?: BookingStatus) => ({
+    ...booking('p', '2026-12-30', '07:30', status),
+    departure: { ...booking('p', '2026-12-30', '07:30').departure, serviceId: 'svc-pkg' },
+  });
+
+  it('shows a package booking as one bar from its first to its last day', () => {
+    // FullCalendar's end is exclusive: a 3-day trip from 30 Dec ends before 2 Jan.
+    expect(toCalendarEvents([pkg()], 'active', { 'svc-pkg': 3 })).toEqual([
       {
         id: 'p',
         title: 'Guest p',
-        start: '2026-12-30T07:30:00',
-        extendedProps: { bookingId: 'p', day: 1, days: 3 },
-      },
-      {
-        id: 'p~2',
-        title: 'Guest p',
-        start: '2026-12-31T00:00:00',
-        extendedProps: { bookingId: 'p', day: 2, days: 3 },
-      },
-      {
-        id: 'p~3',
-        title: 'Guest p',
-        start: '2027-01-01T00:00:00',
-        extendedProps: { bookingId: 'p', day: 3, days: 3 },
+        start: '2026-12-30',
+        end: '2027-01-02',
+        allDay: true,
+        extendedProps: { bookingId: 'p', days: 3 },
       },
     ]);
   });
 
-  it('follows the status filter for every day', () => {
-    const pkg = {
-      ...booking('p', '2026-12-30', '07:30', 'CANCELLED'),
-      departure: { ...booking('p', '2026-12-30', '07:30').departure, serviceId: 'svc-pkg' },
-    };
-    expect(toCalendarEvents([pkg], 'active', { 'svc-pkg': 3 })).toEqual([]);
-    expect(toCalendarEvents([pkg], 'all', { 'svc-pkg': 3 })).toHaveLength(3);
+  it('follows the status filter', () => {
+    expect(toCalendarEvents([pkg('CANCELLED')], 'active', { 'svc-pkg': 3 })).toEqual([]);
+    expect(toCalendarEvents([pkg('CANCELLED')], 'all', { 'svc-pkg': 3 })).toHaveLength(1);
+  });
+
+  it('gives the last day of a trip', () => {
+    expect(tripEnd('2026-12-30', 3)).toBe('2027-01-01');
+    expect(tripEnd('2026-12-30', 1)).toBe('2026-12-30');
   });
 });
 

@@ -23,6 +23,7 @@ import {
   sourceLabel,
 } from '@/lib/bookings';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
+import { tripEnd } from '@/lib/calendar';
 import { formatMoney } from '@/lib/services';
 import { RequestActions } from './[bookingId]/request-actions';
 import { EditBookingForm } from './edit-booking-form';
@@ -161,10 +162,24 @@ function BookingSummary({
     60_000;
   const rows: [string, ReactNode][] = [
     ['Trip', booking.departure.serviceName],
-    [
-      'When',
-      `${formatLocalDate(booking.departure.localDate)}, ${departureTimeLabel(booking.departure)}${tripDays > 1 ? ` · ${tripDays} days` : ''}`,
-    ],
+    // A package gives its first and last day (ADR-0014); a day tour its date and time.
+    ...((tripDays > 1
+      ? [
+          [
+            'Starts',
+            `${formatLocalDate(booking.departure.localDate)}, ${departureTimeLabel(booking.departure)}`,
+          ],
+          [
+            'Ends',
+            `${formatLocalDate(tripEnd(booking.departure.localDate, tripDays))} · ${tripDays} days`,
+          ],
+        ]
+      : [
+          [
+            'When',
+            `${formatLocalDate(booking.departure.localDate)}, ${departureTimeLabel(booking.departure)}`,
+          ],
+        ]) as [string, ReactNode][]),
     ['Party', `${partyLabel(booking)}${booking.isPrivate ? ' · private' : ''}`],
     [
       'Total',

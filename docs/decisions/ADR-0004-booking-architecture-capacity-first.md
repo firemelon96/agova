@@ -418,7 +418,8 @@ Order of work:
       wireframes canvas): Week and Month filter by service and status (`?service=`, `?status=`,
       pending and confirmed by default); weeks start on Sunday; a closed date shows as
       "Closed: Tour A" on the day, and the day is shaded only when one service is shown;
-      package bookings show on each day of the trip. New booking is one set of steps wherever
+      package bookings show as one bar from their first to their last day, apart from the day
+      tours' timed chips, and their details give the start and end dates. New booking is one set of steps wherever
       it starts (the calendar, the day view, `/bookings/new`): trip, date and departure,
       guests, seats and price (the departure read again; "Price charged instead" needs a
       reason), review, then done. Seats are held only when staff confirm, and the API checks

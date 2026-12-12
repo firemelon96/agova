@@ -16,7 +16,8 @@ import {
 } from '@/lib/bookings';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
-import { formatMoney } from '@/lib/services';
+import { tripEnd } from '@/lib/calendar';
+import { formatMoney, getService } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
 import { BookingActions } from './booking-actions';
 import { PaymentsPanel } from './payments-panel';
@@ -78,6 +79,13 @@ export default async function BookingPage({ params }: BookingPageProps) {
   const money = paymentLabel(b.payment);
   const canAdjust = current.permissions.includes('payments:adjust');
   const now = new Date().getTime();
+  // A package's days (ADR-0014), to give its first and last day. If the tour cannot be read, the
+  // booking shows its departure only.
+  const service = await getService(apiBaseUrl, cookieHeader, organizationId, b.departure.serviceId);
+  const tripDays =
+    service.state === 'ok' && service.service.tourType === 'PACKAGE'
+      ? (service.service.durationDays ?? 1)
+      : 1;
   const started = Date.parse(b.departure.startsAt) <= now;
   // A guest's request still waiting for an answer (ADR-0004 decision 3).
   const awaitingAnswer =
@@ -140,13 +148,31 @@ export default async function BookingPage({ params }: BookingPageProps) {
             </p>
           )}
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-muted-foreground">Departure</dt>
-            <dd className="break-words">
-              {b.departure.serviceName}, {formatLocalDate(b.departure.localDate)} at{' '}
-              {departureTimeLabel(b.departure)}
-            </dd>
-          </div>
+          {tripDays > 1 ? (
+            <>
+              <div>
+                <dt className="text-muted-foreground">Starts</dt>
+                <dd className="break-words">
+                  {b.departure.serviceName}, {formatLocalDate(b.departure.localDate)} at{' '}
+                  {departureTimeLabel(b.departure)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Ends</dt>
+                <dd>
+                  {formatLocalDate(tripEnd(b.departure.localDate, tripDays))} · {tripDays} days
+                </dd>
+              </div>
+            </>
+          ) : (
+            <div>
+              <dt className="text-muted-foreground">Departure</dt>
+              <dd className="break-words">
+                {b.departure.serviceName}, {formatLocalDate(b.departure.localDate)} at{' '}
+                {departureTimeLabel(b.departure)}
+              </dd>
+            </div>
+          )}
           <div>
             <dt className="text-muted-foreground">Party</dt>
             <dd>
