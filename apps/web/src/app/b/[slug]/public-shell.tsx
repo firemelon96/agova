@@ -3,7 +3,15 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Notice } from '@/components/notice';
 import { loadCatalog, loadWebsite } from './data';
+import { cn } from '@/lib/utils';
 import { BusinessFooter, SiteFrame, SiteHeader } from './site-chrome';
+
+/**
+ * The page's column. On wide screens a trip page (marked `data-wide-page`) takes the header's
+ * width for its two columns; the booking and "find my booking" pages keep the narrow one.
+ */
+const MAIN =
+  'mx-auto grid w-full max-w-3xl content-start gap-6 px-4 py-8 sm:px-6 lg:has-[[data-wide-page]]:max-w-5xl';
 
 /**
  * A business's public booking page (ADR-0004 slice 2): its name, and the page below it. Used by
@@ -24,9 +32,7 @@ export async function PublicShell({ slug, children }: { slug: string; children: 
           trips={content.trips.enabled}
           faq={content.faq.enabled && content.faq.items.length > 0}
         />
-        <main className="mx-auto grid w-full max-w-3xl flex-1 content-start gap-6 px-4 py-8 sm:px-6">
-          {children}
-        </main>
+        <main className={cn(MAIN, 'flex-1')}>{children}</main>
         <BusinessFooter
           slug={slug}
           name={catalog.organization.name}
@@ -36,7 +42,7 @@ export async function PublicShell({ slug, children }: { slug: string; children: 
     );
   }
   return (
-    <main className="mx-auto grid w-full max-w-3xl content-start gap-6 px-4 py-8 sm:px-6">
+    <main className={MAIN}>
       {catalog.state === 'ok' ? (
         <>
           <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b pb-4">

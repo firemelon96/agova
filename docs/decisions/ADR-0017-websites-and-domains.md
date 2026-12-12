@@ -72,6 +72,10 @@ Owner decisions, 2026-12-12:
    "find my booking" pages take the website's brand colour (buttons included), heading font,
    header and footer, and Kumpas's header and footer are hidden, so the guest stays on the
    business's site. The widget keeps its own look; unpublished, these pages are as before.
+   *Amended 2026-12-13 (owner decision, from the wireframes):* on wide screens the hosted trip
+   page, with or without a website, puts the trip's details beside a price card that stays in
+   view, whose "See availability" button scrolls to the dates and start times below them. Phones
+   and the widget keep one column. A photo collage above them waits on decision 5.
 3. **Presets (option A).** One preset in the first release, with fixed sections that can be
    turned on or off: a cover with a headline, about, trips (read live from published trips),
    "what guests say" (quotes the business enters, shown as its own), FAQ, policies, and contact

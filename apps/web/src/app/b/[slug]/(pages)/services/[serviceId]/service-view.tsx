@@ -83,9 +83,17 @@ export async function ServiceView({
     result.state === 'ok' && date ? result.departures.filter((d) => d.localDate === date) : [];
   const earlier = addDays(from, -DATE_CARDS) < today ? today : addDays(from, -DATE_CARDS);
 
+  // The hosted page on a wide screen: details beside a price card, and the dates below them
+  // (owner decision, 2026-12-13). Phones, and the widget over the business's own site, keep
+  // one column.
+  const wide = channel === 'page';
+
   return (
     // minmax(0, 1fr): the date cards scroll inside the page instead of widening it.
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+    <div
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6"
+      data-wide-page={wide ? '' : undefined}
+    >
       {/* The widget opens on one trip, over the business's own site: no way out to the rest. */}
       {channel === 'page' && (
         <div>
@@ -95,22 +103,59 @@ export async function ServiceView({
         </div>
       )}
       <section aria-labelledby="service-heading" className="grid gap-3">
-        <h2 id="service-heading" className="text-xl font-semibold tracking-tight break-words">
+        <h2
+          id="service-heading"
+          className={cn('text-xl font-semibold tracking-tight break-words', wide && 'lg:text-3xl')}
+        >
           {service.name}
         </h2>
         <p className="text-sm text-muted-foreground">
           {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
         </p>
-        {service.description && (
-          <p className="text-sm break-words whitespace-pre-line">{service.description}</p>
-        )}
-        <PriceList service={service} currency={organization.currency} />
       </section>
-      <TourDetails service={service} />
+      <div
+        className={cn(
+          'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6',
+          wide && 'lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-10',
+        )}
+      >
+        {service.description && (
+          <p
+            className={cn(
+              'text-sm break-words whitespace-pre-line',
+              wide && 'lg:col-start-1 lg:text-base',
+            )}
+          >
+            {service.description}
+          </p>
+        )}
+        <aside
+          aria-label="Prices"
+          className={cn(
+            'grid gap-4',
+            wide &&
+              'lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:rounded-xl lg:border lg:bg-card lg:p-5 lg:shadow-sm',
+          )}
+        >
+          <PriceList service={service} currency={organization.currency} />
+          {wide && (
+            <Button asChild size="lg" className="hidden w-full lg:inline-flex">
+              <a href="#availability">See availability</a>
+            </Button>
+          )}
+        </aside>
+        <div className={cn('min-w-0 empty:hidden', wide && 'lg:col-start-1')}>
+          <TourDetails service={service} />
+        </div>
+      </div>
 
       <section
+        id="availability"
         aria-labelledby="dates-heading"
-        className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3"
+        className={cn(
+          'grid min-w-0 scroll-mt-6 grid-cols-[minmax(0,1fr)] gap-3',
+          wide && 'lg:rounded-xl lg:border lg:bg-card lg:p-6',
+        )}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 id="dates-heading" className="font-semibold">
