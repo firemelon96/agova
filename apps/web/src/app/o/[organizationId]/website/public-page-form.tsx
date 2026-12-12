@@ -43,7 +43,7 @@ interface PublicPageFormProps {
 }
 
 /**
- * The public page settings (owner decision, 2026-12-08; ADR-0012). The whole form is saved at
+ * The business details, formerly the "Public page" settings (owner decision, 2026-12-08; ADR-0012). The whole form is saved at
  * once; the API checks everything again and stores links in their normal form, which the form
  * then shows.
  */
@@ -103,7 +103,7 @@ export function PublicPageForm({
       className="grid gap-8"
     >
       {!canEdit && (
-        <Notice tone="info">Only the owner and admins can change the public page.</Notice>
+        <Notice tone="info">Only the owner and admins can change the business details.</Notice>
       )}
       {/* A disabled fieldset disables every field in it, for staff. */}
       <fieldset disabled={!canEdit} className="grid min-w-0 gap-8">
@@ -120,7 +120,7 @@ export function PublicPageForm({
               className={canRename ? undefined : 'bg-muted text-muted-foreground'}
               hint={
                 canRename
-                  ? 'Your public page address stays the same when you rename the business.'
+                  ? 'Your booking page address stays the same when you rename the business.'
                   : 'Only the owner can change the business name.'
               }
             />

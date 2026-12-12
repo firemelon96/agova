@@ -5,7 +5,13 @@ import {
 } from '@agova/validation';
 import { describe, expect, it } from 'vitest';
 import { getPublicWebsite } from '../src/lib/public';
-import { BRAND_COLOURS, FONT_PAIRINGS, getWebsite, websiteStatus } from '../src/lib/website';
+import {
+  BRAND_COLOURS,
+  FONT_PAIRINGS,
+  getWebsite,
+  parseWebsiteTab,
+  websiteStatus,
+} from '../src/lib/website';
 
 const BASE = 'http://api.test';
 const COOKIE = 'better-auth.session_token=abc.def';
@@ -117,5 +123,15 @@ describe('websiteStatus', () => {
       variant: 'success',
     });
     expect(websiteStatus({ live: true, unpublishedChanges: true }).variant).toBe('warning');
+  });
+});
+
+describe('parseWebsiteTab', () => {
+  it('reads the tab from the address, and nothing else', () => {
+    expect(parseWebsiteTab('details')).toBe('details');
+    expect(parseWebsiteTab('website')).toBe('website');
+    expect(parseWebsiteTab('other')).toBeNull();
+    expect(parseWebsiteTab(['details', 'website'])).toBeNull();
+    expect(parseWebsiteTab(undefined)).toBeNull();
   });
 });

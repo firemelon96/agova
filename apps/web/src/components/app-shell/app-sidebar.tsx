@@ -14,7 +14,6 @@ import {
   LayoutDashboard,
   LogOut,
   Map,
-  PanelsTopLeft,
   Plus,
   Users,
   type LucideIcon,
@@ -59,8 +58,7 @@ const SECTION_ICONS: Record<OrganizationSectionKey, LucideIcon> = {
   bookings: CalendarCheck,
   departures: CalendarClock,
   services: Map,
-  'public-page': Globe,
-  website: PanelsTopLeft,
+  website: Globe,
   members: Users,
   payments: CreditCard,
 };

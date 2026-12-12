@@ -35,6 +35,7 @@ import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client
 import { notify } from '@/lib/notify';
 import { BRAND_COLOURS, FONT_PAIRINGS, websiteStatus } from '@/lib/website';
 import { PublicPageLink } from '../public-page-link';
+import { TabLink } from './website-tabs';
 
 type Values = z.input<typeof websiteContentSchema>;
 type Busy = 'save' | 'publish' | 'unpublish' | null;
@@ -339,10 +340,14 @@ function PublicPageNote({
   return (
     <p className="text-sm text-muted-foreground">
       {children}, from your{' '}
-      <Link href={`/o/${organizationId}/public-page`} className="underline underline-offset-4">
-        Public page
-      </Link>{' '}
-      settings. Nothing shows when they are empty.
+      <TabLink
+        href={`/o/${organizationId}/website?tab=details`}
+        tab="details"
+        className="underline underline-offset-4"
+      >
+        Business details
+      </TabLink>
+      . Nothing shows when they are empty.
     </p>
   );
 }

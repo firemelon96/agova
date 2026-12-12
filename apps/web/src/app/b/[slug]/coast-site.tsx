@@ -83,7 +83,7 @@ export function CoastSite({ slug, content, catalog, banner }: CoastSiteProps) {
   const about = content.about.enabled && content.about.body !== '';
   const quotes = content.quotes.enabled ? content.quotes.items : [];
   const questions = content.faq.enabled ? content.faq.items : [];
-  // Both come from the "Public page" settings and show only when those hold something.
+  // Both come from the business details (Website, Business details) and show only when those hold something.
   const policies = content.policies.enabled && hasPolicies(profile);
   const contact = content.contact.enabled && hasContactDetails(profile);
   // Shown sections alternate plain and tinted backgrounds, starting tinted.
@@ -240,7 +240,7 @@ const footerLink = 'underline-offset-4 hover:underline';
 
 /**
  * The website's own footer, in place of Kumpas's (ADR-0017): built from the business's name and
- * its "Public page" contact details and links, so there is nothing more to fill in.
+ * its business details: contact details and links, so there is nothing more to fill in.
  */
 function BusinessFooter({
   slug,

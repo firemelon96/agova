@@ -14,19 +14,12 @@ const keys = (permissions: Parameters<typeof organizationSections>[1]) =>
 describe('organizationSections', () => {
   it('shows each role only the sections it may use', () => {
     // Staff: no bookings, members or payments.
-    expect(keys(['organization:view'])).toEqual([
-      'overview',
-      'departures',
-      'services',
-      'public-page',
-      'website',
-    ]);
+    expect(keys(['organization:view'])).toEqual(['overview', 'departures', 'services', 'website']);
     expect(keys(['organization:view', 'bookings:manage', 'members:view'])).toEqual([
       'overview',
       'bookings',
       'departures',
       'services',
-      'public-page',
       'website',
       'members',
     ]);

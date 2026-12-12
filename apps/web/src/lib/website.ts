@@ -76,3 +76,10 @@ export function websiteStatus(site: Pick<WebsiteResponse, 'live' | 'unpublishedC
     ? { label: 'Published, with changes not yet published', variant: 'warning' }
     : { label: 'Published', variant: 'success' };
 }
+
+export type WebsiteTab = 'website' | 'details';
+
+/** The tab named by `?tab=`, or null for none or an unknown one. */
+export function parseWebsiteTab(value: string | string[] | undefined): WebsiteTab | null {
+  return value === 'website' || value === 'details' ? value : null;
+}

@@ -115,7 +115,10 @@ export default async function ServicePage({ params }: ServicePageProps) {
             ) : (
               <Notice tone="info">
                 Choose your public page&apos;s address first, under{' '}
-                <TextLink href={`/o/${current.organization.id}/public-page`}>Public page</TextLink>.
+                <TextLink href={`/o/${current.organization.id}/website?tab=details`}>
+                  Website, Business details
+                </TextLink>
+                .
               </Notice>
             )}
           </CardContent>
