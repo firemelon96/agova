@@ -1,0 +1,139 @@
+# Pilot readiness plan (roadmap phase 7)
+
+- Status: Proposed (2026-12-12). Nothing here is decided. Each "Decision" below needs the owner.
+- Leads to: ADR-0008 (deployment), once hosting (PD-007) is chosen.
+- Sources: SAD §6, §15, §16, §17.1 and Appendix B; ADR-0005, ADR-0010, ADR-0011.
+
+Phase 7's exit criterion is "a small controlled pilot can be supported operationally". The product
+side is ready for that (phases 1 to 6). This plan covers what is still missing: somewhere to run
+it, backups, monitoring, a staging copy, a privacy review and support procedures.
+
+## Where we stand
+
+| Area | Already in the code | Missing |
+| --- | --- | --- |
+| Containers | Dockerfiles for `web` and `api`; `docker compose --profile app` runs both with the database, `restart: unless-stopped`, web on `127.0.0.1` only | A production setup: domain, TLS, reverse proxy, deploy step |
+| Health | `GET /api/v1/health` checks the database; a System status page | An outside check that calls it and alerts someone |
+| Background work | Hold expiry and the email outbox run inside the API and are safe with two API instances (row locks, claim leases) | Nothing for the pilot; no worker is needed |
+| Email | Resend, with a retrying database outbox | Sending from Kumpas's own domain (ADR-0010 follow-up) |
+| Logs | Structured JSON logs (pino), tokens and guest details kept out | Where logs go, how long they are kept |
+| Errors | Logged only | Error tracking with alerts (SAD §6; CLAUDE.md asks for Sentry before the pilot) |
+| Backups | None | Automated off-server backups and a rehearsed restore (SAD §16, Appendix B) |
+| Staging | None | A copy to try releases on before production (SAD §15) |
+| Secrets | Read from the environment; PayMongo keys encrypted with `PAYMENT_KEYS_SECRET` | `.env.example` omits `PAYMENT_KEYS_SECRET`, `RESEND_API_KEY`, `EMAIL_TRANSPORT`, `WEBHOOK_BASE_URL`, `GOOGLE_CLIENT_ID`/`SECRET` and `SUPPORT_CONTACT_*`; no rotation procedure |
+| Privacy | Draft privacy policy and terms pages | A review, and rules for keeping and deleting guests' details |
+| Payments | PayMongo verified with test keys | PayMongo's answer on a platform using a merchant's keys (ADR-0005) before live keys |
+
+## Decisions needed
+
+### D1. Hosting (PD-007)
+
+All options use the existing Dockerfiles, a region close to the Philippines (Singapore is the
+usual choice) and HTTPS on Kumpas's own domain. Check current prices when choosing; none are
+quoted here.
+
+| Option | What it is | For | Against |
+| --- | --- | --- | --- |
+| A. One VPS, everything on it | Docker Compose with web, API and PostgreSQL, behind Nginx or Caddy (the SAD's baseline) | Cheapest; one place to look | Backups, disk, upgrades and restores are all ours; one machine down is everything down |
+| B. VPS for the apps, managed PostgreSQL | Web and API on a VPS as in A; the database from a managed provider in the same region | The provider runs backups and point-in-time recovery for the data that matters most; apps stay simple | A second bill; the database must only accept the VPS |
+| C. Managed app platform and managed PostgreSQL | A platform that runs containers from the repository, plus a managed database | Least to operate; deploys and TLS built in | Costs most as usage grows; tied more to one vendor |
+
+Recommendation: **B**. The pilot's real risk is losing bookings and payment records, and a
+managed database with point-in-time recovery removes most of it for a small team, while the apps
+stay as cheap and portable as in A. Revisit when support load or uptime needs grow (SAD §15).
+
+### D2. Recovery targets
+
+How much data the business can lose (RPO) and how long Kumpas may be down (RTO) in the worst case.
+Proposed for the pilot, not promised to customers: **RPO 1 hour** (managed point-in-time recovery,
+or 24 hours with nightly copies only) and **RTO 4 hours**. Announce no uptime figure until
+monitoring and support exist (SAD §6).
+
+### D3. Error tracking
+
+Sentry, as CLAUDE.md suggests, or another service. Either is a new dependency and a new place
+that receives data, so it needs: guest names, phones, emails and tokens scrubbed before sending; a
+data region chosen; and a line in the privacy policy listing it as a processor.
+
+### D4. Domain and email
+
+Buy Kumpas's domain, move email sending to it, and publish the homepage, privacy policy and
+terms there. Google sign-in needs those before production (ADR-0011).
+
+### D5. Support
+
+Who answers pilot businesses, through which channel, and in what hours. The support contact
+shown in emails is already a setting (`SUPPORT_CONTACT_NAME`, `SUPPORT_CONTACT_EMAIL`).
+
+### D6. Privacy review
+
+Have the privacy policy and terms reviewed for the Philippine Data Privacy Act before real guests'
+details are taken, including whether registration with the National Privacy Commission applies.
+Then decide how long guests' details are kept after a trip, and how a business or guest asks for
+them to be removed (SAD §16). This plan is an engineering checklist, not legal advice.
+
+## Backups and restore
+
+What must survive:
+
+1. **The database**: every booking, payment, account and setting.
+2. **`PAYMENT_KEYS_SECRET`**: without it, the PayMongo keys businesses connected cannot be read.
+   Keep it apart from the database copies (a password manager the owner controls), so a leaked
+   copy does not expose the keys.
+3. **`BETTER_AUTH_SECRET`** and the other settings: kept the same way. Losing the auth secret
+   signs everyone out; it does not lose data.
+
+Proposed routine (with option B):
+
+- The provider's automated backups and point-in-time recovery, kept at least 7 days.
+- A nightly encrypted copy (`pg_dump`) to storage at a different provider, kept 14 days, plus
+  weekly copies kept 8 weeks.
+- A restore drill before the pilot starts, then monthly: restore into a scratch database, start
+  the API against it, check the health endpoint and a recent booking. Write down how long it took.
+- A short runbook: where the copies are, who can reach them, and the restore steps.
+
+## Monitoring
+
+- **Uptime**: an outside check every few minutes on `/api/v1/health` and on one public business
+  page, alerting the owner by email or phone.
+- **Errors**: D3's error tracking, alerting on new errors.
+- **Worth an alert as well**: payment webhooks refused or failing, emails given up after their
+  retries, the database health check failing.
+- **Logs**: JSON logs kept by the host with rotation, at least 14 days.
+- **Disk and memory** of the VPS, alerting before the disk fills.
+
+## Staging
+
+A second copy on the same VPS (or a smaller one), with its own database, PayMongo test keys and
+email to the outbox or a test address, never to real businesses. Each release goes there first
+and the main booking paths are tried before production (SAD §17.1).
+
+## Work plan
+
+Small steps, in order. "Owner" steps are decisions or accounts only the owner can make.
+
+1. Owner: decide D1 to D5; start D6.
+2. Engineering: write ADR-0008 from D1 and D2.
+3. Engineering: complete `.env.example` with every setting the apps read, and a deployment guide
+   (first setup, a release, a rollback).
+4. Engineering: production setup for the chosen hosting: reverse proxy with TLS, migrations on
+   deploy, a deploy job in GitHub Actions after CI passes.
+5. Engineering: backups as above, then the first restore drill.
+6. Engineering: error tracking (after D3) and uptime checks.
+7. Engineering: staging, and a release checklist.
+8. Owner: privacy review (D6); engineering then builds what it asks for, such as deleting a
+   guest's details.
+9. Owner and engineering: support and incident runbook: how a problem is reported, who looks, how
+   businesses are told.
+
+## Exit criteria
+
+From the SAD (§17.1 and Appendix B):
+
+- [ ] Production runs on Kumpas's domain over HTTPS, from a deploy job after CI.
+- [ ] Backups are automated and off-server, and a restore has been rehearsed and timed.
+- [ ] Error tracking and uptime checks alert the owner.
+- [ ] A staging copy exists and the main booking paths pass there before each release.
+- [ ] The privacy policy and terms are reviewed and published.
+- [ ] Support contact and incident steps exist.
+- [ ] PayMongo has confirmed platform use before any live keys are connected.
