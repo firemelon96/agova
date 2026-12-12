@@ -1,8 +1,11 @@
 import type { BookingDetail, BookingPaymentSummary, Departure, Service } from '@agova/validation';
 import { describe, expect, it } from 'vitest';
 import {
+  awaitingAnswer,
   bookableDepartures,
+  bookingStatusLine,
   departureOpenForBooking,
+  departureSeatsLine,
   formatInstant,
   getBooking,
   getBookings,
@@ -321,5 +324,48 @@ describe('bookableDepartures', () => {
       // An open date without a departure (ADR-0015): booked by its start.
       [null, 'open'],
     ]);
+  });
+});
+
+describe('the calendar preview', () => {
+  const base = { status: 'PENDING' as const, request: null, holdExpiresAt: null };
+  const asked = { approvedAt: null, approvedBy: null };
+
+  it('says when a request waits for an answer, and when a deposit is due', () => {
+    expect(
+      bookingStatusLine(
+        { ...base, request: asked, holdExpiresAt: '2026-12-12T10:00:00.000Z' },
+        'Asia/Manila',
+      ),
+    ).toBe('Pending · waiting for your answer');
+    expect(awaitingAnswer({ ...base, request: asked })).toBe(true);
+    expect(
+      bookingStatusLine({ ...base, holdExpiresAt: '2026-12-12T10:00:00.000Z' }, 'Asia/Manila'),
+    ).toBe('Pending · deposit due by 12 Dec 2026, 18:00');
+    expect(
+      bookingStatusLine(
+        {
+          ...base,
+          request: { approvedAt: '2026-12-12T01:00:00.000Z', approvedBy: null },
+          holdExpiresAt: '2026-12-12T10:00:00.000Z',
+        },
+        'Asia/Manila',
+      ),
+    ).toBe('Pending · deposit due by 12 Dec 2026, 18:00');
+    expect(bookingStatusLine({ ...base, status: 'CONFIRMED' }, 'Asia/Manila')).toBe('Confirmed');
+    expect(awaitingAnswer({ status: 'CONFIRMED', request: asked })).toBe(false);
+  });
+
+  it("gives the departure's seats, counting this booking when it holds seats", () => {
+    const seats = { capacity: 20, seatsTaken: 18 };
+    expect(departureSeatsLine(seats, { status: 'PENDING', isPrivate: false })).toBe(
+      '18 of 20 seats taken, this booking included',
+    );
+    expect(departureSeatsLine(seats, { status: 'CANCELLED', isPrivate: false })).toBe(
+      '18 of 20 seats taken',
+    );
+    expect(departureSeatsLine(seats, { status: 'CONFIRMED', isPrivate: true })).toBe(
+      'Private: the group has all 20 seats',
+    );
   });
 });

@@ -91,6 +91,8 @@ export function BookingsCalendar({
   status,
   packageDays,
   closedDays,
+  seats,
+  timezone,
   rangeLabel,
   filtered,
   clearHref,
@@ -114,6 +116,10 @@ export function BookingsCalendar({
   packageDays: Record<string, number>;
   /** Closed dates of the tours shown, by day (ADR-0015). */
   closedDays: Record<string, ClosedDayNote>;
+  /** Each departure's seats, by id, for the booking preview. */
+  seats: Record<string, { capacity: number; seatsTaken: number }>;
+  /** The organization's IANA timezone. */
+  timezone: string;
   /** "December 2026", or the week, for the messages. */
   rangeLabel: string;
   /** Whether a service or status filter is set. */
@@ -307,6 +313,10 @@ export function BookingsCalendar({
       <BookingDialog
         organizationId={organizationId}
         booking={selected}
+        seats={selected ? seats[selected.departure.id] : undefined}
+        tripDays={selected ? (packageDays[selected.departure.serviceId] ?? 1) : 1}
+        timezone={timezone}
+        now={now}
         onOpenChange={(open) => {
           if (!open) setSelectedId(null);
         }}

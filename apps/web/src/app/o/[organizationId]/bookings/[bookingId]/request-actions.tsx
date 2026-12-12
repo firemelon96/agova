@@ -4,7 +4,7 @@ import {
   declineRequestFormSchema,
   REQUEST_PAY_HOURS,
   REQUEST_PAY_MIN_MINUTES,
-  type BookingDetail,
+  type Booking,
   type DeclineRequest,
   type DeclineRequestFormValues,
 } from '@agova/validation';
@@ -30,7 +30,7 @@ import { formatMoney } from '@/lib/services';
 
 interface RequestActionsProps {
   organizationId: string;
-  booking: BookingDetail;
+  booking: Booking;
   timezone: string;
   /**
    * The departure starts too soon for the guest to pay a deposit online (REQUEST_PAY_MIN_MINUTES):
@@ -68,6 +68,7 @@ export function RequestActions({
         return;
       }
       setDialog(null);
+      notify.success(action === 'approve' ? 'Request approved.' : 'Request declined.');
       router.refresh();
     } catch {
       notify.networkError();

@@ -233,3 +233,35 @@ export function bookableDepartures(
     return [{ departure: d, service }];
   });
 }
+
+/** Whether a pending booking is a guest's request still waiting for the business's answer. */
+export function awaitingAnswer(b: Pick<Booking, 'status' | 'request'>): boolean {
+  return b.status === 'PENDING' && b.request !== null && b.request.approvedAt === null;
+}
+
+/**
+ * The booking's status in a line, for the calendar's preview (wireframes canvas): "Pending ·
+ * waiting for your answer" for a request, "Pending · deposit due by 12 Dec 2026, 18:00" while a
+ * deposit is awaited, otherwise the status.
+ */
+export function bookingStatusLine(
+  b: Pick<Booking, 'status' | 'request' | 'holdExpiresAt'>,
+  timeZone: string,
+): string {
+  if (awaitingAnswer(b)) return 'Pending · waiting for your answer';
+  if (b.status === 'PENDING' && b.holdExpiresAt !== null) {
+    return `Pending · deposit due by ${formatInstant(b.holdExpiresAt, timeZone)}`;
+  }
+  return bookingStatusLabel(b.status);
+}
+
+/** The departure's seats as the preview gives them: "18 of 20 seats taken, this booking included". */
+export function departureSeatsLine(
+  seats: { capacity: number; seatsTaken: number },
+  b: Pick<Booking, 'status' | 'isPrivate'>,
+): string {
+  if (b.isPrivate) return `Private: the group has all ${seats.capacity} seats`;
+  const taken = `${seats.seatsTaken} of ${seats.capacity} seats taken`;
+  const holds = b.status !== 'CANCELLED' && b.status !== 'EXPIRED';
+  return holds ? `${taken}, this booking included` : taken;
+}

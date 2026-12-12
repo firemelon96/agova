@@ -16,7 +16,7 @@ import {
   type StatusFilter,
   weekStart,
 } from '@/lib/calendar';
-import { addDays } from '@/lib/departures';
+import { addDays, getDepartures } from '@/lib/departures';
 import { getClosedDates, getServices } from '@/lib/services';
 import { BookingsCalendar } from './bookings-calendar';
 import { CalendarFilters } from './calendar-filters';
@@ -76,9 +76,10 @@ export async function CalendarView({
   // Closed dates of the tours shown (ADR-0015): the one filtered, or every tour not archived.
   // A tour whose dates cannot be read is left unmarked; the API still refuses bookings on them.
   const closedFor = all.filter((s) => (serviceId ? s.id === serviceId : s.status !== 'ARCHIVED'));
-  const [bookings, closed] = await Promise.all([
+  const from = addDays(range.from, 1 - longest);
+  const [bookings, closed, departures] = await Promise.all([
     getBookings(apiBaseUrl, cookieHeader, organization.id, {
-      from: addDays(range.from, 1 - longest),
+      from,
       to: range.to,
       ...(serviceId ? { serviceId } : {}),
     }),
@@ -88,9 +89,22 @@ export async function CalendarView({
         return { serviceName: s.name, closedDates: r.state === 'ok' ? r.closedDates : [] };
       }),
     ),
+    // Seats of the departures, for the booking preview; left out if they cannot be read.
+    getDepartures(apiBaseUrl, cookieHeader, organization.id, {
+      from,
+      to: range.to,
+      ...(serviceId ? { serviceId } : {}),
+    }),
   ]);
   if (bookings.state === 'signed-out') redirect('/sign-in');
   const closedDays = Object.fromEntries(closedDayNotes(closed, serviceId !== null));
+  const seats = Object.fromEntries(
+    departures.state === 'ok'
+      ? departures.departures.flatMap((d) =>
+          d.id ? [[d.id, { capacity: d.capacity, seatsTaken: d.seatsTaken }] as const] : [],
+        )
+      : [],
+  );
 
   const base = `/o/${organization.id}/bookings`;
   const place = (d: string) => ({
@@ -128,6 +142,8 @@ export async function CalendarView({
       status={status}
       packageDays={packageDays}
       closedDays={closedDays}
+      seats={seats}
+      timezone={organization.timezone}
       rangeLabel={view === 'month' ? formatMonth(month) : formatWeek(weekStart(date))}
       filtered={serviceId !== null || status !== 'active'}
       clearHref={link(date, false)}
