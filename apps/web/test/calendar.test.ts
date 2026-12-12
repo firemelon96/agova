@@ -4,6 +4,7 @@ import {
   addMonths,
   bookingsByDay,
   CALENDAR_DAYS,
+  closedDayNotes,
   eventPeople,
   eventTone,
   formatMonth,
@@ -209,15 +210,80 @@ describe('toCalendarEvents', () => {
 
   it("places staff and online bookings at the departure's local date and time", () => {
     // The UTC instant is ignored on purpose: FullCalendar runs in UTC mode on local times.
+    const one = (id: string) => ({ bookingId: id, day: 1, days: 1 });
     expect(toCalendarEvents(list, 'active')).toEqual([
-      { id: 'a', title: 'Guest a', start: '2026-12-08T08:00:00' },
-      { id: 'b', title: 'Guest b', start: '2026-12-08T13:00:00' },
-      { id: 's', title: 'Guest s', start: '2026-12-09T06:30:00' },
+      { id: 'a', title: 'Guest a', start: '2026-12-08T08:00:00', extendedProps: one('a') },
+      { id: 'b', title: 'Guest b', start: '2026-12-08T13:00:00', extendedProps: one('b') },
+      { id: 's', title: 'Guest s', start: '2026-12-09T06:30:00', extendedProps: one('s') },
     ]);
   });
 
   it('includes cancelled and expired ones only when the filter asks', () => {
     expect(toCalendarEvents(list, 'all').map((e) => e.id)).toEqual(['c', 'a', 'b', 's']);
+  });
+});
+
+describe('package days', () => {
+  it('shows a package booking on each later day of the trip, before that day starts', () => {
+    const pkg = {
+      ...booking('p', '2026-12-30', '07:30'),
+      departure: { ...booking('p', '2026-12-30', '07:30').departure, serviceId: 'svc-pkg' },
+    };
+    expect(toCalendarEvents([pkg], 'active', { 'svc-pkg': 3 })).toEqual([
+      {
+        id: 'p',
+        title: 'Guest p',
+        start: '2026-12-30T07:30:00',
+        extendedProps: { bookingId: 'p', day: 1, days: 3 },
+      },
+      {
+        id: 'p~2',
+        title: 'Guest p',
+        start: '2026-12-31T00:00:00',
+        extendedProps: { bookingId: 'p', day: 2, days: 3 },
+      },
+      {
+        id: 'p~3',
+        title: 'Guest p',
+        start: '2027-01-01T00:00:00',
+        extendedProps: { bookingId: 'p', day: 3, days: 3 },
+      },
+    ]);
+  });
+
+  it('follows the status filter for every day', () => {
+    const pkg = {
+      ...booking('p', '2026-12-30', '07:30', 'CANCELLED'),
+      departure: { ...booking('p', '2026-12-30', '07:30').departure, serviceId: 'svc-pkg' },
+    };
+    expect(toCalendarEvents([pkg], 'active', { 'svc-pkg': 3 })).toEqual([]);
+    expect(toCalendarEvents([pkg], 'all', { 'svc-pkg': 3 })).toHaveLength(3);
+  });
+});
+
+describe('closedDayNotes', () => {
+  const services = [
+    { serviceName: 'Tour B', closedDates: [{ date: '2026-12-15', note: 'Typhoon' }] },
+    {
+      serviceName: 'Tour A',
+      closedDates: [
+        { date: '2026-12-15', note: 'Typhoon' },
+        { date: '2026-12-25', note: '' },
+      ],
+    },
+  ];
+
+  it('names the closed tours on the day when all services show, without shading it', () => {
+    const notes = closedDayNotes(services, false);
+    expect(notes.get('2026-12-15')).toEqual({ text: 'Tour A, Tour B', shaded: false });
+    expect(notes.get('2026-12-25')).toEqual({ text: 'Tour A', shaded: false });
+    expect(notes.has('2026-12-16')).toBe(false);
+  });
+
+  it('shades the day and gives the note when one service shows', () => {
+    const notes = closedDayNotes([services[1]!], true);
+    expect(notes.get('2026-12-15')).toEqual({ text: 'Typhoon', shaded: true });
+    expect(notes.get('2026-12-25')).toEqual({ text: '', shaded: true });
   });
 });
 

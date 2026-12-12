@@ -1,4 +1,9 @@
-import { bookingStatusSchema, type Booking, type BookingStatus } from '@agova/validation';
+import {
+  bookingStatusSchema,
+  type Booking,
+  type BookingStatus,
+  type ClosedDate,
+} from '@agova/validation';
 import { addDays } from './departures';
 
 // The bookings month calendar (owner decisions, 2026-12-07): each booking is an event on its
@@ -174,20 +179,86 @@ export function localNow(timeZone: string, now: Date = new Date()): string {
 }
 
 export interface CalendarEvent {
+  /** The booking's id, or `<id>~<day>` for the later days of a package. */
   id: string;
   title: string;
-  /** The departure's local date and time, `YYYY-MM-DDTHH:mm:00`, for FullCalendar's UTC mode. */
+  /** The local date and time, `YYYY-MM-DDTHH:mm:00`, for FullCalendar's UTC mode. */
   start: string;
+  extendedProps: {
+    bookingId: string;
+    /** Day of the trip, 1 on the departure's day. */
+    day: number;
+    /** The trip's days: 1 for a day tour. */
+    days: number;
+  };
 }
 
-/** FullCalendar events for the bookings that pass the filter, in departure-time order. */
+/**
+ * FullCalendar events for the bookings that pass the filter, in departure-time order. A package
+ * booking (ADR-0014) also shows on each later day of the trip, before that day's departures,
+ * since it is already under way (wireframes canvas, Bookings calendar). `packageDays` gives the
+ * days of each package service by id.
+ */
 export function toCalendarEvents(
   bookings: readonly Booking[],
   filter: StatusFilter,
+  packageDays: Readonly<Record<string, number>> = {},
 ): CalendarEvent[] {
-  return [...bookingsByDay(bookings, filter).values()].flat().map((b) => ({
-    id: b.id,
-    title: b.guest.name,
-    start: `${b.departure.localDate}T${b.departure.localTime}:00`,
-  }));
+  return [...bookingsByDay(bookings, filter).values()].flat().flatMap((b) => {
+    const days = packageDays[b.departure.serviceId] ?? 1;
+    const first: CalendarEvent = {
+      id: b.id,
+      title: b.guest.name,
+      start: `${b.departure.localDate}T${b.departure.localTime}:00`,
+      extendedProps: { bookingId: b.id, day: 1, days },
+    };
+    const later = Array.from({ length: days - 1 }, (_, i): CalendarEvent => ({
+      id: `${b.id}~${i + 2}`,
+      title: b.guest.name,
+      start: `${addDays(b.departure.localDate, i + 1)}T00:00:00`,
+      extendedProps: { bookingId: b.id, day: i + 2, days },
+    }));
+    return [first, ...later];
+  });
+}
+
+/** One service's closed dates in the range shown. */
+export interface ServiceClosedDates {
+  serviceName: string;
+  closedDates: readonly ClosedDate[];
+}
+
+/** What a day says when a tour is closed on it (ADR-0015). */
+export interface ClosedDayNote {
+  /** "Typhoon" for the one service shown; the services' names with all services. */
+  text: string;
+  /** Shade the whole day: only when one service is shown (owner decision, 2026-12-12). */
+  shaded: boolean;
+}
+
+/**
+ * Closed dates by day. With one service shown the day is shaded and gives the closure's note;
+ * with all services it only names the services closed that day, since the others still run.
+ */
+export function closedDayNotes(
+  services: readonly ServiceClosedDates[],
+  oneService: boolean,
+): Map<string, ClosedDayNote> {
+  const byDay = new Map<string, { names: string[]; notes: string[] }>();
+  for (const s of services) {
+    for (const c of s.closedDates) {
+      const day = byDay.get(c.date) ?? { names: [], notes: [] };
+      day.names.push(s.serviceName);
+      if (c.note) day.notes.push(c.note);
+      byDay.set(c.date, day);
+    }
+  }
+  return new Map(
+    [...byDay].map(([date, d]) => [
+      date,
+      oneService
+        ? { text: d.notes.join(', '), shaded: true }
+        : { text: [...d.names].sort((a, b) => a.localeCompare(b)).join(', '), shaded: false },
+    ]),
+  );
 }

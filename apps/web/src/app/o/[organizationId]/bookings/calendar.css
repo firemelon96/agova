@@ -20,7 +20,8 @@
   --fc-classic-background-event-opacity: 15%;
   --fc-classic-background-event-foreground-opacity: 50%;
   --fc-classic-highlight: color-mix(in oklab, var(--primary) 12%, transparent);
-  --fc-classic-today: color-mix(in oklab, var(--primary) 7%, transparent);
+  /* Today is marked by a filled circle on its number (bookings-calendar.tsx), not a tint. */
+  --fc-classic-today: transparent;
   --fc-classic-now: var(--destructive);
   --fc-classic-small-dot-width: 8px;
   --fc-classic-large-dot-width: 10px;
@@ -42,3 +43,4 @@
   color: var(--foreground);
   font-size: 0.875rem;
 }
+

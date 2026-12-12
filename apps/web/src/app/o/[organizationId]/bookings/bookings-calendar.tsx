@@ -21,6 +21,7 @@ import {
   eventTone,
   showsCancelled,
   toCalendarEvents,
+  type ClosedDayNote,
   type EventTone,
   type StatusFilter,
 } from '@/lib/calendar';
@@ -52,9 +53,15 @@ function useNarrow(): boolean {
   );
 }
 
-function eventLabel(b: Booking): string {
+/** A day cell's date as `YYYY-MM-DD` (FullCalendar runs in UTC mode on local dates). */
+function isoDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function eventLabel(b: Booking, day = 1, days = 1): string {
   const people = eventPeople(b);
   return [
+    ...(days > 1 ? [`Day ${day} of ${days}`] : []),
     departureTimeLabel(b.departure),
     b.departure.serviceName,
     b.guest.name,
@@ -82,6 +89,8 @@ export function BookingsCalendar({
   now,
   bookings,
   status,
+  packageDays,
+  closedDays,
   rangeLabel,
   filtered,
   clearHref,
@@ -101,6 +110,10 @@ export function BookingsCalendar({
   /** Null when they could not be loaded: the grid stays, empty, under the error. */
   bookings: Booking[] | null;
   status: StatusFilter;
+  /** Days of each package service, by id (ADR-0014). */
+  packageDays: Record<string, number>;
+  /** Closed dates of the tours shown, by day (ADR-0015). */
+  closedDays: Record<string, ClosedDayNote>;
   /** "December 2026", or the week, for the messages. */
   rangeLabel: string;
   /** Whether a service or status filter is set. */
@@ -120,7 +133,17 @@ export function BookingsCalendar({
   const [newDate, setNewDate] = useState<string | null>(null);
 
   const byId = useMemo(() => new Map((bookings ?? []).map((b) => [b.id, b])), [bookings]);
-  const events = useMemo(() => toCalendarEvents(bookings ?? [], status), [bookings, status]);
+  const events = useMemo(
+    () => toCalendarEvents(bookings ?? [], status, packageDays),
+    [bookings, status, packageDays],
+  );
+  const shadedDays = useMemo(
+    () =>
+      Object.entries(closedDays)
+        .filter(([date, note]) => note.shaded && /^\d{4}-\d{2}-\d{2}$/.test(date))
+        .map(([date]) => date),
+    [closedDays],
+  );
   const selected =
     selectedId === null
       ? null
@@ -181,6 +204,13 @@ export function BookingsCalendar({
         )
       )}
       <div className="bookings-calendar" data-testid="bookings-calendar" data-view={initialView}>
+        {/* The theme sets the day cells' classes, so a closed day of the one tour shown is shaded
+            by its date. The dates come checked from the API (YYYY-MM-DD). */}
+        {shadedDays.length > 0 && (
+          <style>
+            {`${shadedDays.map((d) => `.bookings-calendar [data-date="${d}"]`).join(',')}{background:var(--destructive-subtle)}`}
+          </style>
+        )}
         <FullCalendar
           key={`${initialView}-${date}`}
           plugins={[dayGridPlugin, listPlugin, interactionPlugin, classicThemePlugin]}
@@ -209,15 +239,49 @@ export function BookingsCalendar({
           eventClick={(info) => {
             info.jsEvent.preventDefault();
             setEdited(null);
-            setSelectedId(info.event.id);
+            setSelectedId(String(info.event.extendedProps['bookingId']));
+          }}
+          dayCellTopContent={(info) => {
+            const note = info.isOther ? undefined : closedDays[isoDay(info.date)];
+            return (
+              <span className="flex w-full min-w-0 items-start justify-between gap-1 p-1">
+                {note ? (
+                  <span
+                    className="min-w-0 truncate text-[11px] leading-6 text-destructive-text"
+                    title={note.text ? `Closed: ${note.text}` : 'Closed'}
+                    data-testid="calendar-closed"
+                  >
+                    <span className="font-medium">Closed</span>
+                    {note.text && (note.shaded ? ` · ${note.text}` : `: ${note.text}`)}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                <span
+                  className={cn(
+                    'inline-grid h-6 min-w-6 shrink-0 place-items-center rounded-full px-1 text-xs font-medium tabular-nums',
+                    info.isToday
+                      ? 'bg-primary font-semibold text-primary-foreground'
+                      : info.isOther || info.isPast
+                        ? 'text-muted-foreground'
+                        : 'text-foreground',
+                  )}
+                  aria-current={info.isToday ? 'date' : undefined}
+                >
+                  {info.dayNumberText}
+                </span>
+              </span>
+            );
           }}
           eventContent={(info) => {
-            const b = byId.get(info.event.id);
+            const b = byId.get(String(info.event.extendedProps['bookingId']));
             if (!b) return info.event.title;
+            const day = Number(info.event.extendedProps['day']);
+            const days = Number(info.event.extendedProps['days']);
             return (
               <span
-                title={eventLabel(b)}
-                aria-label={eventLabel(b)}
+                title={eventLabel(b, day, days)}
+                aria-label={eventLabel(b, day, days)}
                 data-testid="calendar-event"
                 className={cn(
                   'flex w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-sm border px-1 py-0.5 text-xs leading-tight',
@@ -225,7 +289,11 @@ export function BookingsCalendar({
                 )}
               >
                 {b.status === 'PENDING' && <Clock aria-hidden="true" className="size-3 shrink-0" />}
-                <span className="shrink-0 font-mono tabular-nums">{b.departure.localTime}</span>
+                {day === 1 ? (
+                  <span className="shrink-0 font-mono tabular-nums">{b.departure.localTime}</span>
+                ) : (
+                  <span className="shrink-0">Day {day}</span>
+                )}
                 <span className="min-w-0 flex-1 truncate">{b.guest.name}</span>
                 <span className="shrink-0 tabular-nums">· {eventPeople(b)}</span>
                 {b.source === 'ONLINE' && <Globe aria-hidden="true" className="size-3 shrink-0" />}
@@ -307,6 +375,13 @@ function Legend({ status }: { status: StatusFilter }) {
           <Swatch tone="cancelled">Abc</Swatch> Cancelled, expired
         </li>
       )}
+      <li className="inline-flex items-center gap-1.5">
+        <span
+          aria-hidden="true"
+          className="inline-block h-4 w-7 rounded-sm border border-destructive/30 bg-destructive-subtle"
+        />
+        Closed date: no new bookings
+      </li>
       <li className="inline-flex items-center gap-1.5">
         <Globe aria-hidden="true" className="size-3" /> Online booking
       </li>

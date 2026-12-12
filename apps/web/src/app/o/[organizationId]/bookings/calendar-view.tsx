@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { getBookings } from '@/lib/bookings';
 import {
   addMonths,
+  closedDayNotes,
   formatMonth,
   formatWeek,
   localNow,
@@ -16,7 +17,7 @@ import {
   weekStart,
 } from '@/lib/calendar';
 import { addDays } from '@/lib/departures';
-import { getServices } from '@/lib/services';
+import { getClosedDates, getServices } from '@/lib/services';
 import { BookingsCalendar } from './bookings-calendar';
 import { CalendarFilters } from './calendar-filters';
 
@@ -59,18 +60,37 @@ export async function CalendarView({
       : { from: weekStart(date), to: addDays(weekStart(date), 6) };
   const services = await getServices(apiBaseUrl, cookieHeader, organization.id);
   if (services.state === 'signed-out') redirect('/sign-in');
-  const serviceList =
-    services.state === 'ok'
-      ? services.services
-          .map((s) => ({ id: s.id, name: s.name }))
-          .sort((a, b) => a.name.localeCompare(b.name))
-      : [];
+  const all = services.state === 'ok' ? services.services : [];
+  const serviceList = all
+    .map((s) => ({ id: s.id, name: s.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
   const serviceId = serviceList.some((s) => s.id === serviceParam) ? serviceParam! : null;
-  const bookings = await getBookings(apiBaseUrl, cookieHeader, organization.id, {
-    ...range,
-    ...(serviceId ? { serviceId } : {}),
-  });
+  // Package tours show on every day of the trip (ADR-0014): read from far enough back to catch
+  // a package that set off before the first day shown.
+  const packageDays = Object.fromEntries(
+    all.flatMap((s) =>
+      s.tourType === 'PACKAGE' && s.durationDays ? [[s.id, s.durationDays] as const] : [],
+    ),
+  );
+  const longest = Math.max(1, ...Object.values(packageDays));
+  // Closed dates of the tours shown (ADR-0015): the one filtered, or every tour not archived.
+  // A tour whose dates cannot be read is left unmarked; the API still refuses bookings on them.
+  const closedFor = all.filter((s) => (serviceId ? s.id === serviceId : s.status !== 'ARCHIVED'));
+  const [bookings, closed] = await Promise.all([
+    getBookings(apiBaseUrl, cookieHeader, organization.id, {
+      from: addDays(range.from, 1 - longest),
+      to: range.to,
+      ...(serviceId ? { serviceId } : {}),
+    }),
+    Promise.all(
+      closedFor.map(async (s) => {
+        const r = await getClosedDates(apiBaseUrl, cookieHeader, organization.id, s.id, range);
+        return { serviceName: s.name, closedDates: r.state === 'ok' ? r.closedDates : [] };
+      }),
+    ),
+  ]);
   if (bookings.state === 'signed-out') redirect('/sign-in');
+  const closedDays = Object.fromEntries(closedDayNotes(closed, serviceId !== null));
 
   const base = `/o/${organization.id}/bookings`;
   const place = (d: string) => ({
@@ -106,6 +126,8 @@ export async function CalendarView({
       now={localNow(organization.timezone)}
       bookings={bookings.state === 'ok' ? bookings.bookings : null}
       status={status}
+      packageDays={packageDays}
+      closedDays={closedDays}
       rangeLabel={view === 'month' ? formatMonth(month) : formatWeek(weekStart(date))}
       filtered={serviceId !== null || status !== 'active'}
       clearHref={link(date, false)}
