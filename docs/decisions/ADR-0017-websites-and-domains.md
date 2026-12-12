@@ -127,11 +127,11 @@ Owner decisions, 2026-12-12:
 
 ## Follow-up actions
 
-- [ ] SAD: note websites and plans in §3.2 (this ADR).
-- [ ] Plan setting on the organization, a Kumpas-team command to set it, and the pricing page.
-- [ ] Site data (draft and published), its API and the preset's content schema, with tests.
-- [ ] The preset drawn at `/b/<slug>`, and a preview of the draft.
-- [ ] The Website editor at `/o/<id>/website`.
+- [x] SAD: note websites and plans in §3.2 (this ADR).
+- [x] Plan setting on the organization, a Kumpas-team command to set it, and the pricing page.
+- [x] Site data (draft and published), its API and the preset's content schema, with tests.
+- [x] The preset drawn at `/b/<slug>`, and a preview of the draft.
+- [x] The Website editor at `/o/<id>/website`.
 - [ ] Owner: image uploads (storage service and limits), then the gallery section.
 - [ ] After PD-007: the sites domain and subdomains; then own domains as in decision 8, with a
       security review.

@@ -19,6 +19,7 @@ describe('organizationSections', () => {
       'departures',
       'services',
       'public-page',
+      'website',
     ]);
     expect(keys(['organization:view', 'bookings:manage', 'members:view'])).toEqual([
       'overview',
@@ -26,6 +27,7 @@ describe('organizationSections', () => {
       'departures',
       'services',
       'public-page',
+      'website',
       'members',
     ]);
     expect(keys(['organization:view', 'gateway:manage'])).toContain('payments');

@@ -2,6 +2,7 @@
 
 import type { OrganizationAction, OrganizationSummary } from '@agova/validation';
 import {
+  Activity,
   Building2,
   CalendarCheck,
   CalendarClock,
@@ -13,8 +14,8 @@ import {
   LayoutDashboard,
   LogOut,
   Map,
+  PanelsTopLeft,
   Plus,
-  Activity,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -59,6 +60,7 @@ const SECTION_ICONS: Record<OrganizationSectionKey, LucideIcon> = {
   departures: CalendarClock,
   services: Map,
   'public-page': Globe,
+  website: PanelsTopLeft,
   members: Users,
   payments: CreditCard,
 };

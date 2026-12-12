@@ -4,7 +4,14 @@ import type { OrganizationAction } from '@agova/validation';
 // role cannot use are not shown; the API refuses them anyway.
 
 export type OrganizationSectionKey =
-  'overview' | 'bookings' | 'departures' | 'services' | 'public-page' | 'members' | 'payments';
+  | 'overview'
+  | 'bookings'
+  | 'departures'
+  | 'services'
+  | 'public-page'
+  | 'website'
+  | 'members'
+  | 'payments';
 
 export interface OrganizationSection {
   key: OrganizationSectionKey;
@@ -24,6 +31,8 @@ const SECTIONS: {
   { key: 'services', label: 'Services', path: '/services' },
   // Every member may read the public page settings; the owner and admins edit them.
   { key: 'public-page', label: 'Public page', path: '/public-page' },
+  // Every member may read the website (ADR-0017); the page says which plan includes it.
+  { key: 'website', label: 'Website', path: '/website' },
   { key: 'members', label: 'Members', path: '/members', needs: 'members:view' },
   { key: 'payments', label: 'Payments', path: '/payments', needs: 'gateway:manage' },
 ];

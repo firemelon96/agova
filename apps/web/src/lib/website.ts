@@ -65,3 +65,14 @@ export const FONT_PAIRINGS: Record<WebsiteFontPairing, FontPairing> = {
   modern: { label: 'Modern', description: 'Clean headings and text' },
   classic: { label: 'Classic', description: 'Serif headings, clean text' },
 };
+
+/** Plain words for where the website stands. */
+export function websiteStatus(site: Pick<WebsiteResponse, 'live' | 'unpublishedChanges'>): {
+  label: string;
+  variant: 'success' | 'warning' | 'secondary';
+} {
+  if (!site.live) return { label: 'Not published', variant: 'secondary' };
+  return site.unpublishedChanges
+    ? { label: 'Published, with changes not yet published', variant: 'warning' }
+    : { label: 'Published', variant: 'success' };
+}

@@ -5,7 +5,7 @@ import {
 } from '@agova/validation';
 import { describe, expect, it } from 'vitest';
 import { getPublicWebsite } from '../src/lib/public';
-import { BRAND_COLOURS, FONT_PAIRINGS, getWebsite } from '../src/lib/website';
+import { BRAND_COLOURS, FONT_PAIRINGS, getWebsite, websiteStatus } from '../src/lib/website';
 
 const BASE = 'http://api.test';
 const COOKIE = 'better-auth.session_token=abc.def';
@@ -106,5 +106,16 @@ describe('the website palette', () => {
       expect(contrast('#0f172a', colour.tint), name).toBeGreaterThanOrEqual(4.5);
       expect(colour.base).toMatch(/^#[0-9a-f]{6}$/);
     }
+  });
+});
+
+describe('websiteStatus', () => {
+  it('says whether guests see the website, and whether changes wait', () => {
+    expect(websiteStatus({ live: false, unpublishedChanges: true }).label).toBe('Not published');
+    expect(websiteStatus({ live: true, unpublishedChanges: false })).toEqual({
+      label: 'Published',
+      variant: 'success',
+    });
+    expect(websiteStatus({ live: true, unpublishedChanges: true }).variant).toBe('warning');
   });
 });
