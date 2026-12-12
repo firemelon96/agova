@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { cookies } from 'next/headers';
 import { Separator } from '@/components/ui/separator';
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { Toaster } from '@/components/ui/sonner';
 import { AppSidebar, type AppSidebarProps } from './app-sidebar';
 import { AppTitle } from './app-title';
 
@@ -29,6 +30,7 @@ export async function AppShell({
         </header>
         <div className="flex flex-1 flex-col">{children}</div>
       </div>
+      <Toaster />
     </SidebarProvider>
   );
 }

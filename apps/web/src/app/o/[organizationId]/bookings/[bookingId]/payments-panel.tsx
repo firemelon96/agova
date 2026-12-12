@@ -28,12 +28,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  API_GENERIC_ERROR,
-  API_NETWORK_ERROR,
-  apiErrorMessage,
-  apiRequest,
-} from '@/lib/api-client';
+import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { notify } from '@/lib/notify';
 import { formatInstant, PAYMENT_METHODS, paymentMethodLabel } from '@/lib/bookings';
 import { onlinePaymentStatus } from '@/lib/payments';
 import { formatMoney } from '@/lib/services';
@@ -57,7 +53,6 @@ export function PaymentsPanel({
 }: PaymentsPanelProps) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [voiding, setVoiding] = useState<Payment | null>(null);
   const { payment: summary, currency } = booking;
   const base =
@@ -72,7 +67,7 @@ export function PaymentsPanel({
   function done(text: string) {
     setMode(null);
     setVoiding(null);
-    setMessage(text);
+    notify.success(text);
     router.refresh();
   }
 
@@ -112,7 +107,6 @@ export function PaymentsPanel({
           the day.
         </p>
       )}
-      {message && <Notice tone="success">{message}</Notice>}
 
       {booking.payments.length > 0 && (
         <ul className="grid divide-y text-sm" data-testid="payments">
@@ -160,7 +154,6 @@ export function PaymentsPanel({
                       variant="ghost"
                       size="sm"
                       onClick={() => {
-                        setMessage(null);
                         setVoiding(p);
                       }}
                       aria-label={`Void ${p.kind === 'REFUND' ? 'refund' : 'payment'} of ${formatMoney(p.amount, p.currency)}`}
@@ -183,16 +176,12 @@ export function PaymentsPanel({
       {mode === null ? (
         <div className="flex flex-wrap gap-2">
           {takesPayments && (
-            <Button type="button" onClick={() => (setMessage(null), setMode('PAYMENT'))}>
+            <Button type="button" onClick={() => setMode('PAYMENT')}>
               Record payment
             </Button>
           )}
           {canAdjust && refundable && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => (setMessage(null), setMode('REFUND'))}
-            >
+            <Button type="button" variant="outline" onClick={() => setMode('REFUND')}>
               Record refund
             </Button>
           )}
@@ -273,7 +262,7 @@ function PaymentForm({
       }
       onDone();
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     }
   }
 
@@ -352,7 +341,7 @@ function VoidDialog({
       }
       onDone();
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     }
   }
 

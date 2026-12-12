@@ -26,11 +26,10 @@ export const metadata = { title: 'Booking · Kumpas' };
 
 interface BookingPageProps {
   params: Promise<{ organizationId: string; bookingId: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 /** One booking: party, guest, price as sold, payments and what happened to it (ADR-0004). */
-export default async function BookingPage({ params, searchParams }: BookingPageProps) {
+export default async function BookingPage({ params }: BookingPageProps) {
   const cookieHeader = (await headers()).get('cookie');
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const { organizationId, bookingId } = await params;
@@ -77,7 +76,6 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
   const { timezone } = current.organization;
   const base = `/o/${current.organization.id}/bookings`;
   const money = paymentLabel(b.payment);
-  const created = (await searchParams)['created'] === '1';
   const canAdjust = current.permissions.includes('payments:adjust');
   const now = new Date().getTime();
   const started = Date.parse(b.departure.startsAt) <= now;
@@ -99,7 +97,6 @@ export default async function BookingPage({ params, searchParams }: BookingPageP
           </Link>
         </Button>
       </div>
-      {created && <Notice tone="success">Booking saved. Reference {b.reference}.</Notice>}
 
       <section className="grid gap-4 rounded-lg border p-4" aria-labelledby="booking-heading">
         <div className="flex flex-wrap items-start justify-between gap-3">

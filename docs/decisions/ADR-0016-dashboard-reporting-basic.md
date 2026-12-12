@@ -107,7 +107,7 @@ wireframes canvas, and four questions went to the product owner:
 - [ ] Plan and build the reports API (`reports:summary` and the Overview's lists).
 - [ ] Add `revenue:view` to the role table and its tests.
 - [ ] Build the Overview on the reports API, with loading, empty and error states.
-- [ ] Add sonner and the toast conventions shown on the wireframes canvas.
+- [x] Add sonner and the toast conventions shown on the wireframes canvas (2026-12-12: `lib/notify.ts`, Toaster in the app shell).
 - [ ] Update SAD §14 with the reports endpoints once they exist.
 
 ## References

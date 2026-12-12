@@ -27,12 +27,8 @@ import { FormTextarea } from '@/components/form-textarea';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { FieldLegend, FieldSet } from '@/components/ui/field';
-import {
-  API_GENERIC_ERROR,
-  API_NETWORK_ERROR,
-  apiErrorMessage,
-  apiRequest,
-} from '@/lib/api-client';
+import { notify } from '@/lib/notify';
+import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 
 type Output = z.output<typeof organizationProfileFormSchema>;
 
@@ -60,7 +56,6 @@ export function PublicPageForm({
 }: PublicPageFormProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const [savedName, setSavedName] = useState(name);
   const form = useForm<OrganizationProfileFormValues, unknown, Output>({
     resolver: zodResolver(organizationProfileFormSchema),
@@ -70,7 +65,6 @@ export function PublicPageForm({
 
   async function onSubmit(values: Output) {
     setError(null);
-    setSaved(false);
     if (values.name !== savedName && looksLikeBrand(values.name)) {
       form.setError('name', { message: BRAND_LOOK_ALIKE_NAME });
       return;
@@ -92,10 +86,10 @@ export function PublicPageForm({
       }
       form.reset(profileToFormValues(parsed.data.name, parsed.data.profile));
       setSavedName(parsed.data.name);
-      setSaved(true);
+      notify.success('Changes saved.');
       router.refresh();
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     }
   }
 
@@ -263,7 +257,6 @@ export function PublicPageForm({
       </fieldset>
 
       {error && <Notice tone="error">{error}</Notice>}
-      {saved && !form.formState.isDirty && <Notice tone="success">Changes saved.</Notice>}
       {canEdit && (
         <div className="flex justify-end">
           <Button type="submit" disabled={pending}>

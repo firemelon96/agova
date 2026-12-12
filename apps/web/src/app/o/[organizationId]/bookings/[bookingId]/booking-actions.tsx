@@ -20,7 +20,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { API_NETWORK_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { notify } from '@/lib/notify';
 
 interface BookingActionsProps {
   organizationId: string;
@@ -37,7 +38,6 @@ export function BookingActions({ organizationId, booking, started }: BookingActi
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
   const base =
     `/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings/${booking.id}` as const;
@@ -47,18 +47,17 @@ export function BookingActions({ organizationId, booking, started }: BookingActi
   async function run(request: () => Promise<Response>, done: string): Promise<boolean> {
     setBusy(true);
     setError(null);
-    setMessage(null);
     try {
       const res = await request();
       if (!res.ok) {
         setError(await apiErrorMessage(res));
         return false;
       }
-      setMessage(done);
+      notify.success(done);
       router.refresh();
       return true;
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
       return false;
     } finally {
       setBusy(false);
@@ -72,7 +71,6 @@ export function BookingActions({ organizationId, booking, started }: BookingActi
       <h3 id="actions-heading" className="font-semibold">
         Booking
       </h3>
-      {message && <Notice tone="success">{message}</Notice>}
       {error && !cancelOpen && <Notice tone="error">{error}</Notice>}
       <div className="flex flex-wrap gap-2">
         {markable && booking.status !== 'COMPLETED' && (

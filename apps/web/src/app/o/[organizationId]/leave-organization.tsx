@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
-import { API_NETWORK_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { notify } from '@/lib/notify';
+import { apiErrorMessage, apiRequest } from '@/lib/api-client';
 
 interface LeaveOrganizationProps {
   organizationId: string;
@@ -39,7 +40,7 @@ export function LeaveOrganization({
       router.push('/start');
       router.refresh();
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     } finally {
       setPending(false);
     }

@@ -31,7 +31,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { API_NETWORK_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { notify } from '@/lib/notify';
 import { departureTimeLabel, formatLocalDate, groupByDate } from '@/lib/departures';
 
 interface DeparturesListProps {
@@ -60,12 +61,10 @@ export function DeparturesList({
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const base = `/api/v1/organizations/${encodeURIComponent(organizationId)}/departures` as const;
 
   function open(kind: NonNullable<Pending>['kind'], departure: Departure) {
     setError(null);
-    setMessage(null);
     setPending({ kind, departure });
   }
 
@@ -79,10 +78,10 @@ export function DeparturesList({
         return;
       }
       setPending(null);
-      setMessage(done);
+      notify.success(done);
       router.refresh();
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     } finally {
       setBusy(false);
     }
@@ -90,7 +89,6 @@ export function DeparturesList({
 
   return (
     <div className="grid gap-6">
-      {message && <Notice tone="success">{message}</Notice>}
       {groupByDate(departures).map((group) => (
         <section key={group.date} className="grid gap-2" aria-labelledby={`day-${group.date}`}>
           <h3 id={`day-${group.date}`} className="text-sm font-semibold">

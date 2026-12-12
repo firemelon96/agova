@@ -17,12 +17,8 @@ import { FormTextarea } from '@/components/form-textarea';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { FieldLegend, FieldSet } from '@/components/ui/field';
-import {
-  API_GENERIC_ERROR,
-  API_NETWORK_ERROR,
-  apiErrorMessage,
-  apiRequest,
-} from '@/lib/api-client';
+import { notify } from '@/lib/notify';
+import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 
 /**
  * Edits a booking's guest details and notes (owner decision, 2026-12-09). Party, departure,
@@ -63,9 +59,10 @@ export function EditBookingForm({
         setError(API_GENERIC_ERROR);
         return;
       }
+      notify.success('Booking updated.');
       onSaved(parsed.data.booking);
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     }
   }
 

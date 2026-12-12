@@ -18,12 +18,8 @@ import { FormField } from '@/components/form-field';
 import { FormSelect } from '@/components/form-select';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
-import {
-  API_GENERIC_ERROR,
-  API_NETWORK_ERROR,
-  apiErrorMessage,
-  apiRequest,
-} from '@/lib/api-client';
+import { notify } from '@/lib/notify';
+import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { feeCollectionLabel } from '@/lib/services';
 
 interface ServiceFeesFormProps {
@@ -44,7 +40,6 @@ const COLLECTION_OPTIONS = (['PAY_ON_DAY', 'INCLUDED'] as const).map((value) => 
 export function ServiceFeesForm({ organizationId, currency, service }: ServiceFeesFormProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const form = useForm<ServiceFeesFormValues, unknown, ServiceFeesFormOutput>({
     resolver: zodResolver(serviceFeesFormSchema),
     defaultValues: feesToFormValues(service),
@@ -54,7 +49,6 @@ export function ServiceFeesForm({ organizationId, currency, service }: ServiceFe
 
   async function onSubmit(values: ServiceFeesFormOutput) {
     setError(null);
-    setSaved(false);
     try {
       const res = await apiRequest(
         `/api/v1/organizations/${organizationId}/services/${service.id}/fees`,
@@ -71,10 +65,10 @@ export function ServiceFeesForm({ organizationId, currency, service }: ServiceFe
         return;
       }
       form.reset(feesToFormValues(parsed.data.service));
-      setSaved(true);
+      notify.success('Fees saved.');
       router.refresh();
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     }
   }
 
@@ -134,7 +128,6 @@ export function ServiceFeesForm({ organizationId, currency, service }: ServiceFe
         to guests on top of the price.
       </p>
       {error && <Notice tone="error">{error}</Notice>}
-      {saved && !form.formState.isDirty && <Notice tone="success">Fees saved.</Notice>}
       <div className="flex flex-wrap justify-between gap-2">
         <Button
           type="button"

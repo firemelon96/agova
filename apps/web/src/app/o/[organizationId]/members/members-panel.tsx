@@ -15,7 +15,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { API_NETWORK_ERROR, apiError, apiRequest } from '@/lib/api-client';
+import { notify } from '@/lib/notify';
+import { apiError, apiRequest } from '@/lib/api-client';
 import { roleLabel } from '@/lib/organizations';
 import { AddMemberDialog } from './add-member-dialog';
 import { TransferOwnershipDialog } from './transfer-ownership-dialog';
@@ -95,7 +96,7 @@ export function MembersPanel({
       setFeedback({ tone: 'success', text: success });
       router.refresh();
     } catch {
-      setProblem({ message: API_NETWORK_ERROR, reauth: false });
+      notify.networkError();
     } finally {
       setBusy(null);
     }
@@ -112,7 +113,7 @@ export function MembersPanel({
       router.push('/sign-in?reauth=1');
       router.refresh();
     } catch {
-      setProblem({ message: API_NETWORK_ERROR, reauth: false });
+      notify.networkError();
     } finally {
       setSigningOut(false);
     }
@@ -158,7 +159,7 @@ export function MembersPanel({
       }
       router.refresh();
     } catch {
-      setRemoveError({ message: API_NETWORK_ERROR, reauth: false });
+      notify.networkError();
     } finally {
       setBusy(null);
     }

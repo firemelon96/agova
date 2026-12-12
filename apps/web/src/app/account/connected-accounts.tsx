@@ -7,6 +7,7 @@ import { Notice } from '@/components/notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { notify } from '@/lib/notify';
 import { authErrorMessage, postAuth } from '@/lib/auth-errors';
 
 interface ConnectedAccountsProps {
@@ -42,10 +43,11 @@ export function ConnectedAccounts({
         return;
       }
       setDisconnected(true);
+      notify.success('Google is disconnected. Your other devices are signed out.');
       router.replace('/account');
       router.refresh();
     } catch {
-      setError('Network error. Please try again.');
+      notify.networkError();
     } finally {
       setPending(false);
     }
@@ -64,9 +66,6 @@ export function ConnectedAccounts({
       </CardHeader>
       <CardContent className="grid gap-4">
         {notice && !disconnected && <Notice tone={notice.tone}>{notice.text}</Notice>}
-        {disconnected && (
-          <Notice tone="success">Google is disconnected. Your other devices are signed out.</Notice>
-        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm font-medium">
             Google

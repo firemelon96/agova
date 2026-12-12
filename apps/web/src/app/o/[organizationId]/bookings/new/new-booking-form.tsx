@@ -21,12 +21,8 @@ import { FormTextarea } from '@/components/form-textarea';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { FieldLegend, FieldSet } from '@/components/ui/field';
-import {
-  API_GENERIC_ERROR,
-  API_NETWORK_ERROR,
-  apiErrorMessage,
-  apiRequest,
-} from '@/lib/api-client';
+import { notify } from '@/lib/notify';
+import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { BOOKING_SOURCES, sourceLabel, type BookableDeparture } from '@/lib/bookings';
 import { departureTimeLabel } from '@/lib/departures';
 import { formatMoney } from '@/lib/services';
@@ -109,10 +105,11 @@ export function NewBookingForm({
         setError(API_GENERIC_ERROR);
         return;
       }
+      notify.success(`Booking added. Reference ${parsed.data.booking.reference}.`);
       if (onCreated) onCreated(parsed.data.booking);
-      else router.push(`/o/${organizationId}/bookings/${parsed.data.booking.id}?created=1`);
+      else router.push(`/o/${organizationId}/bookings/${parsed.data.booking.id}`);
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     }
   }
 

@@ -18,7 +18,8 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Field, FieldDescription, FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
-import { API_NETWORK_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { notify } from '@/lib/notify';
+import { apiErrorMessage, apiRequest } from '@/lib/api-client';
 
 type AddMemberInput = z.input<typeof addMemberRequestSchema>;
 type AddMemberOutput = z.output<typeof addMemberRequestSchema>;
@@ -70,7 +71,7 @@ export function AddMemberDialog({ organizationId, canAddAdmins, onAdded }: AddMe
       form.reset();
       setOpen(false);
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     }
   }
 

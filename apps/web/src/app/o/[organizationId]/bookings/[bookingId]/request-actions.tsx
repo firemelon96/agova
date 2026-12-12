@@ -23,7 +23,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { API_NETWORK_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { notify } from '@/lib/notify';
+import { apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { formatInstant } from '@/lib/bookings';
 import { formatMoney } from '@/lib/services';
 
@@ -69,7 +70,7 @@ export function RequestActions({
       setDialog(null);
       router.refresh();
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     } finally {
       setBusy(false);
     }

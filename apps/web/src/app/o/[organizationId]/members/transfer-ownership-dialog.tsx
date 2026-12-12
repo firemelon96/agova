@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { notify } from '@/lib/notify';
 import { API_NETWORK_ERROR, apiError, apiRequest } from '@/lib/api-client';
 import { confirmsOrganizationName } from '@/lib/organizations';
 
@@ -79,7 +80,7 @@ export function TransferOwnershipDialog({
       setTyped('');
       onTransferred(member, parsed.success ? parsed.data.emailSent : false);
     } catch {
-      setProblem({ kind: 'error', message: API_NETWORK_ERROR });
+      notify.networkError();
     } finally {
       setPending(false);
     }

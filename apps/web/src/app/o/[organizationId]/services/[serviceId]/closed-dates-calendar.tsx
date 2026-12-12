@@ -3,7 +3,6 @@
 import type { ClosedDate } from '@agova/validation';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import {
@@ -16,7 +15,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { API_NETWORK_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { notify } from '@/lib/notify';
 import { formatLocalDate } from '@/lib/departures';
 import { fromPickerDate, toPickerDate } from '@/lib/public-dates';
 
@@ -50,7 +50,6 @@ export function ClosedDatesCalendar({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const closed = new Map(closedDates.map((c) => [c.date, c]));
   const pickedClosed = picked !== null && closed.has(picked);
   const path = (date: string) =>
@@ -60,7 +59,6 @@ export function ClosedDatesCalendar({
     setPicked(date);
     setNote('');
     setError(null);
-    setMessage(null);
   }
 
   async function confirm() {
@@ -75,11 +73,11 @@ export function ClosedDatesCalendar({
         setError(await apiErrorMessage(res));
         return;
       }
-      setMessage(`${formatLocalDate(picked)} ${pickedClosed ? 'is open again' : 'is closed'}.`);
+      notify.success(`${formatLocalDate(picked)} ${pickedClosed ? 'is open again' : 'is closed'}.`);
       setPicked(null);
       router.refresh();
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     } finally {
       setBusy(false);
     }
@@ -87,7 +85,6 @@ export function ClosedDatesCalendar({
 
   return (
     <div className="grid gap-4">
-      {message && <Notice tone="success">{message}</Notice>}
       <Calendar
         mode="multiple"
         selected={closedDates.map((c) => toPickerDate(c.date))}

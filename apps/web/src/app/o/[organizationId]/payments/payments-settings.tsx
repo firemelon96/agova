@@ -16,6 +16,7 @@ import { Notice } from '@/components/notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { API_NETWORK_ERROR, apiError, apiRequest } from '@/lib/api-client';
+import { notify } from '@/lib/notify';
 import { formatInstant } from '@/lib/bookings';
 import { gatewayOwnerNotice } from '@/lib/payments';
 
@@ -62,7 +63,6 @@ export function PaymentsSettings({
   const gateway = removed ? null : loaded;
   const [editing, setEditing] = useState(gateway === null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   // Until React runs, a submit would post the keys to the page itself: keep the button off.
@@ -81,7 +81,6 @@ export function PaymentsSettings({
 
   async function connect(values: ConnectGatewayRequest) {
     setProblem(null);
-    setMessage(null);
     try {
       const res = await apiRequest(path, 'PUT', values);
       if (!res.ok) {
@@ -92,14 +91,16 @@ export function PaymentsSettings({
       form.reset({ publicKey: '', secretKey: '' });
       setRemoved(false);
       setEditing(false);
-      setMessage(
-        parsed.success && parsed.data.gateway?.mode === 'TEST'
-          ? 'PayMongo connected in test mode: no real money moves. Connect live keys when you are ready.'
-          : 'PayMongo connected. Guests can now pay deposits online.',
-      );
+      if (parsed.success && parsed.data.gateway?.mode === 'TEST') {
+        notify.warning(
+          'PayMongo connected in test mode: no real money moves. Connect live keys when you are ready.',
+        );
+      } else {
+        notify.success('PayMongo connected. Guests can now pay deposits online.');
+      }
       router.refresh();
     } catch {
-      setProblem({ kind: 'error', message: API_NETWORK_ERROR });
+      notify.networkError();
     }
   }
 
@@ -115,10 +116,12 @@ export function PaymentsSettings({
       setConfirming(false);
       setRemoved(true);
       setEditing(true);
-      setMessage('PayMongo disconnected. Services with a deposit can no longer be booked online.');
+      notify.warning(
+        'PayMongo disconnected. Services with a deposit can no longer be booked online.',
+      );
       router.refresh();
     } catch {
-      setProblem({ kind: 'error', message: API_NETWORK_ERROR });
+      notify.networkError();
     } finally {
       setPending(false);
     }
@@ -160,7 +163,6 @@ export function PaymentsSettings({
 
   return (
     <div className="grid gap-6">
-      {message && <Notice tone="success">{message}</Notice>}
       {ownerNotice && <Notice tone="info">{ownerNotice}</Notice>}
 
       {gateway && (
@@ -206,14 +208,14 @@ export function PaymentsSettings({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => (setMessage(null), setProblem(null), setEditing(true))}
+                onClick={() => (setProblem(null), setEditing(true))}
               >
                 Replace keys
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => (setMessage(null), setProblem(null), setConfirming(true))}
+                onClick={() => (setProblem(null), setConfirming(true))}
               >
                 Disconnect
               </Button>

@@ -32,12 +32,8 @@ import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
-import {
-  API_GENERIC_ERROR,
-  API_NETWORK_ERROR,
-  apiErrorMessage,
-  apiRequest,
-} from '@/lib/api-client';
+import { notify } from '@/lib/notify';
+import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 
 interface ServiceFormProps {
   organizationId: string;
@@ -247,7 +243,6 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
 export function ServiceForm({ organizationId, currency, service }: ServiceFormProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
   const form = useForm<ServiceFormValues, unknown, ServiceFormOutput>({
     resolver: zodResolver(serviceFormSchema),
     defaultValues: service ? serviceToFormValues(service) : EMPTY_SERVICE_FORM,
@@ -264,7 +259,6 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
 
   async function onSubmit(values: ServiceFormOutput) {
     setError(null);
-    setSaved(false);
     try {
       const res = service
         ? await apiRequest(`${base}/${service.id}`, 'PATCH', values)
@@ -281,13 +275,14 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
       const result = parsed.data.service;
       if (service) {
         form.reset(serviceToFormValues(result));
-        setSaved(true);
+        notify.success('Changes saved.');
         router.refresh();
       } else {
+        notify.success('Service created.');
         router.push(`/o/${organizationId}/services/${result.id}`);
       }
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     }
   }
 
@@ -576,7 +571,6 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
       )}
 
       {error && <Notice tone="error">{error}</Notice>}
-      {saved && !form.formState.isDirty && <Notice tone="success">Changes saved.</Notice>}
       <div className="flex justify-end gap-2">
         <Button type="submit" disabled={pending}>
           {pending ? 'Please wait…' : service ? 'Save changes' : 'Create service'}

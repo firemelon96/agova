@@ -12,19 +12,15 @@ import {
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
 import { Notice } from '@/components/notice';
+import { notify } from '@/lib/notify';
 import { Button } from '@/components/ui/button';
 import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
-import {
-  API_GENERIC_ERROR,
-  API_NETWORK_ERROR,
-  apiErrorMessage,
-  apiRequest,
-} from '@/lib/api-client';
+import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 
 interface ScheduleDeparturesFormProps {
   organizationId: string;
@@ -59,17 +55,13 @@ export function ScheduleDeparturesForm({
   today,
   timezone,
 }: ScheduleDeparturesFormProps) {
+  const router = useRouter();
   const usesPeriods = periods.length > 0;
   const schema = useMemo(
     () => departureScheduleFormSchema(serviceId, usesPeriods),
     [serviceId, usesPeriods],
   );
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{
-    response: CreateDeparturesResponse;
-    /** The departures list for the dates just scheduled. */
-    listHref: string;
-  } | null>(null);
   const form = useForm<DepartureScheduleFormValues, unknown, DepartureScheduleFormOutput>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -86,7 +78,6 @@ export function ScheduleDeparturesForm({
 
   async function onSubmit(values: DepartureScheduleFormOutput) {
     setError(null);
-    setResult(null);
     try {
       const res = await apiRequest(
         `/api/v1/organizations/${organizationId}/departures`,
@@ -104,9 +95,13 @@ export function ScheduleDeparturesForm({
       }
       const p = new URLSearchParams({ from: values.startDate, serviceId });
       if (values.endDate) p.set('to', values.endDate);
-      setResult({ response: parsed.data, listHref: `/o/${organizationId}/departures?${p}` });
+      const listHref = `/o/${organizationId}/departures?${p}`;
+      notify.success(summary(parsed.data), {
+        label: 'See departures',
+        onClick: () => router.push(listHref),
+      });
     } catch {
-      setError(API_NETWORK_ERROR);
+      notify.networkError();
     }
   }
 
@@ -255,14 +250,6 @@ export function ScheduleDeparturesForm({
         />
       </div>
       {error && <Notice tone="error">{error}</Notice>}
-      {result && (
-        <Notice tone="success">
-          {summary(result.response)}{' '}
-          <Link href={result.listHref} className="font-medium underline underline-offset-4">
-            See departures
-          </Link>
-        </Notice>
-      )}
       <div className="flex justify-end">
         <Button type="submit" disabled={pending}>
           {pending ? 'Please wait…' : 'Add departures'}
