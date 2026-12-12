@@ -64,6 +64,18 @@ function isFacebookRedirect(url: URL): boolean {
 const WEBSITE_HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
 
 /**
+ * `new URL` without throwing. Not `URL.parse`: these schemas run in the browser too, and
+ * URL.parse needs Chrome 126 or Safari 18.
+ */
+function parseUrl(value: string): URL | null {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * An https link the public page shows to guests: no spaces, invisible characters or backslashes
  * (URL parsing would drop or reinterpret them quietly, and other link readers may disagree on the
  * host), no user name, password or port, and on the expected site. Stored in the parsed, normal
@@ -76,11 +88,11 @@ function httpsLink(isAllowed: (url: URL) => boolean, wrongSite: string) {
     .max(PROFILE_URL_MAX_LENGTH, `Use at most ${PROFILE_URL_MAX_LENGTH} characters.`)
     .refine((value) => !/[\s\p{Cc}\p{Cf}\\]/u.test(value), 'Remove spaces from the link.')
     .refine(
-      (value) => /^https:\/\//i.test(value) && URL.parse(value)?.protocol === 'https:',
+      (value) => /^https:\/\//i.test(value) && parseUrl(value)?.protocol === 'https:',
       'Use a link starting with https://',
     )
     .refine((value) => {
-      const url = URL.parse(value);
+      const url = parseUrl(value);
       return (
         url !== null &&
         url.username === '' &&

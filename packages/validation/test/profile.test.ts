@@ -22,6 +22,21 @@ const firstError = (fields: Record<string, unknown>) => {
 };
 
 describe('organizationProfileFieldsSchema', () => {
+  it('checks links in browsers without URL.parse (before Chrome 126 and Safari 18)', () => {
+    const original = Object.getOwnPropertyDescriptor(URL, 'parse');
+    // Removed for this test, as in an older browser.
+    Reflect.deleteProperty(URL, 'parse');
+    try {
+      expect(ok({ websiteUrl: 'https://islandtours.example/' }).websiteUrl).toBe(
+        'https://islandtours.example/',
+      );
+      expect(firstError({ websiteUrl: 'http://islandtours.example/' })).not.toBeNull();
+      expect(firstError({ websiteUrl: 'https://user:pass@islandtours.example/' })).not.toBeNull();
+    } finally {
+      if (original) Object.defineProperty(URL, 'parse', original);
+    }
+  });
+
   it('turns missing, empty and blank fields into null', () => {
     expect(ok({})).toEqual(EMPTY_ORGANIZATION_PROFILE);
     expect(ok({ slogan: '', description: '   ', contactPhone: null })).toEqual(

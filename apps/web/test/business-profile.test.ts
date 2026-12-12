@@ -11,6 +11,20 @@ import {
 } from '../src/lib/business-profile';
 
 describe('safeHttpsUrl', () => {
+  it('works in browsers without URL.parse (before Chrome 126 and Safari 18)', () => {
+    const original = Object.getOwnPropertyDescriptor(URL, 'parse');
+    // Removed for this test, as in an older browser.
+    Reflect.deleteProperty(URL, 'parse');
+    try {
+      expect(safeHttpsUrl('https://islandtours.example/')?.href).toBe(
+        'https://islandtours.example/',
+      );
+      expect(safeHttpsUrl('not a link')).toBeNull();
+    } finally {
+      if (original) Object.defineProperty(URL, 'parse', original);
+    }
+  });
+
   it('keeps plain https links', () => {
     expect(safeHttpsUrl('https://www.facebook.com/islandtours')?.href).toBe(
       'https://www.facebook.com/islandtours',

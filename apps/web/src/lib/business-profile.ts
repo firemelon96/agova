@@ -7,10 +7,14 @@ import type { OrganizationProfile } from '@agova/validation';
 /** The link as an https URL, or null: anything else is never shown as a link. */
 export function safeHttpsUrl(value: string | null): URL | null {
   if (!value) return null;
-  const url = URL.parse(value);
-  return url && url.protocol === 'https:' && url.username === '' && url.password === ''
-    ? url
-    : null;
+  let url: URL;
+  try {
+    // Not URL.parse: it needs Chrome 126 or Safari 18.
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  return url.protocol === 'https:' && url.username === '' && url.password === '' ? url : null;
 }
 
 /** The site a link goes to, as guests would recognise it: "facebook.com", "islandtours.ph". */
