@@ -588,7 +588,7 @@ describe('rate limits', () => {
         id: true,
         role: true,
         organization: {
-          select: { id: true, name: true, timezone: true, currency: true, slug: true },
+          select: { id: true, name: true, timezone: true, currency: true, slug: true, plan: true },
         },
       },
     });

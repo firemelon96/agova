@@ -7,6 +7,13 @@ import { z } from 'zod';
 export const organizationRoleSchema = z.enum(['OWNER', 'ADMIN', 'STAFF']);
 export type OrganizationRole = z.infer<typeof organizationRoleSchema>;
 
+/**
+ * A business's plan (ADR-0017): BOOKING_PAGE is "Booking page and widget"; WEBSITE adds a
+ * website from a preset. Set by the Kumpas team; nothing is billed (PD-008).
+ */
+export const organizationPlanSchema = z.enum(['BOOKING_PAGE', 'WEBSITE']);
+export type OrganizationPlan = z.infer<typeof organizationPlanSchema>;
+
 /** The timezone new organizations get when none is given: the Palawan pilot's. */
 export const DEFAULT_ORGANIZATION_TIMEZONE = 'Asia/Manila';
 
@@ -315,6 +322,8 @@ export const organizationResponseSchema = z.object({
     currency: z.string(),
     /** The public booking page is /b/<slug>; null when it has none (ADR-0004 slice 2). */
     slug: z.string().nullable(),
+    /** "Booking page and widget" or "Website" (ADR-0017). */
+    plan: organizationPlanSchema,
   }),
   role: organizationRoleSchema,
   /** The signed-in user's own membership, for leaving the organization. */

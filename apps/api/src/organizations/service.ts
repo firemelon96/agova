@@ -2,6 +2,7 @@ import type { PrismaClient } from '@agova/db';
 import {
   slugCandidate,
   slugFromName,
+  type OrganizationPlan,
   type OrganizationRole,
   type OrganizationSummary,
 } from '@agova/validation';
@@ -41,6 +42,8 @@ export interface CreatedOrganization {
   currency: string;
   /** The public booking page's address (ADR-0004 slice 2), or null when it has none. */
   slug: string | null;
+  /** "Booking page and widget" or "Website" (ADR-0017). */
+  plan: OrganizationPlan;
 }
 
 /**
@@ -60,7 +63,7 @@ export async function createOrganization(
         ...(slug ? { slug } : {}),
         memberships: { create: { userId: ownerUserId, role: 'OWNER' } },
       },
-      select: { id: true, name: true, timezone: true, currency: true, slug: true },
+      select: { id: true, name: true, timezone: true, currency: true, slug: true, plan: true },
     });
   } catch (err) {
     if (slug && isSlugUniqueViolation(err)) throw new SlugTakenError(slug);
@@ -119,6 +122,28 @@ export async function setOrganizationSlug(
   });
 }
 
+/**
+ * Sets an organization's plan (ADR-0017). Only the operator command calls this: plans are
+ * switched by the Kumpas team, and nothing is billed. Moving off WEBSITE takes a published
+ * website down at once, since the public page shows it only on that plan; its draft is kept.
+ * Returns null when there is no such organization.
+ */
+export async function setOrganizationPlan(
+  db: PrismaClient,
+  organizationId: string,
+  plan: OrganizationPlan,
+): Promise<{ id: string; name: string; plan: OrganizationPlan } | null> {
+  const updated = await db.organization.updateMany({
+    where: { id: organizationId },
+    data: { plan },
+  });
+  if (updated.count === 0) return null;
+  return db.organization.findUnique({
+    where: { id: organizationId },
+    select: { id: true, name: true, plan: true },
+  });
+}
+
 /** The user's organizations and their role in each, sorted by name. */
 export async function listOrganizations(
   db: PrismaClient,
@@ -150,7 +175,7 @@ export async function findMembership(
       id: true,
       role: true,
       organization: {
-        select: { id: true, name: true, timezone: true, currency: true, slug: true },
+        select: { id: true, name: true, timezone: true, currency: true, slug: true, plan: true },
       },
     },
   });

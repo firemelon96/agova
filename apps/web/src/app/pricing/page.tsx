@@ -7,11 +7,13 @@ import { Badge } from '@/components/ui/badge';
 export const metadata: Metadata = {
   title: 'Pricing · Kumpas',
   description:
-    'Kumpas is free for businesses in the Palawan pilot. Paid plans will be announced before the pilot ends, with notice before any charge.',
+    'Two plans, a booking page and widget or a full website, both free for businesses in the Palawan pilot. Paid plans will be announced before the pilot ends, with notice before any charge.',
 };
 
+/** In both plans (ADR-0017: every business keeps the basic booking page). */
 const included = [
   'Your own booking page, on phones and computers',
+  'A booking widget for your own website',
   'As many trips, departures and bookings as you need',
   'Online deposits to your own PayMongo account',
   'Trips on request, approved by you',
@@ -19,6 +21,33 @@ const included = [
   'Owner, admin and staff accounts for your team',
   'Email notices for you and your guests',
   'Set-up help from the Kumpas team',
+];
+
+interface Plan {
+  id: string;
+  name: string;
+  summary: string;
+  features: string[];
+}
+
+const plans: Plan[] = [
+  {
+    id: 'booking-page',
+    name: 'Booking page and widget',
+    summary: 'For businesses that already have a website, or only need a booking page.',
+    features: included,
+  },
+  {
+    id: 'website',
+    name: 'Website',
+    summary: 'For businesses that want a website without building one.',
+    features: [
+      'Everything in Booking page and widget',
+      'A website made from a ready design: your story, trips, guest quotes, FAQ and contact',
+      'Your brand colour and fonts',
+      'Published at its own Kumpas link, with your own domain name later',
+    ],
+  },
 ];
 
 const faq: FaqItem[] = [
@@ -33,6 +62,11 @@ const faq: FaqItem[] = [
       'No. Deposits go straight to your PayMongo account, and Kumpas never holds your guests’ money.',
   },
   {
+    question: 'How do I choose a plan?',
+    answer:
+      'Tell the Kumpas team which plan you want, and we switch it for you. You can change plans at any time; if you leave the Website plan, your website comes down and your draft is kept.',
+  },
+  {
     question: 'What happens when the pilot ends?',
     answer:
       'We will announce paid plans before the pilot ends, based on what pilot businesses tell us. Nothing is charged without notice, and you decide whether to continue.',
@@ -45,54 +79,63 @@ const faq: FaqItem[] = [
 ];
 
 /**
- * Pricing (owner decision, 2026-12-09): the pilot offer only. Prices are not decided yet
- * (PD-008), so no plan or amount is shown beyond the pilot.
+ * Pricing (owner decisions 2026-12-09 and 2026-12-12, ADR-0017): two plans, both free in the
+ * pilot. Prices are not decided (PD-008), so no amount is shown beyond the pilot.
  */
 export default function PricingPage() {
   return (
     <main className="flex flex-col">
-      <section className="mx-auto grid w-full max-w-6xl gap-12 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-[1fr_minmax(0,28rem)] lg:items-start">
+      <section className="mx-auto grid w-full max-w-6xl gap-12 px-4 py-16 sm:px-6 sm:py-24">
         <div>
           <p className="text-sm font-medium text-primary">Pricing</p>
           <h1 className="mt-3 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-hero">
             Free while we pilot in Palawan.
           </h1>
-          <p className="mt-6 max-w-xl text-base text-muted-foreground sm:text-lg">
-            Businesses in the pilot use all of Kumpas at no cost. Paid plans will be announced
-            before the pilot ends, with notice before anything is charged.
+          <p className="mt-6 max-w-2xl text-base text-muted-foreground sm:text-lg">
+            Choose a booking page and widget, or a full website. Businesses in the pilot use either
+            plan at no cost. Paid plans will be announced before the pilot ends, with notice before
+            anything is charged.
           </p>
         </div>
 
-        <section
-          aria-labelledby="plan-heading"
-          className="grid gap-6 rounded-xl border bg-card p-6 sm:p-8"
-          data-testid="pilot-plan"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="plan-heading" className="text-lg font-semibold">
-              Pilot
-            </h2>
-            <Badge variant="info">Palawan pilot</Badge>
-          </div>
-          <p>
-            <span className="font-display text-5xl font-bold tracking-tight">₱0</span>
-            <span className="ml-2 text-sm text-muted-foreground">during the pilot</span>
-          </p>
-          <ul className="grid gap-3 text-sm">
-            {included.map((item) => (
-              <li key={item} className="flex gap-3">
-                <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success-text" />
-                {item}
-              </li>
-            ))}
-          </ul>
-          <RequestAccess className="w-full" />
-          <p className="text-xs text-muted-foreground">
-            PayMongo&apos;s fees on online deposits are charged by PayMongo to your account.
-          </p>
-        </section>
+        <div className="grid gap-6 lg:grid-cols-2">
+          {plans.map((plan) => (
+            <section
+              key={plan.id}
+              aria-labelledby={`plan-${plan.id}-heading`}
+              className="flex flex-col gap-6 rounded-xl border bg-card p-6 sm:p-8"
+              data-testid={`plan-${plan.id}`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id={`plan-${plan.id}-heading`} className="text-lg font-semibold">
+                  {plan.name}
+                </h2>
+                <Badge variant="info">Palawan pilot</Badge>
+              </div>
+              <p className="text-sm text-muted-foreground">{plan.summary}</p>
+              <p>
+                <span className="font-display text-5xl font-bold tracking-tight">₱0</span>
+                <span className="ml-2 text-sm text-muted-foreground">during the pilot</span>
+              </p>
+              <ul className="grid gap-3 text-sm">
+                {plan.features.map((item) => (
+                  <li key={item} className="flex gap-3">
+                    <Check
+                      aria-hidden="true"
+                      className="mt-0.5 size-4 shrink-0 text-success-text"
+                    />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+              <RequestAccess className="mt-auto w-full" />
+            </section>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          PayMongo&apos;s fees on online deposits are charged by PayMongo to your account.
+        </p>
       </section>
-
       <section aria-labelledby="pricing-faq-heading" className="border-t bg-card">
         <div className="mx-auto grid w-full max-w-3xl gap-8 px-4 py-16 sm:px-6 sm:py-20">
           <h2

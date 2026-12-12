@@ -104,6 +104,16 @@ enum OrganizationRole {
   @@map("organization_role")
 }
 
+/// What a business's plan includes (ADR-0017). Every plan has the booking page and the widget;
+/// WEBSITE also lets owners and admins build and publish a website from a preset. Set by the
+/// Kumpas team; nothing is billed (PD-008).
+enum OrganizationPlan {
+  BOOKING_PAGE
+  WEBSITE
+
+  @@map("organization_plan")
+}
+
 model Organization {
   id             String               @id @default(uuid(7)) @db.Uuid
   name           String
@@ -118,6 +128,8 @@ model Organization {
   /// (org:set-slug). Lowercase letters, digits and single hyphens, 3-40 characters (database
   /// check); reserved words are refused by the shared schema.
   slug           String?              @unique
+  /// "Booking page and widget" or "Website" (ADR-0017); only the operator command changes it.
+  plan           OrganizationPlan     @default(BOOKING_PAGE)
   createdAt      DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
   memberships    Membership[]

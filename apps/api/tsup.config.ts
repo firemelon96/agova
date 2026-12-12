@@ -11,6 +11,7 @@ export default defineConfig({
     'email-test': 'src/cli/email-test.ts',
     'org-create': 'src/cli/org-create.ts',
     'org-set-slug': 'src/cli/org-set-slug.ts',
+    'org-set-plan': 'src/cli/org-set-plan.ts',
   },
   format: ['esm'],
   platform: 'node',

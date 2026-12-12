@@ -63,6 +63,7 @@ describe('getOrganization', () => {
         timezone: 'Asia/Manila',
         currency: 'PHP',
         slug: 'island-tours',
+        plan: 'BOOKING_PAGE',
       },
       role: 'STAFF',
       membershipId: '019a0000-0000-7000-8000-000000000002',

@@ -15,6 +15,7 @@ import {
 import {
   availableSlug,
   createOrganization,
+  setOrganizationPlan,
   setOrganizationSlug,
   SlugTakenError,
 } from '../../src/organizations/service';
@@ -131,7 +132,13 @@ describe('GET /api/v1/organizations/:organizationId', () => {
     const res = await detail(bob, orgB);
     expect(res.status).toBe(200);
     expect(organizationResponseSchema.parse(res.body)).toMatchObject({
-      organization: { id: orgB, name: `B ${tag}`, timezone: 'UTC', currency: 'PHP' },
+      organization: {
+        id: orgB,
+        name: `B ${tag}`,
+        timezone: 'UTC',
+        currency: 'PHP',
+        plan: 'BOOKING_PAGE',
+      },
       role: 'STAFF',
     });
     expect(organizationResponseSchema.parse((await detail(alice, orgA)).body).role).toBe('OWNER');
@@ -288,6 +295,28 @@ describe('createOrganizationWithOwner (org:create)', () => {
         where: { organizationId: result.organization.id, role: 'OWNER' },
       }),
     ).toBe(1);
+  });
+});
+
+describe('plans (ADR-0017)', () => {
+  it('starts on the booking page plan, switches, and shows the plan to every member', async () => {
+    expect(await setOrganizationPlan(db, orgB, 'WEBSITE')).toEqual({
+      id: orgB,
+      name: `B ${tag}`,
+      plan: 'WEBSITE',
+    });
+    expect(organizationResponseSchema.parse((await detail(bob, orgB)).body).organization.plan).toBe(
+      'WEBSITE',
+    );
+    // Another organization is unchanged.
+    expect(
+      organizationResponseSchema.parse((await detail(alice, orgA)).body).organization.plan,
+    ).toBe('BOOKING_PAGE');
+    expect((await setOrganizationPlan(db, orgB, 'BOOKING_PAGE'))?.plan).toBe('BOOKING_PAGE');
+  });
+
+  it('returns null for an unknown organization', async () => {
+    expect(await setOrganizationPlan(db, randomUUID(), 'WEBSITE')).toBeNull();
   });
 });
 
