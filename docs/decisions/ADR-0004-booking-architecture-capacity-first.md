@@ -414,6 +414,15 @@ Order of work:
       time; clicking a booking opens a summary with Edit and Open booking, clicking a day opens
       "New booking" in a dialog. Note: changing an online booking's phone or email changes what
       "Find my booking" and later guest emails use.
+- [x] Calendar refinements and New booking in steps (2026-12-12, owner decisions, from the
+      wireframes canvas): Week and Month filter by service and status (`?service=`, `?status=`,
+      pending and confirmed by default); weeks start on Sunday; a closed date shows as
+      "Closed: Tour A" on the day, and the day is shaded only when one service is shown;
+      package bookings show on each day of the trip. New booking is one set of steps wherever
+      it starts (the calendar, the day view, `/bookings/new`): trip, date and departure,
+      guests, seats and price (the departure read again; "Price charged instead" needs a
+      reason), review, then done. Seats are held only when staff confirm, and the API checks
+      everything again.
 - [ ] Second slice: shared resources (boats, vans, guides).
 - [ ] Run 5–8 pilot interviews and revise these defaults where the answers differ.
 

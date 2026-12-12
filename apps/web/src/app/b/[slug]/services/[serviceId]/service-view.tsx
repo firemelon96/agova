@@ -36,7 +36,6 @@ export async function findService(slug: string, serviceId: string) {
   return service ? { catalog, service } : null;
 }
 
-
 /**
  * One trip, on the hosted page or in the widget (ADR-0006): guests pick a date from the date cards or the date picker, then a start time
  * (ADR-0015 decision 7). For a package the start date sets its other days (decision 5).

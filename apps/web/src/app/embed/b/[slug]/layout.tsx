@@ -34,9 +34,7 @@ export default async function EmbedBookingLayout({
           {children}
         </>
       ) : (
-        <Notice tone="error">
-          Booking is not available right now. Please try again shortly.
-        </Notice>
+        <Notice tone="error">Booking is not available right now. Please try again shortly.</Notice>
       )}
     </main>
   );

@@ -65,7 +65,13 @@ const bookingsA: string[] = [];
 
 async function service(org: string, name: string): Promise<string> {
   const row = await db.service.create({
-    data: { organizationId: org, name, durationMinutes: 480, defaultCapacity: 20, adultPrice: 100000 },
+    data: {
+      organizationId: org,
+      name,
+      durationMinutes: 480,
+      defaultCapacity: 20,
+      adultPrice: 100000,
+    },
   });
   return row.id;
 }
@@ -89,7 +95,13 @@ async function booking(
   departureId: string,
   status: 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED',
   createdAt: Date,
-  extra: { adults?: number; children?: number; holdExpiresAt?: Date; isRequest?: boolean; approvedAt?: Date } = {},
+  extra: {
+    adults?: number;
+    children?: number;
+    holdExpiresAt?: Date;
+    isRequest?: boolean;
+    approvedAt?: Date;
+  } = {},
 ): Promise<string> {
   const adults = extra.adults ?? 1;
   const children = extra.children ?? 0;
@@ -153,7 +165,8 @@ beforeAll(async () => {
   [owner, admin, staff, ownerB, outsider] = (await Promise.all(
     ['owner', 'admin', 'staff', 'ownerb', 'outsider'].map(person),
   )) as [Person, Person, Person, Person, Person];
-  orgA = (await createOrganization(db, { name: `A ${tag}`, timezone: TZ, ownerUserId: owner.id })).id;
+  orgA = (await createOrganization(db, { name: `A ${tag}`, timezone: TZ, ownerUserId: owner.id }))
+    .id;
   orgB = (await createOrganization(db, { name: `B ${tag}`, timezone: TZ, ownerUserId: ownerB.id }))
     .id;
   orgIds.push(orgA, orgB);
@@ -170,7 +183,10 @@ beforeAll(async () => {
   d1 = await departure(orgA, alpha, '2030-06-16', 4);
   const d2 = await departure(orgA, beta, '2030-06-25');
 
-  const b1 = await booking(orgA, d1, 'CONFIRMED', at(-minutes(24 * 60)), { adults: 2, children: 1 });
+  const b1 = await booking(orgA, d1, 'CONFIRMED', at(-minutes(24 * 60)), {
+    adults: 2,
+    children: 1,
+  });
   // A deposit hold, a waiting request, and a request whose reply time has ended.
   await booking(orgA, d1, 'PENDING', at(-minutes(5)), { holdExpiresAt: at(minutes(10)) });
   await booking(orgA, d2, 'PENDING', at(-minutes(30)), {
@@ -297,7 +313,10 @@ describe('overview report definitions (ADR-0016)', () => {
 
 describe('GET /reports/overview', () => {
   const get = (who: Person, org = orgA, query: Record<string, string> = {}) =>
-    request(app).get(`/api/v1/organizations/${org}/reports/overview`).query(query).set('cookie', who.cookie);
+    request(app)
+      .get(`/api/v1/organizations/${org}/reports/overview`)
+      .query(query)
+      .set('cookie', who.cookie);
 
   it('gives owners and admins revenue, and staff the rest without it', async () => {
     for (const who of [owner, admin]) {

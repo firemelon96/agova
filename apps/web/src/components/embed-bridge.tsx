@@ -10,8 +10,7 @@ import { Notice } from '@/components/notice';
 // details or the booking link's token.
 
 export type EmbedMessage =
-  | { source: 'kumpas'; type: 'close' }
-  | { source: 'kumpas'; type: 'booked'; status: BookingStatus };
+  { source: 'kumpas'; type: 'close' } | { source: 'kumpas'; type: 'booked'; status: BookingStatus };
 
 const noSubscription = () => () => undefined;
 
@@ -38,7 +37,8 @@ export function EmbedKeys() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // A dialog or popover inside the page handles its own Esc first.
-      if (event.key === 'Escape' && !event.defaultPrevented) tell({ source: 'kumpas', type: 'close' });
+      if (event.key === 'Escape' && !event.defaultPrevented)
+        tell({ source: 'kumpas', type: 'close' });
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

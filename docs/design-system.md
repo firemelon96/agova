@@ -148,6 +148,7 @@ new files, print them with `pnpm dlx shadcn@<version> view <name>` and copy them
 | Alert         | Use [`Notice`](../apps/web/src/components/notice.tsx) for form results: errors `role="alert"`, others `role="status"`. |
 | Table         | Wrap in a card with `py-0` and an `overflow-x-auto` box; status in badges; row hover is built in.             |
 | Dialog, menus | Surfaces use `popover`; the destructive menu item uses `destructive-text`.                                    |
+| Steps         | A flow in steps ([`new-booking-steps.tsx`](../apps/web/src/app/o/[organizationId]/bookings/new-booking-steps.tsx)): "Step N of M." under the title, a segmented `role="progressbar"`, the step's heading takes the focus; Cancel, Back, then one primary (Continue, then Confirm). |
 | Icons         | Lucide only, 16px (`size-4`), `aria-hidden` when next to text; icon-only buttons need `aria-label`.           |
 
 ### App shell (2026-12-08)

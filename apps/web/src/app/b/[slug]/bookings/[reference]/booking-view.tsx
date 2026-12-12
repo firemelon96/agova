@@ -220,10 +220,7 @@ export async function BookingView({
               often than while confirming (public reads are limited per IP, often shared), and at
               once when the guest comes back to this tab. */}
           {embed && (
-            <RefreshWhileConfirming
-              forMs={(BOOKING_HOLD_MINUTES + 1) * 60_000}
-              everyMs={30_000}
-            />
+            <RefreshWhileConfirming forMs={(BOOKING_HOLD_MINUTES + 1) * 60_000} everyMs={30_000} />
           )}
         </section>
       )}
@@ -335,8 +332,8 @@ export async function BookingView({
       ) : (
         <Notice tone="info">
           Keep this page&apos;s link: it shows your booking at any time. You can also find it with
-          your reference and the phone number or email you booked with. To change or cancel,
-          contact {booking.businessName}.
+          your reference and the phone number or email you booked with. To change or cancel, contact{' '}
+          {booking.businessName}.
         </Notice>
       )}
       {!cancelled && <BookingPolicies profile={catalog.organization.profile} />}

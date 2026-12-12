@@ -24,7 +24,11 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         {label}
       </Button>
       <span role="status" className="text-sm text-muted-foreground">
-        {status === 'copied' ? 'Copied.' : status === 'failed' ? 'Copy failed: select it and copy.' : ''}
+        {status === 'copied'
+          ? 'Copied.'
+          : status === 'failed'
+            ? 'Copy failed: select it and copy.'
+            : ''}
       </span>
     </div>
   );
@@ -48,8 +52,8 @@ export function BookButtonSnippet({ slug, serviceId }: { slug: string; serviceId
       <div className="grid gap-2">
         <h4 className="text-sm font-medium">On your website</h4>
         <p className="text-sm text-muted-foreground">
-          Paste this where your Book button goes. Guests book and pay without leaving your site.
-          The script line is needed once per page, even with several buttons. You can change the
+          Paste this where your Book button goes. Guests book and pay without leaving your site. The
+          script line is needed once per page, even with several buttons. You can change the
           button&apos;s words and style.
         </p>
         <pre

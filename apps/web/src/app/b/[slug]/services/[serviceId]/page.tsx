@@ -13,10 +13,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!found) return { title: 'Book online' };
   const { service, catalog } = found;
   const title = `${service.name} · ${catalog.organization.name}`;
-  const description =
-    (service.description.trim() || `Book ${service.name} with ${catalog.organization.name}.`)
-      .replace(/\s+/g, ' ')
-      .slice(0, 200);
+  const description = (
+    service.description.trim() || `Book ${service.name} with ${catalog.organization.name}.`
+  )
+    .replace(/\s+/g, ' ')
+    .slice(0, 200);
   return {
     title,
     description,
@@ -27,5 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PublicServicePage({ params, searchParams }: Props) {
   const { slug, serviceId } = await params;
-  return <ServiceView slug={slug} serviceId={serviceId} query={await searchParams} channel="page" />;
+  return (
+    <ServiceView slug={slug} serviceId={serviceId} query={await searchParams} channel="page" />
+  );
 }
