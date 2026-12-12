@@ -20,7 +20,7 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 | Errors | Logged only | Error tracking with alerts (SAD §6; CLAUDE.md asks for Sentry before the pilot) |
 | Backups | None | Automated off-server backups and a rehearsed restore (SAD §16, Appendix B) |
 | Staging | None | A copy to try releases on before production (SAD §15) |
-| Secrets | Read from the environment; PayMongo keys encrypted with `PAYMENT_KEYS_SECRET` | `.env.example` omits `PAYMENT_KEYS_SECRET`, `RESEND_API_KEY`, `EMAIL_TRANSPORT`, `WEBHOOK_BASE_URL`, `GOOGLE_CLIENT_ID`/`SECRET` and `SUPPORT_CONTACT_*`; no rotation procedure |
+| Secrets | Read from the environment and documented in `.env.example`; PayMongo keys encrypted with `PAYMENT_KEYS_SECRET` | Where production keeps them; a rotation procedure |
 | Privacy | Draft privacy policy and terms pages | A review, and rules for keeping and deleting guests' details |
 | Payments | PayMongo verified with test keys | PayMongo's answer on a platform using a merchant's keys (ADR-0005) before live keys |
 
@@ -114,8 +114,8 @@ Small steps, in order. "Owner" steps are decisions or accounts only the owner ca
 
 1. Owner: decide D1 to D5; start D6.
 2. Engineering: write ADR-0008 from D1 and D2.
-3. Engineering: complete `.env.example` with every setting the apps read, and a deployment guide
-   (first setup, a release, a rollback).
+3. Engineering: a deployment guide (first setup, where the settings and secrets live, a release,
+   a rollback).
 4. Engineering: production setup for the chosen hosting: reverse proxy with TLS, migrations on
    deploy, a deploy job in GitHub Actions after CI passes.
 5. Engineering: backups as above, then the first restore drill.
