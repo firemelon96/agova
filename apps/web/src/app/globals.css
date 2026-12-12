@@ -169,3 +169,9 @@
     @apply bg-background text-foreground font-sans antialiased;
   }
 }
+
+/* A business's published website draws its own header and footer (ADR-0017): Kumpas's are hidden
+   around it. The page arrives with the marker, so they never flash. */
+body:has([data-own-chrome]) [data-site-chrome] {
+  display: none;
+}

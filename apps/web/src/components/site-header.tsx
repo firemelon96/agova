@@ -8,7 +8,7 @@ export async function SiteHeader() {
   // Only picks the button: /start checks the session and sends an ended one to sign in.
   const signedIn = hasSessionCookie((await headers()).get('cookie'));
   return (
-    <header className="border-b bg-card">
+    <header className="border-b bg-card" data-site-chrome="">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link
           href="/"

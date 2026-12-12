@@ -7,7 +7,7 @@ const linkClass = 'underline-offset-4 hover:text-foreground hover:underline';
 export function SiteFooter() {
   const contact = contactHref(getServerEnv().CONTACT_EMAIL, CONTACT_SUBJECT);
   return (
-    <footer className="border-t">
+    <footer className="border-t" data-site-chrome="">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <p>Kumpas · Business in Motion.</p>
         <nav aria-label="Footer">
