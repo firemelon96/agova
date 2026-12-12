@@ -26,7 +26,7 @@ Proposed stack:
 - Next.js App Router for dashboard and hosted public booking pages.
 - Express REST API as the authoritative business-logic and data-access boundary.
 - Shared Zod schemas in `packages/validation` as the API contract; OpenAPI and Orval are deferred (SAD v1.1).
-- React + Vite for an embeddable widget, introduced when the hosted flow is stable or pilot requirements demand it.
+- The embeddable widget is an iframe of the web app's `/embed/*` pages, opened by a plain-JS loader (`apps/web/public/embed.js`), on the same public booking API (ADR-0006). There is no separate widget app.
 - PostgreSQL as the source of truth; Prisma for ORM and migrations.
 - Better Auth as the authentication candidate, with an explicit API session-verification design.
 - Zod for input validation.
@@ -86,29 +86,24 @@ Optional/later:
 
 ## Monorepo conventions
 
-The proposed layout is:
+The layout (2026-12-12):
 
 ```text
 apps/
-  web/                 # Next.js dashboard + hosted public pages
-  api/                 # Express REST API
-  worker/              # Background jobs, when introduced
-  booking-widget/      # React + Vite embed, when introduced
+  web/                 # Next.js dashboard, hosted public pages, /embed pages and embed.js (the widget, ADR-0006)
+  api/                 # Express REST API; also expires unpaid holds (ADR-0005, no worker)
 packages/
   db/                  # Prisma schema, migrations, database client
   auth/                # Auth configuration and shared helpers
-  booking/              # Booking domain use cases and rules
-  availability/         # Availability calculation and allocation
-  payments/             # Provider-neutral payment contracts/adapters
-  notifications/        # Notification templates/dispatch
-  validation/           # Shared Zod schemas
-  api-client/           # Generated API client, if adopted
-  ui/                   # Shared presentational UI, only if justified
-  config/               # Shared tooling configuration
+  booking/             # Booking rules shared by the API and web: price, seats, deposits
+  payments/            # Provider-neutral payment contracts, the PayMongo adapter
+  notifications/       # Email templates and dispatch (Resend, outbox, memory)
+  validation/          # Shared Zod schemas: the API contract
+  config/              # Shared tooling configuration
 docs/
 ```
 
-This is a target structure, not proof that these directories already exist. Inspect the repository before assuming they do.
+Not created, and added only when a need is approved: `apps/worker` (background jobs, with Redis + BullMQ), `packages/availability` (availability rules live in the API and `packages/booking` for now), `packages/api-client` (OpenAPI and Orval are deferred) and `packages/ui` (shared UI stays in `apps/web/src/components`). Inspect the repository before assuming a directory exists.
 
 ## Dependency boundaries
 

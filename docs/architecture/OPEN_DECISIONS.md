@@ -12,6 +12,6 @@ These are intentionally unresolved. Claude must not turn them into requirements 
 | PD-006 | Merchant account ownership | **Decided 2026-12-07:** each business's own PayMongo account, connected by its owner; keys stored encrypted ([ADR-0005](../decisions/ADR-0005-payments-paymongo-business-accounts.md)) | Provider integration |
 | PD-007 | Hosting | VPS is a proposed cost-conscious baseline, not confirmed | Deployment |
 | PD-008 | SaaS pricing | Validate with pilot businesses. Public pricing page shows the pilot offer only: free during the pilot, paid plans announced before it ends, with notice before any charge (owner decision, 2026-12-09) | Billing implementation |
-| PD-009 | Widget timing | Hosted booking page first; widget when pilot need is clear | Public experience phase |
+| PD-009 | Widget timing | **Decided 2026-12-12:** the widget is in the MVP, an iframe of the web app's `/embed` pages opened by `embed.js` ([ADR-0006](../decisions/ADR-0006-frontend-channels-embed.md)) | Public experience phase |
 | PD-010 | Organization roles | **Decided 2026-12-06:** owner/admin/staff, one transferable owner ([ADR-0012](../decisions/ADR-0012-organization-roles.md)) | Identity and tenancy phase |
 | PD-011 | Pilot success criteria | Choose targets from the product brief's success measures | Phase 0 exit / pilot readiness |

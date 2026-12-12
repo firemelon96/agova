@@ -11,7 +11,7 @@ Modular monolith in a pnpm/Turborepo monorepo. Separate web, API, and (when need
 - Next.js App Router: dashboard and hosted public booking pages.
 - Express + TypeScript: REST API and authoritative business logic.
 - Shared Zod schemas (`packages/validation`): API contract for the API and its clients. OpenAPI/Orval deferred.
-- React + Vite: embeddable booking widget when needed.
+- Embeddable widget: an iframe of the web app's `/embed` pages opened by `embed.js`, on the same public API (ADR-0006).
 - PostgreSQL + Prisma: source of truth and data access.
 - Better Auth: candidate authentication framework; API session verification must be explicitly designed.
 - Zod: boundary validation.
@@ -27,7 +27,7 @@ Modular monolith in a pnpm/Turborepo monorepo. Separate web, API, and (when need
 - API: authentication boundary, authorization, orchestration, business rules, persistence.
 - Domain modules: booking, availability, payments, notifications.
 - Database: authoritative tenant and booking state.
-- Worker: asynchronous delivery and scheduled tasks.
+- Worker: asynchronous delivery and scheduled tasks, when needed. For now the API expires unpaid holds itself (ADR-0005).
 
 ## Critical invariants
 
@@ -39,26 +39,21 @@ Modular monolith in a pnpm/Turborepo monorepo. Separate web, API, and (when need
 6. Persisted instants use UTC; business schedules retain IANA timezone context.
 7. Guest booking access is non-guessable and limited.
 
-## Proposed repository layout
+## Repository layout (2026-12-12)
 
 ```text
 apps/
-  web/
+  web/            # dashboard, hosted public pages, /embed pages and embed.js
   api/
-  worker/
-  booking-widget/
 packages/
   db/
   auth/
   booking/
-  availability/
   payments/
   notifications/
   validation/
-  api-client/
-  ui/
   config/
 docs/
 ```
 
-Inspect actual repository structure before assuming these folders exist. Widget, worker, and optional packages can be introduced only when justified.
+Not created, and added only when justified: `apps/worker`, `packages/availability`, `packages/api-client` and `packages/ui`. There is no separate widget app (ADR-0006). Inspect the repository before assuming a folder exists.

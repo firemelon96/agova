@@ -10,7 +10,7 @@ Update this file only when meaningful project progress occurs.
 
 ## Confirmed direction
 
-- Brand working name: AGOVA.
+- Product name: Kumpas since 2026-12-09 ([ADR-0013](../decisions/ADR-0013-product-name-kumpas.md)); AGOVA stays the internal codename (packages, repository, database).
 - Product: multi-tenant booking and scheduling SaaS.
 - Launch validation geography: Palawan, Philippines.
 - Growth ambition: Philippines and potentially international.
