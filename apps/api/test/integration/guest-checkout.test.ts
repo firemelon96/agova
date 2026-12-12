@@ -283,6 +283,25 @@ describe('booking with a deposit', () => {
     expect(emails.sent.length).toBe(sentBefore);
   });
 
+  it('returns a widget booking to the widget’s booking page (ADR-0006 decision 5)', async () => {
+    const dep = await departure(paid.id, await service(paid.id));
+    const res = await book(paid.slug, { ...guestBody(dep), returnTo: 'embed' });
+    expect(res.status).toBe(201);
+    const { booking, token } = guestBookingResponseSchema.parse(res.body);
+    const checkout = gateway.checkouts.at(-1)!;
+    const back = `${WEB_ORIGIN}/embed/b/${paid.slug}/bookings/${booking.reference}?t=${token}`;
+    expect(checkout.request.successUrl).toBe(`${back}&checkout=done`);
+    expect(checkout.request.cancelUrl).toBe(back);
+    // Only the landing page changes: the booking waits for the verified webhook as any other.
+    expect(booking.status).toBe('PENDING');
+  });
+
+  it('refuses a return page it does not know', async () => {
+    const dep = await departure(paid.id, await service(paid.id));
+    const res = await book(paid.slug, { ...guestBody(dep), returnTo: 'https://evil.example' });
+    expect(res.status).toBe(400);
+  });
+
   it('answers a repeated request with the same booking and checkout', async () => {
     const dep = await departure(paid.id, await service(paid.id));
     const body = guestBody(dep);

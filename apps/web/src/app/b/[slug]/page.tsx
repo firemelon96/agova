@@ -17,9 +17,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const catalog = await loadCatalog((await params).slug);
   if (catalog.state !== 'ok') return { title: 'Book online' };
   const { name, profile } = catalog.organization;
+  const title = `Book with ${name}`;
+  // Shown when the page's link is shared (ADR-0006 decision 6).
+  const description = (profile.slogan || profile.description || `Book a trip with ${name}.`)
+    .replace(/\s+/g, ' ')
+    .slice(0, 200);
   return {
-    title: `Book with ${name}`,
-    ...(profile.slogan ? { description: profile.slogan } : {}),
+    title,
+    description,
+    openGraph: { type: 'website', title, description, siteName: name },
+    twitter: { card: 'summary', title, description },
   };
 }
 

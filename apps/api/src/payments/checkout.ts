@@ -72,7 +72,12 @@ function failure(err: unknown) {
 export async function guestCheckout(
   deps: OnlinePaymentDeps,
   organization: PublicOrganizationContext,
-  links: { webOrigin: string; linkKey: Buffer },
+  links: {
+    webOrigin: string;
+    linkKey: Buffer;
+    /** The booking page PayMongo returns to: hosted (`/b`) or the widget's (`/embed/b`). */
+    returnPath?: '/b' | '/embed/b';
+  },
   log: Logger,
 ): Promise<GuestCheckout | undefined> {
   const { db, client, keysKey, liveKeysOnly } = deps;
@@ -99,7 +104,7 @@ export async function guestCheckout(
       const token = bookingToken(links.linkKey, organization.id, draft.bookingId);
       // The guest comes back to their booking link. Returning proves nothing: only the verified
       // webhook confirms the payment (CLAUDE.md rule 7).
-      const back = `${links.webOrigin}/b/${organization.slug}/bookings/${draft.reference}?t=${token}`;
+      const back = `${links.webOrigin}${links.returnPath ?? '/b'}/${organization.slug}/bookings/${draft.reference}?t=${token}`;
       const local = toLocal(draft.startsAt, organization.timezone);
       try {
         return await client.createCheckout(secretKey, {

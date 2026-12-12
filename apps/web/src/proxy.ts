@@ -1,6 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { parseServerEnv } from './env';
-import { contentSecurityPolicy, createNonce, isSignedInPage } from './lib/content-security-policy';
+import {
+  contentSecurityPolicy,
+  createNonce,
+  isEmbedPage,
+  isSignedInPage,
+} from './lib/content-security-policy';
 import { refreshedSessionCookies, wantsSessionRefresh } from './lib/session-refresh';
 
 /**
@@ -25,6 +30,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const policy = contentSecurityPolicy({
     nonce: createNonce(),
     dev: process.env.NODE_ENV === 'development',
+    frameable: isEmbedPage(pathname),
   });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('content-security-policy', policy);

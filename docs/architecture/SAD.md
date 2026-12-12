@@ -229,7 +229,7 @@ Use a modular monolith with a separately runnable background worker. The API is 
 ### 7.3 Request and data flow
 
 - Dashboard and hosted booking pages are delivered by Next.js.
-- The embedded widget is built as a static bundle and calls the same public booking API.
+- The embedded widget is an iframe of the web app's `/embed/*` pages, opened by a small loader script on the business's site, so it calls the same public booking API through the same origin (ADR-0006).
 - The Express API validates requests, authenticates/authorizes users where applicable, applies domain rules, and persists data through Prisma.
 - PostgreSQL is the source of truth for tenants, services, availability, bookings, and payment records.
 - Redis/BullMQ is used for background jobs such as email delivery, webhook follow-up processing, and scheduled expiration tasks when those features are introduced.
@@ -242,7 +242,7 @@ Use a modular monolith with a separately runnable background worker. The API is 
 | Monorepo | Turborepo + pnpm | MVP |
 | Language | TypeScript, strict mode | MVP |
 | Business dashboard + hosted pages | Next.js App Router | MVP |
-| Embeddable widget | React + Vite | After hosted booking flow is stable; can be MVP if required by pilot |
+| Embeddable widget | Iframe of Next.js `/embed/*` pages, plain-JS loader (ADR-0006) | MVP (owner decision, 2026-12-12) |
 | Backend API | Node.js + Express | MVP |
 | API style / contract | REST; shared Zod schemas as the contract | MVP (OpenAPI deferred) |
 | UI | Tailwind CSS + shadcn/ui | MVP |
@@ -285,7 +285,7 @@ agova/
 │   ├── web/                 # Next.js dashboard + hosted public pages
 │   ├── api/                 # Express REST API
 │   ├── worker/              # BullMQ worker process (same domain code)
-│   └── booking-widget/      # React + Vite embeddable widget
+│   └── (no booking-widget app: the widget is the web app's /embed pages, ADR-0006)
 ├── packages/
 │   ├── db/                  # Prisma schema, migrations, DB client
 │   ├── auth/                # Better Auth configuration and shared auth helpers
@@ -626,7 +626,7 @@ These decisions should be converted into explicit acceptance criteria and ADRs b
 | ADR-0003 | Backend contract | Express REST API with shared Zod schemas as the API contract; OpenAPI deferred. |
 | ADR-0004 | Booking architecture | Shared lifecycle with model-specific availability/allocation strategies. |
 | ADR-0005 | Payments | Provider adapters; business-owned merchant account model pending provider validation. |
-| ADR-0006 | Frontend channels | Next.js hosted experience plus optional React/Vite embed widget. |
+| ADR-0006 | Frontend channels | Accepted: Next.js hosted pages plus an iframe widget served by the web app. |
 | ADR-0007 | Authentication | Better Auth with explicit API session verification boundary. |
 | ADR-0008 | Deployment | Dockerized deployment; VPS baseline pending owner approval. |
 

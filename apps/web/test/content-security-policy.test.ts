@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   contentSecurityPolicy,
   createNonce,
+  isEmbedPage,
   isSignedInPage,
 } from '../src/lib/content-security-policy';
 
@@ -34,6 +35,28 @@ describe('contentSecurityPolicy', () => {
   it('allows inline styles without a nonce, which would cancel unsafe-inline', () => {
     const policy = directives(contentSecurityPolicy({ nonce: 'abc123', dev: false }));
     expect(policy.get('style-src')).toBe("'self' 'unsafe-inline'");
+  });
+});
+
+describe('framing (ADR-0006)', () => {
+  it('lets any site frame the widget’s pages, and nothing else', () => {
+    const embed = directives(contentSecurityPolicy({ nonce: 'n', dev: false, frameable: true }));
+    expect(embed.get('frame-ancestors')).toBe('*');
+    expect(embed.get('script-src')).toBe("'self' 'nonce-n' 'strict-dynamic'");
+    const page = directives(contentSecurityPolicy({ nonce: 'n', dev: false }));
+    expect(page.get('frame-ancestors')).toBe("'none'");
+  });
+
+  it('counts only the widget’s booking pages, under /embed/b/', () => {
+    for (const p of ['/embed/b/x/services/y', '/embed/b/x/book', '/embed/b/x/bookings/R']) {
+      expect(isEmbedPage(p), p).toBe(true);
+    }
+    for (const p of ['/', '/b/x', '/embed', '/embed/', '/embed/o/x', '/embedded', '/embed.js']) {
+      expect(isEmbedPage(p), p).toBe(false);
+    }
+    for (const p of ['/o/embed/x', '/sign-in']) {
+      expect(isEmbedPage(p), p).toBe(false);
+    }
   });
 });
 

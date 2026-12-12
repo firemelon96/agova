@@ -155,6 +155,8 @@ describe('guestBookingFormSchema', () => {
       isPrivate: false,
       guest: { name: 'Juan Dela Cruz', phone: '0917 123 4567', email: 'juan@example.test' },
       notes: '',
+      // The hosted page by default; the widget's form asks for its own page (ADR-0006).
+      returnTo: 'page',
     });
     expect(guestBookingFormSchema.parse(guest()).guest).not.toHaveProperty('email');
   });

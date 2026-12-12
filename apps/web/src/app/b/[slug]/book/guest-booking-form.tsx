@@ -30,6 +30,7 @@ import {
   apiRequest,
 } from '@/lib/api-client';
 import { bookingLinkPath } from '@/lib/booking-link';
+import type { PublicChannel } from '@/lib/public-paths';
 import { safePayUrl } from '@/lib/payments';
 import { formatMoney } from '@/lib/services';
 import { groupTooLarge, partyTooLarge, type DepartureOffer } from '@/lib/public-availability';
@@ -42,6 +43,8 @@ interface GuestBookingFormProps {
   departure: PublicDeparture;
   /** Shared, private, or both (ADR-0014 decision 6); at least one. */
   offer: Pick<DepartureOffer, 'shared' | 'private'>;
+  /** The hosted page or the widget (ADR-0006). */
+  channel: PublicChannel;
 }
 
 function count(value: string | undefined): number {
@@ -62,6 +65,7 @@ export function GuestBookingForm({
   service,
   departure,
   offer,
+  channel,
 }: GuestBookingFormProps) {
   const router = useRouter();
   // A request the business approves (ADR-0004 decision 3): nothing is paid when it is sent.
@@ -98,7 +102,8 @@ export function GuestBookingForm({
       const res = await apiRequest(
         `/api/v1/public/organizations/${encodeURIComponent(slug)}/bookings`,
         'POST',
-        request,
+        // In the widget, PayMongo returns the guest to the widget's booking page (ADR-0006).
+        { ...request, returnTo: channel },
       );
       if (!res.ok) {
         setError(await apiErrorMessage(res));
@@ -109,9 +114,11 @@ export function GuestBookingForm({
         setError(API_GENERIC_ERROR);
         return;
       }
-      const link = bookingLinkPath(slug, parsed.data.booking.reference, parsed.data.token);
+      const link = bookingLinkPath(slug, parsed.data.booking.reference, parsed.data.token, channel);
       const payUrl = safePayUrl(parsed.data.booking.deposit?.payUrl);
-      if (payUrl) {
+      // In the widget, PayMongo cannot open inside the frame: the booking page offers it in a new
+      // tab, from the guest's own click, so pop-up blockers let it through (ADR-0006 decision 5).
+      if (payUrl && channel === 'page') {
         // PayMongo's hosted page: the seats are held while the guest pays there. The form's
         // history entry becomes the booking link first, so "back" from PayMongo shows the
         // booking (reference, hold, Pay deposit) rather than a new form that would book again.

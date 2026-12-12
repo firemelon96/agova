@@ -143,12 +143,13 @@ export function publicRouter({
       if (refuseIfLimited(bookings, clientKey(req), req, res)) return;
       const organization = await organizationOf(req, res);
       if (!organization) return;
-      const input = parseBody(guestBookingRequestSchema, req, res);
-      if (!input) return;
+      const parsed = parseBody(guestBookingRequestSchema, req, res);
+      if (!parsed) return;
+      const { returnTo, ...input } = parsed;
       const checkout = await guestCheckout(
         { db, ...payments },
         organization,
-        { webOrigin, linkKey },
+        { webOrigin, linkKey, returnPath: returnTo === 'embed' ? '/embed/b' : '/b' },
         req.log,
       );
       const { booking, replayed } = await createBooking(

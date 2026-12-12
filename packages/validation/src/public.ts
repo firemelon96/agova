@@ -218,6 +218,11 @@ export const guestBookingRequestSchema = z
       email: guestEmailSchema.optional(),
     }),
     notes: bookingNotesSchema.default(''),
+    /**
+     * Where PayMongo sends the guest back after paying (ADR-0006 decision 5): the hosted booking
+     * page, or the widget's. Changes only the page the guest lands on, never the payment.
+     */
+    returnTo: z.enum(['page', 'embed']).default('page'),
   })
   .superRefine(checkOneDeparture);
 export type GuestBookingRequest = z.input<typeof guestBookingRequestSchema>;

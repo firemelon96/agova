@@ -11,27 +11,33 @@ const FOR_MS = 3 * 60_000;
  * Reloads the booking's data every few seconds for a while: a guest back from PayMongo usually
  * arrives before PayMongo's confirmation does (ADR-0005). The server page decides what shows.
  */
-export function RefreshWhileConfirming() {
+export function RefreshWhileConfirming({
+  forMs = FOR_MS,
+  everyMs = EVERY_MS,
+}: {
+  forMs?: number;
+  everyMs?: number;
+}) {
   const router = useRouter();
   useEffect(() => {
     const started = Date.now();
     const timer = setInterval(() => {
-      if (Date.now() - started > FOR_MS) {
+      if (Date.now() - started > forMs) {
         clearInterval(timer);
         return;
       }
       // A hidden tab waits: no reads for a page nobody is looking at.
       if (!document.hidden) router.refresh();
-    }, EVERY_MS);
+    }, everyMs);
     // Back in view (for example after switching to the GCash app and back): ask at once.
     const onVisible = () => {
-      if (!document.hidden && Date.now() - started <= FOR_MS) router.refresh();
+      if (!document.hidden && Date.now() - started <= forMs) router.refresh();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [router]);
+  }, [router, forMs, everyMs]);
   return null;
 }

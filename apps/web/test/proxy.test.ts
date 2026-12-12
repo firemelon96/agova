@@ -75,6 +75,17 @@ describe('proxy', () => {
     expect(response.headers.get('content-security-policy')).toBeNull();
   });
 
+  it('lets only the widget’s pages be framed (ADR-0006)', async () => {
+    const embed = await proxy(new NextRequest(`${ORIGIN}/embed/b/x/services/y`));
+    expect(embed.headers.get('content-security-policy')).toContain('frame-ancestors *');
+    for (const url of ['/b/x/services/y', '/o/x', '/sign-in', '/embedded']) {
+      const response = await proxy(new NextRequest(`${ORIGIN}${url}`));
+      expect(response.headers.get('content-security-policy'), url).toContain(
+        "frame-ancestors 'none'",
+      );
+    }
+  });
+
   it('does not ask the API about sessions on public pages', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     await proxy(
@@ -99,6 +110,21 @@ describe('next.config headers', () => {
     expect(headers.get('cross-origin-opener-policy')).toBe('same-origin');
     expect(headers.get('permissions-policy')).toContain('camera=()');
     expect((await headersFor('/')).get('x-frame-options')).toBe('DENY');
+  });
+
+  it('sends X-Frame-Options everywhere but the widget’s pages', async () => {
+    const embed = await headersFor('/embed/b/x/services/y');
+    expect(embed.get('x-frame-options')).toBeNull();
+    expect(embed.get('x-content-type-options')).toBe('nosniff');
+    for (const url of ['/b/x/services/y', '/o/x', '/embedded', '/embed.js', '/embed/o/x']) {
+      expect((await headersFor(url)).get('x-frame-options'), url).toBe('DENY');
+    }
+  });
+
+  it('keeps the widget’s booking link out of referrers', async () => {
+    expect((await headersFor('/embed/b/x/bookings/ABCD2345')).get('referrer-policy')).toBe(
+      'no-referrer',
+    );
   });
 
   it('keeps no-referrer on the reset page', async () => {

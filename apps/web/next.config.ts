@@ -55,7 +55,6 @@ const nextConfig: NextConfig = {
         headers: [
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          { key: 'X-Frame-Options', value: 'DENY' },
           {
             key: 'Permissions-Policy',
             value: 'camera=(), microphone=(), geolocation=(), payment=()',
@@ -69,6 +68,12 @@ const nextConfig: NextConfig = {
             : []),
         ],
       },
+      // No page may be framed, except the booking widget's (ADR-0006 decision 4), whose
+      // frame-ancestors the proxy sets in the Content Security Policy.
+      {
+        source: '/:path((?!api/|embed/b/).*)',
+        headers: [{ key: 'X-Frame-Options', value: 'DENY' }],
+      },
       // The reset page's URL carries a single-use token: never send it as a referrer (ADR-0010).
       // Listed after the general rule, so it wins.
       {
@@ -78,6 +83,10 @@ const nextConfig: NextConfig = {
       // A guest's booking link carries its token (ADR-0004 slice 2): never send it on.
       {
         source: '/b/:slug/bookings/:reference',
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
+      {
+        source: '/embed/b/:slug/bookings/:reference',
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       },
     ]);

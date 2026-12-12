@@ -27,6 +27,7 @@ import {
 import { getServerEnv } from '../../../../../env';
 import { ServiceForm } from '../service-form';
 import { addDays, todayIn } from '@/lib/departures';
+import { BookButtonSnippet } from './book-button-snippet';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ServiceFeesForm } from './service-fees-form';
 import { ServiceStatusActions } from './service-status-actions';
@@ -97,6 +98,29 @@ export default async function ServicePage({ params }: ServicePageProps) {
           {serviceStatusLabel(service.status)}
         </Badge>
       </div>
+      {/* Every member may share the booking page (owner decision, 2026-12-07); so the button. */}
+      {service.status === 'PUBLISHED' && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h3>Book button and link</h3>
+            </CardTitle>
+            <CardDescription>
+              Let guests book this trip from your website or a post.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {current.organization.slug ? (
+              <BookButtonSnippet slug={current.organization.slug} serviceId={service.id} />
+            ) : (
+              <Notice tone="info">
+                Choose your public page&apos;s address first, under{' '}
+                <TextLink href={`/o/${current.organization.id}/public-page`}>Public page</TextLink>.
+              </Notice>
+            )}
+          </CardContent>
+        </Card>
+      )}
       {canManage ? (
         <>
           <ServiceStatusActions

@@ -13,7 +13,16 @@ export function createNonce(): string {
   return btoa(crypto.randomUUID());
 }
 
-export function contentSecurityPolicy({ nonce, dev }: { nonce: string; dev: boolean }): string {
+export function contentSecurityPolicy({
+  nonce,
+  dev,
+  frameable = false,
+}: {
+  nonce: string;
+  dev: boolean;
+  /** The booking widget's pages, which any site may frame (ADR-0006 decision 4). */
+  frameable?: boolean;
+}): string {
   const directives = [
     "default-src 'self'",
     // React needs eval only in development, for error stacks (Next.js CSP guide).
@@ -27,9 +36,18 @@ export function contentSecurityPolicy({ nonce, dev }: { nonce: string; dev: bool
     // Next.js uses no <base> element; refuse any injected one.
     "base-uri 'none'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    // Only the widget's pages may be framed; pages with a session never (clickjacking).
+    frameable ? 'frame-ancestors *' : "frame-ancestors 'none'",
   ];
   return directives.join('; ');
+}
+
+/**
+ * The booking widget's pages (ADR-0006): framed by businesses' sites. They hold no session and
+ * need no cookies. Only /embed/b/ is framable: never put a page with a session under it.
+ */
+export function isEmbedPage(pathname: string): boolean {
+  return pathname.startsWith('/embed/b/');
 }
 
 /** Pages that need a session, where the proxy passes on a refreshed cookie (review L2). */
