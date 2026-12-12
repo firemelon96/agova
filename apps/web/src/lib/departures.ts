@@ -85,3 +85,58 @@ export function groupByDate(departures: Departure[]): { date: string; departures
   }
   return groups;
 }
+
+const day = (date: string, parts: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...parts }).format(
+    new Date(`${date}T00:00:00Z`),
+  );
+
+/** "12 – 25 Dec 2026", "28 Nov – 4 Dec 2026" or "28 Dec 2026 – 3 Jan 2027" for a date range. */
+export function formatDateRange(from: string, to: string): string {
+  const full = { day: 'numeric', month: 'short', year: 'numeric' } as const;
+  if (from === to) return day(from, full);
+  if (from.slice(0, 4) !== to.slice(0, 4)) return `${day(from, full)} – ${day(to, full)}`;
+  if (from.slice(0, 7) !== to.slice(0, 7)) {
+    return `${day(from, { day: 'numeric', month: 'short' })} – ${day(to, full)}`;
+  }
+  return `${day(from, { day: 'numeric' })} – ${day(to, full)}`;
+}
+
+export interface DepartureState {
+  label: string;
+  variant: 'success' | 'warning' | 'danger' | 'info' | 'outline' | 'secondary';
+  /** Why, for a tooltip. */
+  title?: string;
+}
+
+/**
+ * A departure's state for the list, most important first: cancelled, private, held by a private
+ * package, date closed (ADR-0015), full, not booked yet, or open.
+ */
+export function departureState(d: Departure): DepartureState {
+  if (d.status === 'CANCELLED') return { label: 'Cancelled', variant: 'danger' };
+  if (d.isPrivate) return { label: 'Private', variant: 'info', title: 'Booked as a private trip' };
+  if (d.closedByPackage) {
+    return {
+      label: 'Private package',
+      variant: 'info',
+      title: 'A private package of this tour holds these days',
+    };
+  }
+  if (d.dateClosed) {
+    return {
+      label: 'Date closed',
+      variant: 'warning',
+      title: 'The date is closed, or the tour does not run that day: no new bookings',
+    };
+  }
+  if (d.seatsLeft === 0) return { label: 'Full', variant: 'warning' };
+  if (d.id === null) {
+    return {
+      label: 'No bookings yet',
+      variant: 'outline',
+      title: 'Open for booking. The departure is created by its first booking',
+    };
+  }
+  return { label: 'Open', variant: 'success' };
+}

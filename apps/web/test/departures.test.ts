@@ -2,6 +2,8 @@ import type { Departure } from '@agova/validation';
 import { describe, expect, it } from 'vitest';
 import {
   addDays,
+  departureState,
+  formatDateRange,
   formatLocalDate,
   getDepartures,
   groupByDate,
@@ -126,5 +128,35 @@ describe('isCreated', () => {
     const created = departure('2027-03-01', '08:00');
     const open = { ...created, id: null };
     expect([created, open].filter(isCreated)).toEqual([created]);
+  });
+});
+
+describe('formatDateRange', () => {
+  it('names the month and year once when they are shared', () => {
+    expect(formatDateRange('2026-12-12', '2026-12-25')).toBe('12 – 25 Dec 2026');
+    expect(formatDateRange('2026-11-28', '2026-12-04')).toBe('28 Nov – 4 Dec 2026');
+    expect(formatDateRange('2026-12-28', '2027-01-03')).toBe('28 Dec 2026 – 3 Jan 2027');
+    expect(formatDateRange('2026-12-12', '2026-12-12')).toBe('12 Dec 2026');
+  });
+});
+
+describe('departureState', () => {
+  const base = departure('2027-03-01', '08:00');
+
+  it('names the most important state first', () => {
+    expect(departureState(base)).toMatchObject({ label: 'Open', variant: 'success' });
+    expect(departureState({ ...base, seatsLeft: 0 }).label).toBe('Full');
+    expect(departureState({ ...base, id: null }).label).toBe('No bookings yet');
+    expect(departureState({ ...base, dateClosed: true, seatsLeft: 0 }).label).toBe('Date closed');
+    expect(departureState({ ...base, closedByPackage: true, dateClosed: true }).label).toBe(
+      'Private package',
+    );
+    expect(departureState({ ...base, isPrivate: true, closedByPackage: true }).label).toBe(
+      'Private',
+    );
+    expect(departureState({ ...base, status: 'CANCELLED', isPrivate: true })).toMatchObject({
+      label: 'Cancelled',
+      variant: 'danger',
+    });
   });
 });

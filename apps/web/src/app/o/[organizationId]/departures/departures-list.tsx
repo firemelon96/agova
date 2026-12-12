@@ -31,9 +31,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { notify } from '@/lib/notify';
-import { departureTimeLabel, formatLocalDate, groupByDate } from '@/lib/departures';
+import { departureState, departureTimeLabel, formatLocalDate, groupByDate } from '@/lib/departures';
 
 interface DeparturesListProps {
   organizationId: string;
@@ -50,7 +58,10 @@ function describe(d: Departure): string {
   return `${d.serviceName} on ${formatLocalDate(d.localDate)} at ${departureTimeLabel(d)}`;
 }
 
-/** Departures grouped by local date, with seats left and, for managers, their actions. */
+/**
+ * Departures in a table, grouped under a row for each local date, with their state, seats and, for
+ * owners and admins, their actions.
+ */
 export function DeparturesList({
   organizationId,
   departures,
@@ -87,117 +98,123 @@ export function DeparturesList({
     }
   }
 
+  const columns = canManage ? 5 : 4;
   return (
     <div className="grid gap-6">
-      {groupByDate(departures).map((group) => (
-        <section key={group.date} className="grid gap-2" aria-labelledby={`day-${group.date}`}>
-          <h3 id={`day-${group.date}`} className="text-sm font-semibold">
-            {formatLocalDate(group.date)}
-          </h3>
-          <ul className="grid gap-2">
-            {group.departures.map((d) => {
-              const upcoming = Date.parse(d.startsAt) > Date.parse(now);
-              // An open date without a departure (ADR-0015): its seats can change, which creates it.
-              const isOpen = d.id === null;
-              const actionable = canManage && upcoming && d.status === 'SCHEDULED';
-              return (
-                <li
-                  key={d.id ?? `${d.serviceId}@${d.startsAt}`}
-                  data-testid="departure"
-                  className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border p-3"
+      <div className="overflow-hidden rounded-lg border bg-card">
+        <Table data-testid="departures-table">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-20 sm:w-28">Time</TableHead>
+              <TableHead>Trip</TableHead>
+              <TableHead className="hidden w-36 sm:table-cell">Status</TableHead>
+              <TableHead className="hidden w-48 sm:table-cell">Seats</TableHead>
+              {canManage && (
+                <TableHead className="w-12">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              )}
+            </TableRow>
+          </TableHeader>
+          {groupByDate(departures).map((group) => (
+            <TableBody key={group.date} data-testid="departures-day">
+              <TableRow className="bg-muted/50 hover:bg-muted/50">
+                <TableHead
+                  colSpan={columns}
+                  scope="colgroup"
+                  className="h-9 text-xs font-semibold text-foreground"
                 >
-                  <span className="min-w-14 text-sm font-medium tabular-nums">
-                    <span className="font-mono">{d.localTime}</span>
-                    {d.periodName !== null && (
-                      <span className="block text-xs font-normal text-muted-foreground">
-                        {d.periodName}
-                      </span>
-                    )}
+                  {formatLocalDate(group.date)}
+                  <span className="ml-2 font-normal text-muted-foreground">
+                    {group.departures.length}{' '}
+                    {group.departures.length === 1 ? 'departure' : 'departures'}
                   </span>
-                  <span className="min-w-0 flex-1 break-words">
-                    <Link
-                      href={`/o/${organizationId}/services/${d.serviceId}`}
-                      className="font-medium hover:underline focus-visible:underline focus-visible:outline-none"
-                    >
-                      {d.serviceName}
-                    </Link>
-                  </span>
-                  <span className="flex flex-wrap items-center gap-2 text-sm">
-                    {/* ADR-0015: a date closed for the tour, or one not booked yet. */}
-                    {d.dateClosed && d.status === 'SCHEDULED' && (
-                      <Badge
-                        variant="warning"
-                        title="The date is closed, or the tour does not run that day: no new bookings"
+                </TableHead>
+              </TableRow>
+              {group.departures.map((d) => {
+                const upcoming = Date.parse(d.startsAt) > Date.parse(now);
+                // An open date without a departure (ADR-0015): its seats can change, which
+                // creates it.
+                const isOpen = d.id === null;
+                const actionable = canManage && upcoming && d.status === 'SCHEDULED';
+                const state = departureState(d);
+                return (
+                  <TableRow key={d.id ?? `${d.serviceId}@${d.startsAt}`} data-testid="departure">
+                    <TableCell className="align-top tabular-nums">
+                      <span className="font-mono font-medium">{d.localTime}</span>
+                      {d.periodName !== null && (
+                        <span className="block text-xs text-muted-foreground">{d.periodName}</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="align-top whitespace-normal">
+                      <Link
+                        href={`/o/${organizationId}/services/${d.serviceId}`}
+                        className="font-medium break-words hover:underline focus-visible:underline focus-visible:outline-none"
                       >
-                        Date closed
-                      </Badge>
-                    )}
-                    {isOpen && (
-                      <Badge
-                        variant="outline"
-                        title="Open for booking. The departure is created by its first booking"
-                      >
-                        No bookings yet
-                      </Badge>
-                    )}
-                    {d.status === 'CANCELLED' ? (
-                      <Badge variant="danger">Cancelled</Badge>
-                    ) : d.isPrivate ? (
-                      <Badge variant="info">Private</Badge>
-                    ) : d.closedByPackage ? (
-                      <Badge variant="info" title="A private package of this tour holds these days">
-                        Closed: private package
-                      </Badge>
-                    ) : d.seatsLeft === 0 ? (
-                      <Badge variant="warning">Full</Badge>
-                    ) : (
-                      <span className="text-muted-foreground tabular-nums">
-                        {d.seatsLeft} of {d.capacity} seats left
+                        {d.serviceName}
+                      </Link>
+                      {/* On phones the state and seats go under the trip's name. */}
+                      <span className="mt-2 grid justify-items-start gap-2 sm:hidden">
+                        <Badge variant={state.variant} title={state.title}>
+                          {state.label}
+                        </Badge>
+                        <Seats departure={d} />
                       </span>
-                    )}
-                    {actionable ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Actions for ${describe(d)}`}
-                          >
-                            <MoreHorizontal aria-hidden="true" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          {!d.isPrivate && (
-                            <DropdownMenuItem onSelect={() => open('seats', d)}>
-                              Change seats
-                            </DropdownMenuItem>
-                          )}
-                          {!isOpen && (
-                            <>
-                              <DropdownMenuItem onSelect={() => open('cancel', d)}>
-                                Cancel departure
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onSelect={() => open('delete', d)}
+                    </TableCell>
+                    <TableCell className="hidden align-top sm:table-cell">
+                      <Badge variant={state.variant} title={state.title}>
+                        {state.label}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="hidden align-top sm:table-cell">
+                      <Seats departure={d} />
+                    </TableCell>
+                    {canManage && (
+                      <TableCell className="align-top">
+                        {actionable && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="-my-2"
+                                aria-label={`Actions for ${describe(d)}`}
                               >
-                                Delete
-                              </DropdownMenuItem>
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : (
-                      canManage && <span className="size-9" aria-hidden="true" />
+                                <MoreHorizontal aria-hidden="true" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {!d.isPrivate && (
+                                <DropdownMenuItem onSelect={() => open('seats', d)}>
+                                  Change seats
+                                </DropdownMenuItem>
+                              )}
+                              {!isOpen && (
+                                <>
+                                  <DropdownMenuItem onSelect={() => open('cancel', d)}>
+                                    Cancel departure
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    variant="destructive"
+                                    onSelect={() => open('delete', d)}
+                                  >
+                                    Delete
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
+                      </TableCell>
                     )}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          ))}
+        </Table>
+      </div>
       <ConfirmDialog
         open={pending?.kind === 'cancel'}
         onOpenChange={(next) => !next && setPending(null)}
@@ -311,5 +328,37 @@ function SeatsDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Seats booked of the capacity, with a bar; a cancelled or private trip, or one held by a private
+ * package, has none to sell.
+ */
+function Seats({ departure: d }: { departure: Departure }) {
+  if (d.status === 'CANCELLED') return <span className="text-sm text-muted-foreground">—</span>;
+  if (d.isPrivate) {
+    return <span className="text-sm text-muted-foreground">Whole trip, one group</span>;
+  }
+  // A private package of the tour holds these days (ADR-0014 decision 5): nothing is for sale.
+  if (d.closedByPackage) return <span className="text-sm text-muted-foreground">None on sale</span>;
+  const taken = Math.min(d.seatsTaken, d.capacity);
+  const percent = d.capacity > 0 ? Math.round((taken / d.capacity) * 100) : 0;
+  return (
+    <span className="grid gap-1.5 text-sm">
+      <span className="tabular-nums">
+        {d.seatsTaken} of {d.capacity} booked
+        <span className="text-muted-foreground"> · {d.seatsLeft} left</span>
+      </span>
+      <span
+        aria-hidden="true"
+        className="block h-1.5 w-full max-w-40 overflow-hidden rounded-full bg-muted"
+      >
+        <span
+          className={`block h-full rounded-full ${d.seatsLeft === 0 ? 'bg-warning' : 'bg-primary'}`}
+          style={{ width: `${percent}%` }}
+        />
+      </span>
+    </span>
   );
 }
