@@ -5,6 +5,8 @@ import {
   formatDuration,
   formatMoney,
   formatTourDuration,
+  runsOnLabel,
+  startingPriceLabel,
   tourTypeLabel,
   getService,
   getServices,
@@ -106,6 +108,24 @@ describe('getService', () => {
 });
 
 describe('formatting', () => {
+  it('names the days a tour runs: every day, days in a row, or a list', () => {
+    expect(runsOnLabel([1, 2, 3, 4, 5, 6, 7])).toBe('every day');
+    expect(runsOnLabel([6, 1, 2, 3, 4, 5])).toBe('Mon to Sat');
+    expect(runsOnLabel([5, 6, 7])).toBe('Fri to Sun');
+    expect(runsOnLabel([1, 3, 5])).toBe('Mon, Wed, Fri');
+    expect(runsOnLabel([6, 7])).toBe('Sat, Sun');
+    expect(runsOnLabel([7, 1, 2])).toBe('Mon, Tue, Sun');
+    expect(runsOnLabel([])).toBe('no days');
+  });
+
+  it('prices a tour per adult for joiners, else per private trip', () => {
+    const joiners = { joinerEnabled: true, adultPrice: 160000, privatePrice: 1200000 };
+    expect(startingPriceLabel(joiners, 'PHP')).toBe('₱1,600.00 per adult');
+    const privateOnly = { joinerEnabled: false, adultPrice: null, privatePrice: 1200000 };
+    expect(startingPriceLabel(privateOnly, 'PHP')).toBe('₱12,000.00 per private trip');
+    expect(startingPriceLabel({ ...privateOnly, privatePrice: null }, 'PHP')).toBe('No price yet');
+  });
+
   it('formats centavos as pesos', () => {
     expect(formatMoney(140050, 'PHP')).toBe('₱1,400.50');
     expect(formatMoney(0, 'PHP')).toBe('₱0.00');

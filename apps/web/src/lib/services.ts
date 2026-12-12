@@ -143,6 +143,36 @@ export function bookingModesLabel(service: {
   return service.privatePrice === null ? 'Joiners' : 'Joiners and private groups';
 }
 
+const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/**
+ * The days a tour runs (ISO weekdays, 1 Monday … 7 Sunday), as staff read them: "every day",
+ * "Mon to Sat" for days in a row, else "Mon, Wed, Fri".
+ */
+export function runsOnLabel(weekdays: readonly number[]): string {
+  const days = [...new Set(weekdays)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b);
+  if (days.length === 7) return 'every day';
+  if (days.length === 0) return 'no days';
+  const inARow = days.every((d, i) => i === 0 || d === days[i - 1]! + 1);
+  const name = (d: number) => WEEKDAY_SHORT[d - 1]!;
+  if (inARow && days.length >= 3) return `${name(days[0]!)} to ${name(days.at(-1)!)}`;
+  return days.map(name).join(', ');
+}
+
+/** What a tour costs, in a line: per adult for joiners, else the private trip's price. */
+export function startingPriceLabel(
+  service: { joinerEnabled: boolean; adultPrice: number | null; privatePrice: number | null },
+  currency: string,
+): string {
+  if (service.joinerEnabled && service.adultPrice !== null) {
+    return `${formatMoney(service.adultPrice, currency)} per adult`;
+  }
+  if (service.privatePrice !== null) {
+    return `${formatMoney(service.privatePrice, currency)} per private trip`;
+  }
+  return 'No price yet';
+}
+
 /** "Day tour" or "Package tour". */
 export function tourTypeLabel(tourType: 'DAY' | 'PACKAGE'): string {
   return tourType === 'PACKAGE' ? 'Package tour' : 'Day tour';
