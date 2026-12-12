@@ -9,21 +9,31 @@ import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/classic/theme.css';
 import './calendar.css';
 import type { Booking, BookingDetail } from '@agova/validation';
-import { Globe, Plus } from 'lucide-react';
+import { Clock, Globe, Plus } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { bookingStatusLabel, sourceLabel } from '@/lib/bookings';
-import { eventPeople, eventTone, toCalendarEvents, type EventTone } from '@/lib/calendar';
+import {
+  eventPeople,
+  eventTone,
+  showsCancelled,
+  toCalendarEvents,
+  type EventTone,
+  type StatusFilter,
+} from '@/lib/calendar';
 import { departureTimeLabel } from '@/lib/departures';
 import { cn } from '@/lib/utils';
 import { BookingDialog, NewBookingDialog } from './booking-dialogs';
 
+// Booking colours (wireframes canvas, Bookings calendar): the status triplets; pending also has
+// a clock icon, so colour is never the only signal.
 const TONE_CLASSES: Record<EventTone, string> = {
-  confirmed: 'border-primary/30 bg-primary/10 text-foreground',
+  confirmed: 'border-success/30 bg-success-subtle text-success-text',
   pending: 'border-warning/40 bg-warning-subtle text-warning-text',
   done: 'border-border bg-muted text-muted-foreground',
-  problem: 'border-destructive/30 bg-destructive-subtle text-destructive-text',
   cancelled: 'border-dashed border-border bg-transparent text-muted-foreground line-through',
 };
 
@@ -71,7 +81,10 @@ export function BookingsCalendar({
   latest,
   now,
   bookings,
-  showCancelled,
+  status,
+  rangeLabel,
+  filtered,
+  clearHref,
   toolbar,
   children,
 }: {
@@ -85,9 +98,15 @@ export function BookingsCalendar({
   latest: string;
   /** The organization's wall-clock time, `YYYY-MM-DDTHH:mm:ss`. */
   now: string;
-  /** Null when they could not be loaded: the calendar is left out (the page says why). */
+  /** Null when they could not be loaded: the grid stays, empty, under the error. */
   bookings: Booking[] | null;
-  showCancelled: boolean;
+  status: StatusFilter;
+  /** "December 2026", or the week, for the messages. */
+  rangeLabel: string;
+  /** Whether a service or status filter is set. */
+  filtered: boolean;
+  /** The same month or week without filters. */
+  clearHref: string;
   /** The view toggle, beside "New booking". */
   toolbar: ReactNode;
   /** Navigation and notices, between the toolbar and the calendar. */
@@ -101,10 +120,7 @@ export function BookingsCalendar({
   const [newDate, setNewDate] = useState<string | null>(null);
 
   const byId = useMemo(() => new Map((bookings ?? []).map((b) => [b.id, b])), [bookings]);
-  const events = useMemo(
-    () => toCalendarEvents(bookings ?? [], showCancelled),
-    [bookings, showCancelled],
-  );
+  const events = useMemo(() => toCalendarEvents(bookings ?? [], status), [bookings, status]);
   const selected =
     selectedId === null
       ? null
@@ -134,69 +150,91 @@ export function BookingsCalendar({
         </Button>
       </div>
       {children}
-      {bookings !== null && (
-        <div className="bookings-calendar" data-testid="bookings-calendar" data-view={initialView}>
-          <FullCalendar
-            key={`${initialView}-${date}`}
-            plugins={[dayGridPlugin, listPlugin, interactionPlugin, classicThemePlugin]}
-            initialView={initialView}
-            initialDate={date}
-            // Floating local times: events and "today" are the organization's, not the browser's.
-            timeZone="UTC"
-            now={now}
-            firstDay={0}
-            headerToolbar={false}
-            height="auto"
-            editable={false}
-            selectable={false}
-            eventInteractive
-            // Month: three a day, then "+N more"; the week has room for every booking.
-            dayMaxEvents={view === 'month' ? 3 : false}
-            eventColor="transparent"
-            eventDisplay="block"
-            displayEventEnd={false}
-            events={events}
-            noEventsContent={showCancelled ? 'No bookings.' : 'No active bookings.'}
-            dateClick={(info) => {
-              const day = info.dateStr.slice(0, 10);
-              if (day >= today && day <= latest) openNew(day);
-            }}
-            eventClick={(info) => {
-              info.jsEvent.preventDefault();
-              setEdited(null);
-              setSelectedId(info.event.id);
-            }}
-            eventContent={(info) => {
-              const b = byId.get(info.event.id);
-              if (!b) return info.event.title;
-              return (
-                <span
-                  title={eventLabel(b)}
-                  aria-label={eventLabel(b)}
-                  data-testid="calendar-event"
-                  className={cn(
-                    'flex w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-sm border px-1 py-0.5 text-xs leading-tight',
-                    TONE_CLASSES[eventTone(b.status)],
-                  )}
-                >
-                  <span className="shrink-0 font-mono tabular-nums">{b.departure.localTime}</span>
-                  <span className="min-w-0 flex-1 truncate">{b.guest.name}</span>
-                  <span className="shrink-0 tabular-nums">· {eventPeople(b)}</span>
-                  {b.source === 'ONLINE' && (
-                    <Globe aria-hidden="true" className="size-3 shrink-0" />
-                  )}
-                </span>
-              );
-            }}
-          />
-        </div>
+      {bookings === null ? (
+        <Notice tone="error">
+          <span>
+            We could not load the bookings for {rangeLabel}.{' '}
+            <button
+              type="button"
+              onClick={() => router.refresh()}
+              className="font-medium underline underline-offset-4"
+            >
+              Try again
+            </button>
+          </span>
+        </Notice>
+      ) : (
+        events.length === 0 &&
+        filtered && (
+          <Notice tone="info">
+            <span data-testid="calendar-no-match">
+              No bookings match these filters in {rangeLabel}.{' '}
+              <Link
+                href={clearHref}
+                scroll={false}
+                className="font-medium underline underline-offset-4"
+              >
+                Clear filters
+              </Link>
+            </span>
+          </Notice>
+        )
       )}
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1">
-          <Globe aria-hidden="true" className="size-3" /> Online booking
-        </span>
-        <span className="hidden sm:inline">Click a day to add a booking.</span>
-      </p>
+      <div className="bookings-calendar" data-testid="bookings-calendar" data-view={initialView}>
+        <FullCalendar
+          key={`${initialView}-${date}`}
+          plugins={[dayGridPlugin, listPlugin, interactionPlugin, classicThemePlugin]}
+          initialView={initialView}
+          initialDate={date}
+          // Floating local times: events and "today" are the organization's, not the browser's.
+          timeZone="UTC"
+          now={now}
+          firstDay={0}
+          headerToolbar={false}
+          height="auto"
+          editable={false}
+          selectable={false}
+          eventInteractive
+          // Month: three a day, then "+N more"; the week has room for every booking.
+          dayMaxEvents={view === 'month' ? 3 : false}
+          eventColor="transparent"
+          eventDisplay="block"
+          displayEventEnd={false}
+          events={events}
+          noEventsContent={filtered ? 'No bookings match these filters.' : 'No active bookings.'}
+          dateClick={(info) => {
+            const day = info.dateStr.slice(0, 10);
+            if (day >= today && day <= latest) openNew(day);
+          }}
+          eventClick={(info) => {
+            info.jsEvent.preventDefault();
+            setEdited(null);
+            setSelectedId(info.event.id);
+          }}
+          eventContent={(info) => {
+            const b = byId.get(info.event.id);
+            if (!b) return info.event.title;
+            return (
+              <span
+                title={eventLabel(b)}
+                aria-label={eventLabel(b)}
+                data-testid="calendar-event"
+                className={cn(
+                  'flex w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-sm border px-1 py-0.5 text-xs leading-tight',
+                  TONE_CLASSES[eventTone(b.status)],
+                )}
+              >
+                {b.status === 'PENDING' && <Clock aria-hidden="true" className="size-3 shrink-0" />}
+                <span className="shrink-0 font-mono tabular-nums">{b.departure.localTime}</span>
+                <span className="min-w-0 flex-1 truncate">{b.guest.name}</span>
+                <span className="shrink-0 tabular-nums">· {eventPeople(b)}</span>
+                {b.source === 'ONLINE' && <Globe aria-hidden="true" className="size-3 shrink-0" />}
+              </span>
+            );
+          }}
+        />
+      </div>
+      <Legend status={status} />
 
       <BookingDialog
         organizationId={organizationId}
@@ -227,5 +265,54 @@ export function BookingsCalendar({
         }}
       />
     </>
+  );
+}
+
+function Swatch({ tone, children }: { tone: EventTone; children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'inline-flex h-4 min-w-7 items-center justify-center gap-0.5 rounded-sm border px-1 text-[10px]',
+        TONE_CLASSES[tone],
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** What the colours and marks mean. Cancelled and expired only when the filter can show them. */
+function Legend({ status }: { status: StatusFilter }) {
+  return (
+    <ul
+      aria-label="Legend"
+      data-testid="calendar-legend"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
+    >
+      <li className="inline-flex items-center gap-1.5">
+        <Swatch tone="confirmed">Abc</Swatch> Confirmed
+      </li>
+      <li className="inline-flex items-center gap-1.5">
+        <Swatch tone="pending">
+          <Clock className="size-2.5" />
+        </Swatch>
+        Pending
+      </li>
+      <li className="inline-flex items-center gap-1.5">
+        <Swatch tone="done">Abc</Swatch> Completed, no-show
+      </li>
+      {showsCancelled(status) && (
+        <li className="inline-flex items-center gap-1.5">
+          <Swatch tone="cancelled">Abc</Swatch> Cancelled, expired
+        </li>
+      )}
+      <li className="inline-flex items-center gap-1.5">
+        <Globe aria-hidden="true" className="size-3" /> Online booking
+      </li>
+      <li className="hidden sm:inline">
+        Click a day to add a booking. Click a booking to preview it.
+      </li>
+    </ul>
   );
 }

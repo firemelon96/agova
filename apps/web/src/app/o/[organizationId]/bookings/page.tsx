@@ -7,7 +7,7 @@ import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { OrganizationHeader } from '@/components/organization-header';
 import { Button } from '@/components/ui/button';
-import { monthOf, parseMonth, weekStart } from '@/lib/calendar';
+import { monthOf, parseMonth, statusFilterFrom, weekStart } from '@/lib/calendar';
 import { addDays, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../env';
@@ -82,10 +82,17 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
       ? dateParam.data
       : today;
   const view = single(query['view']);
+  // The calendar's filters go with it between month and week; the day view has none.
+  const status = statusFilterFrom(single(query['status']), single(query['cancelled']));
+  const service = single(query['service']);
+  const filters = {
+    ...(service ? { service } : {}),
+    ...(status !== 'active' ? { status } : {}),
+  };
   const hrefs = (focus: string) => ({
     dayHref: `${base}?${new URLSearchParams({ date: focus })}`,
-    weekHref: `${base}?${new URLSearchParams({ view: 'week', date: focus })}`,
-    monthHref: `${base}?${new URLSearchParams({ view: 'month', month: monthOf(focus) })}`,
+    weekHref: `${base}?${new URLSearchParams({ view: 'week', date: focus, ...filters })}`,
+    monthHref: `${base}?${new URLSearchParams({ view: 'month', month: monthOf(focus), ...filters })}`,
   });
 
   if (view === 'month' || view === 'week') {
@@ -113,7 +120,8 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
           date={view === 'month' ? `${month}-01` : date}
           earliest={earliest}
           latest={latest}
-          showCancelled={single(query['cancelled']) === '1'}
+          serviceParam={service}
+          status={status}
           toolbar={<ViewToggle current={view} {...hrefs(focus)} />}
         />
       </main>

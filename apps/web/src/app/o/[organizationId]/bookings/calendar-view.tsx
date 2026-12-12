@@ -12,15 +12,19 @@ import {
   localNow,
   monthGrid,
   monthOf,
+  type StatusFilter,
   weekStart,
 } from '@/lib/calendar';
 import { addDays } from '@/lib/departures';
+import { getServices } from '@/lib/services';
 import { BookingsCalendar } from './bookings-calendar';
+import { CalendarFilters } from './calendar-filters';
 
 /**
  * The bookings month or week calendar (owner decisions, 2026-12-07 and 2026-12-09). The page's
  * URL picks the range (`?view=month&month=YYYY-MM` or `?view=week&date=YYYY-MM-DD`, with
- * `&cancelled=1`); the bookings are read here, on the server, and drawn by FullCalendar.
+ * `&service=<id>` and `&status=all|<STATUS>`); the bookings are read here, on the server, and
+ * drawn by FullCalendar.
  */
 export async function CalendarView({
   apiBaseUrl,
@@ -31,7 +35,8 @@ export async function CalendarView({
   today,
   earliest,
   latest,
-  showCancelled,
+  serviceParam,
+  status,
   toolbar,
 }: {
   apiBaseUrl: string;
@@ -43,22 +48,40 @@ export async function CalendarView({
   today: string;
   earliest: string;
   latest: string;
-  showCancelled: boolean;
+  /** `?service=` as asked; used only when it names one of the organization's services. */
+  serviceParam: string | undefined;
+  status: StatusFilter;
   toolbar: ReactNode;
 }) {
   const range =
     view === 'month'
       ? { from: monthGrid(monthOf(date))[0]!, to: monthGrid(monthOf(date)).at(-1)! }
       : { from: weekStart(date), to: addDays(weekStart(date), 6) };
-  const bookings = await getBookings(apiBaseUrl, cookieHeader, organization.id, range);
+  const services = await getServices(apiBaseUrl, cookieHeader, organization.id);
+  if (services.state === 'signed-out') redirect('/sign-in');
+  const serviceList =
+    services.state === 'ok'
+      ? services.services
+          .map((s) => ({ id: s.id, name: s.name }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      : [];
+  const serviceId = serviceList.some((s) => s.id === serviceParam) ? serviceParam! : null;
+  const bookings = await getBookings(apiBaseUrl, cookieHeader, organization.id, {
+    ...range,
+    ...(serviceId ? { serviceId } : {}),
+  });
   if (bookings.state === 'signed-out') redirect('/sign-in');
 
   const base = `/o/${organization.id}/bookings`;
-  const link = (d: string, cancelled = showCancelled) =>
+  const place = (d: string) => ({
+    view,
+    ...(view === 'month' ? { month: monthOf(d) } : { date: d }),
+  });
+  const link = (d: string, filters = true) =>
     `${base}?${new URLSearchParams({
-      view,
-      ...(view === 'month' ? { month: monthOf(d) } : { date: d }),
-      ...(cancelled ? { cancelled: '1' } : {}),
+      ...place(d),
+      ...(filters && serviceId ? { service: serviceId } : {}),
+      ...(filters && status !== 'active' ? { status } : {}),
     })}`;
   const month = monthOf(date);
   // The page accepts months from earliest's month and dates from earliest: the previous week
@@ -82,7 +105,10 @@ export async function CalendarView({
       latest={latest}
       now={localNow(organization.timezone)}
       bookings={bookings.state === 'ok' ? bookings.bookings : null}
-      showCancelled={showCancelled}
+      status={status}
+      rangeLabel={view === 'month' ? formatMonth(month) : formatWeek(weekStart(date))}
+      filtered={serviceId !== null || status !== 'active'}
+      clearHref={link(date, false)}
       toolbar={toolbar}
     >
       <nav
@@ -116,25 +142,17 @@ export async function CalendarView({
           )}
         </div>
       </nav>
-      <div className="flex justify-end">
-        <Link
-          href={link(date, !showCancelled)}
-          data-testid="calendar-cancelled-toggle"
-          className="text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-        >
-          {showCancelled ? 'Hide cancelled' : 'Show cancelled'}
-        </Link>
-      </div>
-      {bookings.state !== 'ok' ? (
-        <Notice tone="error">
-          We could not load these bookings right now. Please try again shortly.
+      <CalendarFilters
+        base={base}
+        params={place(date)}
+        services={serviceList}
+        serviceId={serviceId}
+        status={status}
+      />
+      {bookings.state === 'ok' && bookings.truncated && (
+        <Notice tone="info">
+          Showing the first {BOOKINGS_LIST_MAX} bookings of these weeks. Open a day for the rest.
         </Notice>
-      ) : (
-        bookings.truncated && (
-          <Notice tone="info">
-            Showing the first {BOOKINGS_LIST_MAX} bookings of these weeks. Open a day for the rest.
-          </Notice>
-        )
       )}
     </BookingsCalendar>
   );

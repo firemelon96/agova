@@ -1,9 +1,9 @@
-import type { Booking, BookingStatus } from '@agova/validation';
+import { bookingStatusSchema, type Booking, type BookingStatus } from '@agova/validation';
 import { addDays } from './departures';
 
 // The bookings month calendar (owner decisions, 2026-12-07): each booking is an event on its
-// departure's local day; weeks start on Sunday; cancelled and expired bookings are hidden unless
-// asked for. Pure functions, so the page stays a server component.
+// departure's local day; weeks start on Sunday (kept, owner decision 2026-12-12); a status filter shows
+// active bookings (pending, confirmed) unless asked for more. Pure functions.
 
 /** Days in the grid: six weeks always, so the page does not change height between months. */
 export const CALENDAR_DAYS = 42;
@@ -52,16 +52,45 @@ export function holdsSeats(status: BookingStatus): boolean {
 }
 
 /**
- * Bookings by local date, each day in departure-time order. Cancelled and expired bookings are
- * left out unless `showCancelled`.
+ * Which bookings the calendar shows (owner decision, 2026-12-12): `active` (pending and
+ * confirmed, the default), `all`, or one status.
  */
+export type StatusFilter = 'active' | 'all' | BookingStatus;
+
+/**
+ * The status filter from the address: `?status=all|PENDING|...`. The older `?cancelled=1` means
+ * every status; anything else is the default, active bookings.
+ */
+export function statusFilterFrom(
+  status: string | undefined,
+  cancelled: string | undefined,
+): StatusFilter {
+  if (status === 'all') return 'all';
+  const one = bookingStatusSchema.safeParse(status);
+  if (one.success) return one.data;
+  return cancelled === '1' ? 'all' : 'active';
+}
+
+/** Whether a booking with `status` passes the filter. */
+export function matchesStatus(status: BookingStatus, filter: StatusFilter): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'active') return status === 'PENDING' || status === 'CONFIRMED';
+  return status === filter;
+}
+
+/** Whether the filter can show cancelled or expired bookings. */
+export function showsCancelled(filter: StatusFilter): boolean {
+  return filter === 'all' || filter === 'CANCELLED' || filter === 'EXPIRED';
+}
+
+/** Bookings by local date that pass the filter, each day in departure-time order. */
 export function bookingsByDay(
   bookings: readonly Booking[],
-  showCancelled: boolean,
+  filter: StatusFilter,
 ): Map<string, Booking[]> {
   const days = new Map<string, Booking[]>();
   for (const b of bookings) {
-    if (!showCancelled && !holdsSeats(b.status)) continue;
+    if (!matchesStatus(b.status, filter)) continue;
     const list = days.get(b.departure.localDate);
     if (list) list.push(b);
     else days.set(b.departure.localDate, [b]);
@@ -76,9 +105,9 @@ export function bookingsByDay(
   return days;
 }
 
-export type EventTone = 'confirmed' | 'pending' | 'done' | 'problem' | 'cancelled';
+export type EventTone = 'confirmed' | 'pending' | 'done' | 'cancelled';
 
-/** The event's colour group. */
+/** The event's colour group: completed and no-show share one (owner decision, 2026-12-12). */
 export function eventTone(status: BookingStatus): EventTone {
   switch (status) {
     case 'CONFIRMED':
@@ -86,9 +115,8 @@ export function eventTone(status: BookingStatus): EventTone {
     case 'PENDING':
       return 'pending';
     case 'COMPLETED':
-      return 'done';
     case 'NO_SHOW':
-      return 'problem';
+      return 'done';
     case 'CANCELLED':
     case 'EXPIRED':
       return 'cancelled';
@@ -152,15 +180,12 @@ export interface CalendarEvent {
   start: string;
 }
 
-/**
- * FullCalendar events for the bookings, staff and online alike, in departure-time order.
- * Cancelled and expired ones are left out unless `showCancelled`.
- */
+/** FullCalendar events for the bookings that pass the filter, in departure-time order. */
 export function toCalendarEvents(
   bookings: readonly Booking[],
-  showCancelled: boolean,
+  filter: StatusFilter,
 ): CalendarEvent[] {
-  return [...bookingsByDay(bookings, showCancelled).values()].flat().map((b) => ({
+  return [...bookingsByDay(bookings, filter).values()].flat().map((b) => ({
     id: b.id,
     title: b.guest.name,
     start: `${b.departure.localDate}T${b.departure.localTime}:00`,

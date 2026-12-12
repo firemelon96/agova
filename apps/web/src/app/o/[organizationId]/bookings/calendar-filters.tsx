@@ -1,0 +1,102 @@
+'use client';
+
+import type { BookingStatus } from '@agova/validation';
+import { useRouter } from 'next/navigation';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { bookingStatusLabel } from '@/lib/bookings';
+import type { StatusFilter } from '@/lib/calendar';
+
+const STATUSES: BookingStatus[] = [
+  'PENDING',
+  'CONFIRMED',
+  'COMPLETED',
+  'CANCELLED',
+  'NO_SHOW',
+  'EXPIRED',
+];
+const ALL_SERVICES = 'all';
+
+/**
+ * The calendar's service and status filters (wireframes canvas, Bookings calendar). A change
+ * opens the same month or week with the filter in the address, so it can be shared and survives a
+ * refresh; the page reads the bookings again.
+ */
+export function CalendarFilters({
+  base,
+  params,
+  services,
+  serviceId,
+  status,
+}: {
+  /** The bookings page's path. */
+  base: string;
+  /** The view and its month or date, kept on every change. */
+  params: Record<string, string>;
+  services: { id: string; name: string }[];
+  serviceId: string | null;
+  status: StatusFilter;
+}) {
+  const router = useRouter();
+  function open(next: { service: string | null; status: StatusFilter }) {
+    const query = new URLSearchParams(params);
+    if (next.service) query.set('service', next.service);
+    if (next.status !== 'active') query.set('status', next.status);
+    router.push(`${base}?${query}`, { scroll: false });
+  }
+
+  return (
+    <div className="flex flex-wrap items-end gap-3" data-testid="calendar-filters">
+      <div className="grid w-full gap-1.5 sm:w-auto">
+        <Label htmlFor="calendar-service">Service</Label>
+        <Select
+          value={serviceId ?? ALL_SERVICES}
+          onValueChange={(value) =>
+            open({ service: value === ALL_SERVICES ? null : value, status })
+          }
+        >
+          <SelectTrigger id="calendar-service" className="w-full sm:w-56">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_SERVICES}>All services</SelectItem>
+            {services.length > 0 && <SelectSeparator />}
+            {services.map((s) => (
+              <SelectItem key={s.id} value={s.id}>
+                {s.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid w-full gap-1.5 sm:w-auto">
+        <Label htmlFor="calendar-status">Status</Label>
+        <Select
+          value={status}
+          onValueChange={(value) => open({ service: serviceId, status: value as StatusFilter })}
+        >
+          <SelectTrigger id="calendar-status" className="w-full sm:w-64">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="active">Active (pending, confirmed)</SelectItem>
+            <SelectItem value="all">All statuses</SelectItem>
+            <SelectSeparator />
+            {STATUSES.map((s) => (
+              <SelectItem key={s} value={s}>
+                {bookingStatusLabel(s)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+  );
+}

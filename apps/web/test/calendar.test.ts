@@ -10,9 +10,12 @@ import {
   formatWeek,
   holdsSeats,
   localNow,
+  matchesStatus,
   monthGrid,
   monthOf,
   parseMonth,
+  showsCancelled,
+  statusFilterFrom,
   toCalendarEvents,
   weekStart,
 } from '../src/lib/calendar';
@@ -126,20 +129,32 @@ describe('bookingsByDay', () => {
     booking('e', '2026-12-09', '09:00', 'NO_SHOW'),
   ];
 
-  it('groups by local date in time order, without cancelled and expired ones', () => {
-    const days = bookingsByDay(list, false);
+  it('groups active bookings by local date in time order', () => {
+    const days = bookingsByDay(list, 'active');
     expect(days.get('2026-12-08')?.map((b) => b.id)).toEqual(['a', 'b']);
-    expect(days.get('2026-12-09')?.map((b) => b.id)).toEqual(['e']);
+    expect(days.has('2026-12-09')).toBe(false);
   });
 
-  it('shows cancelled and expired ones when asked', () => {
-    const days = bookingsByDay(list, true);
+  it('shows every status for all, and only that status for one', () => {
+    expect(
+      bookingsByDay(list, 'NO_SHOW')
+        .get('2026-12-09')
+        ?.map((b) => b.id),
+    ).toEqual(['e']);
+    expect(
+      bookingsByDay(list, 'CANCELLED')
+        .get('2026-12-08')
+        ?.map((b) => b.id),
+    ).toEqual(['c']);
+    const days = bookingsByDay(list, 'all');
     expect(days.get('2026-12-08')?.map((b) => b.id)).toEqual(['a', 'c', 'b']);
     expect(days.get('2026-12-09')?.map((b) => b.id)).toEqual(['d', 'e']);
   });
 
   it('leaves out days with nothing to show', () => {
-    expect(bookingsByDay([booking('x', '2026-12-10', '08:00', 'CANCELLED')], false).size).toBe(0);
+    expect(bookingsByDay([booking('x', '2026-12-10', '08:00', 'CANCELLED')], 'active').size).toBe(
+      0,
+    );
   });
 });
 
@@ -148,7 +163,7 @@ describe('event helpers', () => {
     ['CONFIRMED', 'confirmed', true],
     ['PENDING', 'pending', true],
     ['COMPLETED', 'done', true],
-    ['NO_SHOW', 'problem', true],
+    ['NO_SHOW', 'done', true],
     ['CANCELLED', 'cancelled', false],
     ['EXPIRED', 'cancelled', false],
   ] as const)('%s is %s', (status, tone, holds) => {
@@ -194,14 +209,42 @@ describe('toCalendarEvents', () => {
 
   it("places staff and online bookings at the departure's local date and time", () => {
     // The UTC instant is ignored on purpose: FullCalendar runs in UTC mode on local times.
-    expect(toCalendarEvents(list, false)).toEqual([
+    expect(toCalendarEvents(list, 'active')).toEqual([
       { id: 'a', title: 'Guest a', start: '2026-12-08T08:00:00' },
       { id: 'b', title: 'Guest b', start: '2026-12-08T13:00:00' },
       { id: 's', title: 'Guest s', start: '2026-12-09T06:30:00' },
     ]);
   });
 
-  it('includes cancelled and expired ones only when asked', () => {
-    expect(toCalendarEvents(list, true).map((e) => e.id)).toEqual(['c', 'a', 'b', 's']);
+  it('includes cancelled and expired ones only when the filter asks', () => {
+    expect(toCalendarEvents(list, 'all').map((e) => e.id)).toEqual(['c', 'a', 'b', 's']);
+  });
+});
+
+describe('status filter', () => {
+  it('reads the address, keeping the older ?cancelled=1 as every status', () => {
+    expect(statusFilterFrom(undefined, undefined)).toBe('active');
+    expect(statusFilterFrom('all', undefined)).toBe('all');
+    expect(statusFilterFrom('PENDING', undefined)).toBe('PENDING');
+    expect(statusFilterFrom('NO_SHOW', '1')).toBe('NO_SHOW');
+    expect(statusFilterFrom(undefined, '1')).toBe('all');
+    expect(statusFilterFrom('pending', undefined)).toBe('active');
+    expect(statusFilterFrom('anything', '0')).toBe('active');
+  });
+
+  it.each([
+    ['active', ['PENDING', 'CONFIRMED']],
+    ['all', ['PENDING', 'CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED', 'EXPIRED']],
+    ['COMPLETED', ['COMPLETED']],
+  ] as const)('%s lets through %j', (filter, passing) => {
+    const all = ['PENDING', 'CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED', 'EXPIRED'] as const;
+    expect(all.filter((s) => matchesStatus(s, filter))).toEqual(passing);
+  });
+
+  it('knows when cancelled and expired can show, for the legend', () => {
+    expect(showsCancelled('active')).toBe(false);
+    expect(showsCancelled('CONFIRMED')).toBe(false);
+    expect(showsCancelled('all')).toBe(true);
+    expect(showsCancelled('EXPIRED')).toBe(true);
   });
 });

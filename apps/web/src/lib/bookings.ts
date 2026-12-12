@@ -32,11 +32,12 @@ export async function getBookings(
   apiBaseUrl: string,
   cookieHeader: string | null,
   organizationId: string,
-  query: { from: string; to: string },
+  query: { from: string; to: string; serviceId?: string },
   fetchImpl: typeof fetch = fetch,
 ): Promise<BookingsResult> {
   if (!cookieHeader) return { state: 'signed-out' };
   const params = new URLSearchParams({ from: query.from, to: query.to });
+  if (query.serviceId) params.set('serviceId', query.serviceId);
   const result = await getJson(
     `${apiBaseUrl}/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings?${params}`,
     cookieHeader,
