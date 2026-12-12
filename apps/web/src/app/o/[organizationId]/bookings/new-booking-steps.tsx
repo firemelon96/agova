@@ -63,7 +63,7 @@ import {
 import { BOOKING_SOURCES, partyLabel, sourceLabel } from '@/lib/bookings';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { notify } from '@/lib/notify';
-import { fromPickerDate, toPickerDate } from '@/lib/public-dates';
+import { fromPickerDate, toPickerDate, tripDates, tripRangeModifiers } from '@/lib/public-dates';
 import { formatMoney } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
@@ -492,6 +492,7 @@ function Flow({
           latest={latest}
           now={now}
           date={date}
+          trip={service && date ? tripDates(service, date) : null}
           month={month}
           monthData={monthData}
           onDate={(next) => {
@@ -909,6 +910,7 @@ function WhenStep({
   latest,
   now,
   date,
+  trip,
   month,
   monthData,
   onDate,
@@ -920,6 +922,8 @@ function WhenStep({
   latest: string;
   now: string;
   date: string | null;
+  /** The trip's days from the date picked: more than one for a package. */
+  trip: { start: string; end: string } | null;
   month: string;
   monthData: Load<MonthData>;
   onDate: (date: string) => void;
@@ -933,6 +937,7 @@ function WhenStep({
   const inMonth = date !== null && date.slice(0, 7) === month;
   const closedLine = closedDatesLine(closed);
   const error = form.formState.errors.departure?.message;
+  const range = tripRangeModifiers(trip);
 
   return (
     <div className="grid gap-4">
@@ -946,8 +951,14 @@ function WhenStep({
           startMonth={toPickerDate(today)}
           endMonth={toPickerDate(latest)}
           disabled={(day: Date) => !open.has(fromPickerDate(day))}
-          modifiers={{ closed: closed.map((c) => toPickerDate(c.date)) }}
-          modifiersClassNames={{ closed: 'line-through' }}
+          modifiers={{
+            ...range.modifiers,
+            // Closed dates inside the trip are not struck through: only the start must be open.
+            closed: closed
+              .filter((c) => !trip || c.date < trip.start || c.date > trip.end)
+              .map((c) => toPickerDate(c.date)),
+          }}
+          modifiersClassNames={{ closed: 'line-through', ...range.classNames }}
           onSelect={(day) => {
             if (day) onDate(fromPickerDate(day));
           }}
@@ -976,7 +987,11 @@ function WhenStep({
                   className="grid gap-2"
                   aria-describedby={error ? 'departure-error' : undefined}
                 >
-                  <legend className="mb-1 text-sm font-medium">{formatLocalDate(date)}</legend>
+                  <legend className="mb-1 text-sm font-medium">
+                    {trip && trip.end !== trip.start
+                      ? `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`
+                      : formatLocalDate(date)}
+                  </legend>
                   {choices.length === 0 && (
                     <p className="text-sm text-muted-foreground">
                       No departures on this day. Pick another date.

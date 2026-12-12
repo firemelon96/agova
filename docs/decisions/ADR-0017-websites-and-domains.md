@@ -68,6 +68,10 @@ Owner decisions, 2026-12-12:
 2. **The link (option A).** A published website shows at `/b/<slug>`, in place of the trip
    list. Trip pages, booking, "find my booking", the widget and booking links are unchanged.
    Unpublished, `/b/<slug>` shows the trip list as today.
+   *Amended 2026-12-12 (owner decision):* with a published website, the trip, booking and
+   "find my booking" pages take the website's brand colour (buttons included), heading font,
+   header and footer, and Kumpas's header and footer are hidden, so the guest stays on the
+   business's site. The widget keeps its own look; unpublished, these pages are as before.
 3. **Presets (option A).** One preset in the first release, with fixed sections that can be
    turned on or off: a cover with a headline, about, trips (read live from published trips),
    "what guests say" (quotes the business enters, shown as its own), FAQ, policies, and contact

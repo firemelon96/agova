@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { PublicShell } from '../public-shell';
 
-/** Trip, booking and "find my booking" pages: always the booking page's look (ADR-0017). */
+/** Trip, booking and "find my booking" pages: the booking page's look, or the published website's (ADR-0017). */
 export default async function PublicPagesLayout({
   children,
   params,

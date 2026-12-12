@@ -8,6 +8,7 @@ import {
   fromPickerDate,
   toPickerDate,
   tripDates,
+  tripRangeModifiers,
   weekdayOf,
 } from '../src/lib/public-dates';
 
@@ -126,5 +127,26 @@ describe('dates', () => {
   it('labels a date card and knows the weekday', () => {
     expect(cardLabel('2027-03-01')).toEqual({ weekday: 'Mon', day: '1', month: 'Mar' });
     expect(weekdayOf('2027-03-07')).toBe(7);
+  });
+});
+
+describe('tripRangeModifiers', () => {
+  it('marks nothing for a one-day trip or no date', () => {
+    expect(tripRangeModifiers(null)).toEqual({ modifiers: {}, classNames: {} });
+    expect(tripRangeModifiers({ start: '2027-03-05', end: '2027-03-05' }).modifiers).toEqual({});
+  });
+
+  it('marks a package as a range from its start to its end', () => {
+    const { modifiers, classNames } = tripRangeModifiers({
+      start: '2027-03-05',
+      end: '2027-03-07',
+    });
+    expect(modifiers['range_start']).toEqual(toPickerDate('2027-03-05'));
+    expect(modifiers['range_end']).toEqual(toPickerDate('2027-03-07'));
+    expect(modifiers['range_middle']).toEqual({
+      after: toPickerDate('2027-03-05'),
+      before: toPickerDate('2027-03-07'),
+    });
+    expect(Object.keys(classNames).sort()).toEqual(['range_end', 'range_middle']);
   });
 });

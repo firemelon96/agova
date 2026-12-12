@@ -82,6 +82,28 @@ export function tripDates(
   return { start: date, end: addDays(date, Math.max(1, days) - 1) };
 }
 
+/**
+ * What a date picker needs to show a package as a range (ADR-0015 decision 5): its start and end
+ * highlighted and the days between marked. Nothing for a one-day trip. Every date picker that
+ * picks a trip's start uses it: the trip page, the widget and staff's New booking.
+ */
+export function tripRangeModifiers(trip: { start: string; end: string } | null): {
+  modifiers: Record<string, Date | { after: Date; before: Date }>;
+  classNames: Record<string, string>;
+} {
+  if (trip === null || trip.end === trip.start) return { modifiers: {}, classNames: {} };
+  // The trip's days stay highlighted even where they cannot start a trip.
+  const shown = 'opacity-100! [&>button]:opacity-100!';
+  return {
+    modifiers: {
+      range_start: toPickerDate(trip.start),
+      range_end: toPickerDate(trip.end),
+      range_middle: { after: toPickerDate(trip.start), before: toPickerDate(trip.end) },
+    },
+    classNames: { range_middle: shown, range_end: shown },
+  };
+}
+
 /** A calendar date as the date picker's Date: local midnight in the browser. */
 export function toPickerDate(date: string): Date {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];

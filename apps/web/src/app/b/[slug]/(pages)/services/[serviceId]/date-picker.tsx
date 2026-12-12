@@ -6,8 +6,8 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { formatLocalDate } from '@/lib/departures';
-import { fromPickerDate, toPickerDate, tripDates } from '@/lib/public-dates';
+import { formatDateRange, formatLocalDate } from '@/lib/departures';
+import { fromPickerDate, toPickerDate, tripDates, tripRangeModifiers } from '@/lib/public-dates';
 
 interface DatePickerProps {
   /** The tour page's path; the date picked is added as `?date=`. */
@@ -52,24 +52,18 @@ export function DatePicker({
     .filter((d) => !trip || d < trip.start || d > trip.end)
     .map(toPickerDate);
   // A package shows as a range: its start and end highlighted, the days between marked.
-  const range =
-    trip && trip.end !== trip.start
-      ? {
-          range_start: toPickerDate(trip.start),
-          range_end: toPickerDate(trip.end),
-          range_middle: {
-            after: toPickerDate(trip.start),
-            before: toPickerDate(trip.end),
-          },
-        }
-      : {};
+  const range = tripRangeModifiers(trip);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" size="sm">
           <CalendarIcon aria-hidden="true" />
-          {date ? formatLocalDate(date) : 'Pick a date'}
+          {trip === null
+            ? 'Pick a date'
+            : trip.end === trip.start
+              ? formatLocalDate(trip.start)
+              : formatDateRange(trip.start, trip.end)}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="end">
@@ -85,13 +79,8 @@ export function DatePicker({
             (day: Date) => !operatingWeekdays.includes(isoWeekday(day)),
             ...closed,
           ]}
-          modifiers={{ ...range, closed: closedOutsideTrip }}
-          modifiersClassNames={{
-            closed: 'line-through',
-            // The trip's days stay highlighted even where they cannot start a trip.
-            range_middle: 'opacity-100! [&>button]:opacity-100!',
-            range_end: 'opacity-100! [&>button]:opacity-100!',
-          }}
+          modifiers={{ ...range.modifiers, closed: closedOutsideTrip }}
+          modifiersClassNames={{ closed: 'line-through', ...range.classNames }}
           onSelect={(day) => {
             if (!day) return;
             setOpen(false);

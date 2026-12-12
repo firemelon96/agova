@@ -2,15 +2,39 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Notice } from '@/components/notice';
-import { loadCatalog } from './data';
+import { loadCatalog, loadWebsite } from './data';
+import { BusinessFooter, SiteFrame, SiteHeader } from './site-chrome';
 
 /**
  * A business's public booking page (ADR-0004 slice 2): its name, and the page below it. Used by
- * the trip list and every page under it; a published website draws its own (ADR-0017).
+ * the trip list and every page under it. With a published website (ADR-0017), the pages under
+ * it (trip, booking, "find my booking") take the website's colour, heading font, header and
+ * footer instead, and Kumpas's are hidden (owner decision, 2026-12-12).
  */
 export async function PublicShell({ slug, children }: { slug: string; children: ReactNode }) {
-  const catalog = await loadCatalog(slug);
+  const [catalog, website] = await Promise.all([loadCatalog(slug), loadWebsite(slug)]);
   if (catalog.state === 'not-found') notFound();
+  if (catalog.state === 'ok' && website) {
+    const { content } = website;
+    return (
+      <SiteFrame content={content} headings>
+        <SiteHeader
+          slug={slug}
+          name={catalog.organization.name}
+          trips={content.trips.enabled}
+          faq={content.faq.enabled && content.faq.items.length > 0}
+        />
+        <main className="mx-auto grid w-full max-w-3xl flex-1 content-start gap-6 px-4 py-8 sm:px-6">
+          {children}
+        </main>
+        <BusinessFooter
+          slug={slug}
+          name={catalog.organization.name}
+          profile={catalog.organization.profile}
+        />
+      </SiteFrame>
+    );
+  }
   return (
     <main className="mx-auto grid w-full max-w-3xl content-start gap-6 px-4 py-8 sm:px-6">
       {catalog.state === 'ok' ? (

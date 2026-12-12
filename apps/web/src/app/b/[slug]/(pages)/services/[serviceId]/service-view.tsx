@@ -90,7 +90,7 @@ export async function ServiceView({
       {channel === 'page' && (
         <div>
           <Button asChild variant="ghost" size="sm">
-            <Link href={home}>← All trips</Link>
+            <Link href={`${home}#trips`}>← All trips</Link>
           </Button>
         </div>
       )}
@@ -233,7 +233,11 @@ const STATE_LABEL: Record<DaySummary['state'], string> = {
   closed: 'Closed',
 };
 
-/** One date card: its weekday, day and month, and whether it can be booked. */
+/**
+ * One date card: its weekday, day and month. Whether it can be booked shows by its look (full
+ * and closed dates greyed out) and in its name for screen readers, not as a word on the card,
+ * so every card keeps the same size.
+ */
 function DateCard({
   day,
   selected,
@@ -254,7 +258,7 @@ function DateCard({
       ? 'border-primary bg-primary text-primary-foreground'
       : tripPart === 'middle'
         ? 'border-primary/40 bg-accent text-accent-foreground'
-        : day.state === 'closed'
+        : day.state !== 'open'
           ? 'text-muted-foreground'
           : 'hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
   );
@@ -263,14 +267,6 @@ function DateCard({
       <span className="text-xs">{label.weekday}</span>
       <span className="text-lg font-semibold tabular-nums">{label.day}</span>
       <span className="text-xs">{label.month}</span>
-      <span
-        className={cn(
-          'mt-1 text-[11px]',
-          !selected && tripPart !== 'end' && 'text-muted-foreground',
-        )}
-      >
-        {tripPart === 'end' ? 'Trip ends' : STATE_LABEL[day.state]}
-      </span>
     </>
   );
   const name =
