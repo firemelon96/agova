@@ -4,7 +4,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
-import { OrganizationHeader } from '@/components/organization-header';
+import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { getOrganization } from '@/lib/organizations';
@@ -66,17 +66,19 @@ export default async function ServicesPage({ params }: ServicesPageProps) {
 
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
-      <OrganizationHeader organization={current.organization} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Services</h2>
-        {canManage && (
-          <Button asChild>
-            <Link href={`${base}/new`}>
-              <Plus aria-hidden /> New service
-            </Link>
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Services"
+        description="The tours and activities guests can book. A draft stays hidden until you publish it."
+        actions={
+          canManage && (
+            <Button asChild>
+              <Link href={`${base}/new`}>
+                <Plus aria-hidden /> New service
+              </Link>
+            </Button>
+          )
+        }
+      />
       {services.state === 'unavailable' ? (
         <Notice tone="error">
           We could not load the services right now. Please try again shortly.

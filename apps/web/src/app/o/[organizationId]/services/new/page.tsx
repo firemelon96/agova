@@ -2,9 +2,9 @@ import { organizationIdSchema } from '@agova/validation';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
-import { OrganizationHeader } from '@/components/organization-header';
+import { PageHeader } from '@/components/page-header';
 import { TextLink } from '@/components/text-link';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../../env';
 import { ServiceForm } from '../service-form';
@@ -37,17 +37,12 @@ export default async function NewServicePage({ params }: NewServicePageProps) {
         </>
       ) : (
         <>
-          <OrganizationHeader organization={current.organization} />
+          <PageHeader
+            title="New service"
+            description="It starts as a draft. Add fees and publish it on the next page."
+          />
           {current.permissions.includes('services:manage') ? (
             <Card>
-              <CardHeader>
-                <CardTitle>
-                  <h2>New service</h2>
-                </CardTitle>
-                <CardDescription>
-                  It starts as a draft. Add fees and publish it on the next page.
-                </CardDescription>
-              </CardHeader>
               <CardContent>
                 <ServiceForm
                   organizationId={current.organization.id}

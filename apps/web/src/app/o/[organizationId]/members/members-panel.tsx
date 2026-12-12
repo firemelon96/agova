@@ -170,7 +170,7 @@ export function MembersPanel({
       <CardHeader className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1.5">
           <CardTitle>
-            <h2>Members</h2>
+            <h2>Team</h2>
           </CardTitle>
           <CardDescription>
             {members.length === 1 ? '1 person' : `${members.length} people`} in {organizationName}.

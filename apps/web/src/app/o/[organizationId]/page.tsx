@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
-import { OrganizationHeader } from '@/components/organization-header';
+import { PageHeader } from '@/components/page-header';
 import { TextLink } from '@/components/text-link';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -63,36 +63,38 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
     <main className="mx-auto grid w-full max-w-5xl grid-cols-[minmax(0,1fr)] gap-6 px-4 py-10 sm:px-6">
       {current.state === 'unavailable' ? (
         <>
-          <h1 className="text-2xl font-semibold tracking-tight">Organization</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
           <Notice tone="error">
             We could not load this organization right now. Please try again shortly.
           </Notice>
         </>
       ) : (
         <>
-          <OrganizationHeader organization={current.organization} />
+          <PageHeader
+            title="Overview"
+            description="How bookings are going: by status, popular services, next departures and recent bookings."
+            actions={
+              <>
+                <PeriodPicker organizationId={current.organization.id} period={period} />
+                {current.permissions.includes('services:manage') && (
+                  <Button asChild variant="outline">
+                    <Link href={`/o/${current.organization.id}/services/new`}>Add service</Link>
+                  </Button>
+                )}
+                <Button asChild>
+                  <Link href={`/o/${current.organization.id}/bookings/new`}>
+                    <Plus aria-hidden /> New booking
+                  </Link>
+                </Button>
+              </>
+            }
+          />
           {ownerNotice && (
             <Notice tone="info">
               {ownerNotice}{' '}
               <TextLink href={`/o/${current.organization.id}/payments`}>Open Payments</TextLink>
             </Notice>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">Overview</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <PeriodPicker organizationId={current.organization.id} period={period} />
-              {current.permissions.includes('services:manage') && (
-                <Button asChild variant="outline">
-                  <Link href={`/o/${current.organization.id}/services/new`}>Add service</Link>
-                </Button>
-              )}
-              <Button asChild>
-                <Link href={`/o/${current.organization.id}/bookings/new`}>
-                  <Plus aria-hidden /> New booking
-                </Link>
-              </Button>
-            </div>
-          </div>
           <Suspense key={period} fallback={<OverviewSkeleton />}>
             <OverviewFigures
               apiBaseUrl={apiBaseUrl}

@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
-import { OrganizationHeader } from '@/components/organization-header';
+import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -52,7 +52,12 @@ export default async function BookingPage({ params }: BookingPageProps) {
       </main>
     );
   }
-  const header = <OrganizationHeader organization={current.organization} />;
+  const header = (
+    <PageHeader
+      title="Booking"
+      description="The guest, the trip, payments and changes for one booking."
+    />
+  );
   if (!current.permissions.includes('bookings:manage')) {
     return (
       <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">

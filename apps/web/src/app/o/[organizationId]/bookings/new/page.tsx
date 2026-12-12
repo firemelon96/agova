@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
-import { OrganizationHeader } from '@/components/organization-header';
+import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { addDays, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
@@ -40,7 +40,12 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
       </main>
     );
   }
-  const header = <OrganizationHeader organization={current.organization} />;
+  const header = (
+    <PageHeader
+      title="New booking"
+      description="Record a booking taken by phone, message or in person. Online bookings come in by themselves."
+    />
+  );
   if (!current.permissions.includes('bookings:manage')) {
     return (
       <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">

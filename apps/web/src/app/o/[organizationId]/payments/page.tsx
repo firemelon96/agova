@@ -2,7 +2,7 @@ import { organizationIdSchema } from '@agova/validation';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
-import { OrganizationHeader } from '@/components/organization-header';
+import { PageHeader } from '@/components/page-header';
 import { getOrganization } from '@/lib/organizations';
 import { getGateway } from '@/lib/payments';
 import { getServerEnv } from '../../../../env';
@@ -40,7 +40,10 @@ export default async function PaymentsPage({ params }: PaymentsPageProps) {
         </>
       ) : (
         <>
-          <OrganizationHeader organization={current.organization} />
+          <PageHeader
+            title="Payments"
+            description="Take deposits online, paid straight to your own PayMongo account."
+          />
           {gateway.state === 'forbidden' ? (
             <Notice tone="info">
               Only the owner of an organization can set up online payments.

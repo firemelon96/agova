@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import type { ComponentProps, ReactNode } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
-import { OrganizationHeader } from '@/components/organization-header';
+import { PageHeader } from '@/components/page-header';
 import { monthOf, parseMonth, statusFilterFrom, weekStart } from '@/lib/calendar';
 import { addDays, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
@@ -50,7 +50,12 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
       </main>
     );
   }
-  const header = <OrganizationHeader organization={current.organization} />;
+  const header = (
+    <PageHeader
+      title="Bookings"
+      description="Bookings by day, week or month, and guests' requests waiting for your answer."
+    />
+  );
   if (!current.permissions.includes('bookings:manage')) {
     return (
       <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">

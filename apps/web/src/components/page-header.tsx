@@ -10,7 +10,7 @@ export function PageHeader({
   description,
   actions,
 }: {
-  title: string;
+  title: ReactNode;
   description?: ReactNode;
   /** Buttons for the page, such as "New booking", shown at the end of the title row. */
   actions?: ReactNode;

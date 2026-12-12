@@ -95,7 +95,7 @@ access.
 | ------------------------- | ------------------------------------------------------------- | -------- |
 | Marketing hero            | `font-display font-bold text-4xl sm:text-5xl lg:text-hero`    | 56px     |
 | Marketing section heading | `font-display font-semibold text-3xl sm:text-4xl`             | 36px     |
-| Dashboard / page heading  | `text-2xl font-semibold tracking-tight`                       | 24px     |
+| Dashboard / page heading  | `text-2xl font-semibold tracking-tight`, via [`PageHeader`](../apps/web/src/components/page-header.tsx): the section's name and a one-line subtitle, never the organization's name (it is in the sidebar and breadcrumb) | 24px     |
 | Card heading              | `CardTitle` (`font-semibold`, 16px)                           | 16px     |
 | Body                      | `text-base` or `text-sm`                                      | 16 / 14px |
 | Caption, table header     | `text-xs font-medium`                                         | 12px     |

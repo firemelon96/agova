@@ -2,7 +2,7 @@ import { organizationIdSchema } from '@agova/validation';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
-import { OrganizationHeader } from '@/components/organization-header';
+import { PageHeader } from '@/components/page-header';
 import { getOrganization } from '@/lib/organizations';
 import { getOrganizationProfile } from '@/lib/profile';
 import { getWebsite, parseWebsiteTab } from '@/lib/website';
@@ -58,7 +58,10 @@ export default async function WebsitePage({ params, searchParams }: Props) {
 
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
-      <OrganizationHeader organization={current.organization} />
+      <PageHeader
+        title="Website"
+        description="Your website, and the business details guests see on it, your booking pages and their emails."
+      />
       <WebsiteTabs
         initial={initial}
         website={

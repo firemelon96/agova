@@ -7,7 +7,7 @@ import {
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
-import { OrganizationHeader } from '@/components/organization-header';
+import { PageHeader } from '@/components/page-header';
 import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
 import { TourDetails } from '@/components/tour-details';
@@ -86,18 +86,18 @@ export default async function ServicePage({ params }: ServicePageProps) {
 
   return (
     <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
-      <OrganizationHeader organization={current.organization} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 data-testid="service-name" className="text-lg font-semibold break-words">
-          {service.name}
-        </h2>
-        <Badge
-          data-testid="service-status"
-          variant={service.status === 'PUBLISHED' ? 'success' : 'outline'}
-        >
-          {serviceStatusLabel(service.status)}
-        </Badge>
-      </div>
+      <PageHeader
+        title={<span data-testid="service-name">{service.name}</span>}
+        description="The trip's details, prices, departure periods and closed dates."
+        actions={
+          <Badge
+            data-testid="service-status"
+            variant={service.status === 'PUBLISHED' ? 'success' : 'outline'}
+          >
+            {serviceStatusLabel(service.status)}
+          </Badge>
+        }
+      />
       {/* Every member may share the booking page (owner decision, 2026-12-07); so the button. */}
       {service.status === 'PUBLISHED' && (
         <Card>

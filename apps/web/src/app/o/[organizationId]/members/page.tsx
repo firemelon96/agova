@@ -2,7 +2,7 @@ import { organizationIdSchema } from '@agova/validation';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
-import { OrganizationHeader } from '@/components/organization-header';
+import { PageHeader } from '@/components/page-header';
 import { getMembers, getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../env';
 import { MembersPanel } from './members-panel';
@@ -39,7 +39,10 @@ export default async function MembersPage({ params }: MembersPageProps) {
         </>
       ) : (
         <>
-          <OrganizationHeader organization={current.organization} />
+          <PageHeader
+            title="Members"
+            description="The people who use Kumpas for your business, and what each one can do."
+          />
           {members.state === 'forbidden' ? (
             <Notice tone="info">
               Only owners and admins can see the members of an organization.
