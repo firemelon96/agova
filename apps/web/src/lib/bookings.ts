@@ -15,7 +15,7 @@ import {
 import { getJson } from './organizations';
 
 export type BookingsResult =
-  | { state: 'ok'; bookings: Booking[]; truncated: boolean }
+  | { state: 'ok'; bookings: Booking[]; truncated: boolean; total?: number }
   | { state: 'not-found' }
   | { state: 'signed-out' }
   | { state: 'unavailable' };
@@ -31,12 +31,27 @@ export async function getBookings(
   apiBaseUrl: string,
   cookieHeader: string | null,
   organizationId: string,
-  query: { from: string; to: string; serviceId?: string },
+  query: {
+    from: string;
+    to: string;
+    serviceId?: string;
+    /** Any of these statuses; every status when left out. */
+    status?: readonly BookingStatus[];
+    /** A guest's name, phone or email, or a reference. */
+    q?: string;
+    /** One page of the list, with `total`; the first BOOKINGS_LIST_MAX when left out. */
+    page?: number;
+    pageSize?: number;
+  },
   fetchImpl: typeof fetch = fetch,
 ): Promise<BookingsResult> {
   if (!cookieHeader) return { state: 'signed-out' };
   const params = new URLSearchParams({ from: query.from, to: query.to });
   if (query.serviceId) params.set('serviceId', query.serviceId);
+  if (query.status?.length) params.set('status', query.status.join(','));
+  if (query.q) params.set('q', query.q);
+  if (query.page !== undefined) params.set('page', String(query.page));
+  if (query.pageSize !== undefined) params.set('pageSize', String(query.pageSize));
   const result = await getJson(
     `${apiBaseUrl}/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings?${params}`,
     cookieHeader,

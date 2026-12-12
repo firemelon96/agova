@@ -83,8 +83,10 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
       </div>
       <div>
         <Button asChild variant="ghost" size="sm">
-          <Link href={`/o/${current.organization.id}/bookings?${new URLSearchParams({ date })}`}>
-            ← Back to the day
+          <Link
+            href={`/o/${current.organization.id}/bookings?${new URLSearchParams({ view: 'list', from: date, to: date })}`}
+          >
+            ← Back to bookings
           </Link>
         </Button>
       </div>

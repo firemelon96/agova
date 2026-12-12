@@ -251,9 +251,24 @@ export type BookingDetail = z.infer<typeof bookingDetailSchema>;
 export const bookingResponseSchema = z.object({ booking: bookingDetailSchema });
 export type BookingResponse = z.infer<typeof bookingResponseSchema>;
 
+/** Bookings on one page of the paged list. */
+export const BOOKINGS_PAGE_SIZE_DEFAULT = 25;
+export const BOOKINGS_PAGE_SIZE_MAX = 100;
+export const BOOKING_SEARCH_MAX_LENGTH = 100;
+
+const queryInt = (min: number, max: number) =>
+  z
+    .string()
+    .regex(/^\d{1,6}$/, 'Use a whole number.')
+    .transform(Number)
+    .pipe(z.int().min(min).max(max));
+
 /**
- * GET .../bookings?from=&to=[&serviceId=][&departureId=][&status=]: bookings whose departure
- * starts on the local dates `from` to `to`, both included.
+ * GET .../bookings?from=&to=[&serviceId=][&departureId=][&status=][&q=][&page=][&pageSize=]:
+ * bookings whose departure starts on the local dates `from` to `to`, both included. `status` is one
+ * status or several, comma-separated. `q` finds a guest's name, phone or email, or a reference.
+ * With `page`, one page of `pageSize` bookings comes back with `total`; without it, the first
+ * BOOKINGS_LIST_MAX.
  */
 export const listBookingsQuerySchema = z
   .object({
@@ -261,7 +276,19 @@ export const listBookingsQuerySchema = z
     to: localDateSchema,
     serviceId: serviceIdSchema.optional(),
     departureId: departureIdSchema.optional(),
-    status: bookingStatusSchema.optional(),
+    status: z
+      .string()
+      .transform((value) => [...new Set(value.split(','))])
+      .pipe(z.array(bookingStatusSchema).min(1))
+      .optional(),
+    q: z
+      .string()
+      .trim()
+      .max(BOOKING_SEARCH_MAX_LENGTH)
+      .transform((value) => value || undefined)
+      .optional(),
+    page: queryInt(1, 100_000).optional(),
+    pageSize: queryInt(1, BOOKINGS_PAGE_SIZE_MAX).optional(),
   })
   .superRefine(({ from, to }, ctx) => {
     const days = daysInRange(from, to);
@@ -278,8 +305,10 @@ export type ListBookingsQuery = z.input<typeof listBookingsQuerySchema>;
 
 export const bookingsResponseSchema = z.object({
   bookings: z.array(bookingSchema),
-  /** True when more than BOOKINGS_LIST_MAX matched; narrow the range. */
+  /** True when more than BOOKINGS_LIST_MAX matched; narrow the range. Never true for a page. */
   truncated: z.boolean(),
+  /** With `page`: how many bookings matched, over every page. */
+  total: z.int().optional(),
 });
 export type BookingsResponse = z.infer<typeof bookingsResponseSchema>;
 

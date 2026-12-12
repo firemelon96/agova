@@ -29,7 +29,11 @@ export function NewBookingPageFlow({
       date={date}
       picked={picked}
       layout="page"
-      onClose={() => router.push(`/o/${organizationId}/bookings?${new URLSearchParams({ date })}`)}
+      onClose={() =>
+        router.push(
+          `/o/${organizationId}/bookings?${new URLSearchParams({ view: 'list', from: date, to: date })}`,
+        )
+      }
     />
   );
 }

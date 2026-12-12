@@ -107,6 +107,20 @@ describe('getBookings', () => {
     });
   });
 
+  it('asks for a page, statuses and a search', async () => {
+    const paged = `${BASE}/api/v1/organizations/${ORG_ID}/bookings?from=2027-03-01&to=2027-03-01&status=PENDING%2CCONFIRMED&q=ana&page=2&pageSize=25`;
+    const body = { bookings: [], truncated: false, total: 30 };
+    expect(
+      await getBookings(
+        BASE,
+        COOKIE,
+        ORG_ID,
+        { ...range, status: ['PENDING', 'CONFIRMED'], q: 'ana', page: 2, pageSize: 25 },
+        respondWith(paged, 200, body),
+      ),
+    ).toEqual({ state: 'ok', ...body });
+  });
+
   it.each([
     [401, 'signed-out'],
     [404, 'not-found'],

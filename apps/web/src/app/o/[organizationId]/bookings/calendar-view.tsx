@@ -1,4 +1,5 @@
 import { BOOKINGS_LIST_MAX } from '@agova/validation';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -151,34 +152,23 @@ export async function CalendarView({
     >
       <nav
         aria-label={view === 'month' ? 'Months' : 'Weeks'}
-        className="flex items-center justify-between gap-2"
+        className="flex flex-wrap items-center gap-3"
       >
-        {hasPrev ? (
-          <Button asChild variant="ghost" size="sm">
-            <Link href={link(prev)} aria-label={`Previous ${unit}`}>
-              ← <span className="hidden sm:inline">Previous {unit}</span>
-            </Link>
+        <div className="flex items-center">
+          <Step href={hasPrev ? link(prev) : null} label={`Previous ${unit}`} side="prev" />
+          <Button
+            asChild={!showsToday}
+            variant="outline"
+            className="-ml-px rounded-none"
+            disabled={showsToday}
+          >
+            {showsToday ? <span>Today</span> : <Link href={link(today)}>Today</Link>}
           </Button>
-        ) : (
-          <span />
-        )}
+          <Step href={next <= latest ? link(next) : null} label={`Next ${unit}`} side="next" />
+        </div>
         <h2 className="text-base font-semibold" data-testid="calendar-title">
           {view === 'month' ? formatMonth(month) : formatWeek(weekStart(date))}
         </h2>
-        <div className="flex gap-1">
-          {!showsToday && (
-            <Button asChild variant="ghost" size="sm">
-              <Link href={link(today)}>Today</Link>
-            </Button>
-          )}
-          {next <= latest && (
-            <Button asChild variant="ghost" size="sm">
-              <Link href={link(next)} aria-label={`Next ${unit}`}>
-                <span className="hidden sm:inline">Next {unit}</span> →
-              </Link>
-            </Button>
-          )}
-        </div>
       </nav>
       <CalendarFilters
         base={base}
@@ -189,9 +179,34 @@ export async function CalendarView({
       />
       {bookings.state === 'ok' && bookings.truncated && (
         <Notice tone="info">
-          Showing the first {BOOKINGS_LIST_MAX} bookings of these weeks. Open a day for the rest.
+          Showing the first {BOOKINGS_LIST_MAX} bookings of these weeks. The list shows them all.
         </Notice>
       )}
     </BookingsCalendar>
+  );
+}
+
+/** Previous or next month or week: an arrow button, greyed out where the page ends. */
+function Step({
+  href,
+  label,
+  side,
+}: {
+  href: string | null;
+  label: string;
+  side: 'prev' | 'next';
+}) {
+  const Icon = side === 'prev' ? ChevronLeft : ChevronRight;
+  const className = side === 'prev' ? 'rounded-r-none' : '-ml-px rounded-l-none';
+  return href === null ? (
+    <Button variant="outline" size="icon" className={className} disabled aria-label={label}>
+      <Icon aria-hidden="true" />
+    </Button>
+  ) : (
+    <Button asChild variant="outline" size="icon" className={className}>
+      <Link href={href} aria-label={label}>
+        <Icon aria-hidden="true" />
+      </Link>
+    </Button>
   );
 }

@@ -83,6 +83,13 @@ export function matchesStatus(status: BookingStatus, filter: StatusFilter): bool
   return status === filter;
 }
 
+/** The statuses to ask the API for; undefined for every status. */
+export function statusesOf(filter: StatusFilter): BookingStatus[] | undefined {
+  if (filter === 'all') return undefined;
+  if (filter === 'active') return ['PENDING', 'CONFIRMED'];
+  return [filter];
+}
+
 /** Whether the filter can show cancelled or expired bookings. */
 export function showsCancelled(filter: StatusFilter): boolean {
   return filter === 'all' || filter === 'CANCELLED' || filter === 'EXPIRED';

@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { NewBookingSteps } from './new-booking-steps';
 
-/** "New booking" above the day view: the steps in a dialog, starting on the day shown. */
+/** "New booking" above the bookings list: the steps in a dialog, starting on the day shown. */
 export function NewBookingButton({
   organizationId,
   currency,

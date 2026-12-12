@@ -13,6 +13,7 @@ import type { CreatedCheckout } from '@agova/payments';
 import {
   BOOKING_HOLD_MINUTES,
   BOOKINGS_LIST_MAX,
+  BOOKINGS_PAGE_SIZE_DEFAULT,
   REQUEST_CUTOFF_HOURS,
   REQUEST_PAY_HOURS,
   REQUEST_REPLY_HOURS,
@@ -1215,22 +1216,47 @@ export async function listBookings(
   db: PrismaClient,
   organization: BookingOrganization,
   query: z.output<typeof listBookingsQuerySchema>,
-): Promise<{ bookings: Booking[]; truncated: boolean }> {
-  const rows = await db.booking.findMany({
-    where: {
-      organizationId: organization.id,
-      departure: {
-        startsAt: localRange(query.from, query.to, organization.timezone),
-        ...(query.serviceId ? { serviceId: query.serviceId } : {}),
-      },
-      ...(query.departureId ? { departureId: query.departureId } : {}),
-      ...(query.status ? { status: query.status } : {}),
+): Promise<{ bookings: Booking[]; truncated: boolean; total?: number }> {
+  const search = query.q;
+  const where = {
+    organizationId: organization.id,
+    departure: {
+      startsAt: localRange(query.from, query.to, organization.timezone),
+      ...(query.serviceId ? { serviceId: query.serviceId } : {}),
     },
-    select: SELECT,
-    orderBy: [{ departure: { startsAt: 'asc' } }, { createdAt: 'asc' }, { id: 'asc' }],
-    take: BOOKINGS_LIST_MAX + 1,
-  });
-  const shown = rows.slice(0, BOOKINGS_LIST_MAX);
+    ...(query.departureId ? { departureId: query.departureId } : {}),
+    ...(query.status ? { status: { in: query.status } } : {}),
+    ...(search
+      ? {
+          OR: [
+            { guestName: { contains: search, mode: 'insensitive' as const } },
+            { guestEmail: { contains: search, mode: 'insensitive' as const } },
+            { guestPhone: { contains: search } },
+            { reference: { contains: search.toUpperCase() } },
+          ],
+        }
+      : {}),
+  };
+  const orderBy = [
+    { departure: { startsAt: 'asc' as const } },
+    { createdAt: 'asc' as const },
+    { id: 'asc' as const },
+  ];
+  // A page and the count of every page, or the first BOOKINGS_LIST_MAX for the calendar.
+  const page = query.page;
+  const size = query.pageSize ?? BOOKINGS_PAGE_SIZE_DEFAULT;
+  const [rows, total] = await Promise.all([
+    db.booking.findMany({
+      where,
+      select: SELECT,
+      orderBy,
+      ...(page !== undefined
+        ? { skip: (page - 1) * size, take: size }
+        : { take: BOOKINGS_LIST_MAX + 1 }),
+    }),
+    page !== undefined ? db.booking.count({ where }) : Promise.resolve(undefined),
+  ]);
+  const shown = page !== undefined ? rows : rows.slice(0, BOOKINGS_LIST_MAX);
   const groups = await db.payment.groupBy({
     by: ['bookingId', 'kind'],
     where: {
@@ -1252,7 +1278,8 @@ export async function listBookings(
     bookings: shown.map((row) =>
       toBooking(row, organization.timezone, sums.get(row.id) ?? { paid: 0, refunded: 0 }),
     ),
-    truncated: rows.length > BOOKINGS_LIST_MAX,
+    truncated: page === undefined && rows.length > BOOKINGS_LIST_MAX,
+    ...(total !== undefined ? { total } : {}),
   };
 }
 

@@ -631,6 +631,66 @@ describe('listing bookings', () => {
     expect((await get(staff, '', { from: '2027-01-01', to: '2027-12-31' })).status).toBe(400);
     expect((await get(staff, '', { from: '2027-05-01' })).status).toBe(400);
   });
+
+  it('pages, searches and takes several statuses', async () => {
+    const serviceId = await service(orgA);
+    const first = await departure(serviceId, { startsAt: new Date('2027-06-01T01:00:00Z') });
+    const second = await departure(serviceId, { startsAt: new Date('2027-06-02T01:00:00Z') });
+    const ana = await created(
+      staff,
+      booking(first, { guest: { name: 'Ana Reyes', phone: '0917 555 0001', email: 'ana@x.ph' } }),
+    );
+    const ben = await created(
+      staff,
+      booking(first, { guest: { name: 'Ben Santos', phone: '0917 555 0002' } }),
+    );
+    const cara = await created(
+      staff,
+      booking(second, { guest: { name: 'Cara Lim', phone: '0917 555 0003' } }),
+    );
+    await post(staff, `/${ben.id}/cancel`, { reason: 'Changed plans' });
+    const range = { from: '2027-06-01', to: '2027-06-02' };
+    const list = async (query: Record<string, string>) =>
+      bookingsResponseSchema.parse((await get(staff, '', { ...range, ...query })).body);
+
+    const one = await list({ page: '1', pageSize: '2' });
+    expect(one.bookings.map((x) => x.id)).toEqual([ana.id, ben.id]);
+    expect(one).toMatchObject({ total: 3, truncated: false });
+    const two = await list({ page: '2', pageSize: '2' });
+    expect(two.bookings.map((x) => x.id)).toEqual([cara.id]);
+    expect(two.total).toBe(3);
+    expect((await list({ page: '3', pageSize: '2' })).bookings).toEqual([]);
+    // Without a page, no count.
+    expect((await list({})).total).toBeUndefined();
+
+    expect((await list({ q: 'ana' })).bookings.map((x) => x.id)).toEqual([ana.id]);
+    expect((await list({ q: 'ANA@X' })).bookings.map((x) => x.id)).toEqual([ana.id]);
+    expect((await list({ q: '555 0003' })).bookings.map((x) => x.id)).toEqual([cara.id]);
+    expect((await list({ q: cara.reference.toLowerCase() })).bookings.map((x) => x.id)).toEqual([
+      cara.id,
+    ]);
+    expect((await list({ q: '   ' })).bookings).toHaveLength(3);
+    expect((await list({ q: 'nobody', page: '1' })).total).toBe(0);
+
+    expect((await list({ status: 'CONFIRMED,PENDING', page: '1' })).total).toBe(2);
+    expect((await list({ status: 'CANCELLED' })).bookings.map((x) => x.id)).toEqual([ben.id]);
+
+    for (const bad of [
+      { status: 'CONFIRMED,NOPE' },
+      { status: '' },
+      { page: '0' },
+      { page: 'x' },
+      { pageSize: '101' },
+      { q: 'x'.repeat(101) },
+    ]) {
+      expect((await get(staff, '', { ...range, ...bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+    // Another organization's bookings never show, whatever the search.
+    const other = bookingsResponseSchema.parse(
+      (await get(ownerB, '', { ...range, q: 'Ana', page: '1' }, orgB)).body,
+    );
+    expect(other).toMatchObject({ bookings: [], total: 0 });
+  });
 });
 
 describe('cancelling bookings', () => {

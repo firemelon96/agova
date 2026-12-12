@@ -424,6 +424,13 @@ Order of work:
       guests, seats and price (the departure read again; "Price charged instead" needs a
       reason), review, then done. Seats are held only when staff confirm, and the API checks
       everything again.
+- [x] Bookings views (2026-12-12, owner request): Month | Week | List, Month the default. The
+      day view is gone, since the pilot's tours are not booked by time slot; an older `?date=`
+      link opens that date's month. The list is every booking whose trip is in a date range
+      (up to 92 days, the next 30 by default) with the calendar's service and status filters and
+      a search by guest name, phone, email or reference, 25 a page. The list API takes `page`,
+      `pageSize` (up to 100, with `total` in the answer), `q`, and several statuses
+      comma-separated; without `page` it answers as before.
 - [ ] Second slice: shared resources (boats, vans, guides).
 - [ ] Run 5–8 pilot interviews and revise these defaults where the answers differ.
 

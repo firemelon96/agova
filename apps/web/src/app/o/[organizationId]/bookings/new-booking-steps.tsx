@@ -74,7 +74,7 @@ interface FlowProps {
   latest: string;
   /** The day to start the date step on. */
   date: string;
-  /** A trip and departure (departureKey) picked already, as the day view's Book does. */
+  /** A trip and departure (departureKey) picked already, as a departure's Book link does. */
   picked?: { serviceId: string; departure: string } | undefined;
   /** In the dialog, or on the New booking page. */
   layout: 'dialog' | 'page';
@@ -94,7 +94,7 @@ export function NewBookingSteps({
   onOpenChange,
   ...props
 }: Omit<FlowProps, 'date' | 'layout' | 'onClose'> & {
-  /** The day picked on the calendar or the day view; null closes the dialog. */
+  /** The day picked on the calendar or the list; null closes the dialog. */
   date: string | null;
   onOpenChange: (open: boolean) => void;
 }) {

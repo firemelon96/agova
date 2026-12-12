@@ -17,6 +17,7 @@ import {
   parseMonth,
   showsCancelled,
   statusFilterFrom,
+  statusesOf,
   toCalendarEvents,
   tripEnd,
   weekStart,
@@ -290,6 +291,12 @@ describe('status filter', () => {
     expect(statusFilterFrom(undefined, '1')).toBe('all');
     expect(statusFilterFrom('pending', undefined)).toBe('active');
     expect(statusFilterFrom('anything', '0')).toBe('active');
+  });
+
+  it('names the statuses to ask the API for', () => {
+    expect(statusesOf('active')).toEqual(['PENDING', 'CONFIRMED']);
+    expect(statusesOf('all')).toBeUndefined();
+    expect(statusesOf('NO_SHOW')).toEqual(['NO_SHOW']);
   });
 
   it.each([

@@ -243,7 +243,7 @@ export function NextDepartures({
             {report.nextDepartures.map((d) => (
               <li key={d.departureId} className="py-2 first:pt-0 last:pb-0">
                 <Link
-                  href={`/o/${organizationId}/bookings?date=${d.localDate}`}
+                  href={`/o/${organizationId}/bookings?${new URLSearchParams({ view: 'list', from: d.localDate, to: d.localDate, service: d.serviceId })}`}
                   className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-md text-sm hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
                   <span className="grid gap-0.5">

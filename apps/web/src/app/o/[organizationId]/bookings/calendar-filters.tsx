@@ -53,7 +53,7 @@ export function CalendarFilters({
   }
 
   return (
-    <div className="flex flex-wrap items-end gap-3" data-testid="calendar-filters">
+    <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto" data-testid="calendar-filters">
       <div className="grid w-full gap-1.5 sm:w-auto">
         <Label htmlFor="calendar-service">Service</Label>
         <Select
