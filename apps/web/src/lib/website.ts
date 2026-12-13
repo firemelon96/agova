@@ -1,4 +1,5 @@
 import {
+  WEBSITE_BRAND_COLOUR_BASE,
   websiteResponseSchema,
   type WebsiteBrandColour,
   type WebsiteFontPairing,
@@ -48,12 +49,12 @@ export interface BrandColour {
  * content, so a site cannot carry its own CSS (ADR-0017 decision 3).
  */
 export const BRAND_COLOURS: Record<WebsiteBrandColour, BrandColour> = {
-  lagoon: { label: 'Lagoon', base: '#0f766e', tint: '#f0fdfa' },
-  ocean: { label: 'Ocean', base: '#1d4ed8', tint: '#eff6ff' },
-  forest: { label: 'Forest', base: '#15803d', tint: '#f0fdf4' },
-  sunset: { label: 'Sunset', base: '#c2410c', tint: '#fff7ed' },
-  coral: { label: 'Coral', base: '#be123c', tint: '#fff1f2' },
-  charcoal: { label: 'Charcoal', base: '#334155', tint: '#f8fafc' },
+  lagoon: { label: 'Lagoon', base: WEBSITE_BRAND_COLOUR_BASE.lagoon, tint: '#f0fdfa' },
+  ocean: { label: 'Ocean', base: WEBSITE_BRAND_COLOUR_BASE.ocean, tint: '#eff6ff' },
+  forest: { label: 'Forest', base: WEBSITE_BRAND_COLOUR_BASE.forest, tint: '#f0fdf4' },
+  sunset: { label: 'Sunset', base: WEBSITE_BRAND_COLOUR_BASE.sunset, tint: '#fff7ed' },
+  coral: { label: 'Coral', base: WEBSITE_BRAND_COLOUR_BASE.coral, tint: '#fff1f2' },
+  charcoal: { label: 'Charcoal', base: WEBSITE_BRAND_COLOUR_BASE.charcoal, tint: '#f8fafc' },
 };
 
 export interface FontPairing {

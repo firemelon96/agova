@@ -3,6 +3,7 @@ import { createCredentialUser } from '@agova/auth';
 import {
   bookingLookupResponseSchema,
   bookingResponseSchema,
+  defaultWebsiteContent,
   errorResponseSchema,
   guestBookingResponseSchema,
 } from '@agova/validation';
@@ -667,6 +668,81 @@ describe('the business is emailed about new online bookings (owner decisions, 20
     expect((await book(slugC, body)).status).toBe(200);
     await new Promise((r) => setTimeout(r, 300));
     expect(guestEmails(booking.reference)).toHaveLength(1);
+  });
+
+  it("sends the guest's email under the business's name, in its website's look (owner decision, 2026-12-13)", async () => {
+    // No website and no contact email: Kumpas's blue, and no Reply-To.
+    const plain = await booked(
+      slugC,
+      guestBody(departureG, {
+        guest: {
+          name: 'Juan Dela Cruz',
+          phone: '0917 123 4567',
+          email: `plain-${tag}@example.test`,
+        },
+      }),
+    );
+    await vi.waitFor(() => expect(guestEmails(plain.booking.reference)).toHaveLength(1));
+    const first = guestEmails(plain.booking.reference)[0]!;
+    expect(first.senderName).toBe(`C ${tag}`);
+    expect(first.replyTo).toBeUndefined();
+    expect(first.html).toContain(`C ${tag}`);
+    expect(first.html).not.toContain('Business in Motion');
+    expect(first.html).toMatch(/background-color:#2563eb/i);
+
+    // A published "Sunset", "Classic" website and a contact email: its colour, a serif heading,
+    // and replies to the business.
+    await db.organization.update({ where: { id: orgC }, data: { plan: 'WEBSITE' } });
+    const content = {
+      ...defaultWebsiteContent(`C ${tag}`, null),
+      brandColour: 'sunset' as const,
+      fontPairing: 'classic' as const,
+    };
+    await db.organizationSite.create({
+      data: {
+        organizationId: orgC,
+        draft: content,
+        published: content,
+        live: true,
+        publishedAt: new Date(),
+      },
+    });
+    await db.organizationProfile.create({
+      data: { organizationId: orgC, contactEmail: `hello-${tag}@example.test` },
+    });
+    try {
+      const themed = await booked(
+        slugC,
+        guestBody(departureG, {
+          guest: {
+            name: 'Juan Dela Cruz',
+            phone: '0917 123 4567',
+            email: `themed-${tag}@example.test`,
+          },
+        }),
+      );
+      await vi.waitFor(() => expect(guestEmails(themed.booking.reference)).toHaveLength(1));
+      const message = guestEmails(themed.booking.reference)[0]!;
+      expect(message.senderName).toBe(`C ${tag}`);
+      expect(message.replyTo).toBe(`hello-${tag}@example.test`);
+      expect(message.html).toMatch(/background-color:#c2410c/i);
+      expect(message.html).toContain('Georgia');
+      expect(message.html).not.toMatch(/<img/i);
+      // The business's own emails about the booking stay in Kumpas's look.
+      const staff = await vi.waitFor(() => {
+        const found = emails.sent.find(
+          (m) => m.to === addr('owner') && m.subject.includes(`(${themed.booking.reference})`),
+        );
+        if (!found) throw new Error('No staff email yet');
+        return found;
+      });
+      expect(staff.senderName).toBeUndefined();
+      expect(staff.html).toContain('Business in Motion');
+    } finally {
+      await db.organizationProfile.delete({ where: { organizationId: orgC } });
+      await db.organizationSite.delete({ where: { organizationId: orgC } });
+      await db.organization.update({ where: { id: orgC }, data: { plan: 'BOOKING_PAGE' } });
+    }
   });
 
   it('emails no guest who gave no address', async () => {

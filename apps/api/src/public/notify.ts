@@ -1,6 +1,12 @@
 import type { PrismaClient } from '@agova/db';
-import { EmailSendError, type EmailMessage, type EmailSender } from '@agova/notifications';
-import type { BookingDetail } from '@agova/validation';
+import {
+  EmailSendError,
+  singleLine,
+  type EmailBrand,
+  type EmailMessage,
+  type EmailSender,
+} from '@agova/notifications';
+import { WEBSITE_BRAND_COLOUR_BASE, type BookingDetail } from '@agova/validation';
 import type { Logger } from 'pino';
 import {
   guestConfirmationEmail,
@@ -14,6 +20,7 @@ import {
 } from '../bookings/emails';
 import { toLocal } from '../departures/local-time';
 import { inboxKey } from '../inbox';
+import { getPublicWebsite } from '../website/service';
 import { bookingToken } from './bookings';
 import { FixedWindowLimiter } from './rate-limit';
 
@@ -172,6 +179,42 @@ interface GuestEmailContext {
   timezone: string;
   url: string;
   contact: BusinessContact;
+  brand: EmailBrand;
+}
+
+/** Kumpas's blue: a business without a published website (owner decision, 2026-12-13). */
+const DEFAULT_BRAND_COLOUR = '#2563eb';
+
+/**
+ * How a business's emails to its guests look (owner decision, 2026-12-13): its name, and with a
+ * published website its brand colour and heading font. No logo: emails load nothing remote
+ * (owner decision, 2026-12-08). Colours come only from the website palette, never from stored
+ * content. A website that cannot be read leaves the plain look: the email still goes.
+ */
+async function guestBrand(
+  { db }: BookingNotifier,
+  organizationId: string,
+  name: string,
+  log: Logger,
+  context: object,
+): Promise<EmailBrand> {
+  const plain: EmailBrand = { name, colour: DEFAULT_BRAND_COLOUR, serif: false };
+  try {
+    // No photo storage: the pictures are not used.
+    const { website } = await getPublicWebsite(db, null, organizationId);
+    if (!website) return plain;
+    return {
+      name,
+      colour: WEBSITE_BRAND_COLOUR_BASE[website.content.brandColour],
+      serif: website.content.fontPairing === 'classic',
+    };
+  } catch (err) {
+    log.warn(
+      { ...context, event: 'booking.guest_email_plain', error: errorKind(err) },
+      'Could not read the website for the guest email; sent in the plain look',
+    );
+    return plain;
+  }
 }
 
 /**
@@ -224,17 +267,22 @@ async function sendGuestEmail(
       `/b/${details.slug}/bookings/${encodeURIComponent(booking.reference)}?t=${encodeURIComponent(token)}`,
       webOrigin,
     ).toString();
-    await sender.send(
-      build(to, {
-        organizationName: details.name,
-        timezone: details.timezone,
-        url,
-        contact: {
-          phone: details.profile?.contactPhone ?? null,
-          email: details.profile?.contactEmail ?? null,
-        },
-      }),
-    );
+    const name = singleLine(details.name);
+    const contactEmail = details.profile?.contactEmail ?? null;
+    const message = build(to, {
+      organizationName: details.name,
+      timezone: details.timezone,
+      url,
+      contact: { phone: details.profile?.contactPhone ?? null, email: contactEmail },
+      brand: await guestBrand(notifier, organization.id, name, log, context),
+    });
+    // Sent under the business's name, and replies reach the business (owner decision,
+    // 2026-12-13). The address stays Kumpas's own, the only one verified to send.
+    await sender.send({
+      ...message,
+      senderName: name,
+      ...(contactEmail ? { replyTo: contactEmail } : {}),
+    });
     log.info({ ...context, event: 'booking.guest_emailed' }, 'Guest emailed');
   } catch (err) {
     log.error(

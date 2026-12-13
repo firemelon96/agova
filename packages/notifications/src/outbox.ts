@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { safeReplyTo, senderWithName } from './sender';
 import type { EmailMessage, EmailSender, SentEmail } from './types';
 
 export interface OutboxSenderOptions {
@@ -15,12 +16,14 @@ export interface OutboxSenderOptions {
  */
 export function createOutboxSender({ directory, from }: OutboxSenderOptions): EmailSender {
   return {
-    async send({ to, subject, text, html }: EmailMessage): Promise<SentEmail> {
+    async send({ to, subject, text, html, senderName, replyTo }: EmailMessage): Promise<SentEmail> {
+      const reply = safeReplyTo(replyTo);
       await mkdir(directory, { recursive: true, mode: 0o700 });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       const path = join(directory, `${stamp}-${randomUUID().slice(0, 8)}.txt`);
       const content = [
-        `From: ${from}`,
+        `From: ${senderWithName(from, senderName)}`,
+        ...(reply ? [`Reply-To: ${reply}`] : []),
         `To: ${to}`,
         `Subject: ${subject}`,
         '',

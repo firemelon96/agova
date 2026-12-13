@@ -54,6 +54,30 @@ describe('createResendSender', () => {
     });
   });
 
+  it('sends under the given name and with a Reply-To, from the configured address', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(200, { id: 'msg_3' }));
+    await createResendSender({ apiKey: API_KEY, from: FROM, fetch: fetchMock }).send({
+      ...message,
+      senderName: 'Island Tours',
+      replyTo: 'hello@islandtours.example.test',
+    });
+    expect(sentBody(fetchMock.mock.calls[0]?.[1])).toMatchObject({
+      from: '"Island Tours" <no-reply@mail.example.test>',
+      reply_to: 'hello@islandtours.example.test',
+    });
+  });
+
+  it('leaves out a Reply-To that is not one plain address', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(200, { id: 'msg_4' }));
+    await createResendSender({ apiKey: API_KEY, from: FROM, fetch: fetchMock }).send({
+      ...message,
+      replyTo: 'a@b.test, c@d.test',
+    });
+    const body = sentBody(fetchMock.mock.calls[0]?.[1]);
+    expect(body).not.toHaveProperty('reply_to');
+    expect(body.from).toBe(FROM);
+  });
+
   it('omits html when the message has none', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(200, { id: 'msg_2' }));
     await createResendSender({ apiKey: API_KEY, from: FROM, fetch: fetchMock }).send(message);

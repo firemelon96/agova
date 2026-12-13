@@ -96,3 +96,57 @@ describe('composeEmail', () => {
     expect(html).not.toMatch(/\ssrc=/i);
   });
 });
+
+describe('composeEmail with a business brand', () => {
+  const brand = { name: 'Island Tours', colour: '#c2410c', serif: true };
+
+  it('heads the email with the business name in its colour and serif font, without Kumpas', () => {
+    const { html, text } = composeEmail({
+      to: 'p@example.test',
+      subject: 'Subject',
+      blocks,
+      brand,
+    });
+    expect(html).toContain('Island Tours');
+    expect(html).not.toContain('Kumpas');
+    expect(html).toContain('Georgia');
+    // The button and the address link wear the brand colour.
+    expect(html).toContain('background-color:#c2410c');
+    expect(html).not.toMatch(/#2563EB/i);
+    // The text part is the blocks alone, the same as before.
+    expect(text).toBe(composeEmail({ to: 'p@example.test', subject: 'Subject', blocks }).text);
+  });
+
+  it('keeps Kumpas blue for a colour that is not #rrggbb', () => {
+    const { html } = composeEmail({
+      to: 'p@example.test',
+      subject: 'Subject',
+      blocks,
+      brand: { ...brand, colour: 'red;background:url(https://x.test/a)' },
+    });
+    expect(html).toMatch(/#2563EB/i);
+    expect(html).not.toContain('x.test');
+  });
+
+  it('escapes the business name and still loads nothing remote', () => {
+    const { html } = composeEmail({
+      to: 'p@example.test',
+      subject: 'Subject',
+      blocks,
+      brand: { ...brand, name: '<img src="https://x.test/t.png">Tours' },
+    });
+    // The name shows as text: escaped, never an element.
+    expect(html).toContain('&lt;img');
+    expect(html).not.toMatch(/<img|<link|<script|<iframe|@import|url\(/i);
+  });
+
+  it('uses the sans heading for the modern pairing', () => {
+    const { html } = composeEmail({
+      to: 'p@example.test',
+      subject: 'Subject',
+      blocks,
+      brand: { ...brand, serif: false },
+    });
+    expect(html).not.toContain('Georgia');
+  });
+});

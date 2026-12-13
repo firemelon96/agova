@@ -5,6 +5,13 @@ export interface EmailMessage {
   /** Plain-text body. Always required, so every email reads correctly without HTML. */
   text: string;
   html?: string;
+  /**
+   * The name shown as the sender, in place of the configured one's: a business's name on its
+   * guests' emails. The address stays the configured sender's.
+   */
+  senderName?: string;
+  /** Where replies go, such as the business's contact email. Dropped unless a plain address. */
+  replyTo?: string;
 }
 
 export interface SentEmail {

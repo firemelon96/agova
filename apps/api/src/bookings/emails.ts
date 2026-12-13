@@ -1,4 +1,10 @@
-import { composeEmail, singleLine, type EmailBlock, type EmailMessage } from '@agova/notifications';
+import {
+  composeEmail,
+  singleLine,
+  type EmailBlock,
+  type EmailBrand,
+  type EmailMessage,
+} from '@agova/notifications';
 import { GUEST_NAME_MAX_LENGTH, type BookingDetail } from '@agova/validation';
 
 /** Longest guest-written value, in characters, that goes into a business email. */
@@ -204,6 +210,8 @@ export interface GuestRequestEmail {
   /** The guest's own booking link. */
   url: string;
   contact?: BusinessContact;
+  /** The business's look; Kumpas's when not given. */
+  brand?: EmailBrand;
 }
 
 function requestRows(booking: BookingDetail, timezone: string): (readonly [string, string])[] {
@@ -222,13 +230,21 @@ function requestRows(booking: BookingDetail, timezone: string): (readonly [strin
  */
 export function guestRequestReceivedEmail(
   to: string,
-  { organizationName, timezone, booking, url, replyBy }: GuestRequestEmail & { replyBy: string },
+  {
+    organizationName,
+    timezone,
+    booking,
+    url,
+    replyBy,
+    brand,
+  }: GuestRequestEmail & { replyBy: string },
 ): EmailMessage {
   organizationName = singleLine(organizationName);
   const trip = tripName(booking);
   const when = tripWhen(booking);
   return composeEmail({
     to,
+    brand,
     subject: `Booking request sent: ${trip}, ${when} (${booking.reference})`,
     blocks: [
       { kind: 'paragraph', text: 'Hello,' },
@@ -262,7 +278,7 @@ export function guestRequestReceivedEmail(
  */
 export function guestRequestApprovedEmail(
   to: string,
-  { organizationName, timezone, booking, url, payBy }: GuestRequestEmail & { payBy: string },
+  { organizationName, timezone, booking, url, payBy, brand }: GuestRequestEmail & { payBy: string },
 ): EmailMessage {
   organizationName = singleLine(organizationName);
   const trip = tripName(booking);
@@ -270,6 +286,7 @@ export function guestRequestApprovedEmail(
   const deposit = emailMoney(booking.depositAmount ?? 0, booking.currency);
   return composeEmail({
     to,
+    brand,
     subject: `Request approved, pay the deposit: ${trip}, ${when} (${booking.reference})`,
     blocks: [
       { kind: 'paragraph', text: 'Hello,' },
@@ -295,13 +312,14 @@ export function guestRequestApprovedEmail(
  */
 export function guestRequestDeclinedEmail(
   to: string,
-  { organizationName, timezone, booking, url, contact = NO_CONTACT }: GuestRequestEmail,
+  { organizationName, timezone, booking, url, contact = NO_CONTACT, brand }: GuestRequestEmail,
 ): EmailMessage {
   organizationName = singleLine(organizationName);
   const trip = tripName(booking);
   const when = tripWhen(booking);
   return composeEmail({
     to,
+    brand,
     subject: `Booking request declined: ${trip}, ${when} (${booking.reference})`,
     blocks: [
       { kind: 'paragraph', text: 'Hello,' },
@@ -320,13 +338,14 @@ export function guestRequestDeclinedEmail(
 /** Sent when the business did not answer a request in time. */
 export function guestRequestExpiredEmail(
   to: string,
-  { organizationName, timezone, booking, url, contact = NO_CONTACT }: GuestRequestEmail,
+  { organizationName, timezone, booking, url, contact = NO_CONTACT, brand }: GuestRequestEmail,
 ): EmailMessage {
   organizationName = singleLine(organizationName);
   const trip = tripName(booking);
   const when = tripWhen(booking);
   return composeEmail({
     to,
+    brand,
     subject: `Booking request expired: ${trip}, ${when} (${booking.reference})`,
     blocks: [
       { kind: 'paragraph', text: 'Hello,' },
@@ -352,12 +371,14 @@ export function guestConfirmationEmail(
     booking,
     url,
     contact = { phone: null, email: null },
+    brand,
   }: {
     organizationName: string;
     timezone: string;
     booking: BookingDetail;
     url: string;
     contact?: BusinessContact;
+    brand?: EmailBrand;
   },
 ): EmailMessage {
   organizationName = singleLine(organizationName);
@@ -366,6 +387,7 @@ export function guestConfirmationEmail(
   const paid = booking.payment.paidAmount - booking.payment.refundedAmount;
   return composeEmail({
     to,
+    brand,
     subject: `Booking confirmed: ${trip}, ${when} (${booking.reference})`,
     blocks: [
       // Never the guest's name: anyone can type any address, and the name is the one thing a

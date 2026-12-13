@@ -1,3 +1,4 @@
+import { safeReplyTo, senderWithName } from './sender';
 import {
   EmailSendError,
   type EmailMessage,
@@ -31,9 +32,10 @@ export function createResendSender({
 }: ResendSenderOptions): EmailSender {
   return {
     async send(
-      { to, subject, text, html }: EmailMessage,
+      { to, subject, text, html, senderName, replyTo }: EmailMessage,
       { idempotencyKey }: SendOptions = {},
     ): Promise<SentEmail> {
+      const reply = safeReplyTo(replyTo);
       let res: Response;
       try {
         res = await fetchImpl(RESEND_EMAILS_URL, {
@@ -43,7 +45,14 @@ export function createResendSender({
             'content-type': 'application/json',
             ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
           },
-          body: JSON.stringify({ from, to: [to], subject, text, ...(html ? { html } : {}) }),
+          body: JSON.stringify({
+            from: senderWithName(from, senderName),
+            to: [to],
+            subject,
+            text,
+            ...(html ? { html } : {}),
+            ...(reply ? { reply_to: reply } : {}),
+          }),
           signal: AbortSignal.timeout(timeoutMs),
         });
       } catch (err) {

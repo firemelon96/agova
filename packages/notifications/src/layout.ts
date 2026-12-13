@@ -22,10 +22,25 @@ export type EmailBlock =
   /** Label and value rows, such as "Reference: ABCD2345". */
   | { kind: 'details'; rows: readonly (readonly [label: string, value: string])[] };
 
+/**
+ * A business's look, for the emails it sends its guests (owner decision, 2026-12-13): its name
+ * heads the email in place of Kumpas's, in its brand colour and heading font, and Kumpas's footer
+ * goes. Text only, no logo: emails load nothing remote (owner decision, 2026-12-08, kept).
+ */
+export interface EmailBrand {
+  name: string;
+  /** A colour from the website palette (`#rrggbb`), which white text reads on. */
+  colour: string;
+  /** Serif headings, as the website's "Classic" font pairing. */
+  serif: boolean;
+}
+
 export interface EmailContent {
   to: string;
   subject: string;
   blocks: readonly EmailBlock[];
+  /** Without it, Kumpas's own look: for emails to the business's members and to users. */
+  brand?: EmailBrand;
 }
 
 /** Brand colours (docs/design-system.md). */
@@ -35,6 +50,8 @@ const MUTED = '#475569';
 const BACKGROUND = '#F8FAFC';
 const BORDER = '#E2E8F0';
 const FONT = "Inter, 'Segoe UI', Helvetica, Arial, sans-serif";
+const SERIF = "Georgia, 'Times New Roman', serif";
+const HEX = /^#[0-9a-fA-F]{6}$/;
 
 /** The longest preview text mail apps show next to the subject. */
 const PREVIEW_MAX_LENGTH = 140;
@@ -66,7 +83,7 @@ function blockText(block: EmailBlock): string {
 const paragraph: CSSProperties = { margin: '0 0 16px', fontSize: '15px', lineHeight: '24px' };
 const small: CSSProperties = { margin: '0 0 16px', fontSize: '13px', lineHeight: '20px' };
 
-function blockHtml(block: EmailBlock, key: number): ReactNode {
+function blockHtml(block: EmailBlock, key: number, accent: string): ReactNode {
   switch (block.kind) {
     case 'paragraph':
       return h(Text, { key, style: { ...paragraph, color: TEXT } }, block.text);
@@ -80,7 +97,7 @@ function blockHtml(block: EmailBlock, key: number): ReactNode {
           {
             href: block.url,
             style: {
-              backgroundColor: PRIMARY,
+              backgroundColor: accent,
               color: '#FFFFFF',
               borderRadius: '8px',
               padding: '12px 20px',
@@ -95,7 +112,7 @@ function blockHtml(block: EmailBlock, key: number): ReactNode {
           Text,
           { style: { ...small, color: MUTED, margin: '12px 0 0', wordBreak: 'break-all' } },
           'Or open this address: ',
-          h('a', { href: block.url, style: { color: PRIMARY } }, block.url),
+          h('a', { href: block.url, style: { color: accent } }, block.url),
         ),
       );
     case 'details':
@@ -128,7 +145,23 @@ function blockHtml(block: EmailBlock, key: number): ReactNode {
   }
 }
 
+/** The email's heading: the business's name in its colour and font, or Kumpas. */
+function heading(brand: EmailBrand | undefined, accent: string): ReactNode {
+  const style: CSSProperties = {
+    margin: 0,
+    fontFamily: brand?.serif ? SERIF : `'Space Grotesk', ${FONT}`,
+    fontSize: '22px',
+    lineHeight: '28px',
+    fontWeight: 700,
+    letterSpacing: brand ? '-0.01em' : '0.04em',
+    color: accent,
+  };
+  return h(Text, { style: { ...style, margin: '0 0 24px' } }, brand ? brand.name : 'Kumpas');
+}
+
 function layout(content: EmailContent): ReactNode {
+  const { brand } = content;
+  const accent = brand && HEX.test(brand.colour) ? brand.colour : PRIMARY;
   const first = content.blocks.find((b) => b.kind === 'paragraph')?.text ?? content.subject;
   return h(
     Html,
@@ -159,23 +192,22 @@ function layout(content: EmailContent): ReactNode {
         h(
           Section,
           { style: { padding: '28px 24px' } },
-          h(
-            Text,
-            {
-              style: {
-                margin: '0 0 24px',
-                fontFamily: `'Space Grotesk', ${FONT}`,
-                fontSize: '22px',
-                fontWeight: 700,
-                letterSpacing: '0.04em',
-                color: PRIMARY,
-              },
-            },
-            'Kumpas',
-          ),
-          content.blocks.map(blockHtml),
-          h(Hr, { style: { borderTop: `1px solid ${BORDER}`, margin: '24px 0 16px' } }),
-          h(Text, { style: { ...small, color: MUTED, margin: 0 } }, 'Kumpas · Business in Motion'),
+          heading(brand, accent),
+          content.blocks.map((block, key) => blockHtml(block, key, accent)),
+          // A business's email ends with its own words: no Kumpas footer (owner decision).
+          brand
+            ? null
+            : [
+                h(Hr, {
+                  key: 'rule',
+                  style: { borderTop: `1px solid ${BORDER}`, margin: '24px 0 16px' },
+                }),
+                h(
+                  Text,
+                  { key: 'footer', style: { ...small, color: MUTED, margin: 0 } },
+                  'Kumpas · Business in Motion',
+                ),
+              ],
         ),
       ),
     ),

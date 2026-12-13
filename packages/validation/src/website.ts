@@ -24,6 +24,19 @@ export const websiteBrandColourSchema = z.enum([
 ]);
 export type WebsiteBrandColour = z.infer<typeof websiteBrandColourSchema>;
 
+/**
+ * Each brand colour's base: backgrounds and buttons with white text, which reads on it (WCAG AA),
+ * and headings on white. Shared by the website and the business's emails to its guests.
+ */
+export const WEBSITE_BRAND_COLOUR_BASE: Record<WebsiteBrandColour, string> = {
+  lagoon: '#0f766e',
+  ocean: '#1d4ed8',
+  forest: '#15803d',
+  sunset: '#c2410c',
+  coral: '#be123c',
+  charcoal: '#334155',
+};
+
 /** Font pairings for headings and text. */
 export const websiteFontPairingSchema = z.enum(['modern', 'classic']);
 export type WebsiteFontPairing = z.infer<typeof websiteFontPairingSchema>;
