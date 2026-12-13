@@ -6,6 +6,7 @@ import {
   bookingReferenceSchema,
   guestBookingRequestSchema,
   publicDeparturesQuerySchema,
+  serviceIdSchema,
   type BookingLookupResponse,
   type GuestBookingResponse,
   type PublicCatalogResponse,
@@ -31,6 +32,7 @@ import {
   listPublicDepartures,
   type PublicOrganizationContext,
 } from './catalog';
+import { findShareImage, shareImageJpeg } from './share-image';
 import { notifyBookingConfirmed, notifyRequestReceived, type BookingNotifier } from './notify';
 import {
   clientKey,
@@ -51,6 +53,8 @@ export { BOOKING_NOTICES_PER_ORGANIZATION_PER_HOUR } from './notify';
 
 const NOT_FOUND = 'Booking page not found';
 const BOOKING_NOT_FOUND = 'Booking not found';
+export const NO_SHARE_IMAGE = 'No picture to share';
+export const SHARE_IMAGE_CACHE_CONTROL = 'public, max-age=3600';
 export const LOOKUP_NOT_FOUND = 'We could not find a booking with these details.';
 
 /**
@@ -133,6 +137,29 @@ export function publicRouter({
       if (!organization) return;
       const body: PublicWebsiteResponse = await getPublicWebsite(db, imageStorage, organization.id);
       res.json(body);
+    }),
+  );
+
+  // The picture a shared link shows (ADR-0006 decision 6): `?trip=<serviceId>` for a trip's link.
+  router.get(
+    '/organizations/:slug/share-image',
+    handle(async (req, res) => {
+      const organization = await organizationOf(req, res);
+      if (!organization) return;
+      const trip = req.query['trip'];
+      let serviceId: string | null = null;
+      if (trip !== undefined) {
+        const parsed = serviceIdSchema.safeParse(trip);
+        if (!parsed.success) return sendError(res, 404, 'NOT_FOUND', NO_SHARE_IMAGE);
+        serviceId = parsed.data;
+      }
+      const image = imageStorage && (await findShareImage(db, organization.id, serviceId));
+      const jpeg = image && imageStorage ? await shareImageJpeg(imageStorage, image) : null;
+      if (!jpeg) return sendError(res, 404, 'NOT_FOUND', NO_SHARE_IMAGE);
+      // An hour: the address names the business or trip, not the photo, so a changed photo must
+      // show soon. Pages add the photo's id (`v`), so a new photo is a new address anyway.
+      res.setHeader('Cache-Control', SHARE_IMAGE_CACHE_CONTROL);
+      res.type('image/jpeg').send(jpeg);
     }),
   );
 

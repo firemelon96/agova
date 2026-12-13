@@ -346,6 +346,8 @@ model Image {
   // Target of composite foreign keys, so a use cannot point at another organization's image.
   @@unique([id, organizationId])
   @@index([organizationId, createdAt])
+  // The hourly sweep reads the oldest images of every business (ADR-0018 decision 6).
+  @@index([createdAt])
   @@map("image")
 }
 

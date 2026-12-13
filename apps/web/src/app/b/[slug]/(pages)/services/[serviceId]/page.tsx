@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { shareImageMetadata, shareImagePath } from '@/lib/share-image';
 import { findService, ServiceView } from './service-view';
 
 interface Props {
@@ -18,11 +19,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   )
     .replace(/\s+/g, ' ')
     .slice(0, 200);
+  const share = await shareImageMetadata(
+    service.photos[0] ? shareImagePath(slug, service.photos[0].id, service.id) : null,
+    service.name,
+  );
   return {
     title,
     description,
-    openGraph: { type: 'website', title, description, siteName: catalog.organization.name },
-    twitter: { card: 'summary', title, description },
+    openGraph: {
+      type: 'website',
+      title,
+      description,
+      siteName: catalog.organization.name,
+      ...share.openGraph,
+    },
+    twitter: { card: 'summary', title, description, ...share.twitter },
   };
 }
 

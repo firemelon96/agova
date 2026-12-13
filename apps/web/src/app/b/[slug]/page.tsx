@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getServerEnv } from '@/env';
+import { shareImageMetadata, shareImagePath } from '@/lib/share-image';
 import { BookingPolicies, BusinessContact } from './business-details';
 import { CoastSite } from './coast-site';
 import { loadCatalog, loadWebsite } from './data';
@@ -26,11 +27,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       profile.description ||
       `Book a trip with ${name}.`,
   );
+  // The website's cover, or else the first trip photo: the API picks the same one.
+  const picture =
+    website?.images.cover ?? catalog.services.find((service) => service.photos[0])?.photos[0];
+  const share = await shareImageMetadata(picture ? shareImagePath(slug, picture.id) : null, name);
   return {
     title,
     description,
-    openGraph: { type: 'website', title, description, siteName: name },
-    twitter: { card: 'summary', title, description },
+    openGraph: { type: 'website', title, description, siteName: name, ...share.openGraph },
+    twitter: { card: 'summary', title, description, ...share.twitter },
   };
 }
 

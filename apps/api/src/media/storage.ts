@@ -11,6 +11,8 @@ export interface ImageStorage {
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   /** Deletes the object; one already gone is not an error. */
   delete(key: string): Promise<void>;
+  /** The object's bytes, or null if there is none (for the link preview picture). */
+  get(key: string): Promise<Uint8Array | null>;
   /** The object's public address. */
   url(key: string): string;
 }
@@ -65,6 +67,10 @@ export function createMemoryImageStorage(publicUrl: string): MemoryImageStorage 
       await Promise.resolve();
       objects.delete(checkKey(key));
     },
+    async get(key) {
+      await Promise.resolve();
+      return objects.get(checkKey(key))?.body ?? null;
+    },
     url: (key) => `${publicUrl}/${checkKey(key)}`,
   };
 }
@@ -89,7 +95,7 @@ const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
  */
 export class ImageStorageError extends Error {
   constructor(
-    readonly operation: 'put' | 'delete' | 'purge',
+    readonly operation: 'put' | 'delete' | 'purge' | 'get',
     readonly providerStatus: number,
   ) {
     super(`Image storage ${operation} failed with HTTP ${providerStatus}`);
@@ -147,6 +153,12 @@ export function createR2ImageStorage(
           throw new ImageStorageError('purge', purge.status);
         }
       }
+    },
+    async get(key) {
+      const response = await send(new Request(`${endpoint}/${checkKey(key)}`, { method: 'GET' }));
+      if (response.status === 404) return null;
+      if (!response.ok) throw new ImageStorageError('get', response.status);
+      return new Uint8Array(await response.arrayBuffer());
     },
     url: (key) => `${settings.publicUrl}/${checkKey(key)}`,
   };

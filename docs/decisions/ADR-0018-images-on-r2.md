@@ -101,6 +101,10 @@ Trade-offs: backups to build, no CDN, and the photos tied to one server before h
 - A draft trip's photos can be opened by anyone with their exact address. Keys cannot be
   guessed, but the photos are not private.
 - R2 credentials are secrets: environment only, never in source or logs.
+- Link previews (ADR-0006 decision 6) are JPEG copies the API makes on request and keeps in
+  memory; their addresses change with the photo. Facebook, Messenger and X keep their own copy of
+  a preview picture, often for longer than a day, until the page is shared or checked again
+  (Facebook's Sharing Debugger): a removed photo can linger there, out of Kumpas's reach.
 
 ## Follow-up actions
 

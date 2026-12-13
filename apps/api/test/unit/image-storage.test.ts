@@ -57,9 +57,11 @@ describe('memory storage', () => {
       contentType: 'image/webp',
     });
     expect(storage.url(key)).toBe(`http://media.localhost/${key}`);
+    expect(await storage.get(key)).toEqual(new Uint8Array([1, 2, 3]));
     await storage.delete(key);
     await storage.delete(key);
     expect(storage.objects.size).toBe(0);
+    expect(await storage.get(key)).toBeNull();
   });
 
   it('refuses a key the API did not make', async () => {
@@ -150,6 +152,26 @@ describe('R2 storage', () => {
     const { message } = failed as ImageStorageError;
     expect(message).toBe('Image storage delete failed with HTTP 500');
     expect(message).not.toContain(key);
+  });
+
+  it('reads an object back, and takes a missing one as none', async () => {
+    const key = newImageKey();
+    const bytes = new Uint8Array([4, 5, 6]);
+    const requests: Request[] = [];
+    const fetchImpl = ((input: Request) => {
+      requests.push(input);
+      return Promise.resolve(new Response(bytes, { status: 200 }));
+    }) as typeof fetch;
+    expect(await createR2ImageStorage(R2, fetchImpl).get(key)).toEqual(bytes);
+    expect(requests[0]?.method).toBe('GET');
+    expect(requests[0]?.url).toBe(
+      `https://${R2.accountId}.r2.cloudflarestorage.com/kumpas-media/${key}`,
+    );
+    expect(requests[0]?.headers.get('authorization')).toMatch(/^AWS4-HMAC-SHA256 /);
+    expect(await createR2ImageStorage(R2, fakeR2(404).fetchImpl).get(key)).toBeNull();
+    await expect(createR2ImageStorage(R2, fakeR2(500).fetchImpl).get(key)).rejects.toThrow(
+      new ImageStorageError('get', 500),
+    );
   });
 
   it('refuses a key the API did not make, before sending anything', async () => {

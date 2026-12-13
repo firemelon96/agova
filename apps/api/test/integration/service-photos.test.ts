@@ -340,6 +340,7 @@ describe('when storage fails or is off', () => {
       // R2 refusing (here bad credentials) is the server's failure, not the uploader's.
       put: () => Promise.reject(new ImageStorageError('put', 403)),
       delete: () => Promise.resolve(),
+      get: () => Promise.resolve(null),
       url: (key) => `${MEDIA_ORIGIN}/${key}`,
     };
     const broken = buildTestApp({ db, imageStorage: failing });

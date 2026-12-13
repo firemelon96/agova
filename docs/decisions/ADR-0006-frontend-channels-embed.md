@@ -89,7 +89,10 @@ Trade-offs:
    state.
 6. **Shared links** open the hosted trip page, with link-preview metadata (Open Graph) so a post
    shows the trip and the business. Payment there stays a full-page redirect, which works in
-   in-app browsers.
+   in-app browsers. *Added 2026-12-13:* the preview shows a picture: the trip's first photo, or
+   for the business's link its live website's cover, else its first trip's first photo. The API
+   makes it as a 1200 × 630 JPEG (Facebook does not take WebP there) at
+   `/api/v1/public/organizations/<slug>/share-image`.
 
 ## Consequences
 

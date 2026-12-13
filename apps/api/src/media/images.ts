@@ -22,25 +22,34 @@ const DECODE_QUEUE = 8;
 
 export const DECODER_BUSY = 'Photos are busy right now. Try again in a minute.';
 
-let decoding = 0;
-const waiting: (() => void)[] = [];
-
-async function withDecodeSlot<T>(work: () => Promise<T>): Promise<T> {
-  if (decoding >= DECODE_SLOTS) {
-    if (waiting.length >= DECODE_QUEUE) throw new DomainError('UNAVAILABLE', DECODER_BUSY);
-    await new Promise<void>((resolve) => waiting.push(resolve));
-  } else {
-    decoding += 1;
-  }
-  try {
-    return await work();
-  } finally {
-    // The slot passes straight to the next upload waiting, or is freed.
-    const next = waiting.shift();
-    if (next) next();
-    else decoding -= 1;
-  }
+/** Runs work in one of `slots` places, with at most `queue` waiting; past that, busy (503). */
+function decodeSlots(slots: number, queue: number) {
+  let decoding = 0;
+  const waiting: (() => void)[] = [];
+  return async function withSlot<T>(work: () => Promise<T>): Promise<T> {
+    if (decoding >= slots) {
+      if (waiting.length >= queue) throw new DomainError('UNAVAILABLE', DECODER_BUSY);
+      await new Promise<void>((resolve) => waiting.push(resolve));
+    } else {
+      decoding += 1;
+    }
+    try {
+      return await work();
+    } finally {
+      // The slot passes straight to the next one waiting, or is freed.
+      const next = waiting.shift();
+      if (next) next();
+      else decoding -= 1;
+    }
+  };
 }
+
+const withDecodeSlot = decodeSlots(DECODE_SLOTS, DECODE_QUEUE);
+/**
+ * Link previews decode in a place of their own: anyone may ask for them, so crawlers never take
+ * the slots owners' uploads need.
+ */
+const withPreviewSlot = decodeSlots(1, 4);
 
 /** The stored copy's quality: small files, no visible loss on a trip page. */
 const WEBP_QUALITY = 82;
@@ -112,4 +121,21 @@ async function encode(upload: Uint8Array, type: UploadType): Promise<CleanImage>
     // A broken, truncated or oversized image. The decoder's message stays out of the answer.
     throw new DomainError('BAD_REQUEST', 'This photo could not be read. Try another file.');
   }
+}
+
+/**
+ * The size link previews use (Facebook, Messenger and others): 1.91 to 1. Facebook takes JPEG,
+ * PNG or GIF there, not WebP, so the stored copy is turned into a JPEG for it.
+ */
+export const SHARE_IMAGE_SIZE = { width: 1200, height: 630 } as const;
+
+/** A stored image as a JPEG link preview, cropped to SHARE_IMAGE_SIZE from its centre. */
+export function makeShareImage(stored: Uint8Array): Promise<Buffer> {
+  return withPreviewSlot(() =>
+    sharp(stored, { limitInputPixels: MAX_INPUT_PIXELS, failOn: 'error', animated: false })
+      .resize(SHARE_IMAGE_SIZE.width, SHARE_IMAGE_SIZE.height, { fit: 'cover' })
+      .flatten({ background: '#ffffff' })
+      .jpeg({ quality: 80 })
+      .toBuffer(),
+  );
 }

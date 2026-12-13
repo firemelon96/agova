@@ -36,7 +36,7 @@ Proposed stack:
 
 Optional/later:
 - Redis + BullMQ when asynchronous jobs are needed.
-- Cloudinary for media; Resend for email.
+- Resend for email (in use). Images are on Cloudflare R2, uploaded through the API (ADR-0018, replacing the earlier Cloudinary proposal).
 - One payment provider first, selected after merchant onboarding and capability verification.
 - Sentry before pilot/production.
 - Socket.IO, AI services, Kubernetes, Kafka, and complex observability are not MVP requirements.

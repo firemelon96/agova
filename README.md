@@ -98,6 +98,22 @@ One `.env` at the repository root is used for local development; [.env.example](
 | `WEBHOOK_BASE_URL` | apps/api | Public https origin PayMongo sends payment notifications to (default `BETTER_AUTH_URL`); required to be https in production when payments are on |
 | `PAYMONGO_API_URL` | apps/api | Development and tests only: a stand-in for `https://api.paymongo.com`. Refused in production. |
 | `API_INTERNAL_URL` | apps/web (server only) | Base URL the web server uses to reach the API |
+| `IMAGE_STORAGE` | apps/api | `memory` (default locally: photos last until the API stops) or `r2`. In production, photo uploads are off until it is `r2` (ADR-0018). |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | apps/api | The R2 bucket and an API token for that bucket only; required with `r2`. The key is a secret. |
+| `MEDIA_PUBLIC_URL` | apps/api, apps/web (also a web build argument) | The bucket's public origin, such as `https://media.example.com`; the web app allows images from it and resizes them |
+| `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_PURGE_TOKEN` | apps/api | Clear a removed photo from Cloudflare's cache at once. Both or neither locally; required in production with `r2`. The token is a secret. |
+
+### Photo storage on Cloudflare R2 (optional locally)
+
+Locally, photos are kept in memory by default, so no account is needed; they are lost when the API restarts, while their records stay. To use R2, as production does (ADR-0018):
+
+1. In Cloudflare, create an R2 bucket (for example `kumpas-media`). Under its settings, connect a custom domain on a zone in your account (for example `media.example.com`); leave the `r2.dev` address off.
+2. Create an R2 API token with **Object Read & Write** on that bucket only. Copy the access key ID and secret into `.env` as `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, with the account ID as `R2_ACCOUNT_ID` and the bucket name as `R2_BUCKET`.
+3. Set `MEDIA_PUBLIC_URL` to the custom domain's https origin, and `IMAGE_STORAGE=r2`.
+4. Create a Cloudflare API token with only **Zone → Cache Purge → Purge** on that domain's zone. Set it as `CLOUDFLARE_PURGE_TOKEN`, and the zone's ID (on the zone's overview page) as `CLOUDFLARE_ZONE_ID`.
+5. Restart `pnpm dev`: the web app reads `MEDIA_PUBLIC_URL` when it starts, and the API checks every setting and refuses to start if one is wrong (naming the setting, never its value).
+
+Check it by adding a photo to a trip, opening it, then removing it: its address answers 404 straight away. For Docker, pass the same variables; the web image takes `MEDIA_PUBLIC_URL` as a build argument (`docker compose` does this).
 
 ## Commands
 
