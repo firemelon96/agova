@@ -36,8 +36,12 @@ function checkKey(key: string): string {
   return key;
 }
 
-/** Objects are never replaced under the same key, so browsers and the CDN may keep them. */
-const CACHE_CONTROL = 'public, max-age=31536000, immutable';
+/**
+ * How long browsers, Cloudflare and the web app's resized copies may keep a photo: a day (owner
+ * decision, 2026-12-13). Removal clears Cloudflare's copy at once; the others are gone within a
+ * day. Objects never change under a key, so nothing goes stale before then.
+ */
+export const IMAGE_CACHE_CONTROL = 'public, max-age=86400';
 
 /** In memory: for tests, and for local development without a Cloudflare account. */
 export interface MemoryImageStorage extends ImageStorage {
@@ -72,7 +76,11 @@ export interface R2Settings {
   bucket: string;
   /** The bucket's public origin, such as https://media.example.com. */
   publicUrl: string;
+  /** Clears a deleted photo's address from Cloudflare's cache; null: not set up. */
+  purge: { zoneId: string; token: string } | null;
 }
+
+const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
 
 /**
  * A storage call R2 refused. Says which call and R2's HTTP status, never a key or a secret. The
@@ -81,7 +89,7 @@ export interface R2Settings {
  */
 export class ImageStorageError extends Error {
   constructor(
-    readonly operation: 'put' | 'delete',
+    readonly operation: 'put' | 'delete' | 'purge',
     readonly providerStatus: number,
   ) {
     super(`Image storage ${operation} failed with HTTP ${providerStatus}`);
@@ -108,7 +116,7 @@ export function createR2ImageStorage(
         new Request(`${endpoint}/${checkKey(key)}`, {
           method: 'PUT',
           body,
-          headers: { 'content-type': contentType, 'cache-control': CACHE_CONTROL },
+          headers: { 'content-type': contentType, 'cache-control': IMAGE_CACHE_CONTROL },
         }),
       );
       if (!response.ok) throw new ImageStorageError('put', response.status);
@@ -120,6 +128,24 @@ export function createR2ImageStorage(
       // R2 answers 204 for a delete, also for an object already gone; 404 is gone too.
       if (!response.ok && response.status !== 404) {
         throw new ImageStorageError('delete', response.status);
+      }
+      // Then Cloudflare's cached copy, so the photo stops loading at once. A failure throws, and
+      // the caller keeps the image for the sweep, which deletes (404 is gone) and clears again.
+      if (settings.purge) {
+        const purge = await fetchImpl(
+          new Request(`${CLOUDFLARE_API}/zones/${settings.purge.zoneId}/purge_cache`, {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${settings.purge.token}`,
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({ files: [`${settings.publicUrl}/${checkKey(key)}`] }),
+          }),
+        );
+        const result = (await purge.json().catch(() => null)) as { success?: unknown } | null;
+        if (!purge.ok || result?.success !== true) {
+          throw new ImageStorageError('purge', purge.status);
+        }
       }
     },
     url: (key) => `${settings.publicUrl}/${checkKey(key)}`,

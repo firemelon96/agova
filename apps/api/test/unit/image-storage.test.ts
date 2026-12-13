@@ -14,14 +14,27 @@ const R2: R2Settings = {
   secretAccessKey: 'secret-access-key-0123456789abcdef-xyz',
   bucket: 'kumpas-media',
   publicUrl: 'https://media.example.com',
+  purge: null,
 };
 
-/** Records each request R2 would get, and answers with `status`. */
-function fakeR2(status = 200) {
+const PURGE = {
+  zoneId: 'fedcba9876543210fedcba9876543210',
+  token: 'purge-token-0123456789abcdef-0123456789',
+};
+
+/**
+ * Records each request R2 and Cloudflare's API would get. R2 answers with `status`; the purge
+ * call with `purgeStatus` and `purgeBody`.
+ */
+function fakeR2(status = 200, purgeStatus = 200, purgeBody: unknown = { success: true }) {
   const requests: Request[] = [];
   const fetchImpl = ((input: Request) => {
     requests.push(input);
-    return Promise.resolve(new Response(null, { status }));
+    return Promise.resolve(
+      input.url.startsWith('https://api.cloudflare.com/')
+        ? new Response(JSON.stringify(purgeBody), { status: purgeStatus })
+        : new Response(null, { status }),
+    );
   }) as typeof fetch;
   return { requests, fetchImpl };
 }
@@ -59,7 +72,7 @@ describe('memory storage', () => {
 });
 
 describe('R2 storage', () => {
-  it('puts a signed object at the bucket, cacheable for good', async () => {
+  it('puts a signed object at the bucket, cacheable for a day', async () => {
     const r2 = fakeR2();
     const storage = createR2ImageStorage(R2, r2.fetchImpl);
     const key = newImageKey();
@@ -71,7 +84,7 @@ describe('R2 storage', () => {
       `https://${R2.accountId}.r2.cloudflarestorage.com/kumpas-media/${key}`,
     );
     expect(request?.headers.get('content-type')).toBe('image/webp');
-    expect(request?.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(request?.headers.get('cache-control')).toBe('public, max-age=86400');
     // Signed with the access key ID (AWS Signature Version 4); the secret itself is never sent.
     const authorization = request?.headers.get('authorization') ?? '';
     expect(authorization).toMatch(/^AWS4-HMAC-SHA256 Credential=access-key-id-0123456789\//);
@@ -87,6 +100,42 @@ describe('R2 storage', () => {
     await createR2ImageStorage(R2, done.fetchImpl).delete(key);
     expect(done.requests[0]?.method).toBe('DELETE');
     await createR2ImageStorage(R2, fakeR2(404).fetchImpl).delete(key);
+    // Without purge settings, Cloudflare's API is not called.
+    expect(done.requests).toHaveLength(1);
+  });
+
+  it("clears a deleted photo's address from Cloudflare's cache", async () => {
+    const key = newImageKey();
+    const r2 = fakeR2(204);
+    await createR2ImageStorage({ ...R2, purge: PURGE }, r2.fetchImpl).delete(key);
+    const [remove, purge] = r2.requests;
+    expect(remove?.method).toBe('DELETE');
+    expect(purge?.method).toBe('POST');
+    expect(purge?.url).toBe(
+      `https://api.cloudflare.com/client/v4/zones/${PURGE.zoneId}/purge_cache`,
+    );
+    expect(purge?.headers.get('authorization')).toBe(`Bearer ${PURGE.token}`);
+    expect(await purge?.json()).toEqual({ files: [`https://media.example.com/${key}`] });
+    // Also when the object was already gone: an earlier clear may have failed.
+    const gone = fakeR2(404);
+    await createR2ImageStorage({ ...R2, purge: PURGE }, gone.fetchImpl).delete(key);
+    expect(gone.requests).toHaveLength(2);
+  });
+
+  it('reports a failed clear, so the sweep tries again, without the token', async () => {
+    const key = newImageKey();
+    for (const fake of [
+      fakeR2(204, 403, { success: false }),
+      fakeR2(204, 200, { success: false }),
+      fakeR2(204, 502, 'not json'),
+    ]) {
+      const failed: unknown = await createR2ImageStorage({ ...R2, purge: PURGE }, fake.fetchImpl)
+        .delete(key)
+        .catch((err: unknown) => err);
+      expect(failed).toBeInstanceOf(ImageStorageError);
+      expect((failed as ImageStorageError).operation).toBe('purge');
+      expect((failed as Error).message).not.toContain(PURGE.token);
+    }
   });
 
   it('reports a refusal by call and status, never the key or a secret', async () => {

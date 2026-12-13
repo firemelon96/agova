@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { isImageKey, type MemoryImageStorage } from './storage';
+import { IMAGE_CACHE_CONTROL, isImageKey, type MemoryImageStorage } from './storage';
 
 /**
  * Serves photos kept in memory, so local development shows them without a Cloudflare account
@@ -18,7 +18,7 @@ export function memoryMediaRouter(storage: MemoryImageStorage): Router {
     res
       .status(200)
       .type(object.contentType)
-      .setHeader('cache-control', 'public, max-age=31536000, immutable')
+      .setHeader('cache-control', IMAGE_CACHE_CONTROL)
       .send(Buffer.from(object.body));
   });
   return router;

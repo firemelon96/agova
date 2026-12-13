@@ -67,6 +67,12 @@ Trade-offs: backups to build, no CDN, and the photos tied to one server before h
    images. The API checks the organization on every call and on every image it is given.
 6. **Removal.** Removing a photo deletes the object. Images uploaded and never attached are
    deleted after a day by a sweep in the API, as unpaid holds are expired (ADR-0005); no worker.
+   Removed means gone (owner decision, 2026-12-13): deleting an object also clears its address
+   from Cloudflare's cache, through Cloudflare's API with a token that may only purge the media
+   domain's zone, required in production. Photos are sent with a one-day cache header, so the
+   copies nothing can clear (browsers, and the web app's resized copies, which Next.js keeps as
+   long as that header allows) are gone within a day. A failed clear keeps the image for the
+   sweep, which deletes and clears again.
 7. **Storage interface.** The API talks to storage through a small interface with an R2 version
    and an in-memory version, so tests and local development need no Cloudflare account. This is
    the "real replacement need" the SAD asks for (§8.1).

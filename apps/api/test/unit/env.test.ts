@@ -58,6 +58,10 @@ describe('parseEnv', () => {
       R2_BUCKET: 'kumpas-media',
       MEDIA_PUBLIC_URL: 'https://media.example.com',
     };
+    const PURGE = {
+      CLOUDFLARE_ZONE_ID: 'b'.repeat(32),
+      CLOUDFLARE_PURGE_TOKEN: 'purge-token-0123456789abcdef-0123456789',
+    };
 
     it('are kept in memory outside production, and off in production unless set', () => {
       expect(parseEnv(valid).images.storage).toBe('memory');
@@ -71,13 +75,14 @@ describe('parseEnv', () => {
     });
 
     it('go to R2 with every R2 setting, and name each one missing without its value', () => {
-      expect(parseEnv({ ...PROD, ...R2 }).images).toEqual({
+      expect(parseEnv({ ...PROD, ...R2, ...PURGE }).images).toEqual({
         storage: 'r2',
         accountId: 'a'.repeat(32),
         accessKeyId: 'access-key-id-0123456789',
         secretAccessKey: 'secret-access-key-0123456789abcdef-xyz',
         bucket: 'kumpas-media',
         publicUrl: 'https://media.example.com',
+        purge: { zoneId: 'b'.repeat(32), token: 'purge-token-0123456789abcdef-0123456789' },
       });
       const problems = problemsFor({ ...valid, IMAGE_STORAGE: 'r2' });
       expect(problems).toEqual([
@@ -93,9 +98,29 @@ describe('parseEnv', () => {
     });
 
     it('need an https media address in production', () => {
-      expect(problemsFor({ ...PROD, ...R2, MEDIA_PUBLIC_URL: 'http://media.example.com' })).toEqual(
-        ['MEDIA_PUBLIC_URL: Must be an https:// origin in production'],
-      );
+      expect(
+        problemsFor({ ...PROD, ...R2, ...PURGE, MEDIA_PUBLIC_URL: 'http://media.example.com' }),
+      ).toEqual(['MEDIA_PUBLIC_URL: Must be an https:// origin in production']);
+    });
+
+    it('clear removed photos from the cache: required in production, both or neither elsewhere', () => {
+      expect(problemsFor({ ...PROD, ...R2 })).toEqual([
+        'CLOUDFLARE_ZONE_ID: is required in production when IMAGE_STORAGE is "r2"',
+        'CLOUDFLARE_PURGE_TOKEN: is required in production when IMAGE_STORAGE is "r2"',
+      ]);
+      const local = parseEnv({ ...valid, ...R2 }).images;
+      expect(local.storage === 'r2' && local.purge).toBeNull();
+      expect(problemsFor({ ...valid, ...R2, CLOUDFLARE_ZONE_ID: 'b'.repeat(32) })).toEqual([
+        'CLOUDFLARE_PURGE_TOKEN: Set both CLOUDFLARE_ZONE_ID and CLOUDFLARE_PURGE_TOKEN, or neither',
+      ]);
+      const bad = problemsFor({
+        ...valid,
+        ...R2,
+        ...PURGE,
+        CLOUDFLARE_PURGE_TOKEN: 'short token!',
+      });
+      expect(bad).toEqual(['CLOUDFLARE_PURGE_TOKEN: Must be a Cloudflare API token']);
+      expect(bad.join('\n')).not.toContain('short token!');
     });
   });
 

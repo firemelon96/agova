@@ -135,6 +135,24 @@ const baseSchema = z.object({
   ),
   // The bucket's public origin, such as https://media.example.com: photos load from it.
   MEDIA_PUBLIC_URL: z.preprocess(emptyAsUnset, origin.optional()),
+  // Clears a removed photo from Cloudflare's cache (ADR-0018): the zone of MEDIA_PUBLIC_URL's
+  // domain, and an API token that may only purge that zone's cache.
+  CLOUDFLARE_ZONE_ID: z.preprocess(
+    emptyAsUnset,
+    z
+      .string()
+      .trim()
+      .regex(/^[0-9a-f]{32}$/, 'Must be a Cloudflare zone ID')
+      .optional(),
+  ),
+  CLOUDFLARE_PURGE_TOKEN: z.preprocess(
+    emptyAsUnset,
+    z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_-]{32,}$/, 'Must be a Cloudflare API token')
+      .optional(),
+  ),
 });
 
 /** Where images are kept (ADR-0018); parseEnv has already checked the R2 settings are all set. */
@@ -148,6 +166,8 @@ export type ImageSettings =
       secretAccessKey: string;
       bucket: string;
       publicUrl: string;
+      /** Clears removed photos from Cloudflare's cache; null outside production when unset. */
+      purge: { zoneId: string; token: string } | null;
     };
 
 /**
@@ -176,6 +196,10 @@ function imageSettings(env: z.infer<typeof baseSchema>): ImageSettings {
       secretAccessKey: env.R2_SECRET_ACCESS_KEY,
       bucket: env.R2_BUCKET,
       publicUrl: env.MEDIA_PUBLIC_URL,
+      purge:
+        env.CLOUDFLARE_ZONE_ID && env.CLOUDFLARE_PURGE_TOKEN
+          ? { zoneId: env.CLOUDFLARE_ZONE_ID, token: env.CLOUDFLARE_PURGE_TOKEN }
+          : null,
     };
   }
   return { storage: 'off' };
@@ -254,6 +278,25 @@ const envSchema = baseSchema
             message: 'is required when IMAGE_STORAGE is "r2"',
           });
         }
+      }
+      // A removed photo must leave Cloudflare's cache too (owner decision, 2026-12-13): required in
+      // production, both or neither elsewhere.
+      if (env.NODE_ENV === 'production') {
+        for (const name of ['CLOUDFLARE_ZONE_ID', 'CLOUDFLARE_PURGE_TOKEN'] as const) {
+          if (!env[name]) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [name],
+              message: 'is required in production when IMAGE_STORAGE is "r2"',
+            });
+          }
+        }
+      } else if (Boolean(env.CLOUDFLARE_ZONE_ID) !== Boolean(env.CLOUDFLARE_PURGE_TOKEN)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [env.CLOUDFLARE_ZONE_ID ? 'CLOUDFLARE_PURGE_TOKEN' : 'CLOUDFLARE_ZONE_ID'],
+          message: 'Set both CLOUDFLARE_ZONE_ID and CLOUDFLARE_PURGE_TOKEN, or neither',
+        });
       }
       if (
         env.NODE_ENV === 'production' &&
