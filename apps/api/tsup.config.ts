@@ -19,9 +19,11 @@ export default defineConfig({
   outDir: 'dist',
   clean: true,
   sourcemap: true,
-  noExternal: [/.*/],
+  // Everything but sharp (ADR-0018), which loads a native library for the platform it runs on: a
+  // bundle cannot carry it, so the Dockerfile copies the package into the image's node_modules.
+  noExternal: [/^(?!sharp$)/],
   // Optional native binding that pg only loads when explicitly requested; never installed.
-  external: ['pg-native'],
+  external: ['pg-native', 'sharp'],
   // Bundled CommonJS dependencies (express, pg) call require() for Node built-ins.
   banner: {
     js: "import { createRequire as __agovaCreateRequire } from 'node:module'; const require = __agovaCreateRequire(import.meta.url);",

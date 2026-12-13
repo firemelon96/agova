@@ -17,6 +17,12 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 # tsup bundles all dependencies into dist (see apps/api/tsup.config.ts).
 RUN pnpm --filter @agova/db db:generate && pnpm --filter @agova/api build
 RUN mkdir /out && cp -R apps/api/dist /out/dist && echo '{"type":"module"}' > /out/package.json
+# sharp stays outside the bundle (ADR-0018): copy it with the packages next to it in pnpm's store,
+# which are its dependencies and the native library for this platform, as the lockfile installed
+# them. -L copies the files the links point to.
+RUN mkdir /out/node_modules \
+    && cp -RL "$(dirname "$(readlink -f apps/api/node_modules/sharp)")/." /out/node_modules/ \
+    && rm -rf /out/node_modules/@types
 
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
