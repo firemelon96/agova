@@ -138,14 +138,27 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
       </section>
 
       {about && (
-        <Section id="about" title={`About ${organization.name}`} tinted={tinted('about')}>
+        <section
+          id="about"
+          aria-labelledby="about-heading"
+          className={`scroll-mt-4 ${tinted('about') ? 'bg-[var(--site-tint)]' : ''}`}
+          data-testid="website-about"
+        >
+          {/* With a photo: the heading and text as one block, centred beside the photo
+              (wireframe "Business website"); on phones the photo follows the text. */}
           <div
-            className={
-              images.about ? 'grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-10' : ''
-            }
+            className={`mx-auto grid w-full max-w-5xl gap-6 px-4 py-12 sm:px-6 sm:py-16 ${images.about ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center md:gap-10' : ''}`}
           >
+            <div className="grid gap-6">
+              <h2 id="about-heading" className={sectionHeading}>
+                About {organization.name}
+              </h2>
+              <p className="max-w-3xl text-base break-words whitespace-pre-line sm:text-lg">
+                {content.about.body}
+              </p>
+            </div>
             {images.about && (
-              <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted md:order-last">
+              <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted">
                 <Image
                   src={images.about.url}
                   alt={content.about.photoAlt}
@@ -157,11 +170,8 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
                 />
               </div>
             )}
-            <p className="max-w-3xl text-base break-words whitespace-pre-line sm:text-lg">
-              {content.about.body}
-            </p>
           </div>
-        </Section>
+        </section>
       )}
 
       {content.trips.enabled && (
