@@ -26,3 +26,12 @@ export function movePhoto<T>(photos: readonly T[], from: number, to: number): T[
   if (moved !== undefined) next.splice(to, 0, moved);
   return next;
 }
+
+/**
+ * Whether Next.js may resize this photo for each screen: only one from the bucket's public origin
+ * (next.config.ts lists that origin alone). Others, such as photos kept in memory locally, are
+ * shown as stored: already at most 2000 px (ADR-0018).
+ */
+export function isResizable(url: string, mediaOrigin: string | undefined): boolean {
+  return mediaOrigin !== undefined && url.startsWith(`${mediaOrigin}/i/`);
+}

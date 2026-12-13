@@ -15,7 +15,7 @@ export const TOO_MANY_PHOTOS = `A trip can have at most ${SERVICE_PHOTOS_MAX} ph
 export const PHOTOS_CHANGED = 'The photos changed while you were editing. Reload and try again.';
 
 /** An image row joined from its trip photo, in the shape a client sees. */
-function toImage(
+export function toImage(
   storage: ImageStorage,
   image: { id: string; key: string; width: number; height: number },
 ): StoredImage {

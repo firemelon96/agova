@@ -17,6 +17,8 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --offline --filter "@agova/web..."
 # Standalone output bundles the server and only the files it needs.
 ENV NEXT_STANDALONE=true
+# Where trip photos are served from (ADR-0018): next.config.ts reads it when building.
+ARG MEDIA_PUBLIC_URL=
 RUN pnpm --filter @agova/web build
 
 FROM node:22-alpine AS runtime

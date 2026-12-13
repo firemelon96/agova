@@ -56,6 +56,7 @@ const catalog: PublicCatalogResponse = {
       depositPercent: null,
       bookableOnline: true,
       fees: [],
+      photos: [],
     },
   ],
 };

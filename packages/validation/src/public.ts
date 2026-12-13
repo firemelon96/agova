@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { imageSchema, SERVICE_PHOTOS_MAX } from './images';
 import { organizationProfileSchema } from './profile';
 import {
   bookingNotesSchema,
@@ -99,6 +100,8 @@ export const publicServiceSchema = z.object({
    */
   bookableOnline: z.boolean(),
   fees: z.array(z.object({ name: z.string(), amount: z.int(), collection: feeCollectionSchema })),
+  /** The trip's photos in the business's order, the cover first (ADR-0018). */
+  photos: z.array(imageSchema).max(SERVICE_PHOTOS_MAX),
 });
 export type PublicService = z.infer<typeof publicServiceSchema>;
 

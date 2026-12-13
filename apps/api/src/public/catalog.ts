@@ -1,4 +1,6 @@
 import type { PrismaClient } from '@agova/db';
+import { toImage } from '../media/photos';
+import type { ImageStorage } from '../media/storage';
 import { loadProfile } from '../organizations/profile';
 import {
   PUBLIC_DEPARTURES_LIST_MAX,
@@ -73,6 +75,8 @@ export async function getPublicCatalog(
   organization: PublicOrganizationContext,
   /** Whether the organization takes deposits online now (onlinePaymentsOpen). */
   onlinePayments: boolean,
+  /** Where photos are served from; null when photo uploads are off, and then none are shown. */
+  imageStorage: ImageStorage | null,
 ): Promise<PublicCatalogResponse> {
   const services = await db.service.findMany({
     where: { organizationId: organization.id, status: 'PUBLISHED' },
@@ -98,6 +102,10 @@ export async function getPublicCatalog(
         select: { name: true, amount: true, collection: true },
         orderBy: { position: 'asc' },
       },
+      photos: {
+        select: { image: { select: { id: true, key: true, width: true, height: true } } },
+        orderBy: { position: 'asc' },
+      },
     },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   });
@@ -115,8 +123,9 @@ export async function getPublicCatalog(
   const { id: _id, ...publicOrganization } = organization;
   return {
     organization: { ...publicOrganization, profile },
-    services: services.map((service) => ({
+    services: services.map(({ photos, ...service }) => ({
       ...service,
+      photos: imageStorage ? photos.map((p) => toImage(imageStorage, p.image)) : [],
       // Stored as JSON, written only through the validated service API (ADR-0014).
       itinerary: z.array(itineraryDaySchema).parse(service.itinerary),
       inclusions: z.array(inclusionSchema).parse(service.inclusions),

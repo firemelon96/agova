@@ -12,6 +12,7 @@ import {
   type PublicDeparturesResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
+import type { ImageStorage } from '../media/storage';
 import { sendError } from '../errors';
 import { createBooking } from '../bookings/bookings';
 import { handle, parseBody } from '../http';
@@ -62,6 +63,7 @@ export function publicRouter({
   notifier,
   webOrigin,
   payments,
+  imageStorage,
 }: {
   db: PrismaClient;
   /** BETTER_AUTH_SECRET: booking links are signed with a key derived from it. */
@@ -72,6 +74,8 @@ export function publicRouter({
   webOrigin: string;
   /** Online deposits (ADR-0005): the gateway client and the key from PAYMENT_KEYS_SECRET. */
   payments: { client: PaymentGatewayClient; keysKey: Buffer | null; liveKeysOnly: boolean };
+  /** Where trip photos are served from (ADR-0018); null: photo uploads are off. */
+  imageStorage: ImageStorage | null;
 }): Router {
   const router = Router();
   const linkKey = bookingLinkKey(authSecret);
@@ -114,6 +118,7 @@ export function publicRouter({
         db,
         organization,
         await onlinePaymentsOpen({ db, ...payments }, organization),
+        imageStorage,
       );
       res.json(body);
     }),

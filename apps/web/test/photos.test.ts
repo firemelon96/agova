@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { movePhoto, photoFileProblem } from '../src/lib/photos';
+import { isResizable, movePhoto, photoFileProblem } from '../src/lib/photos';
 
 describe('photoFileProblem', () => {
   const file = (name: string, type: string, size = 1000) => ({ name, type, size });
@@ -34,5 +34,15 @@ describe('movePhoto', () => {
     expect(movePhoto(photos, 0, 1)).toEqual(['b', 'a', 'c']);
     expect(movePhoto(photos, 2, 1)).toEqual(['a', 'c', 'b']);
     expect(photos).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('isResizable', () => {
+  const media = 'https://media.example.com';
+  it('resizes only photos from the bucket', () => {
+    expect(isResizable(`${media}/i/abc.webp`, media)).toBe(true);
+    expect(isResizable('http://localhost:3000/api/media/i/abc.webp', media)).toBe(false);
+    expect(isResizable('https://media.example.com.evil.test/i/abc.webp', media)).toBe(false);
+    expect(isResizable(`${media}/i/abc.webp`, undefined)).toBe(false);
   });
 });

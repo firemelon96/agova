@@ -148,6 +148,7 @@ export function createApp({
       notifier,
       webOrigin: env.BETTER_AUTH_URL,
       payments,
+      imageStorage,
     }),
   );
   app.use(

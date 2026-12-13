@@ -16,7 +16,23 @@ if (existsSync(rootEnv)) {
 const appHost = URL.parse(process.env['BETTER_AUTH_URL'] ?? '')?.hostname;
 const allowedDevOrigins = appHost && appHost !== 'localhost' ? [appHost] : [];
 
+// Trip photos on Cloudflare R2 (ADR-0018): Next.js resizes them for each screen, from the
+// bucket's public origin only. Read when the app is built, so the Docker build needs it too.
+// Unset (photos kept in memory locally, or none), photos are shown as stored.
+const media = URL.parse(process.env['MEDIA_PUBLIC_URL'] ?? '');
+const mediaPatterns = media
+  ? [
+      {
+        protocol: media.protocol.replace(':', '') as 'http' | 'https',
+        hostname: media.hostname,
+        port: media.port,
+        pathname: '/i/**',
+      },
+    ]
+  : [];
+
 const nextConfig: NextConfig = {
+  images: { remotePatterns: mediaPatterns },
   reactStrictMode: true,
   poweredByHeader: false,
   allowedDevOrigins,

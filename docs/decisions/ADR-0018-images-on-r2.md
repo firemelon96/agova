@@ -99,13 +99,13 @@ Trade-offs: backups to build, no CDN, and the photos tied to one server before h
 ## Follow-up actions
 
 - [x] SAD §8 and ADR-0017 decision 5 point to this ADR.
-- [ ] Data model and contract: `Image`, ordered trip photos (migration adds tables only).
-- [ ] Storage interface: R2 and in-memory versions.
-- [ ] Upload, list, reorder and remove routes; the unused-image sweep; security review.
-- [ ] The service page's photo manager; the trip page collage; CSP and Next.js image settings.
+- [x] Data model and contract: `Image`, ordered trip photos (migration adds tables only).
+- [x] Storage interface: R2 and in-memory versions.
+- [x] Upload, list, reorder and remove routes; the unused-image sweep; security review.
+- [x] The service page's photo manager; the trip page collage; CSP and Next.js image settings.
 - [ ] Later slice: website logo, cover and about photo.
-- [ ] New dependencies, each explained when added: an S3 signing client, a multipart parser,
-      `sharp` as a direct API dependency.
+- [x] New dependencies, each explained when added: an S3 signing client (`aws4fetch`), a
+      multipart parser (`busboy`), `sharp` as a direct API dependency.
 
 ## References
 

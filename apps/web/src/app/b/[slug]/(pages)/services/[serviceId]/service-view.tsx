@@ -27,6 +27,8 @@ import { bookVerb, notBookableMessage, PriceList } from '../../../price-list';
 import { TourDetails } from '@/components/tour-details';
 import { cn } from '@/lib/utils';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
+import { getServerEnv } from '@/env';
+import { TripPhotos } from './trip-photos';
 import { DatePicker } from './date-picker';
 
 export async function findService(slug: string, serviceId: string) {
@@ -113,6 +115,12 @@ export async function ServiceView({
           {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
         </p>
       </section>
+      <TripPhotos
+        name={service.name}
+        photos={service.photos}
+        mediaOrigin={getServerEnv().MEDIA_PUBLIC_URL}
+        wide={wide}
+      />
       <div
         className={cn(
           'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6',

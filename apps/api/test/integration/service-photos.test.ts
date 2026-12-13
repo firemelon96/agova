@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { createCredentialUser } from '@agova/auth';
-import { errorResponseSchema, servicePhotosResponseSchema } from '@agova/validation';
+import {
+  errorResponseSchema,
+  publicCatalogResponseSchema,
+  servicePhotosResponseSchema,
+} from '@agova/validation';
 import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -362,6 +366,32 @@ describe('when storage fails or is off', () => {
       .attach('photo', jpeg, 'a.jpg');
     expect(res.status).toBe(503);
     expect(messageOf(res.body)).toBe(UPLOADS_OFF);
+  });
+});
+
+describe('the public trip page', () => {
+  it("shows a published trip's photos in order, and nothing when uploads are off", async () => {
+    const slug = `photos-${tag.slice(0, 8)}`;
+    await db.organization.update({ where: { id: orgA }, data: { slug } });
+    const tripA = await trip(orgA);
+    await db.service.update({ where: { id: tripA }, data: { status: 'PUBLISHED' } });
+    await upload(owner, orgA, tripA, small);
+    const ids = photosOf((await upload(owner, orgA, tripA, small)).body).map((p) => p.id);
+
+    const catalog = await request(app).get(`/api/v1/public/organizations/${slug}`);
+    expect(catalog.status).toBe(200);
+    const published = publicCatalogResponseSchema
+      .parse(catalog.body)
+      .services.find((s) => s.id === tripA);
+    expect(published?.photos.map((p) => p.id)).toEqual(ids);
+    expect(published?.photos[0]?.url.startsWith(`${MEDIA_ORIGIN}/i/`)).toBe(true);
+
+    const off = buildTestApp({ db, imageStorage: null });
+    const hidden = await request(off.app).get(`/api/v1/public/organizations/${slug}`);
+    const without = publicCatalogResponseSchema
+      .parse(hidden.body)
+      .services.find((s) => s.id === tripA);
+    expect(without?.photos).toEqual([]);
   });
 });
 
