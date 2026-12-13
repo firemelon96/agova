@@ -32,7 +32,8 @@ Owner decisions, 2026-12-13:
    one Docker Compose project (`deploy/compose.yml`).
 2. **A subdomain for now** (on palawanwebsolutions.com, ADR-0009); Kumpas's own domain later
    (PILOT_READINESS D4). Changing it means changing `PUBLIC_ORIGIN`, DNS and the certificate.
-3. **The existing nginx** proxies to the web app on `127.0.0.1:3100` (`KUMPAS_WEB_PORT`), clear
+3. **The existing nginx**, installed on the host (not in a container; confirmed by the owner
+   2026-12-13), proxies to the web app on `127.0.0.1:3100` (`KUMPAS_WEB_PORT`), clear
    of the ports in use. The API publishes no port: the web app reaches it on the Compose network
    (ADR-0009's same-origin proxy). The database listens on `127.0.0.1:5433` only, for a desktop
    client through an SSH tunnel. nginx config: `deploy/nginx/kumpas.conf`.
@@ -72,8 +73,6 @@ Owner decisions, 2026-12-13:
 
 - One machine down is everything down. Mitigated by an outside uptime check (D6) and a rehearsed
   restore.
-- If nginx runs in a container rather than on the host, `127.0.0.1:3100` is not reachable from
-  it; it must then join the Compose network or use the host gateway.
 
 ## Follow-up actions
 
