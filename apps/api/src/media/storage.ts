@@ -1,0 +1,129 @@
+import { randomUUID } from 'node:crypto';
+import { AwsClient } from 'aws4fetch';
+import type { ImageSettings } from '../env';
+
+/**
+ * Where images are kept (ADR-0018): Cloudflare R2, or memory for tests and local development.
+ * The API writes and deletes; guests and staff read each object from its public address.
+ */
+export interface ImageStorage {
+  /** Stores an object under `key`, replacing none: keys are new each time (newImageKey). */
+  put(key: string, body: Uint8Array, contentType: string): Promise<void>;
+  /** Deletes the object; one already gone is not an error. */
+  delete(key: string): Promise<void>;
+  /** The object's public address. */
+  url(key: string): string;
+}
+
+/**
+ * A new, random object key. It names neither the business nor the file (ADR-0018 decision 1), so
+ * a photo's address cannot be guessed from another's.
+ */
+export function newImageKey(): string {
+  return `i/${randomUUID()}.webp`;
+}
+
+// A key the API made: "i/<uuid>.webp". Anything else is refused before it reaches a URL.
+const KEY = /^i\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/;
+
+function checkKey(key: string): string {
+  if (!KEY.test(key)) throw new Error('Not an image key');
+  return key;
+}
+
+/** Objects are never replaced under the same key, so browsers and the CDN may keep them. */
+const CACHE_CONTROL = 'public, max-age=31536000, immutable';
+
+/** In memory: for tests, and for local development without a Cloudflare account. */
+export interface MemoryImageStorage extends ImageStorage {
+  readonly objects: Map<string, { body: Uint8Array; contentType: string }>;
+}
+
+export function createMemoryImageStorage(publicUrl: string): MemoryImageStorage {
+  const objects = new Map<string, { body: Uint8Array; contentType: string }>();
+  return {
+    objects,
+    // Async, so a bad key is a rejected promise here too, as with R2.
+    async put(key, body, contentType) {
+      await Promise.resolve();
+      objects.set(checkKey(key), { body: new Uint8Array(body), contentType });
+    },
+    async delete(key) {
+      await Promise.resolve();
+      objects.delete(checkKey(key));
+    },
+    url: (key) => `${publicUrl}/${checkKey(key)}`,
+  };
+}
+
+export interface R2Settings {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  /** The bucket's public origin, such as https://media.example.com. */
+  publicUrl: string;
+}
+
+/** A storage call R2 refused. Says which call and the HTTP status, never a key or a secret. */
+export class ImageStorageError extends Error {
+  constructor(
+    readonly operation: 'put' | 'delete',
+    readonly status: number,
+  ) {
+    super(`Image storage ${operation} failed with HTTP ${status}`);
+    this.name = 'ImageStorageError';
+  }
+}
+
+/** Cloudflare R2 through its S3 API, signed with the bucket's access key. */
+export function createR2ImageStorage(
+  settings: R2Settings,
+  fetchImpl: typeof fetch = fetch,
+): ImageStorage {
+  const client = new AwsClient({
+    accessKeyId: settings.accessKeyId,
+    secretAccessKey: settings.secretAccessKey,
+    service: 's3',
+    region: 'auto',
+  });
+  const endpoint = `https://${settings.accountId}.r2.cloudflarestorage.com/${settings.bucket}`;
+  const send = async (request: Request) => fetchImpl(await client.sign(request));
+  return {
+    async put(key, body, contentType) {
+      const response = await send(
+        new Request(`${endpoint}/${checkKey(key)}`, {
+          method: 'PUT',
+          body,
+          headers: { 'content-type': contentType, 'cache-control': CACHE_CONTROL },
+        }),
+      );
+      if (!response.ok) throw new ImageStorageError('put', response.status);
+    },
+    async delete(key) {
+      const response = await send(
+        new Request(`${endpoint}/${checkKey(key)}`, { method: 'DELETE' }),
+      );
+      // R2 answers 204 for a delete, also for an object already gone; 404 is gone too.
+      if (!response.ok && response.status !== 404) {
+        throw new ImageStorageError('delete', response.status);
+      }
+    },
+    url: (key) => `${settings.publicUrl}/${checkKey(key)}`,
+  };
+}
+
+/** Picks the storage from validated settings (ADR-0018). Null: photo uploads are off. */
+export function createImageStorage(
+  settings: ImageSettings,
+  fetchImpl: typeof fetch = fetch,
+): ImageStorage | null {
+  switch (settings.storage) {
+    case 'r2':
+      return createR2ImageStorage(settings, fetchImpl);
+    case 'memory':
+      return createMemoryImageStorage(settings.publicUrl);
+    case 'off':
+      return null;
+  }
+}

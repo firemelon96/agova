@@ -676,7 +676,7 @@ describe('listing bookings', () => {
     expect((await list({ status: 'CANCELLED' })).bookings.map((x) => x.id)).toEqual([ben.id]);
 
     for (const bad of [
-      { status: 'CONFIRMED,NOPE' },
+      { status: 'CONFIRMED,NOPE' } as Record<string, string>,
       { status: '' },
       { page: '0' },
       { page: 'x' },

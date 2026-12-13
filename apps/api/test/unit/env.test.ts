@@ -38,6 +38,64 @@ describe('parseEnv', () => {
       EMAIL_TRANSPORT: 'outbox',
       EMAIL_FROM: DEFAULT_OUTBOX_FROM,
       WEBHOOK_BASE_URL: 'http://localhost:3000',
+      images: { storage: 'memory', publicUrl: 'http://media.localhost' },
+    });
+  });
+
+  describe('images (ADR-0018)', () => {
+    const PROD = {
+      ...valid,
+      NODE_ENV: 'production',
+      EMAIL_TRANSPORT: 'resend',
+      EMAIL_FROM: 'Kumpas <no-reply@mail.example.com>',
+      RESEND_API_KEY: 're_example_key_0123456789',
+    };
+    const R2 = {
+      IMAGE_STORAGE: 'r2',
+      R2_ACCOUNT_ID: 'a'.repeat(32),
+      R2_ACCESS_KEY_ID: 'access-key-id-0123456789',
+      R2_SECRET_ACCESS_KEY: 'secret-access-key-0123456789abcdef-xyz',
+      R2_BUCKET: 'kumpas-media',
+      MEDIA_PUBLIC_URL: 'https://media.example.com',
+    };
+
+    it('are kept in memory outside production, and off in production unless set', () => {
+      expect(parseEnv(valid).images.storage).toBe('memory');
+      expect(parseEnv(PROD).images).toEqual({ storage: 'off' });
+    });
+
+    it('refuse memory in production', () => {
+      expect(problemsFor({ ...PROD, IMAGE_STORAGE: 'memory' })).toEqual([
+        'IMAGE_STORAGE: Must not be "memory" in production',
+      ]);
+    });
+
+    it('go to R2 with every R2 setting, and name each one missing without its value', () => {
+      expect(parseEnv({ ...PROD, ...R2 }).images).toEqual({
+        storage: 'r2',
+        accountId: 'a'.repeat(32),
+        accessKeyId: 'access-key-id-0123456789',
+        secretAccessKey: 'secret-access-key-0123456789abcdef-xyz',
+        bucket: 'kumpas-media',
+        publicUrl: 'https://media.example.com',
+      });
+      const problems = problemsFor({ ...valid, IMAGE_STORAGE: 'r2' });
+      expect(problems).toEqual([
+        'R2_ACCOUNT_ID: is required when IMAGE_STORAGE is "r2"',
+        'R2_ACCESS_KEY_ID: is required when IMAGE_STORAGE is "r2"',
+        'R2_SECRET_ACCESS_KEY: is required when IMAGE_STORAGE is "r2"',
+        'R2_BUCKET: is required when IMAGE_STORAGE is "r2"',
+        'MEDIA_PUBLIC_URL: is required when IMAGE_STORAGE is "r2"',
+      ]);
+      const short = problemsFor({ ...valid, ...R2, R2_SECRET_ACCESS_KEY: 'too-short-secret' });
+      expect(short).toEqual(['R2_SECRET_ACCESS_KEY: Must be an R2 secret access key']);
+      expect(short.join('\n')).not.toContain('too-short-secret');
+    });
+
+    it('need an https media address in production', () => {
+      expect(problemsFor({ ...PROD, ...R2, MEDIA_PUBLIC_URL: 'http://media.example.com' })).toEqual(
+        ['MEDIA_PUBLIC_URL: Must be an https:// origin in production'],
+      );
     });
   });
 

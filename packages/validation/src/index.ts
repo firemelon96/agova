@@ -19,3 +19,4 @@ export * from './public';
 export * from './profile';
 export * from './reports';
 export * from './website';
+export * from './images';

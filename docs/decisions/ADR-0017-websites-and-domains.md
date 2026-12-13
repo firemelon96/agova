@@ -88,6 +88,8 @@ Owner decisions, 2026-12-12:
    and keeps both.
 5. **Images later.** The first release has text and colour only. Uploads (logo, cover, gallery)
    are a later step with their own decision: storage service, file checks and limits.
+   *Decided 2026-12-13 in [ADR-0018](ADR-0018-images-on-r2.md):* Cloudflare R2, uploads through
+   the API; trip photos first, the website's logo, cover and about photo after.
 6. **Plans (option A).** Each business has a plan, "Booking page and widget" or "Website",
    switched by the Kumpas team; nothing is billed (PD-008 stays open, and this is not a price
    tier). Only "Website" can edit and publish a site. Every business keeps the basic booking

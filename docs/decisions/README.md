@@ -30,6 +30,7 @@ Do not mark an ADR Accepted unless the product owner has approved it.
 | [ADR-0015](ADR-0015-tours-open-by-default.md) | Tours open for booking by default, with closed dates | Accepted | 2026-12-11 |
 | [ADR-0016](ADR-0016-dashboard-reporting-basic.md) | Basic dashboard reporting, with revenue for owners and admins | Accepted | 2026-12-12 |
 | [ADR-0017](ADR-0017-websites-and-domains.md) | Business websites from a preset, with plans and domains | Accepted (domains after PD-007) | 2026-12-12 |
+| [ADR-0018](ADR-0018-images-on-r2.md) | Images stored on Cloudflare R2, trip photos first | Accepted | 2026-12-13 |
 
 ADRs written before 2026-12-09 call the product AGOVA; it is now Kumpas (ADR-0013), and they are not rewritten.
 

@@ -105,7 +105,78 @@ const baseSchema = z.object({
   SUPPORT_CONTACT_EMAIL: z.preprocess(emptyAsUnset, z.email('Must be an email address').optional()),
   // PayMongo's API address, for tests and local stand-ins only; refused in production.
   PAYMONGO_API_URL: z.preprocess(emptyAsUnset, origin.optional()),
+  // Images (ADR-0018). "r2" keeps them on Cloudflare R2; "memory" (the default outside
+  // production, refused in production) keeps them until the API stops. Unset in production,
+  // photo uploads are off.
+  IMAGE_STORAGE: z.preprocess(emptyAsUnset, z.enum(['r2', 'memory']).optional()),
+  R2_ACCOUNT_ID: z.preprocess(
+    emptyAsUnset,
+    z
+      .string()
+      .trim()
+      .regex(/^[0-9a-f]{32}$/, 'Must be a Cloudflare account ID')
+      .optional(),
+  ),
+  R2_ACCESS_KEY_ID: z.preprocess(
+    emptyAsUnset,
+    z.string().trim().min(16, 'Must be an R2 access key ID').optional(),
+  ),
+  R2_SECRET_ACCESS_KEY: z.preprocess(
+    emptyAsUnset,
+    z.string().trim().min(32, 'Must be an R2 secret access key').optional(),
+  ),
+  R2_BUCKET: z.preprocess(
+    emptyAsUnset,
+    z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/, 'Must be an R2 bucket name')
+      .optional(),
+  ),
+  // The bucket's public origin, such as https://media.example.com: photos load from it.
+  MEDIA_PUBLIC_URL: z.preprocess(emptyAsUnset, origin.optional()),
 });
+
+/** Where images are kept (ADR-0018); parseEnv has already checked the R2 settings are all set. */
+export type ImageSettings =
+  | { storage: 'off' }
+  | { storage: 'memory'; publicUrl: string }
+  | {
+      storage: 'r2';
+      accountId: string;
+      accessKeyId: string;
+      secretAccessKey: string;
+      bucket: string;
+      publicUrl: string;
+    };
+
+/** In memory, objects get this placeholder address unless MEDIA_PUBLIC_URL says otherwise. */
+export const DEFAULT_MEMORY_MEDIA_URL = 'http://media.localhost';
+
+function imageSettings(env: z.infer<typeof baseSchema>): ImageSettings {
+  const storage = env.IMAGE_STORAGE ?? (env.NODE_ENV === 'production' ? 'off' : 'memory');
+  if (storage === 'memory') {
+    return { storage, publicUrl: env.MEDIA_PUBLIC_URL ?? DEFAULT_MEMORY_MEDIA_URL };
+  }
+  if (
+    storage === 'r2' &&
+    env.R2_ACCOUNT_ID &&
+    env.R2_ACCESS_KEY_ID &&
+    env.R2_SECRET_ACCESS_KEY &&
+    env.R2_BUCKET &&
+    env.MEDIA_PUBLIC_URL
+  ) {
+    return {
+      storage,
+      accountId: env.R2_ACCOUNT_ID,
+      accessKeyId: env.R2_ACCESS_KEY_ID,
+      secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+      bucket: env.R2_BUCKET,
+      publicUrl: env.MEDIA_PUBLIC_URL,
+    };
+  }
+  return { storage: 'off' };
+}
 
 const envSchema = baseSchema
   .superRefine((env, ctx) => {
@@ -158,6 +229,41 @@ const envSchema = baseSchema
         message: 'Set both SUPPORT_CONTACT_NAME and SUPPORT_CONTACT_EMAIL, or neither',
       });
     }
+    if (env.NODE_ENV === 'production' && env.IMAGE_STORAGE === 'memory') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['IMAGE_STORAGE'],
+        message: 'Must not be "memory" in production',
+      });
+    }
+    if (env.IMAGE_STORAGE === 'r2') {
+      for (const name of [
+        'R2_ACCOUNT_ID',
+        'R2_ACCESS_KEY_ID',
+        'R2_SECRET_ACCESS_KEY',
+        'R2_BUCKET',
+        'MEDIA_PUBLIC_URL',
+      ] as const) {
+        if (!env[name]) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [name],
+            message: 'is required when IMAGE_STORAGE is "r2"',
+          });
+        }
+      }
+      if (
+        env.NODE_ENV === 'production' &&
+        env.MEDIA_PUBLIC_URL !== undefined &&
+        !env.MEDIA_PUBLIC_URL.startsWith('https://')
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['MEDIA_PUBLIC_URL'],
+          message: 'Must be an https:// origin in production',
+        });
+      }
+    }
     if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) {
       ctx.addIssue({
         code: 'custom',
@@ -171,6 +277,7 @@ const envSchema = baseSchema
     EMAIL_TRANSPORT: env.EMAIL_TRANSPORT ?? ('outbox' as const),
     EMAIL_FROM: env.EMAIL_FROM ?? DEFAULT_OUTBOX_FROM,
     WEBHOOK_BASE_URL: env.WEBHOOK_BASE_URL ?? env.BETTER_AUTH_URL,
+    images: imageSettings(env),
     google:
       env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }

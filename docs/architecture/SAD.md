@@ -253,7 +253,7 @@ Use a modular monolith with a separately runnable background worker. The API is 
 | Database | PostgreSQL | MVP |
 | ORM / migrations | Prisma | MVP |
 | Background jobs | BullMQ + Redis | Introduce when asynchronous jobs are needed |
-| File/media | Cloudinary | MVP if service images are needed |
+| File/media | Cloudflare R2, uploads through the API (ADR-0018; replaces Cloudinary) | MVP: trip photos first |
 | Email | Resend | MVP if email notifications are required |
 | Payment gateways | Xendit or PayMongo adapter(s) | One provider first; select after capability and onboarding verification |
 | API client generation | Orval | Deferred; reconsider only if OpenAPI is adopted later |
@@ -270,7 +270,7 @@ Use a modular monolith with a separately runnable background worker. The API is 
 - Keep marketing pages inside apps/web initially unless there is a clear reason to deploy a separate marketing app.
 - Do not introduce Redis solely because it is listed. Add it when BullMQ or a measured cache need exists.
 - Do not use Redis as the authority for inventory or booking capacity. PostgreSQL transactions and constraints remain authoritative.
-- Cloudinary is the initial media choice; keep a storage interface only where a real replacement need exists.
+- Images are stored on Cloudflare R2 behind a small storage interface (R2 and in-memory, for tests), uploaded through the API, which checks and re-encodes each one (ADR-0018, owner decision 2026-12-13; this replaces Cloudinary as the initial choice).
 - Use one payment provider first. Verify Philippine merchant onboarding, supported payment methods, webhook behavior, refunds, and settlement details before committing.
 - Socket.IO, AI services, OpenTelemetry backends, Grafana, PgBouncer, and Kubernetes are not MVP requirements.
 

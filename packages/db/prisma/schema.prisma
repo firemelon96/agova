@@ -36,6 +36,7 @@ model User {
   bookingsApproved  Booking[]             @relation("BookingApprovedBy")
   bookingChanges    BookingStatusChange[] @relation("BookingStatusChangedBy")
   paymentsRecorded  Payment[]             @relation("PaymentRecordedBy")
+  imagesUploaded    Image[]               @relation("ImageUploadedBy")
   paymentsVoided    Payment[]             @relation("PaymentVoidedBy")
   gatewaysConnected OrganizationGateway[]
   gatewayChanges    GatewayChange[]
@@ -134,6 +135,7 @@ model Organization {
   updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
   memberships    Membership[]
   services       Service[]
+  images         Image[]
   gateway        OrganizationGateway?
   profile        OrganizationProfile?
   site           OrganizationSite?
@@ -268,6 +270,7 @@ model Service {
   fees              ServiceFee[]
   departures        Departure[]
   closedDates       ServiceClosedDate[]
+  photos            ServicePhoto[]
 
   // Target of composite foreign keys, so child rows cannot point at another organization's service.
   @@unique([id, organizationId])
@@ -315,6 +318,48 @@ model ServiceClosedDate {
   @@unique([serviceId, date])
   @@index([organizationId, date])
   @@map("service_closed_date")
+}
+
+// Images (ADR-0018): photos stored on Cloudflare R2, uploaded through the API.
+
+/// One stored image of a business: the API's clean WebP copy of an upload, at most 2,000 px on its
+/// long side, with no metadata. `key` names the object in storage; it is random and says nothing
+/// about the business or the file. An image has one use: a trip photo for now. One with no use
+/// after a day is deleted, object and row (ADR-0018 decision 6).
+model Image {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @db.Uuid
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  key            String        @unique
+  width          Int
+  height         Int
+  bytes          Int
+  uploadedById   String?
+  uploadedBy     User?         @relation("ImageUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  servicePhoto   ServicePhoto?
+
+  // Target of composite foreign keys, so a use cannot point at another organization's image.
+  @@unique([id, organizationId])
+  @@index([organizationId, createdAt])
+  @@map("image")
+}
+
+/// A trip's photos, in order: the first is the main photo of the trip page's collage. At most 10
+/// a trip (owner decision, ADR-0018), positions 0 to 9.
+model ServicePhoto {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  serviceId      String  @db.Uuid
+  service        Service @relation(fields: [serviceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  imageId        String  @db.Uuid
+  image          Image   @relation(fields: [imageId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  position       Int
+
+  // An image is one trip's photo at most; it belongs to one organization, so this is imageId.
+  @@unique([imageId, organizationId])
+  @@unique([serviceId, position])
+  @@map("service_photo")
 }
 
 // Departures (ADR-0004, booking slice 1): a dated trip of one service with its own seat count.
