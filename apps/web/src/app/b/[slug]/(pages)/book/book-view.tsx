@@ -1,7 +1,5 @@
 import { departureKey, departureKeySchema, localDateSchema } from '@agova/validation';
-import Link from 'next/link';
 import { Notice } from '@/components/notice';
-import { Button } from '@/components/ui/button';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { tripDates } from '@/lib/public-dates';
 import { getPublicDepartures } from '@/lib/public';
@@ -10,6 +8,8 @@ import { BookingPolicies } from '../../business-details';
 import { loadCatalog, publicContext } from '../../data';
 import { notBookableMessage } from '../../price-list';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
+import { cn } from '@/lib/utils';
+import { BackLink } from '../../back-link';
 import { GuestBookingForm } from './guest-booking-form';
 
 /** The guest's booking form for one departure (ADR-0004 slice 2), hosted or in the widget. */
@@ -30,16 +30,9 @@ export async function BookView({
   const date = localDateSchema.safeParse(query['date']);
 
   // The widget has no page of all trips; the business's site closes it instead.
-  const back =
-    channel === 'page' ? (
-      <div>
-        <Button asChild variant="ghost" size="sm">
-          <Link href={home}>← All trips</Link>
-        </Button>
-      </div>
-    ) : null;
+  const back = channel === 'page' ? <BackLink href={home}>All trips</BackLink> : null;
   const unavailable = (message: string) => (
-    <div className="grid gap-6">
+    <div className="grid max-w-3xl gap-6">
       {back}
       <Notice tone="info">{message}</Notice>
     </div>
@@ -82,30 +75,38 @@ export async function BookView({
     );
   }
 
+  // The hosted page on a wide screen: the form beside the total and the Book button, as the
+  // trip page has its prices beside the details. The widget keeps one column.
+  const wide = channel === 'page';
   return (
-    <div className="grid gap-6">
-      <div>
-        <Button asChild variant="ghost" size="sm">
-          <Link
-            href={`${home}/services/${service.id}?${new URLSearchParams({ date: departure.localDate })}`}
+    <div className="grid min-w-0 gap-6">
+      <div className="grid gap-3">
+        <BackLink
+          href={`${home}/services/${service.id}?${new URLSearchParams({ date: departure.localDate })}`}
+        >
+          Other times
+        </BackLink>
+        <section aria-labelledby="book-heading" className="grid gap-1">
+          <h2
+            id="book-heading"
+            className={cn(
+              'text-xl font-semibold tracking-tight break-words',
+              wide && 'lg:text-3xl',
+            )}
           >
-            ← Other times
-          </Link>
-        </Button>
+            {service.name}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {trip.end === trip.start
+              ? formatLocalDate(departure.localDate)
+              : `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`}{' '}
+            at {departureTimeLabel(departure)} · {offer.label}
+          </p>
+        </section>
       </div>
-      <section aria-labelledby="book-heading" className="grid gap-1">
-        <h2 id="book-heading" className="text-xl font-semibold tracking-tight break-words">
-          {service.name}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {trip.end === trip.start
-            ? formatLocalDate(departure.localDate)
-            : `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`}{' '}
-          at {departureTimeLabel(departure)} · {offer.label}
-        </p>
-      </section>
-      <BookingPolicies profile={catalog.organization.profile} />
       <GuestBookingForm
+        wide={wide}
+        before={<BookingPolicies profile={catalog.organization.profile} />}
         slug={slug}
         businessName={catalog.organization.name}
         currency={catalog.organization.currency}

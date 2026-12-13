@@ -28,6 +28,7 @@ import { TourDetails } from '@/components/tour-details';
 import { cn } from '@/lib/utils';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
 import { getServerEnv } from '@/env';
+import { BackLink } from '../../../back-link';
 import { TripPhotos } from './trip-photos';
 import { DatePicker } from './date-picker';
 
@@ -92,29 +93,25 @@ export async function ServiceView({
 
   return (
     // minmax(0, 1fr): the date cards scroll inside the page instead of widening it.
-    <div
-      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6"
-      data-wide-page={wide ? '' : undefined}
-    >
-      {/* The widget opens on one trip, over the business's own site: no way out to the rest. */}
-      {channel === 'page' && (
-        <div>
-          <Button asChild variant="ghost" size="sm">
-            <Link href={`${home}#trips`}>← All trips</Link>
-          </Button>
-        </div>
-      )}
-      <section aria-labelledby="service-heading" className="grid gap-3">
-        <h2
-          id="service-heading"
-          className={cn('text-xl font-semibold tracking-tight break-words', wide && 'lg:text-3xl')}
-        >
-          {service.name}
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
-        </p>
-      </section>
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+      <div className="grid gap-3">
+        {/* The widget opens on one trip, over the business's own site: no way out to the rest. */}
+        {channel === 'page' && <BackLink href={`${home}#trips`}>All trips</BackLink>}
+        <section aria-labelledby="service-heading" className="grid gap-1">
+          <h2
+            id="service-heading"
+            className={cn(
+              'text-xl font-semibold tracking-tight break-words',
+              wide && 'lg:text-3xl',
+            )}
+          >
+            {service.name}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
+          </p>
+        </section>
+      </div>
       <TripPhotos
         name={service.name}
         photos={service.photos}

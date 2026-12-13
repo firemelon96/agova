@@ -93,7 +93,7 @@ export async function BookingView({
                   ? 'Your booking is not confirmed yet'
                   : 'Your booking';
   return (
-    <div className="grid gap-6">
+    <div className="grid max-w-3xl gap-6">
       {embed && (
         <>
           <EmbedBookingBridge status={booking.status} />

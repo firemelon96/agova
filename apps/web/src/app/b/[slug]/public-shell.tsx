@@ -8,11 +8,11 @@ import { getServerEnv } from '@/env';
 import { BusinessFooter, SiteFrame, SiteHeader } from './site-chrome';
 
 /**
- * The page's column. On wide screens a trip page (marked `data-wide-page`) takes the header's
- * width for its two columns; the booking and "find my booking" pages keep the narrow one.
+ * The page's column: the header's width and side padding, so every page's left edge lines up
+ * with the header's. Pages with little in them (find my booking, a booking) keep their own
+ * content narrower inside it.
  */
-const MAIN =
-  'mx-auto grid w-full max-w-3xl content-start gap-6 px-4 py-8 sm:px-6 lg:has-[[data-wide-page]]:max-w-5xl';
+const MAIN = 'mx-auto grid w-full max-w-5xl content-start gap-6 px-4 pt-6 pb-12 sm:px-6 sm:pt-8';
 
 /**
  * A business's public booking page (ADR-0004 slice 2): its name, and the page below it. Used by
