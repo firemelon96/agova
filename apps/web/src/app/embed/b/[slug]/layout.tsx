@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { EmbedKeys } from '@/components/embed-bridge';
+import { EmbedBusinessName, EmbedKeys } from '@/components/embed-bridge';
 import { Notice } from '@/components/notice';
 import { loadCatalog } from '@/app/b/[slug]/data';
 
@@ -28,9 +28,7 @@ export default async function EmbedBookingLayout({
       <EmbedKeys />
       {catalog.state === 'ok' ? (
         <>
-          <p className="border-b pb-3 text-sm font-medium break-words text-muted-foreground">
-            {catalog.organization.name}
-          </p>
+          <EmbedBusinessName name={catalog.organization.name} />
           {children}
         </>
       ) : (

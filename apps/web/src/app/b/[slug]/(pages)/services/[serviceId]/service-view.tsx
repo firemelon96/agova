@@ -90,6 +90,10 @@ export async function ServiceView({
   // (owner decision, 2026-12-13). Phones, and the widget over the business's own site, keep
   // one column.
   const wide = channel === 'page';
+  // The widget opens from the business's own site, which already shows the trip's photos and
+  // story: it shows only what booking needs, so it never shows other pictures or words than the
+  // site's (owner decision, 2026-12-13). Prices, fees and the deposit stay: guests book on them.
+  const details = channel === 'page';
 
   return (
     // minmax(0, 1fr): the date cards scroll inside the page instead of widening it.
@@ -112,19 +116,21 @@ export async function ServiceView({
           </p>
         </section>
       </div>
-      <TripPhotos
-        name={service.name}
-        photos={service.photos}
-        mediaOrigin={getServerEnv().MEDIA_PUBLIC_URL}
-        wide={wide}
-      />
+      {details && (
+        <TripPhotos
+          name={service.name}
+          photos={service.photos}
+          mediaOrigin={getServerEnv().MEDIA_PUBLIC_URL}
+          wide={wide}
+        />
+      )}
       <div
         className={cn(
           'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6',
           wide && 'lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-10',
         )}
       >
-        {service.description && (
+        {details && service.description && (
           <p
             className={cn(
               'text-sm break-words whitespace-pre-line',
@@ -149,9 +155,11 @@ export async function ServiceView({
             </Button>
           )}
         </aside>
-        <div className={cn('min-w-0 empty:hidden', wide && 'lg:col-start-1')}>
-          <TourDetails service={service} />
-        </div>
+        {details && (
+          <div className={cn('min-w-0 empty:hidden', wide && 'lg:col-start-1')}>
+            <TourDetails service={service} />
+          </div>
+        )}
       </div>
 
       <section

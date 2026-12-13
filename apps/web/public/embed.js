@@ -7,7 +7,7 @@
  *   <a href="https://<kumpas>/b/<business>/services/<trip>" data-kumpas-book>Book now</a>
  *
  * A click opens the booking over your page. If this script does not load, the link still opens
- * the trip's booking page. When a booking is made, the link fires a `kumpas:booked` event whose
+ * the trip's booking page. The window's top bar names the business. When a booking is made, the link fires a `kumpas:booked` event whose
  * `detail.status` is the booking's status (PENDING, CONFIRMED, ...).
  */
 (function () {
@@ -26,9 +26,11 @@
     '.dialog{position:relative;width:100%;max-width:560px;height:calc(100vh - 32px);' +
     'height:min(780px,calc(100dvh - 32px));background:#fff;border-radius:12px;overflow:hidden;' +
     'box-shadow:0 16px 40px rgba(15,23,42,.24);display:flex;flex-direction:column}' +
-    '.bar{flex:none;display:flex;justify-content:flex-end;align-items:center;height:48px;' +
-    'padding:0 4px;border-bottom:1px solid #e2e8f0}' +
-    '.close{width:44px;height:44px;border:0;border-radius:8px;background:transparent;' +
+    '.bar{flex:none;display:flex;justify-content:space-between;align-items:center;gap:8px;' +
+    'height:48px;padding:0 4px 0 16px;border-bottom:1px solid #e2e8f0}' +
+    '.title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' +
+    'font:600 15px/20px system-ui,sans-serif;color:#0f172a}' +
+    '.close{flex:none;width:44px;height:44px;border:0;border-radius:8px;background:transparent;' +
     'color:#0f172a;cursor:pointer;display:grid;place-items:center;padding:0}' +
     '.close:hover{background:#f1f5f9}' +
     '.close:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}' +
@@ -97,6 +99,10 @@
     dialog.setAttribute('aria-label', label ? label : 'Book online');
     var bar = document.createElement('div');
     bar.className = 'bar';
+    // Who the guest books with, as the widget's page tells it (set as text, never as markup).
+    var title = document.createElement('p');
+    title.className = 'title';
+    title.style.margin = '0';
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'close';
@@ -116,6 +122,7 @@
     frame.addEventListener('load', function () {
       loading.remove();
     });
+    bar.appendChild(title);
     bar.appendChild(button);
     body.appendChild(loading);
     body.appendChild(frame);
@@ -140,6 +147,7 @@
     current = {
       host: host,
       frame: frame,
+      title: title,
       trigger: trigger,
       inerted: inerted,
       overflow: document.documentElement.style.overflow,
@@ -163,7 +171,7 @@
     open(src, link);
   });
 
-  // Only the widget's own frame is heard, and only its two messages.
+  // Only the widget's own frame is heard, and only its three messages.
   window.addEventListener('message', function (event) {
     if (!current || event.origin !== ORIGIN || event.source !== current.frame.contentWindow) {
       return;
@@ -172,6 +180,8 @@
     if (!data || data.source !== 'kumpas') return;
     if (data.type === 'close') {
       close();
+    } else if (data.type === 'title' && typeof data.title === 'string') {
+      current.title.textContent = data.title.replace(/\s+/g, ' ').trim().slice(0, 120);
     } else if (data.type === 'booked' && typeof data.status === 'string' && current.trigger) {
       current.trigger.dispatchEvent(
         new CustomEvent('kumpas:booked', { bubbles: true, detail: { status: data.status } }),

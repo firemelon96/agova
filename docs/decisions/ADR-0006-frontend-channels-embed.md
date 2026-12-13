@@ -74,8 +74,14 @@ Trade-offs:
 3. **The widget** is an overlay holding an iframe of `/embed/b/<slug>/services/<id>` and the
    pages after it (book, booking). The embed pages:
    - reuse the hosted page components, without links to the business page or "Find my booking";
-   - send the business page only non-sensitive messages: `kumpas:close`, and `kumpas:booked`
-     with the booking's status. Never guest details or the booking link's token;
+   - *Added 2026-12-13 (owner decision):* show only what booking needs. The trip page leaves
+     out the photos, description and package details, which the business's own site already
+     shows, so the widget never shows other pictures or words than the site's. The trip's name
+     and length, prices, fees, deposit and dates stay. The window's top bar names the business,
+     sent by the page as a `title` message;
+   - send the business page only non-sensitive messages: `kumpas:close`, `kumpas:booked`
+     with the booking's status, and the business's public name as `title`. Never guest details
+     or the booking link's token;
    - need no cookies or storage. The guest flow already keeps its state in the address.
 4. **Framing.** Only `/embed/b/*` may be framed, by any site (owner decision, 2026-12-12: no
    per-business list of domains for the pilot). Every other page keeps
