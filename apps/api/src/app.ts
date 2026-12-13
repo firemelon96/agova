@@ -11,6 +11,7 @@ import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { Env } from './env';
 import { errorHandler, notFoundHandler } from './errors';
+import type { ImageStorage } from './media/storage';
 import { organizationsRouter } from './organizations/routes';
 import { requireTrustedOrigin } from './origin-check';
 import type { SupportContact } from './organizations/emails';
@@ -53,6 +54,8 @@ export interface AppDependencies {
   notifier?: BookingNotifier;
   /** AGOVA's support contact, named in security emails (SUPPORT_CONTACT_*); none when unset. */
   support?: SupportContact;
+  /** Where trip photos are kept (ADR-0018); null when uploads are off. */
+  imageStorage: ImageStorage | null;
 }
 
 // Accept a caller-supplied request ID only if it is short and safe to echo and log.
@@ -67,6 +70,7 @@ export function createApp({
   emailSender,
   payments,
   support,
+  imageStorage,
   notifier = createBookingNotifier({
     db,
     sender: emailSender,
@@ -156,6 +160,7 @@ export function createApp({
       notifier,
       ...(support ? { support } : {}),
       payments: { ...payments, webhookBaseUrl: env.WEBHOOK_BASE_URL },
+      imageStorage,
     }),
   );
 

@@ -20,6 +20,8 @@ import { getSession, requireSession } from '../auth/session';
 import { bookingsRouter } from '../bookings/routes';
 import type { BookingNotifier } from '../public/notify';
 import { servicesRouter } from '../catalog/routes';
+import { servicePhotosRouter } from '../media/routes';
+import type { ImageStorage } from '../media/storage';
 import { departuresRouter } from '../departures/routes';
 import { handle, parseBody, pathId } from '../http';
 import { deliverEmails } from '../outbox/outbox';
@@ -55,6 +57,8 @@ export interface OrganizationsRouterDeps {
   notifier: BookingNotifier;
   /** AGOVA's support contact for security emails (SUPPORT_CONTACT_*), when set. */
   support?: SupportContact;
+  /** Where trip photos are kept (ADR-0018); null when uploads are off. */
+  imageStorage: ImageStorage | null;
   /**
    * Online payments (ADR-0005): the provider client, the key from PAYMENT_KEYS_SECRET (null when
    * unset), and the public origin webhooks are registered at.
@@ -86,6 +90,7 @@ export function organizationsRouter({
   notifier,
   support,
   payments,
+  imageStorage,
 }: OrganizationsRouterDeps): Router {
   const router = Router();
   const deps: MemberDeps = {
@@ -117,6 +122,10 @@ export function organizationsRouter({
   // Every route under /:organizationId gets the membership check, including ones added later.
   router.use('/:organizationId', requireMembership(db));
 
+  router.use(
+    '/:organizationId/services/:serviceId/photos',
+    servicePhotosRouter({ db, storage: imageStorage }),
+  );
   router.use('/:organizationId/services', servicesRouter({ db }));
   router.use('/:organizationId/departures', departuresRouter({ db }));
   router.use('/:organizationId/reports', reportsRouter({ db }));

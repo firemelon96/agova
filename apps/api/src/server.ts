@@ -3,6 +3,8 @@ import { createDbClient } from '@agova/db';
 import { createPayMongoClient, paymentKeysKey } from '@agova/payments';
 import { createApp } from './app';
 import { createEmailSender } from './email';
+import { startImageSweeper } from './media/photos';
+import { createImageStorage } from './media/storage';
 import { EnvError, parseEnv, type Env } from './env';
 import { createLogger } from './logger';
 import { startEmailOutbox } from './outbox/outbox';
@@ -22,6 +24,8 @@ try {
 const logger = createLogger(env);
 const db = createDbClient(env.DATABASE_URL);
 const emailSender = createEmailSender(env);
+// Trip photos (ADR-0018): R2, memory outside production, or null when uploads are off.
+const imageStorage = createImageStorage(env.images);
 const auth = createAuth({
   db,
   secret: env.BETTER_AUTH_SECRET,
@@ -70,6 +74,7 @@ const app = createApp({
   emailSender,
   payments,
   notifier,
+  imageStorage,
   ...(env.support ? { support: env.support } : {}),
   checkDatabase: async () => {
     await db.$queryRaw`SELECT 1`;
@@ -84,11 +89,19 @@ const server = app.listen(env.API_PORT, env.API_HOST, () => {
 const holdSweeper = startHoldSweeper({ db, ...payments, notifier, log: logger });
 // Retries security warning emails every minute for 24 hours (ADR-0005). Safe with several instances.
 const emailOutbox = startEmailOutbox({ db, sender: emailSender, log: logger });
+// Deletes images left unattached for a day, hourly (ADR-0018). Safe with several instances.
+const imageSweeper = imageStorage
+  ? startImageSweeper({ db, storage: imageStorage, log: logger })
+  : null;
 
 function shutdown(signal: string): void {
   logger.info({ signal }, 'Shutting down');
   // At once: no new sweep or outbox run starts, and one in progress stops after its current item.
-  const sweeperStopped = Promise.all([holdSweeper.stop(), emailOutbox.stop()]);
+  const sweeperStopped = Promise.all([
+    holdSweeper.stop(),
+    emailOutbox.stop(),
+    imageSweeper?.stop(),
+  ]);
   server.close(() => {
     sweeperStopped
       .then(() => db.$disconnect())

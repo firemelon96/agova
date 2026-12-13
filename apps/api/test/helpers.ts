@@ -14,8 +14,11 @@ import {
 } from '@agova/payments';
 import { createApp } from '../src/app';
 import { createLogger } from '../src/logger';
+import { createMemoryImageStorage, type ImageStorage } from '../src/media/storage';
 
 export const WEB_ORIGIN = 'http://localhost:3000';
+/** Where test photos say they are; memory storage serves nothing. */
+export const MEDIA_ORIGIN = 'http://media.test';
 export const TEST_SECRET = 'test-only-secret-at-least-32-characters-long';
 
 export const TEST_PAYMENT_KEYS_SECRET = 'test-only-payment-keys-secret-at-least-32-chars';
@@ -186,6 +189,8 @@ interface BuildAppOptions {
   liveKeysOnly?: boolean;
   /** AGOVA's support contact for security emails; none by default. */
   support?: SupportContact;
+  /** Where trip photos go: memory by default, returned as `images`; null turns uploads off. */
+  imageStorage?: ImageStorage | null;
 }
 
 /** Builds the app with captured log output, mirroring server.ts wiring. */
@@ -198,6 +203,7 @@ export function buildTestApp({
   paymentsConfigured = true,
   liveKeysOnly = false,
   support,
+  imageStorage = createMemoryImageStorage(MEDIA_ORIGIN),
 }: BuildAppOptions = {}) {
   const lines: string[] = [];
   const destination = new Writable({
@@ -236,6 +242,15 @@ export function buildTestApp({
       liveKeysOnly,
     },
     ...(support ? { support } : {}),
+    imageStorage,
   });
-  return { app, auth, emails, emailErrors, gateway, logs: () => lines.join('') };
+  return {
+    app,
+    auth,
+    emails,
+    emailErrors,
+    gateway,
+    images: imageStorage,
+    logs: () => lines.join(''),
+  };
 }

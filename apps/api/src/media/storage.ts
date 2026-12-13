@@ -65,13 +65,17 @@ export interface R2Settings {
   publicUrl: string;
 }
 
-/** A storage call R2 refused. Says which call and the HTTP status, never a key or a secret. */
+/**
+ * A storage call R2 refused. Says which call and R2's HTTP status, never a key or a secret. The
+ * status is `providerStatus`, not `status`: the error handler reads `status` as the answer's, and
+ * R2 refusing is the server's failure (500, logged as an error), never the uploader's.
+ */
 export class ImageStorageError extends Error {
   constructor(
     readonly operation: 'put' | 'delete',
-    readonly status: number,
+    readonly providerStatus: number,
   ) {
-    super(`Image storage ${operation} failed with HTTP ${status}`);
+    super(`Image storage ${operation} failed with HTTP ${providerStatus}`);
     this.name = 'ImageStorageError';
   }
 }
