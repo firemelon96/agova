@@ -171,7 +171,12 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
           data-testid="website-trips"
         >
           <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
-            <TripList slug={slug} catalog={catalog} headingClassName={sectionHeading} />
+            <TripList
+              slug={slug}
+              catalog={catalog}
+              headingClassName={sectionHeading}
+              mediaOrigin={mediaOrigin}
+            />
           </div>
         </section>
       )}
@@ -197,10 +202,10 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
       )}
 
       {questions.length > 0 && (
-        <Section id="faq" title="Questions" tinted={tinted('faq')}>
-          <div className="max-w-3xl divide-y rounded-lg border bg-card">
+        <Section id="faq" title="FAQ" tinted={tinted('faq')}>
+          <div className="max-w-3xl divide-y border-b">
             {questions.map((item, index) => (
-              <details key={index} className="group px-5 py-4">
+              <details key={index} className="group py-4">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-sm font-medium break-words focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
                   {item.question}
                   <ChevronDown

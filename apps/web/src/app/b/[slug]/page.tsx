@@ -68,7 +68,7 @@ export default async function PublicCatalogPage({ params }: Props) {
               {catalog.organization.profile.description}
             </p>
           )}
-          <TripList slug={slug} catalog={catalog} />
+          <TripList slug={slug} catalog={catalog} mediaOrigin={getServerEnv().MEDIA_PUBLIC_URL} />
           <BookingPolicies profile={catalog.organization.profile} />
           <BusinessContact
             businessName={catalog.organization.name}

@@ -202,6 +202,25 @@ export function startingPriceLabel(
   return 'No price yet';
 }
 
+/**
+ * The price a public trip card leads with (owner decision 2026-12-13): the adult price for trips
+ * people can join, else the private trip's price; null when the trip has neither. The full price
+ * list, fees and deposit stay on the trip's own page.
+ */
+export function tripCardPrice(
+  service: { joinerEnabled: boolean; adultPrice: number | null; privatePrice: number | null },
+  currency: string,
+): { amount: string; unit: string | null } | null {
+  const shared = service.joinerEnabled && service.adultPrice !== null;
+  const minor = shared ? service.adultPrice : service.privatePrice;
+  if (minor === null) return null;
+  if (minor === 0) return { amount: 'Free', unit: null };
+  return {
+    amount: `From ${formatMoney(minor, currency)}`,
+    unit: shared ? 'per adult' : 'per group',
+  };
+}
+
 /** "Day tour" or "Package tour". */
 export function tourTypeLabel(tourType: 'DAY' | 'PACKAGE'): string {
   return tourType === 'PACKAGE' ? 'Package tour' : 'Day tour';

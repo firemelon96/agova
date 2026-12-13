@@ -7,6 +7,7 @@ import {
   formatTourDuration,
   runsOnLabel,
   startingPriceLabel,
+  tripCardPrice,
   tourTypeLabel,
   getService,
   getServicePhotos,
@@ -204,5 +205,34 @@ describe('formatting', () => {
 
   it('names fee collection plainly', () => {
     expect(feeCollectionLabel('PAY_ON_DAY')).toBe('Paid on the day');
+  });
+});
+
+describe('tripCardPrice', () => {
+  const trip = { joinerEnabled: true, adultPrice: 180000, privatePrice: 900000 };
+
+  it('leads with the adult price for trips people can join', () => {
+    expect(tripCardPrice(trip, 'PHP')).toEqual({ amount: 'From ₱1,800.00', unit: 'per adult' });
+  });
+
+  it('uses the private price for private-only trips', () => {
+    expect(tripCardPrice({ ...trip, joinerEnabled: false }, 'PHP')).toEqual({
+      amount: 'From ₱9,000.00',
+      unit: 'per group',
+    });
+    expect(tripCardPrice({ ...trip, adultPrice: null }, 'PHP')).toEqual({
+      amount: 'From ₱9,000.00',
+      unit: 'per group',
+    });
+  });
+
+  it('says Free for a zero price, and nothing without a price', () => {
+    expect(tripCardPrice({ ...trip, adultPrice: 0 }, 'PHP')).toEqual({
+      amount: 'Free',
+      unit: null,
+    });
+    expect(
+      tripCardPrice({ joinerEnabled: false, adultPrice: null, privatePrice: null }, 'PHP'),
+    ).toBeNull();
   });
 });
