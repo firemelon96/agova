@@ -28,6 +28,12 @@ const nextConfig: NextConfig = {
   turbopack: {
     rules: { '*.css': { loaders: ['@tailwindcss/turbopack'] } },
   },
+  experimental: {
+    // The proxy (proxy.ts) passes /api/* bodies on to the API and cuts any longer than this. A
+    // photo upload is at most 10 MB plus the form's own lines (ADR-0018); the API sets the exact
+    // limit and refuses a larger one, so here it only needs to let a whole one through.
+    proxyClientMaxBodySize: 10 * 1024 * 1024 + 64 * 1024,
+  },
   // Workspace packages ship TypeScript source.
   transpilePackages: ['@agova/validation', '@agova/booking'],
   // `next dev` prints each request URL. Skip the ones that can carry a single-use token: reset

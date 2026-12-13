@@ -17,9 +17,12 @@ export function contentSecurityPolicy({
   nonce,
   dev,
   frameable = false,
+  mediaOrigin,
 }: {
   nonce: string;
   dev: boolean;
+  /** Where photos are served from, when not this origin (ADR-0018). */
+  mediaOrigin?: string | undefined;
   /** The booking widget's pages, which any site may frame (ADR-0006 decision 4). */
   frameable?: boolean;
 }): string {
@@ -28,7 +31,7 @@ export function contentSecurityPolicy({
     // React needs eval only in development, for error stacks (Next.js CSP guide).
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob:${mediaOrigin ? ` ${mediaOrigin}` : ''}`,
     // next/font serves the fonts from this origin.
     "font-src 'self'",
     "connect-src 'self'",

@@ -22,6 +22,7 @@ import {
   formatMoney,
   getClosedDates,
   getService,
+  getServicePhotos,
   serviceStatusLabel,
 } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
@@ -30,6 +31,7 @@ import { addDays, todayIn } from '@/lib/departures';
 import { BookButtonSnippet } from './book-button-snippet';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ServiceFeesForm } from './service-fees-form';
+import { ServicePhotos } from './service-photos';
 import { ServiceStatusActions } from './service-status-actions';
 
 export const metadata = { title: 'Service · Kumpas' };
@@ -49,9 +51,10 @@ export default async function ServicePage({ params }: ServicePageProps) {
   ) {
     notFound();
   }
-  const [current, result] = await Promise.all([
+  const [current, result, photos] = await Promise.all([
     getOrganization(apiBaseUrl, cookieHeader, organizationId),
     getService(apiBaseUrl, cookieHeader, organizationId, serviceId),
+    getServicePhotos(apiBaseUrl, cookieHeader, organizationId, serviceId),
   ]);
 
   if (current.state === 'signed-out' || result.state === 'signed-out') redirect('/sign-in');
@@ -124,6 +127,32 @@ export default async function ServicePage({ params }: ServicePageProps) {
           </CardContent>
         </Card>
       )}
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h3>Photos</h3>
+          </CardTitle>
+          <CardDescription>
+            {canManage
+              ? 'Shown on the trip page, in this order. The first is the cover.'
+              : 'Shown on the trip page, in this order.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {photos.state === 'ok' ? (
+            <ServicePhotos
+              organizationId={current.organization.id}
+              serviceId={service.id}
+              photos={photos.photos}
+              canManage={canManage && service.status !== 'ARCHIVED'}
+            />
+          ) : (
+            <Notice tone="error">
+              We could not load the photos right now. Please try again shortly.
+            </Notice>
+          )}
+        </CardContent>
+      </Card>
       {canManage ? (
         <>
           <ServiceStatusActions

@@ -38,6 +38,18 @@ describe('parseServerEnv', () => {
     expect(parseServerEnv(base).CONTACT_EMAIL).toBeUndefined();
   });
 
+  it('reads an optional media origin, and refuses one with a path (ADR-0018)', () => {
+    const base = { API_INTERNAL_URL: 'http://127.0.0.1:4000' };
+    expect(
+      parseServerEnv({ ...base, MEDIA_PUBLIC_URL: 'https://media.example.com' }),
+    ).toMatchObject({ MEDIA_PUBLIC_URL: 'https://media.example.com' });
+    expect(parseServerEnv({ ...base, MEDIA_PUBLIC_URL: '' }).MEDIA_PUBLIC_URL).toBeUndefined();
+    // A path or a quote would break the Content Security Policy it goes into.
+    for (const value of ['https://media.example.com/x', "https://a.com'; script-src *", 'media']) {
+      expect(() => parseServerEnv({ ...base, MEDIA_PUBLIC_URL: value })).toThrow(EnvError);
+    }
+  });
+
   it('rejects a contact address that is not an email, without echoing it', () => {
     try {
       parseServerEnv({ API_INTERNAL_URL: 'http://127.0.0.1:4000', CONTACT_EMAIL: 'not-an-email' });

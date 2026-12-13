@@ -3,6 +3,8 @@ import {
   serviceResponseSchema,
   type ClosedDate,
   servicesResponseSchema,
+  servicePhotosResponseSchema,
+  type StoredImage,
   type ConfirmationMode,
   type FeeCollection,
   type Service,
@@ -64,6 +66,33 @@ export async function getService(
   if (result.status === 404) return { state: 'not-found' };
   const parsed = serviceResponseSchema.safeParse(result.body);
   return parsed.success ? { state: 'ok', service: parsed.data.service } : { state: 'unavailable' };
+}
+
+export type ServicePhotosResult =
+  | { state: 'ok'; photos: StoredImage[] }
+  | { state: 'not-found' }
+  | { state: 'signed-out' }
+  | { state: 'unavailable' };
+
+/** A trip's photos, in order (ADR-0018). Every member may see them; none when uploads are off. */
+export async function getServicePhotos(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  serviceId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ServicePhotosResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const result = await getJson(
+    `${servicesUrl(apiBaseUrl, organizationId, serviceId)}/photos`,
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  if (result.status === 404) return { state: 'not-found' };
+  const parsed = servicePhotosResponseSchema.safeParse(result.body);
+  return parsed.success ? { state: 'ok', photos: parsed.data.photos } : { state: 'unavailable' };
 }
 
 export type ClosedDatesResult =

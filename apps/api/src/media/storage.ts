@@ -26,6 +26,11 @@ export function newImageKey(): string {
 // A key the API made: "i/<uuid>.webp". Anything else is refused before it reaches a URL.
 const KEY = /^i\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/;
 
+/** Whether this is a key the API makes. */
+export function isImageKey(key: string): boolean {
+  return KEY.test(key);
+}
+
 function checkKey(key: string): string {
   if (!KEY.test(key)) throw new Error('Not an image key');
   return key;
@@ -37,6 +42,10 @@ const CACHE_CONTROL = 'public, max-age=31536000, immutable';
 /** In memory: for tests, and for local development without a Cloudflare account. */
 export interface MemoryImageStorage extends ImageStorage {
   readonly objects: Map<string, { body: Uint8Array; contentType: string }>;
+}
+
+export function isMemoryImageStorage(storage: ImageStorage): storage is MemoryImageStorage {
+  return 'objects' in storage;
 }
 
 export function createMemoryImageStorage(publicUrl: string): MemoryImageStorage {

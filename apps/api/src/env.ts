@@ -150,13 +150,16 @@ export type ImageSettings =
       publicUrl: string;
     };
 
-/** In memory, objects get this placeholder address unless MEDIA_PUBLIC_URL says otherwise. */
-export const DEFAULT_MEMORY_MEDIA_URL = 'http://media.localhost';
+/**
+ * In memory, photos are served by the API itself under /api/media (memoryMediaRouter), which the
+ * browser reaches through the web app's origin like the rest of the API (ADR-0009).
+ */
+export const MEMORY_MEDIA_PATH = '/api/media';
 
 function imageSettings(env: z.infer<typeof baseSchema>): ImageSettings {
   const storage = env.IMAGE_STORAGE ?? (env.NODE_ENV === 'production' ? 'off' : 'memory');
   if (storage === 'memory') {
-    return { storage, publicUrl: env.MEDIA_PUBLIC_URL ?? DEFAULT_MEMORY_MEDIA_URL };
+    return { storage, publicUrl: `${env.BETTER_AUTH_URL}${MEMORY_MEDIA_PATH}` };
   }
   if (
     storage === 'r2' &&

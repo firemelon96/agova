@@ -27,6 +27,15 @@ describe('contentSecurityPolicy', () => {
     expect(policy.get('connect-src')).toBe("'self'");
   });
 
+  it('loads images from the media origin only when there is one (ADR-0018)', () => {
+    const own = directives(contentSecurityPolicy({ nonce: 'n', dev: false }));
+    expect(own.get('img-src')).toBe("'self' data: blob:");
+    const r2 = directives(
+      contentSecurityPolicy({ nonce: 'n', dev: false, mediaOrigin: 'https://media.example.com' }),
+    );
+    expect(r2.get('img-src')).toBe("'self' data: blob: https://media.example.com");
+  });
+
   it('adds eval only in development, where React needs it', () => {
     const policy = directives(contentSecurityPolicy({ nonce: 'abc123', dev: true }));
     expect(policy.get('script-src')).toBe("'self' 'nonce-abc123' 'strict-dynamic' 'unsafe-eval'");

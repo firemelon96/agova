@@ -14,6 +14,20 @@ const serverEnvSchema = z.object({
     (value) => (value === '' ? undefined : value),
     z.email('Must be an email address').optional(),
   ),
+  // Where photos are served from when they are on Cloudflare R2 (ADR-0018): the API's
+  // MEDIA_PUBLIC_URL. Pages may load images from it. Unset: photos come from this app's own
+  // origin (kept in memory, local development) or there are none.
+  MEDIA_PUBLIC_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .string()
+      // A host and an optional port only: the value goes into the Content Security Policy.
+      .refine(
+        (value) => /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(value),
+        'Must be an http(s) origin with no path',
+      )
+      .optional(),
+  ),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

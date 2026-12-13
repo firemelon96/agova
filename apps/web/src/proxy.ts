@@ -20,7 +20,7 @@ import { refreshedSessionCookies, wantsSessionRefresh } from './lib/session-refr
  * build time as next.config rewrites would be.
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const { API_INTERNAL_URL } = parseServerEnv(process.env);
+  const { API_INTERNAL_URL, MEDIA_PUBLIC_URL } = parseServerEnv(process.env);
   const { pathname, search } = request.nextUrl;
   if (pathname.startsWith('/api/')) {
     return NextResponse.rewrite(new URL(`${pathname}${search}`, API_INTERNAL_URL));
@@ -31,6 +31,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     nonce: createNonce(),
     dev: process.env.NODE_ENV === 'development',
     frameable: isEmbedPage(pathname),
+    mediaOrigin: MEDIA_PUBLIC_URL,
   });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('content-security-policy', policy);

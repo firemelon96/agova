@@ -365,6 +365,29 @@ describe('when storage fails or is off', () => {
   });
 });
 
+describe('photos kept in memory', () => {
+  it('are served by the API for local development, and nothing else is', async () => {
+    const tripA = await trip(orgA);
+    const [photo] = photosOf((await upload(owner, orgA, tripA, small)).body);
+    const { key } = await db.image.findUniqueOrThrow({ where: { id: photo!.id } });
+    const res = await request(app).get(`/api/media/${key}`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('image/webp');
+    expect((await sharp(res.body as Buffer).metadata()).format).toBe('webp');
+
+    for (const path of [
+      `/api/media/i/${randomUUID()}.webp`,
+      '/api/media/i/..%2F..%2Fpackage.json',
+      `/api/media/${key.replace('.webp', '.png')}`,
+    ]) {
+      expect((await request(app).get(path)).status, path).toBe(404);
+    }
+    // Not served when photos are off or on R2.
+    const off = buildTestApp({ db, imageStorage: null });
+    expect((await request(off.app).get(`/api/media/${key}`)).status).toBe(404);
+  });
+});
+
 describe('rate limit', () => {
   it('refuses a user past 60 uploads in 10 minutes', async () => {
     const limited = buildTestApp({ db, imageStorage: storage });

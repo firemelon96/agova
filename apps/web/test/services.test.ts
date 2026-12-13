@@ -9,6 +9,7 @@ import {
   startingPriceLabel,
   tourTypeLabel,
   getService,
+  getServicePhotos,
   getServices,
 } from '../src/lib/services';
 
@@ -26,6 +27,40 @@ function respondWith(expectedUrl: string, status: number, body: unknown): typeof
 }
 
 const neverCalled: typeof fetch = () => Promise.reject(new Error('should not be called'));
+
+describe('getServicePhotos', () => {
+  const url = `${BASE}/api/v1/organizations/${ORG_ID}/services/${SERVICE_ID}/photos`;
+  const photo = {
+    id: '019a0000-0000-7000-8000-000000000009',
+    url: 'https://media.example.com/i/019a0000-0000-7000-8000-000000000009.webp',
+    width: 2000,
+    height: 1333,
+  };
+
+  it('returns the photos in order', async () => {
+    const result = await getServicePhotos(
+      BASE,
+      COOKIE,
+      ORG_ID,
+      SERVICE_ID,
+      respondWith(url, 200, { photos: [photo] }),
+    );
+    expect(result).toEqual({ state: 'ok', photos: [photo] });
+  });
+
+  it('maps signed-out, not found and a broken answer', async () => {
+    expect(await getServicePhotos(BASE, null, ORG_ID, SERVICE_ID, neverCalled)).toEqual({
+      state: 'signed-out',
+    });
+    const at = (status: number, body: unknown) =>
+      getServicePhotos(BASE, COOKIE, ORG_ID, SERVICE_ID, respondWith(url, status, body));
+    expect(await at(401, {})).toEqual({ state: 'signed-out' });
+    expect(await at(404, {})).toEqual({ state: 'not-found' });
+    expect(await at(200, { photos: [{ ...photo, url: 'not a url' }] })).toEqual({
+      state: 'unavailable',
+    });
+  });
+});
 
 const service: Service = {
   id: SERVICE_ID,

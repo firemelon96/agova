@@ -38,7 +38,7 @@ describe('parseEnv', () => {
       EMAIL_TRANSPORT: 'outbox',
       EMAIL_FROM: DEFAULT_OUTBOX_FROM,
       WEBHOOK_BASE_URL: 'http://localhost:3000',
-      images: { storage: 'memory', publicUrl: 'http://media.localhost' },
+      images: { storage: 'memory', publicUrl: 'http://localhost:3000/api/media' },
     });
   });
 
