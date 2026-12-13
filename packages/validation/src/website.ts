@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { imageSchema } from './images';
 import { organizationPlanSchema } from './organizations';
 import { multiLineText, oneLineText } from './services';
 
@@ -37,6 +38,7 @@ export const WEBSITE_MAX_QUOTES = 6;
 export const WEBSITE_QUESTION_MAX_LENGTH = 200;
 export const WEBSITE_ANSWER_MAX_LENGTH = 1000;
 export const WEBSITE_MAX_QUESTIONS = 12;
+export const WEBSITE_PHOTO_ALT_MAX_LENGTH = 150;
 
 function required(schema: z.ZodType<string, string>, message: string) {
   return schema.refine((value) => value.length > 0, message);
@@ -76,7 +78,15 @@ export const websiteContentSchema = z
         tagline: oneLineText(WEBSITE_TAGLINE_MAX_LENGTH),
       })
       .strict(),
-    about: z.object({ ...toggle, body: multiLineText(WEBSITE_ABOUT_MAX_LENGTH) }).strict(),
+    about: z
+      .object({
+        ...toggle,
+        body: multiLineText(WEBSITE_ABOUT_MAX_LENGTH),
+        /** What the about photo shows, for screen readers; empty when it has none. Content saved
+         * before photos had none, hence the default. */
+        photoAlt: oneLineText(WEBSITE_PHOTO_ALT_MAX_LENGTH).default(''),
+      })
+      .strict(),
     /** The business's published trips, read live. */
     trips: z.object(toggle).strict(),
     quotes: z
@@ -113,7 +123,11 @@ export function defaultWebsiteContent(name: string, description: string | null):
     brandColour: 'lagoon',
     fontPairing: 'modern',
     cover: { headline: name.trim().slice(0, WEBSITE_HEADLINE_MAX_LENGTH).trim(), tagline: '' },
-    about: { enabled: true, body: (description ?? '').slice(0, WEBSITE_ABOUT_MAX_LENGTH) },
+    about: {
+      enabled: true,
+      body: (description ?? '').slice(0, WEBSITE_ABOUT_MAX_LENGTH),
+      photoAlt: '',
+    },
     trips: { enabled: true },
     quotes: { enabled: true, items: [] },
     faq: { enabled: true, items: [] },
@@ -126,17 +140,39 @@ export function defaultWebsiteContent(name: string, description: string | null):
 export const saveWebsiteDraftRequestSchema = websiteContentSchema;
 export type SaveWebsiteDraftRequest = z.input<typeof saveWebsiteDraftRequestSchema>;
 
-/** GET /api/v1/organizations/:organizationId/website, and the answer to every change. */
+/**
+ * The website's pictures (ADR-0018 decision 8): the logo beside the business name in the site's
+ * header, the cover photo behind the headline, the photo beside the about text.
+ */
+export const websiteImageSlotSchema = z.enum(['logo', 'cover', 'about']);
+export type WebsiteImageSlot = z.infer<typeof websiteImageSlotSchema>;
+
+/** One copy's pictures; null where there is none. */
+export const websiteImagesSchema = z.object({
+  logo: imageSchema.nullable(),
+  cover: imageSchema.nullable(),
+  about: imageSchema.nullable(),
+});
+export type WebsiteImages = z.infer<typeof websiteImagesSchema>;
+
+export const NO_WEBSITE_IMAGES: WebsiteImages = { logo: null, cover: null, about: null };
+
+/**
+ * GET /api/v1/organizations/:organizationId/website, and the answer to every change, including
+ * PUT and DELETE .../website/images/:slot (a picture into, or out of, the draft).
+ */
 export const websiteResponseSchema = z.object({
   plan: organizationPlanSchema,
   /** Where the published site shows, `/b/<slug>`; null while the business has no address. */
   link: z.string().nullable(),
   draft: websiteContentSchema,
+  /** The draft's pictures. */
+  draftImages: websiteImagesSchema,
   /** Whether the published copy is showing now (also false on the "Booking page" plan). */
   live: z.boolean(),
   /** When the draft was last published; null if never. */
   publishedAt: z.iso.datetime().nullable(),
-  /** Whether the draft differs from the published copy. */
+  /** Whether the draft, its text or its pictures, differs from the published copy. */
   unpublishedChanges: z.boolean(),
 });
 export type WebsiteResponse = z.infer<typeof websiteResponseSchema>;
@@ -146,6 +182,7 @@ export const publicWebsiteResponseSchema = z.object({
   website: z
     .object({
       content: websiteContentSchema,
+      images: websiteImagesSchema,
       publishedAt: z.iso.datetime(),
     })
     .nullable(),

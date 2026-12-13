@@ -1,8 +1,10 @@
-import type { PublicCatalogResponse, WebsiteContent } from '@agova/validation';
+import type { PublicCatalogResponse, WebsiteContent, WebsiteImages } from '@agova/validation';
 import { ChevronDown, Quote } from 'lucide-react';
+import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { hasContactDetails, hasPolicies } from '@/lib/business-profile';
+import { isResizable } from '@/lib/photos';
 import { BookingPolicies, BusinessContact } from './business-details';
 import { BusinessFooter, SiteFrame, SiteHeader, siteHeading } from './site-chrome';
 import { TripList } from './trip-list';
@@ -45,11 +47,15 @@ export interface CoastSiteProps {
   slug: string;
   content: WebsiteContent;
   catalog: PublicCatalogResponse;
+  /** The logo, cover and about photo of the same copy as `content` (ADR-0018 decision 8). */
+  images: WebsiteImages;
+  /** The bucket's public origin, whose photos Next.js may resize (ADR-0018). */
+  mediaOrigin?: string;
   /** Shown above the site, such as the dashboard's preview notice. */
   banner?: ReactNode;
 }
 
-export function CoastSite({ slug, content, catalog, banner }: CoastSiteProps) {
+export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner }: CoastSiteProps) {
   const { organization } = catalog;
   const { profile } = organization;
 
@@ -76,14 +82,40 @@ export function CoastSite({ slug, content, catalog, banner }: CoastSiteProps) {
         name={organization.name}
         trips={content.trips.enabled}
         faq={questions.length > 0}
+        logo={images.logo}
+        mediaOrigin={mediaOrigin}
       />
 
       <section
         aria-labelledby="cover-heading"
-        className="bg-[var(--site-brand)] text-white"
+        className="relative isolate overflow-hidden bg-[var(--site-brand)] text-white"
         data-testid="website-cover"
       >
-        <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-16 sm:px-6 sm:py-24">
+        {images.cover && (
+          <>
+            <Image
+              src={images.cover.url}
+              // Decorative: the headline says what the page is.
+              alt=""
+              fill
+              sizes="100vw"
+              // The first thing a guest sees: fetched at once.
+              preload
+              loading="eager"
+              unoptimized={!isResizable(images.cover.url, mediaOrigin)}
+              className="-z-20 object-cover"
+              data-testid="website-cover-photo"
+            />
+            {/* Keeps white text readable on any photo. */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/45 to-black/25"
+            />
+          </>
+        )}
+        <div
+          className={`mx-auto grid w-full max-w-5xl gap-6 px-4 sm:px-6 ${images.cover ? 'py-24 sm:py-36' : 'py-16 sm:py-24'}`}
+        >
           <h1
             id="cover-heading"
             className={`${siteHeading} max-w-3xl text-4xl break-words sm:text-5xl lg:text-6xl`}
@@ -107,9 +139,28 @@ export function CoastSite({ slug, content, catalog, banner }: CoastSiteProps) {
 
       {about && (
         <Section id="about" title={`About ${organization.name}`} tinted={tinted('about')}>
-          <p className="max-w-3xl text-base break-words whitespace-pre-line sm:text-lg">
-            {content.about.body}
-          </p>
+          <div
+            className={
+              images.about ? 'grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-10' : ''
+            }
+          >
+            {images.about && (
+              <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted md:order-last">
+                <Image
+                  src={images.about.url}
+                  alt={content.about.photoAlt}
+                  fill
+                  sizes="(min-width: 1024px) 480px, (min-width: 768px) 45vw, 100vw"
+                  unoptimized={!isResizable(images.about.url, mediaOrigin)}
+                  className="object-cover"
+                  data-testid="website-about-photo"
+                />
+              </div>
+            )}
+            <p className="max-w-3xl text-base break-words whitespace-pre-line sm:text-lg">
+              {content.about.body}
+            </p>
+          </div>
         </Section>
       )}
 

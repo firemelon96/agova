@@ -95,24 +95,7 @@ export async function addServicePhoto(
   const { organizationId, serviceId, uploadedById } = context;
   await requireRoomForPhoto(db, organizationId, serviceId);
 
-  const clean = await cleanImage(upload);
-  const image = await db.image.create({
-    data: {
-      organizationId,
-      key: newImageKey(),
-      width: clean.width,
-      height: clean.height,
-      bytes: clean.body.byteLength,
-      uploadedById,
-    },
-    select: { id: true, key: true },
-  });
-  try {
-    await storage.put(image.key, clean.body, 'image/webp');
-  } catch (err) {
-    await db.image.delete({ where: { id: image.id } }).catch(() => undefined);
-    throw err;
-  }
+  const image = await storeImage(db, storage, { organizationId, uploadedById }, upload);
 
   try {
     await db.$transaction(async (tx) => {
@@ -131,12 +114,54 @@ export async function addServicePhoto(
   return listServicePhotos(db, storage, organizationId, serviceId);
 }
 
-/** Deletes an image's object, then its row; the row stays, for the sweep, if storage fails. */
-async function discardImage(
+/**
+ * Makes the clean copy of an upload, which refuses anything not a JPEG, PNG or WebP photo,
+ * records it and stores its object (ADR-0018 decisions 2 to 5). If storing fails, the record is
+ * removed again. The image is attached to nothing yet: the caller attaches it, and discards it if
+ * that fails; anything left unattached, the sweep deletes.
+ */
+export async function storeImage(
+  db: PrismaClient,
+  storage: ImageStorage,
+  context: { organizationId: string; uploadedById: string },
+  upload: Uint8Array,
+): Promise<{ id: string; key: string }> {
+  const clean = await cleanImage(upload);
+  const image = await db.image.create({
+    data: {
+      ...context,
+      key: newImageKey(),
+      width: clean.width,
+      height: clean.height,
+      bytes: clean.body.byteLength,
+    },
+    select: { id: true, key: true },
+  });
+  try {
+    await storage.put(image.key, clean.body, 'image/webp');
+  } catch (err) {
+    await db.image.delete({ where: { id: image.id } }).catch(() => undefined);
+    throw err;
+  }
+  return image;
+}
+
+export const IMAGE_IN_USE = 'Image still in use';
+
+/**
+ * Deletes an image's object, then its row; the row stays, for the sweep, if storage fails. An
+ * image a trip or either copy of the website still uses is refused, loudly, and kept: callers
+ * detach first, so this only stops a mistake from taking a live picture down.
+ */
+export async function discardImage(
   db: PrismaClient,
   storage: ImageStorage,
   image: { id: string; key: string },
 ): Promise<void> {
+  const inUse = await db.image.count({
+    where: { id: image.id, OR: [{ servicePhoto: { isNot: null } }, { siteImages: { some: {} } }] },
+  });
+  if (inUse > 0) throw new Error(IMAGE_IN_USE);
   await storage.delete(image.key);
   await db.image.deleteMany({ where: { id: image.id } });
 }
@@ -219,8 +244,9 @@ export async function requireRoomForPhoto(
 }
 
 /**
- * Deletes images attached to nothing for longer than the grace period: uploads whose attaching
- * failed, removals whose storage delete failed, and photos of a deleted service. A failure is
+ * Deletes images attached to nothing (no trip photo, no website picture in either copy) for
+ * longer than the grace period: uploads whose attaching failed, removals whose storage delete
+ * failed, and photos of a deleted service. A failure is
  * left for the next run. Returns how many were deleted.
  */
 export async function sweepUnusedImages(
@@ -232,6 +258,7 @@ export async function sweepUnusedImages(
   const stale = await db.image.findMany({
     where: {
       servicePhoto: null,
+      siteImages: { none: {} },
       createdAt: { lt: new Date(now.getTime() - UNUSED_IMAGE_GRACE_MS) },
     },
     orderBy: { createdAt: 'asc' },

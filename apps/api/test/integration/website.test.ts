@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createCredentialUser } from '@agova/auth';
 import {
   defaultWebsiteContent,
+  NO_WEBSITE_IMAGES,
   publicWebsiteResponseSchema,
   websiteResponseSchema,
   type WebsiteContent,
@@ -112,7 +113,7 @@ const content: WebsiteContent = {
   brandColour: 'ocean',
   fontPairing: 'classic',
   cover: { headline: 'Island hopping in El Nido', tagline: 'Small boats, quiet beaches.' },
-  about: { enabled: true, body: 'Family-run since 2010.\nLocal guides.' },
+  about: { enabled: true, body: 'Family-run since 2010.\nLocal guides.', photoAlt: '' },
   quotes: {
     enabled: true,
     items: [{ quote: 'Best day of our trip.', name: 'Ana', detail: 'Manila, March 2026' }],
@@ -130,6 +131,7 @@ describe('reading the website', () => {
         plan: 'WEBSITE',
         link: `/b/${slugA}`,
         draft: defaultWebsiteContent(nameA, 'Small groups, local guides.'),
+        draftImages: NO_WEBSITE_IMAGES,
         live: false,
         publishedAt: null,
         unpublishedChanges: true,
@@ -203,7 +205,11 @@ describe('saving and publishing', () => {
     const body = websiteResponseSchema.parse(res.body);
     expect(body).toMatchObject({ live: true, unpublishedChanges: false, link: `/b/${slugA}` });
     expect(body.publishedAt).not.toBeNull();
-    expect(await publicSite()).toEqual({ content, publishedAt: body.publishedAt });
+    expect(await publicSite()).toEqual({
+      content,
+      images: NO_WEBSITE_IMAGES,
+      publishedAt: body.publishedAt,
+    });
     // Another business's address shows nothing of it.
     expect(await publicSite(slugB)).toBeNull();
   });

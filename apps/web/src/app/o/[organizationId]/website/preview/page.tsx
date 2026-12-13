@@ -82,5 +82,14 @@ export default async function WebsitePreviewPage({ params }: Props) {
     </div>
   );
 
-  return <CoastSite slug={slug} content={website.draft} catalog={catalog} banner={banner} />;
+  return (
+    <CoastSite
+      slug={slug}
+      content={website.draft}
+      images={website.draftImages}
+      catalog={catalog}
+      mediaOrigin={getServerEnv().MEDIA_PUBLIC_URL}
+      banner={banner}
+    />
+  );
 }

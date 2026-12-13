@@ -1,5 +1,6 @@
 import {
   defaultWebsiteContent,
+  NO_WEBSITE_IMAGES,
   websiteBrandColourSchema,
   websiteFontPairingSchema,
 } from '@agova/validation';
@@ -32,6 +33,7 @@ describe('getWebsite', () => {
     plan: 'WEBSITE',
     link: '/b/island-tours',
     draft: content,
+    draftImages: NO_WEBSITE_IMAGES,
     live: false,
     publishedAt: null,
     unpublishedChanges: true,
@@ -63,7 +65,9 @@ describe('getPublicWebsite', () => {
   const url = `${BASE}/api/v1/public/organizations/island-tours/website`;
 
   it('returns the published site, or none', async () => {
-    const website = { content, publishedAt: '2026-12-12T10:00:00.000Z' };
+    const logo = { id: ORG_ID, url: 'https://media.test/i/logo.webp', width: 400, height: 200 };
+    const images = { ...NO_WEBSITE_IMAGES, logo };
+    const website = { content, images, publishedAt: '2026-12-12T10:00:00.000Z' };
     expect(
       await getPublicWebsite(BASE, null, 'island-tours', respondWith(url, 200, { website })),
     ).toEqual({ state: 'ok', website });

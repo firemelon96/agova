@@ -89,7 +89,10 @@ Owner decisions, 2026-12-12:
 5. **Images later.** The first release has text and colour only. Uploads (logo, cover, gallery)
    are a later step with their own decision: storage service, file checks and limits.
    *Decided 2026-12-13 in [ADR-0018](ADR-0018-images-on-r2.md):* Cloudflare R2, uploads through
-   the API; trip photos first, the website's logo, cover and about photo after.
+   the API; trip photos first, the website's logo, cover and about photo after. *Built
+   2026-12-13:* the pictures follow decision 4: uploads change the draft, publishing shows them.
+   *Amended 2026-12-13 (owner decision):* removing a picture is allowed on either plan, as
+   unpublishing is. Off "Website", where the site is down, it leaves both copies and is deleted.
 6. **Plans (option A).** Each business has a plan, "Booking page and widget" or "Website",
    switched by the Kumpas team; nothing is billed (PD-008 stays open, and this is not a price
    tier). Only "Website" can edit and publish a site. Every business keeps the basic booking
@@ -142,7 +145,8 @@ Owner decisions, 2026-12-12:
 - [x] Site data (draft and published), its API and the preset's content schema, with tests.
 - [x] The preset drawn at `/b/<slug>`, and a preview of the draft.
 - [x] The Website editor at `/o/<id>/website`.
-- [ ] Owner: image uploads (storage service and limits), then the gallery section.
+- [x] Image uploads (ADR-0018): the logo, cover and about photo.
+- [ ] A gallery section, if wanted.
 - [ ] After PD-007: the sites domain and subdomains; then own domains as in decision 8, with a
       security review.
 

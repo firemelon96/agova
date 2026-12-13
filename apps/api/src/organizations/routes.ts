@@ -20,7 +20,8 @@ import { getSession, requireSession } from '../auth/session';
 import { bookingsRouter } from '../bookings/routes';
 import type { BookingNotifier } from '../public/notify';
 import { servicesRouter } from '../catalog/routes';
-import { servicePhotosRouter } from '../media/routes';
+import { PHOTO_UPLOAD_RULE, servicePhotosRouter } from '../media/routes';
+import { FixedWindowLimiter } from '../public/rate-limit';
 import type { ImageStorage } from '../media/storage';
 import { departuresRouter } from '../departures/routes';
 import { handle, parseBody, pathId } from '../http';
@@ -122,14 +123,19 @@ export function organizationsRouter({
   // Every route under /:organizationId gets the membership check, including ones added later.
   router.use('/:organizationId', requireMembership(db));
 
+  // One upload limit per person across trip photos and website pictures.
+  const uploadLimiter = new FixedWindowLimiter(PHOTO_UPLOAD_RULE);
   router.use(
     '/:organizationId/services/:serviceId/photos',
-    servicePhotosRouter({ db, storage: imageStorage }),
+    servicePhotosRouter({ db, storage: imageStorage, uploadLimiter }),
   );
   router.use('/:organizationId/services', servicesRouter({ db }));
   router.use('/:organizationId/departures', departuresRouter({ db }));
   router.use('/:organizationId/reports', reportsRouter({ db }));
-  router.use('/:organizationId/website', websiteRouter({ db }));
+  router.use(
+    '/:organizationId/website',
+    websiteRouter({ db, storage: imageStorage, uploadLimiter }),
+  );
   router.use(
     '/:organizationId/bookings',
     bookingsRouter({ db, payments, webOrigin, linkKey, notifier }),

@@ -3,6 +3,7 @@ import {
   defaultWebsiteContent,
   WEBSITE_HEADLINE_MAX_LENGTH,
   websiteContentSchema,
+  websiteImageSlotSchema,
   type WebsiteContent,
 } from '../src';
 
@@ -68,5 +69,24 @@ describe('websiteContentSchema (ADR-0017)', () => {
     expect(
       websiteContentSchema.safeParse({ ...base, about: { enabled: true, body: 'a\nb' } }).success,
     ).toBe(true);
+  });
+
+  it('reads content saved before the about photo had a description', () => {
+    const parsed = websiteContentSchema.parse({ ...base, about: { enabled: true, body: 'Hi' } });
+    expect(parsed.about.photoAlt).toBe('');
+  });
+
+  it('keeps the about photo description to one short line', () => {
+    const about = (photoAlt: string) => ({ ...base, about: { enabled: true, body: '', photoAlt } });
+    expect(websiteContentSchema.parse(about('  Our boat  ')).about.photoAlt).toBe('Our boat');
+    expect(websiteContentSchema.safeParse(about('a\nb')).success).toBe(false);
+    expect(issue(about('x'.repeat(151)))).toBe('Use at most 150 characters.');
+  });
+});
+
+describe('websiteImageSlotSchema', () => {
+  it('names the three pictures only', () => {
+    expect(websiteImageSlotSchema.options).toEqual(['logo', 'cover', 'about']);
+    expect(websiteImageSlotSchema.safeParse('gallery').success).toBe(false);
   });
 });

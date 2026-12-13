@@ -1,8 +1,10 @@
-import type { OrganizationProfile, WebsiteContent } from '@agova/validation';
+import type { OrganizationProfile, StoredImage, WebsiteContent } from '@agova/validation';
 import { Lora } from 'next/font/google';
+import Image from 'next/image';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import { mailtoHref, safeHttpsUrl, telHref } from '@/lib/business-profile';
+import { isResizable } from '@/lib/photos';
 import { BRAND_COLOURS } from '@/lib/website';
 
 // A published website's look (ADR-0017): its colour, heading font, header and footer. Drawn on
@@ -56,18 +58,26 @@ export function SiteFrame({
   );
 }
 
-/** The website's header: the business's name, home, and its sections and "Find my booking". */
+/**
+ * The website's header: the business's logo and name, home, and its sections and "Find my
+ * booking". The logo stands beside the name, which stays as text for every guest and reader.
+ */
 export function SiteHeader({
   slug,
   name,
   trips,
   faq,
+  logo = null,
+  mediaOrigin,
 }: {
   slug: string;
   name: string;
   /** Whether the site shows its Trips and FAQ sections, to link to them. */
   trips: boolean;
   faq: boolean;
+  logo?: StoredImage | null;
+  /** The bucket's public origin, whose photos Next.js may resize (ADR-0018). */
+  mediaOrigin?: string;
 }) {
   const home = `/b/${slug}`;
   return (
@@ -75,10 +85,24 @@ export function SiteHeader({
       <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6">
         <Link
           href={home}
-          className={`${siteHeading} text-xl break-words hover:underline`}
+          className={`${siteHeading} flex min-w-0 items-center gap-3 text-xl break-words hover:underline`}
           data-testid="website-name"
         >
-          {name}
+          {logo && (
+            <Image
+              src={logo.url}
+              // The name beside it says whose logo it is.
+              alt=""
+              width={logo.width}
+              height={logo.height}
+              sizes="160px"
+              preload
+              unoptimized={!isResizable(logo.url, mediaOrigin)}
+              className="h-10 w-auto max-w-40 shrink-0 object-contain"
+              data-testid="website-logo"
+            />
+          )}
+          <span className="min-w-0">{name}</span>
         </Link>
         <nav aria-label={name} className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
           {trips && (

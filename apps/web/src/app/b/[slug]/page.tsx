@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { getServerEnv } from '@/env';
 import { BookingPolicies, BusinessContact } from './business-details';
 import { CoastSite } from './coast-site';
 import { loadCatalog, loadWebsite } from './data';
@@ -42,7 +43,15 @@ export default async function PublicCatalogPage({ params }: Props) {
   const [catalog, website] = await Promise.all([loadCatalog(slug), loadWebsite(slug)]);
   if (catalog.state === 'not-found') notFound();
   if (catalog.state === 'ok' && website) {
-    return <CoastSite slug={slug} content={website.content} catalog={catalog} />;
+    return (
+      <CoastSite
+        slug={slug}
+        content={website.content}
+        images={website.images}
+        catalog={catalog}
+        mediaOrigin={getServerEnv().MEDIA_PUBLIC_URL}
+      />
+    );
   }
 
   return (

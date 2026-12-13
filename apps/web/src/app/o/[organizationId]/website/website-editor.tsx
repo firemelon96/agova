@@ -4,6 +4,7 @@ import {
   WEBSITE_ABOUT_MAX_LENGTH,
   WEBSITE_ANSWER_MAX_LENGTH,
   WEBSITE_HEADLINE_MAX_LENGTH,
+  WEBSITE_PHOTO_ALT_MAX_LENGTH,
   WEBSITE_MAX_QUESTIONS,
   WEBSITE_MAX_QUOTES,
   WEBSITE_QUESTION_MAX_LENGTH,
@@ -35,6 +36,7 @@ import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client
 import { notify } from '@/lib/notify';
 import { BRAND_COLOURS, FONT_PAIRINGS, websiteStatus } from '@/lib/website';
 import { PublicPageLink } from '../public-page-link';
+import { SiteImagePicker } from './site-image-picker';
 import { TabLink } from './website-tabs';
 
 type Values = z.input<typeof websiteContentSchema>;
@@ -75,6 +77,15 @@ export function WebsiteEditor({
   const slug = site.link?.replace(/^\/b\//, '') ?? null;
   const status = websiteStatus(site);
   const dirty = form.formState.isDirty;
+  const images = site.draftImages;
+  /** A picture changed: the answer carries the site, while the form keeps its unsaved text. */
+  const pictureChanged = (next: WebsiteResponse) => {
+    setSite(next);
+    router.refresh();
+  };
+  const picker = { organizationId, canEdit, onChange: pictureChanged } as const;
+  // Off the Website plan the form is locked, but the owner and admins can still take pictures away.
+  const removable = !onPlan && canManage && Object.values(images).some((image) => image !== null);
 
   /** Calls the API; on success shows its answer, otherwise the error. */
   async function call(
@@ -213,6 +224,45 @@ export function WebsiteEditor({
         {error && <Notice tone="error">{error}</Notice>}
       </section>
 
+      {removable && (
+        <section
+          aria-labelledby="website-pictures-heading"
+          className="grid gap-4 rounded-lg border p-4"
+          data-testid="website-pictures-off-plan"
+        >
+          <h3 id="website-pictures-heading" className="font-semibold">
+            Pictures
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            Your website is not shown on your plan, and its pictures are kept for when you move
+            back. You can remove any of them: a removed picture is deleted.
+          </p>
+          <div className="grid gap-6 sm:grid-cols-2">
+            {(
+              [
+                ['logo', 'logo'],
+                ['cover', 'cover photo'],
+                ['about', 'about photo'],
+              ] as const
+            ).map(
+              ([slot, label]) =>
+                images[slot] && (
+                  <SiteImagePicker
+                    key={slot}
+                    {...picker}
+                    canEdit={false}
+                    removeOnly
+                    slot={slot}
+                    label={label}
+                    image={images[slot]}
+                    hint=""
+                  />
+                ),
+            )}
+          </div>
+        </section>
+      )}
+
       <form
         method="post"
         noValidate
@@ -244,6 +294,13 @@ export function WebsiteEditor({
                 hint: pairing.description,
               }))}
             />
+            <SiteImagePicker
+              {...picker}
+              slot="logo"
+              label="logo"
+              image={images.logo}
+              hint="Shown beside your business name at the top of every page. A PNG with a clear background looks best."
+            />
           </FieldSet>
 
           <FieldSet>
@@ -264,6 +321,13 @@ export function WebsiteEditor({
                 maxLength={WEBSITE_TAGLINE_MAX_LENGTH}
                 hint="One line under the headline. Leave it empty to leave it out."
               />
+              <SiteImagePicker
+                {...picker}
+                slot="cover"
+                label="cover photo"
+                image={images.cover}
+                hint="Shown behind your headline, darkened so the text stays readable. Use a wide photo, at least 1,600 pixels across."
+              />
             </div>
           </FieldSet>
 
@@ -275,6 +339,20 @@ export function WebsiteEditor({
               rows={6}
               maxLength={WEBSITE_ABOUT_MAX_LENGTH}
               hint="Who you are and what makes your trips worth booking."
+            />
+            <SiteImagePicker
+              {...picker}
+              slot="about"
+              label="about photo"
+              image={images.about}
+              hint="Shown beside your about text: your team, your boat or your place."
+            />
+            <FormField
+              control={control}
+              name="about.photoAlt"
+              label="What the photo shows"
+              maxLength={WEBSITE_PHOTO_ALT_MAX_LENGTH}
+              hint="Read aloud to guests who use a screen reader, such as “Our crew on the boat at Bacuit Bay”. Saved with your draft."
             />
           </SectionBlock>
 

@@ -131,7 +131,7 @@ export function publicRouter({
     handle(async (req, res) => {
       const organization = await organizationOf(req, res);
       if (!organization) return;
-      const body: PublicWebsiteResponse = await getPublicWebsite(db, organization.id);
+      const body: PublicWebsiteResponse = await getPublicWebsite(db, imageStorage, organization.id);
       res.json(body);
     }),
   );

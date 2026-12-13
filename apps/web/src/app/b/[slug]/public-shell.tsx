@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Notice } from '@/components/notice';
 import { loadCatalog, loadWebsite } from './data';
 import { cn } from '@/lib/utils';
+import { getServerEnv } from '@/env';
 import { BusinessFooter, SiteFrame, SiteHeader } from './site-chrome';
 
 /**
@@ -31,6 +32,8 @@ export async function PublicShell({ slug, children }: { slug: string; children: 
           name={catalog.organization.name}
           trips={content.trips.enabled}
           faq={content.faq.enabled && content.faq.items.length > 0}
+          logo={website.images.logo}
+          mediaOrigin={getServerEnv().MEDIA_PUBLIC_URL}
         />
         <main className={cn(MAIN, 'flex-1')}>{children}</main>
         <BusinessFooter

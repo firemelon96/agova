@@ -109,7 +109,8 @@ Trade-offs: backups to build, no CDN, and the photos tied to one server before h
 - [x] Storage interface: R2 and in-memory versions.
 - [x] Upload, list, reorder and remove routes; the unused-image sweep; security review.
 - [x] The service page's photo manager; the trip page collage; CSP and Next.js image settings.
-- [ ] Later slice: website logo, cover and about photo.
+- [x] Website logo, cover and about photo (2026-12-13): `site_image` rows for the draft and the
+      published copy; uploads and removals change the draft, publishing copies it.
 - [x] New dependencies, each explained when added: an S3 signing client (`aws4fetch`), a
       multipart parser (`busboy`), `sharp` as a direct API dependency.
 
