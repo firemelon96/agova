@@ -21,6 +21,7 @@ Do not mark an ADR Accepted unless the product owner has approved it.
 | [ADR-0005](ADR-0005-payments-paymongo-business-accounts.md) | Online payments through each business's own PayMongo account | Accepted | 2026-12-07 |
 | [ADR-0006](ADR-0006-frontend-channels-embed.md) | Frontend channels: hosted pages and an iframe booking widget | Accepted | 2026-12-12 |
 | [ADR-0007](ADR-0007-better-auth-api-session-boundary.md) | Better Auth with an explicit API session-verification boundary | Accepted | 2026-12-05 |
+| [ADR-0008](ADR-0008-deployment-single-vps.md) | Pilot deployment on one VPS behind the existing nginx | Accepted | 2026-12-13 |
 | [ADR-0009](ADR-0009-session-verification-same-origin-proxy.md) | Session verification through a same-origin proxy to the API | Accepted | 2026-12-06 |
 | [ADR-0010](ADR-0010-account-lifecycle-email.md) | Account lifecycle over email: verification, password reset, and invitations | Accepted | 2026-12-06 |
 | [ADR-0011](ADR-0011-oauth-sign-in.md) | OAuth sign-in with Google, for invited users only | Accepted | 2026-12-06 |
@@ -33,5 +34,3 @@ Do not mark an ADR Accepted unless the product owner has approved it.
 | [ADR-0018](ADR-0018-images-on-r2.md) | Images stored on Cloudflare R2, trip photos first | Accepted | 2026-12-13 |
 
 ADRs written before 2026-12-09 call the product AGOVA; it is now Kumpas (ADR-0013), and they are not rewritten.
-
-ADR-0008 (deployment) is listed in SAD §22 and not yet drafted. It depends on open decisions PD-007 to PD-009.

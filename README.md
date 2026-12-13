@@ -145,7 +145,11 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs on pu
 
 - **checks**: format, lint, typecheck, unit tests, build
 - **database**: Prisma validate, migrate deploy, and integration tests against a PostgreSQL 18 service container
-- **docker**: builds the API and web images
+- **docker**: builds the API, web, migrate and backup images; on pushes to `main` it also publishes them to GitHub's container registry
+
+## Deployment
+
+The pilot runs on one VPS behind nginx ([ADR-0008](docs/decisions/ADR-0008-deployment-single-vps.md)). First setup, releases, rollback, backups and restores: [deploy/README.md](deploy/README.md).
 
 ## Working with Claude Code
 

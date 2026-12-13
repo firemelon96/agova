@@ -1,7 +1,7 @@
 # Pilot readiness plan (roadmap phase 7)
 
 - Status: Proposed (2026-12-12). Nothing here is decided. Each "Decision" below needs the owner.
-- Leads to: ADR-0008 (deployment), once hosting (PD-007) is chosen.
+- Leads to: ADR-0008 (deployment), accepted 2026-12-13 (D1, D2 decided).
 - Sources: SAD §6, §15, §16, §17.1 and Appendix B; ADR-0005, ADR-0010, ADR-0011.
 
 Phase 7's exit criterion is "a small controlled pilot can be supported operationally". The product
@@ -28,6 +28,8 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 
 ### D1. Hosting (PD-007)
 
+**Decided 2026-12-13: option A** on the owner's existing VPS ([ADR-0008](../decisions/ADR-0008-deployment-single-vps.md)).
+
 All options use the existing Dockerfiles, a region close to the Philippines (Singapore is the
 usual choice) and HTTPS on Kumpas's own domain. Check current prices when choosing; none are
 quoted here.
@@ -43,6 +45,8 @@ managed database with point-in-time recovery removes most of it for a small team
 stay as cheap and portable as in A. Revisit when support load or uptime needs grow (SAD §15).
 
 ### D2. Recovery targets
+
+**Decided 2026-12-13:** hourly backups off the server; RPO about 1 hour, RTO a few hours (ADR-0008).
 
 How much data the business can lose (RPO) and how long Kumpas may be down (RTO) in the worst case.
 Proposed for the pilot, not promised to customers: **RPO 1 hour** (managed point-in-time recovery,

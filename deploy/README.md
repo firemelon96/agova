@@ -1,0 +1,166 @@
+# Deploying Kumpas (ADR-0008)
+
+Kumpas runs on one VPS (Hostinger KVM 1, Malaysia) next to the server's other sites: the web
+app, the API and PostgreSQL in Docker, behind the server's nginx, with hourly database backups
+to a private Cloudflare R2 bucket. CI builds the images; the server only pulls and runs them.
+
+| File | What it is |
+| --- | --- |
+| [compose.yml](compose.yml) | The production services: `db`, `api`, `web`, `backup`, and `migrate` (run before each start) |
+| [.env.production.example](.env.production.example) | Every setting, with placeholders. The filled-in copy lives only on the server. |
+| [nginx/kumpas.conf](nginx/kumpas.conf) | The nginx site: HTTPS, the forwarding headers the apps rely on, logs without query strings |
+| [backup/](backup/) | The backup image: `backup.sh` (hourly) and `restore.sh` |
+
+Images, published by CI on every push to `main`, tagged with the commit's short SHA and `main`:
+`ghcr.io/firemelon96/agova-{api,web,migrate,backup}`.
+
+## One-time setup
+
+Replace `kumpas.example.com` with the pilot's subdomain throughout.
+
+1. **DNS.** An `A` record for the subdomain to the VPS's IP. If the zone is on Cloudflare, keep it
+   **DNS only** (grey cloud): nginx reads the client's address from the connection, and the rate
+   limits depend on it (ADR-0009). Proxying through Cloudflare needs nginx's `real_ip` settings
+   first.
+2. **Backup bucket.** In Cloudflare R2, create a private bucket (for example `kumpas-backups`;
+   no public access, no custom domain) and an API token with **Object Read & Write** on that
+   bucket only. It is not the photos' token. Then, in the bucket's settings, add **bucket lock
+   rules** so that even this token cannot delete or overwrite a recent copy (if the server is
+   broken into, the backups survive): prefix `hourly/` 2 days, `daily/` 14 days, `weekly/` 56
+   days. They match how long `backup.sh` keeps each copy, so its own clean-up still works.
+3. **GitHub.**
+   - Repository variable (Settings → Secrets and variables → Actions → Variables):
+     `MEDIA_PUBLIC_URL`, the photos' public origin. The web image reads it when it is built.
+   - Push to `main`, wait for CI, and check under the repository's **Packages** that the four
+     images exist and are **private**.
+   - Create a classic personal access token with only `read:packages`, for the server.
+4. **Server.**
+
+   ```bash
+   # Swap, as a safety net on 4 GB (skip if the server has some: swapon --show)
+   sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile \
+     && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   # Only SSH and the web are reachable from outside (check your other sites first: sudo ufw status)
+   sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
+   # Docker 28 or later: older versions let neighbours on the host's network reach ports
+   # published on 127.0.0.1
+   docker version --format '{{.Server.Version}}'
+   # Pull access to the images: paste the token at the prompt, so it stays out of the history
+   read -rs GHCR_TOKEN && printf %s "$GHCR_TOKEN" | docker login ghcr.io -u firemelon96 --password-stdin; unset GHCR_TOKEN
+   sudo mkdir -p /opt/kumpas && sudo chown "$USER" /opt/kumpas
+   ```
+
+   Give the token an expiry date and renew it. Copy `compose.yml` and `.env.production.example`
+   to `/opt/kumpas`, then:
+
+   ```bash
+   cd /opt/kumpas
+   cp .env.production.example .env.production && chmod 600 .env.production
+   nano .env.production   # fill in; keep every secret in a password manager too
+   ```
+
+5. **nginx and HTTPS.** Copy `nginx/kumpas.conf` to `/etc/nginx/conf.d/` (or `sites-available`
+   with a link in `sites-enabled`) and replace the domain. The certificate does not exist yet, so
+   first keep only the port-80 `server` block, then:
+
+   ```bash
+   sudo mkdir -p /var/www/certbot
+   sudo nginx -t && sudo systemctl reload nginx
+   sudo certbot certonly --webroot -w /var/www/certbot -d kumpas.example.com
+   ```
+
+   Put the 443 block back, then `sudo nginx -t && sudo systemctl reload nginx`. Certbot renews
+   on its own; check with `sudo certbot renew --dry-run`.
+
+## Start, and every update
+
+```bash
+cd /opt/kumpas
+# KUMPAS_TAG in .env.production: the short SHA of a commit CI built and published
+docker compose --env-file .env.production pull
+# Migrations, then the API's and backups' own logins (kumpas_app, kumpas_backup)
+docker compose --env-file .env.production run --rm migrate
+docker compose --env-file .env.production up -d
+docker compose --env-file .env.production ps        # all healthy
+curl -fsS https://kumpas.example.com/api/v1/health
+```
+
+To roll back, set the previous `KUMPAS_TAG` and `up -d`. Migrations do not run backwards: going
+back past a release with a migration is safe only if that migration only added things, so check
+the migrations in between first.
+
+Operator commands run in the API container, for example:
+
+```bash
+docker compose --env-file .env.production exec api node dist/org-create.js --name "Business" --owner-email owner@example.com --owner-name "Owner Name"
+docker compose --env-file .env.production exec api node dist/create-user.js --email person@example.com --name "Person Name"
+docker compose --env-file .env.production exec api node dist/org-set-plan.js --help
+```
+
+## Backups and restore
+
+The `backup` service stores a backup every hour (`hourly/`, kept 48 hours), a daily copy at
+midnight Manila time (`daily/`, 14 days) and a weekly one (`weekly/`, 8 weeks). It turns
+unhealthy in `docker compose ps` if two hours pass without a backup. Its log:
+
+```bash
+docker compose --env-file .env.production logs --tail 20 backup
+```
+
+**Rehearse a restore before real bookings, and every few months.** The rehearsal restores into
+a temporary PostgreSQL inside a one-off container, shows how long it took and a few row counts,
+then throws it away. The live database is never touched:
+
+```bash
+docker compose --env-file .env.production run --rm backup restore.sh list
+docker compose --env-file .env.production run --rm backup restore.sh rehearse latest
+```
+
+Write down how long it took. **If the server is lost:** set up a new one as above with the same
+`.env.production` (from the password manager, above all `PAYMENT_KEYS_SECRET` and
+`BETTER_AUTH_SECRET`) and start `db` only (`up -d db`). Restore into a new database as the
+owner, pasting `POSTGRES_PASSWORD` at the prompt:
+
+```bash
+read -rs PGPASSWORD && export PGPASSWORD
+docker compose --env-file .env.production run --rm -e PGUSER=kumpas -e PGPASSWORD \
+  backup restore.sh latest kumpas_restored
+unset PGPASSWORD
+```
+
+Then set `POSTGRES_DB=kumpas_restored` in `.env.production`, run `migrate` (it gives the API's
+and backups' logins their access to it) and `up -d`. Everyone signs in again: backups leave out
+sign-in sessions and one-time email links.
+
+The backups hold guests' names, emails and phones, password hashes, and the businesses' PayMongo
+keys encrypted with `PAYMENT_KEYS_SECRET` (kept apart from the backups). They are not encrypted
+by Kumpas itself: keep the bucket private and its token limited to it.
+
+## Looking at the database
+
+The database listens on the server's `127.0.0.1:5433` only (`KUMPAS_DB_PORT`), never on a
+public address. From your computer, open an SSH tunnel, then point a desktop client (DBeaver
+Community, Beekeeper Studio or pgAdmin) at `localhost:5433`. To look around, sign in as
+`kumpas_backup` (`KUMPAS_BACKUP_DB_PASSWORD`), which can read everything and change nothing; the
+owner (`POSTGRES_*`) only when you must change something:
+
+```bash
+ssh -N -L 5433:127.0.0.1:5433 you@server
+```
+
+Change data through Kumpas, not by editing rows: seat counts, payment states and booking history
+are kept consistent by the API.
+
+## Before go-live
+
+Work through ADR-0009's production checklist
+([docs/decisions/ADR-0009-session-verification-same-origin-proxy.md](../docs/decisions/ADR-0009-session-verification-same-origin-proxy.md)).
+This setup covers: TLS 1.2 and 1.3 at nginx with HTTP redirected; `X-Forwarded-For` overwritten;
+only nginx reaches the web app and only the web app the API; access logs without query strings.
+Check after the first deployment that the API's rate limits see each visitor's own address: the
+API accepts one address in `X-Forwarded-For`, and if the web app's proxy adds its own, every
+visitor shares one limit (ADR-0009). If nginx on this server has no default server of its own,
+add one that answers unknown names with `return 444;`, so this site only answers its own name. Still to do
+by hand: Resend click and open tracking off; the support contact; the privacy policy and terms;
+an outside uptime check on `/api/v1/health`; the WordPress test site moved off the domain
+(ADR-0009).

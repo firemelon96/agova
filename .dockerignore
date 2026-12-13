@@ -7,9 +7,9 @@
 **/*.tsbuildinfo
 **/next-env.d.ts
 packages/db/src/generated
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env*.example
 .git
 .claude
 .DS_Store

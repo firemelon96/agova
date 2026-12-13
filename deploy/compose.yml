@@ -1,0 +1,155 @@
+# Kumpas in production on one VPS (ADR-0008). Run on the server from the deploy folder:
+#   docker compose --env-file .env.production pull
+#   docker compose --env-file .env.production run --rm migrate
+#   docker compose --env-file .env.production up -d
+# Images are built by CI and pulled from GitHub's container registry; nothing is built here.
+# Only the web app (for the server's nginx) and the database (for a client through an SSH
+# tunnel) listen on the host, both on 127.0.0.1. The API and the backups are reachable only
+# inside this project's networks; the web app cannot reach the database.
+# Never publish a port without 127.0.0.1: Docker opens published ports past ufw.
+name: kumpas
+
+# Every service: logs capped at 30 MB, and no process may gain privileges it did not start with.
+x-defaults: &defaults
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '3'
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  db:
+    <<: *defaults
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+    # Sized for a 4 GB server shared with other sites.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
+    ports:
+      # The server only, for a database client through an SSH tunnel (deploy/README.md).
+      - '127.0.0.1:${KUMPAS_DB_PORT:-5433}:5432'
+    volumes:
+      - kumpas-db:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [data]
+    mem_limit: 768m
+
+  # Applies migrations as the database's owner, sets the API's and the backups' own logins, then
+  # exits: `docker compose run --rm migrate` before each start (deploy/db/migrate.sh).
+  migrate:
+    <<: *defaults
+    image: ghcr.io/firemelon96/agova-migrate:${KUMPAS_TAG:?Set KUMPAS_TAG}
+    profiles: [tools]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      KUMPAS_APP_DB_PASSWORD: ${KUMPAS_APP_DB_PASSWORD:?Set KUMPAS_APP_DB_PASSWORD}
+      KUMPAS_BACKUP_DB_PASSWORD: ${KUMPAS_BACKUP_DB_PASSWORD:?Set KUMPAS_BACKUP_DB_PASSWORD}
+    networks: [data]
+
+  api:
+    <<: *defaults
+    image: ghcr.io/firemelon96/agova-api:${KUMPAS_TAG:?Set KUMPAS_TAG}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Its own login: table rows only, no schema changes (set by migrate).
+      DATABASE_URL: postgresql://kumpas_app:${KUMPAS_APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
+      API_HOST: 0.0.0.0
+      API_PORT: 4000
+      # The web app's public origin, such as https://kumpas.example.com.
+      BETTER_AUTH_URL: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN}
+      CORS_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      EMAIL_TRANSPORT: resend
+      EMAIL_FROM: ${EMAIL_FROM:?Set EMAIL_FROM}
+      RESEND_API_KEY: ${RESEND_API_KEY:?Set RESEND_API_KEY}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      PAYMENT_KEYS_SECRET: ${PAYMENT_KEYS_SECRET:-}
+      WEBHOOK_BASE_URL: ${WEBHOOK_BASE_URL:-}
+      SUPPORT_CONTACT_NAME: ${SUPPORT_CONTACT_NAME:-}
+      SUPPORT_CONTACT_EMAIL: ${SUPPORT_CONTACT_EMAIL:-}
+      IMAGE_STORAGE: ${IMAGE_STORAGE:-}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      MEDIA_PUBLIC_URL: ${MEDIA_PUBLIC_URL:-}
+      CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
+      CLOUDFLARE_PURGE_TOKEN: ${CLOUDFLARE_PURGE_TOKEN:-}
+    networks: [data, front]
+    mem_limit: 512m
+
+  web:
+    <<: *defaults
+    image: ghcr.io/firemelon96/agova-web:${KUMPAS_TAG:?Set KUMPAS_TAG}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_INTERNAL_URL: http://api:4000
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      # Must match the value the image was built with (a CI variable): next.config reads it then.
+      MEDIA_PUBLIC_URL: ${MEDIA_PUBLIC_URL:-}
+    ports:
+      # The server's nginx proxies to this port; 3000 to 3004 are taken by other sites.
+      - '127.0.0.1:${KUMPAS_WEB_PORT:-3100}:3000'
+    networks: [front]
+    mem_limit: 768m
+
+  backup:
+    <<: *defaults
+    image: ghcr.io/firemelon96/agova-backup:${KUMPAS_TAG:?Set KUMPAS_TAG}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      # Its own login: reads everything, changes nothing (set by migrate).
+      PGUSER: kumpas_backup
+      PGPASSWORD: ${KUMPAS_BACKUP_DB_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      # A private bucket and a token that can reach that bucket only (not the photos' token).
+      BACKUP_R2_ACCOUNT_ID: ${BACKUP_R2_ACCOUNT_ID:?Set BACKUP_R2_ACCOUNT_ID}
+      BACKUP_R2_BUCKET: ${BACKUP_R2_BUCKET:?Set BACKUP_R2_BUCKET}
+      BACKUP_R2_ACCESS_KEY_ID: ${BACKUP_R2_ACCESS_KEY_ID:?Set BACKUP_R2_ACCESS_KEY_ID}
+      BACKUP_R2_SECRET_ACCESS_KEY: ${BACKUP_R2_SECRET_ACCESS_KEY:?Set BACKUP_R2_SECRET_ACCESS_KEY}
+    networks: [data]
+    mem_limit: 256m
+
+networks:
+  # The database and what may reach it.
+  data:
+  # The web app and the API.
+  front:
+
+volumes:
+  kumpas-db:
