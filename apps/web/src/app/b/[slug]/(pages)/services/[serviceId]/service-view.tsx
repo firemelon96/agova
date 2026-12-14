@@ -229,6 +229,7 @@ export async function ServiceView({
                 </Button>
               )}
             </nav>
+            {days.some((d) => d.state !== 'open') && <DateLegend />}
             {date === null ? (
               <p className="text-sm text-muted-foreground">
                 No dates to book here. Try later dates or pick a date.
@@ -287,14 +288,42 @@ export async function ServiceView({
 
 const STATE_LABEL: Record<DaySummary['state'], string> = {
   open: 'Open',
-  full: 'Full',
+  full: 'Fully booked',
   closed: 'Closed',
 };
 
 /**
- * One date card: its weekday, day and month. Whether it can be booked shows by its look (full
- * and closed dates greyed out) and in its name for screen readers, not as a word on the card,
- * so every card keeps the same size.
+ * Shown under the date cards when some are full or closed (owner decision, 2026-12-14, from the
+ * wireframes): what each look means. The cards' names already say it to screen readers.
+ */
+function DateLegend() {
+  const swatch = 'size-3.5 rounded-sm border';
+  return (
+    <div
+      aria-hidden="true"
+      className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground"
+      data-testid="date-legend"
+    >
+      <span className="inline-flex items-center gap-1.5">
+        <span className={cn(swatch, 'bg-card')} />
+        Open
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className={cn(swatch, 'border-destructive/30 bg-destructive-subtle')} />
+        Full: no seats left to book online
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className={cn(swatch, 'border-dashed bg-muted')} />
+        Closed: no trip that day
+      </span>
+    </div>
+  );
+}
+
+/**
+ * One date card: its weekday, day and month. A full or closed date says so in place of its month,
+ * with its own look, and cannot be chosen (owner decision, 2026-12-14): a full one is tinted red,
+ * a closed one dashed and struck through. Every card keeps the same size.
  */
 function DateCard({
   day,
@@ -310,29 +339,50 @@ function DateCard({
   href: string;
 }) {
   const label = cardLabel(day.date);
+  // A day of the chosen trip shows as part of it, whatever it is on its own.
+  const unavailable = !selected && tripPart === null && day.state !== 'open' ? day.state : null;
   const className = cn(
     'flex w-16 flex-col items-center rounded-lg border px-2 py-2 text-center text-sm',
     selected || tripPart === 'end'
       ? 'border-primary bg-primary text-primary-foreground'
       : tripPart === 'middle'
         ? 'border-primary/40 bg-accent text-accent-foreground'
-        : day.state !== 'open'
-          ? 'text-muted-foreground'
-          : 'hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
+        : unavailable === 'full'
+          ? 'cursor-not-allowed border-destructive/30 bg-destructive-subtle text-muted-foreground'
+          : unavailable === 'closed'
+            ? 'cursor-not-allowed border-dashed bg-muted text-muted-foreground'
+            : 'hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
   );
   const content = (
     <>
       <span className="text-xs">{label.weekday}</span>
-      <span className="text-lg font-semibold tabular-nums">{label.day}</span>
-      <span className="text-xs">{label.month}</span>
+      <span
+        className={cn(
+          'text-lg font-semibold tabular-nums',
+          unavailable === 'closed' && 'line-through',
+        )}
+      >
+        {label.day}
+      </span>
+      {unavailable === null ? (
+        <span className="text-xs">{label.month}</span>
+      ) : (
+        <span
+          className={cn(
+            'text-xs font-semibold',
+            unavailable === 'full' ? 'text-destructive-text' : 'text-muted-foreground',
+          )}
+        >
+          {unavailable === 'full' ? 'Full' : 'Closed'}
+        </span>
+      )}
     </>
   );
   const name =
     tripPart === 'end'
       ? `${formatLocalDate(day.date)}, last day of the trip`
       : `${formatLocalDate(day.date)}, ${STATE_LABEL[day.state].toLowerCase()}`;
-  // A date without starts cannot be chosen from the cards.
-  if (day.state === 'closed' && !selected) {
+  if (unavailable !== null) {
     return (
       <span className={className} aria-label={name} aria-disabled="true">
         {content}
