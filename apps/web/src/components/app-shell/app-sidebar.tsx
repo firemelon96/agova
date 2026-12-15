@@ -60,7 +60,7 @@ const SECTION_ICONS: Record<OrganizationSectionKey, LucideIcon> = {
   departures: CalendarClock,
   services: Map,
   website: Globe,
-  'booking-page': Store,
+  'business-details': Store,
   members: Users,
   payments: CreditCard,
 };

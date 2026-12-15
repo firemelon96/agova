@@ -28,7 +28,7 @@ describe('organizationSections', () => {
     expect(keys(['organization:view', 'gateway:manage'])).toContain('payments');
   });
 
-  it('shows Website on the Website plan and Booking page otherwise, to every role', () => {
+  it('shows Website on the Website plan and Business details otherwise, to every role', () => {
     const roles = [
       ['organization:view'],
       ['organization:view', 'settings:manage', 'bookings:manage', 'members:view'],
@@ -36,14 +36,14 @@ describe('organizationSections', () => {
     ] as const;
     for (const permissions of roles) {
       expect(keys(permissions, 'WEBSITE')).toContain('website');
-      expect(keys(permissions, 'WEBSITE')).not.toContain('booking-page');
-      expect(keys(permissions, 'BOOKING_PAGE')).toContain('booking-page');
+      expect(keys(permissions, 'WEBSITE')).not.toContain('business-details');
+      expect(keys(permissions, 'BOOKING_PAGE')).toContain('business-details');
       expect(keys(permissions, 'BOOKING_PAGE')).not.toContain('website');
     }
-    const bookingPage = organizationSections(ORG, [], 'BOOKING_PAGE').find(
-      (s) => s.key === 'booking-page',
+    const details = organizationSections(ORG, [], 'BOOKING_PAGE').find(
+      (s) => s.key === 'business-details',
     );
-    expect(bookingPage).toMatchObject({ label: 'Booking page', href: `/o/${ORG}/public-page` });
+    expect(details).toMatchObject({ label: 'Business details', href: `/o/${ORG}/public-page` });
   });
 
   it('links into the organization', () => {
@@ -68,7 +68,7 @@ describe('activeSection', () => {
     const onBookingPage = organizationSections(ORG, [], 'BOOKING_PAGE');
     for (const path of ['/public-page', '/website', '/website/preview']) {
       expect(activeSection(`/o/${ORG}${path}`, sections), path).toBe('website');
-      expect(activeSection(`/o/${ORG}${path}`, onBookingPage), path).toBe('booking-page');
+      expect(activeSection(`/o/${ORG}${path}`, onBookingPage), path).toBe('business-details');
     }
     expect(activeSection(`/o/${ORG}/websitex`, onBookingPage)).toBe('overview');
   });

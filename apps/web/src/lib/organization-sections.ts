@@ -2,7 +2,8 @@ import type { OrganizationAction, OrganizationPlan } from '@agova/validation';
 
 // The organization's sections in the signed-in app's sidebar (ADR-0012). Sections the member's
 // role cannot use are not shown; the API refuses them anyway. The business's plan picks one entry
-// (ADR-0017, owner decision 2026-12-15): "Website" on the Website plan, otherwise "Booking page".
+// (ADR-0017, owner decisions 2026-12-15): "Website" on the Website plan, otherwise "Business
+// details".
 
 export type OrganizationSectionKey =
   | 'overview'
@@ -10,7 +11,7 @@ export type OrganizationSectionKey =
   | 'departures'
   | 'services'
   | 'website'
-  | 'booking-page'
+  | 'business-details'
   | 'members'
   | 'payments';
 
@@ -37,12 +38,12 @@ const SECTIONS: {
   { key: 'services', label: 'Services', path: '/services' },
   // Every member may read the website and the business details (ADR-0017, ADR-0012); the owner
   // and admins edit them. On the Website plan, "Website" holds both (/public-page redirects into
-  // it). On "Booking page and widget", "Booking page" holds the details and a way to ask for a
-  // website; the locked website editor, with its kept draft, stays reachable from there.
+  // it). On "Booking page and widget", "Business details" holds the details and a way to ask for
+  // a website; the locked website editor, with its kept draft, stays reachable from there.
   { key: 'website', label: 'Website', path: '/website', plan: 'WEBSITE', alsoAt: ['/public-page'] },
   {
-    key: 'booking-page',
-    label: 'Booking page',
+    key: 'business-details',
+    label: 'Business details',
     path: '/public-page',
     plan: 'BOOKING_PAGE',
     alsoAt: ['/website'],

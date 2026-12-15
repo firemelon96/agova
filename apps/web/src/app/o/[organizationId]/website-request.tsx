@@ -46,7 +46,7 @@ export function WebsiteRequest({ contactEmail, business, canRequest }: Props) {
   );
 }
 
-/** The card on the Booking page: what the Website plan adds, and how to ask for it. */
+/** The card on Business details: what the Website plan adds, and how to ask for it. */
 export function WebsitePlanCard({
   organizationId,
   ...request
