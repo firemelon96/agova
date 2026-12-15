@@ -78,6 +78,10 @@ Trade-offs: backups to build, no CDN, and the photos tied to one server before h
    the "real replacement need" the SAD asks for (§8.1).
 8. **Trip photos first.** The first slice is a trip's photos and the trip page collage. The
    website's logo, cover and about photo are a later slice under this decision.
+   *Amended 2026-12-15 (owner decision, ADR-0017 decision 6):* trip photos come with the Website
+   plan. Off it, uploads and reordering are refused and no public page shows them; saved photos
+   are kept and can be removed. A photo's address, once shared, keeps working: objects are
+   public by key.
 
 ## Consequences
 

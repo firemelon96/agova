@@ -105,6 +105,17 @@ Owner decisions, 2026-12-12:
    on the Website plan (the website and the business details); otherwise "Booking page" at
    `/o/<id>/public-page` (the business details, the page's link, where the Book buttons are, and
    the request), from which the locked website editor and its kept draft stay reachable.
+   *Amended 2026-12-15 (owner decisions, later the same day):* a trip's content follows the plan,
+   as the widget's does (ADR-0006 decision 3). Off "Website", the hosted pages, the widget and
+   the share image show only what booking needs: no description, photos, itinerary or
+   inclusions. The API refuses to write them (403), and refuses photo uploads and reordering.
+   What was saved is kept and shows again on "Website"; saved photos can still be removed. A
+   package made shorter drops saved itinerary days past its end, which the owner cannot see off
+   the plan. The hosted booking page stays on both plans. The sidebar section "Booking page" is
+   now "Business details": the details form and the request. The page's link is on the Overview,
+   and each trip's Book button and link open in a dialog on its service page. Photo addresses
+   already shared keep working, and a share image may stay cached for up to an hour after a
+   switch.
 7. **Switching back.** A business moved from "Website" to "Booking page and widget" loses its
    published site at once: `/b/<slug>` shows the trip list again. Its draft is kept, so moving
    back to "Website" lets it publish again.
