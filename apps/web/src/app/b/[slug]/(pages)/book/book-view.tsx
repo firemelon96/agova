@@ -1,15 +1,27 @@
+import Image from 'next/image';
+import Link from 'next/link';
 import { departureKey, departureKeySchema, localDateSchema } from '@agova/validation';
 import { Notice } from '@/components/notice';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
+import { getServerEnv } from '@/env';
+import {
+  GUEST_FORM_STEP,
+  guestBookingKind,
+  guestBookingSteps,
+  guestBookingSubtitle,
+  payOnDayFees,
+} from '@/lib/guest-booking';
+import { isResizable } from '@/lib/photos';
 import { tripDates } from '@/lib/public-dates';
 import { getPublicDepartures } from '@/lib/public';
 import { departureOffer } from '@/lib/public-availability';
-import { BookingPolicies } from '../../business-details';
+import { formatTourDuration, tourTypeLabel } from '@/lib/services';
 import { loadCatalog, publicContext } from '../../data';
 import { notBookableMessage } from '../../price-list';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
 import { cn } from '@/lib/utils';
 import { BackLink } from '../../back-link';
+import { BookingSteps } from './booking-steps';
 import { GuestBookingForm } from './guest-booking-form';
 
 /** The guest's booking form for one departure (ADR-0004 slice 2), hosted or in the widget. */
@@ -75,38 +87,112 @@ export async function BookView({
     );
   }
 
-  // The hosted page on a wide screen: the form beside the total and the Book button, as the
-  // trip page has its prices beside the details. The widget keeps one column.
+  // The hosted page on a wide screen: the form beside a card with the trip, the total and the
+  // button, as the "Book a trip" design shows it. The widget keeps one column and no photo.
   const wide = channel === 'page';
+  const kind = guestBookingKind(service);
+  const when =
+    trip.end === trip.start
+      ? formatLocalDate(departure.localDate)
+      : `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`;
+  // The trip's dates, where the guest picked this departure.
+  const datesHref = `${home}/services/${service.id}?${new URLSearchParams({ date: departure.localDate })}#availability`;
+  const cover = wide ? service.photos[0] : undefined;
+  const { profile } = catalog.organization;
+  const fees = payOnDayFees(service, catalog.organization.currency);
+
+  const tripCard = (
+    <>
+      {cover && (
+        <div className="relative -mx-5 -mt-5 mb-1 hidden aspect-[3/2] overflow-hidden rounded-t-xl bg-muted lg:block">
+          <Image
+            src={cover.url}
+            // Decorative: the trip's name is the card's heading.
+            alt=""
+            fill
+            sizes="320px"
+            unoptimized={!isResizable(cover.url, getServerEnv().MEDIA_PUBLIC_URL)}
+            className="object-cover"
+          />
+        </div>
+      )}
+      <div className="grid gap-1">
+        <h3 className="text-lg font-semibold tracking-tight break-words">{service.name}</h3>
+        <p className="text-sm text-muted-foreground">
+          {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
+        </p>
+      </div>
+      <div className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3 gap-y-2 rounded-lg bg-muted/60 p-3 text-sm">
+        <dl className="contents">
+          <dt className="text-muted-foreground">Date</dt>
+          <dd className="font-medium">{when}</dd>
+          <dt className="col-start-1 text-muted-foreground">Leaves</dt>
+          <dd className="font-medium">{departureTimeLabel(departure)}</dd>
+        </dl>
+        <Link
+          href={datesHref}
+          className="col-start-3 row-span-2 row-start-1 self-center font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Change<span className="sr-only"> the date or time</span>
+        </Link>
+      </div>
+    </>
+  );
+
+  const before =
+    profile.cancellationPolicy || profile.whatToBring || fees.length > 0 ? (
+      <section aria-labelledby="before-heading" className="grid gap-2 text-sm">
+        <h3 id="before-heading" className="text-base font-semibold">
+          Before you book
+        </h3>
+        {profile.cancellationPolicy && (
+          <p className="break-words whitespace-pre-line text-muted-foreground">
+            {profile.cancellationPolicy}
+          </p>
+        )}
+        {fees.map((fee) => (
+          <p key={fee} className="text-muted-foreground">
+            {fee}
+          </p>
+        ))}
+        {profile.whatToBring && (
+          <p className="break-words whitespace-pre-line text-muted-foreground">
+            <span className="font-medium text-foreground">What to bring: </span>
+            {profile.whatToBring}
+          </p>
+        )}
+      </section>
+    ) : null;
+
   return (
     <div className="grid min-w-0 gap-6">
-      <div className="grid gap-3">
-        <BackLink
-          href={`${home}/services/${service.id}?${new URLSearchParams({ date: departure.localDate })}`}
+      <BackLink href={datesHref}>{service.name}</BackLink>
+      <BookingSteps
+        steps={guestBookingSteps(
+          kind,
+          trip.end === trip.start
+            ? `${formatLocalDate(departure.localDate)} · ${departure.localTime}`
+            : formatLocalDate(trip.start),
+        )}
+        current={GUEST_FORM_STEP}
+        backHref={datesHref}
+        compact={!wide}
+      />
+      <section aria-labelledby="book-heading" className="grid gap-1">
+        <h2
+          id="book-heading"
+          className={cn('text-xl font-semibold tracking-tight', wide && 'lg:text-3xl')}
         >
-          Other times
-        </BackLink>
-        <section aria-labelledby="book-heading" className="grid gap-1">
-          <h2
-            id="book-heading"
-            className={cn(
-              'text-xl font-semibold tracking-tight break-words',
-              wide && 'lg:text-3xl',
-            )}
-          >
-            {service.name}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {trip.end === trip.start
-              ? formatLocalDate(departure.localDate)
-              : `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`}{' '}
-            at {departureTimeLabel(departure)} · {offer.label}
-          </p>
-        </section>
-      </div>
+          Book your trip
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {guestBookingSubtitle(kind, catalog.organization.name)}
+        </p>
+      </section>
       <GuestBookingForm
         wide={wide}
-        before={<BookingPolicies profile={catalog.organization.profile} />}
+        tripCard={tripCard}
+        after={before}
         slug={slug}
         businessName={catalog.organization.name}
         currency={catalog.organization.currency}

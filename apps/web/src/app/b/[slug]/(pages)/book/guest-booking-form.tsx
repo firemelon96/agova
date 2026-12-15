@@ -16,15 +16,16 @@ import {
   departureKey,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Lock, Minus, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
 import { FormTextarea } from '@/components/form-textarea';
 import { cn } from '@/lib/utils';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
-import { FieldLegend, FieldSet } from '@/components/ui/field';
+import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
 import {
   API_GENERIC_ERROR,
   API_NETWORK_ERROR,
@@ -35,6 +36,7 @@ import { bookingLinkPath } from '@/lib/booking-link';
 import type { PublicChannel } from '@/lib/public-paths';
 import { safePayUrl } from '@/lib/payments';
 import { formatMoney } from '@/lib/services';
+import { partyLimit, partyRows, seatsLine, type PartyRow } from '@/lib/guest-booking';
 import { groupTooLarge, partyTooLarge, type DepartureOffer } from '@/lib/public-availability';
 
 interface GuestBookingFormProps {
@@ -49,8 +51,10 @@ interface GuestBookingFormProps {
   channel: PublicChannel;
   /** Wide screens on the hosted page: the fields beside a card with the total and the button. */
   wide?: boolean;
-  /** Shown above the fields, such as the business's booking policies. */
-  before?: ReactNode;
+  /** The top of the summary card: the trip, its date and time. */
+  tripCard?: ReactNode;
+  /** Shown under the fields, such as "Before you book". */
+  after?: ReactNode;
 }
 
 function count(value: string | undefined): number {
@@ -73,7 +77,8 @@ export function GuestBookingForm({
   offer,
   channel,
   wide = false,
-  before,
+  tripCard,
+  after,
 }: GuestBookingFormProps) {
   const router = useRouter();
   // A request the business approves (ADR-0004 decision 3): nothing is paid when it is sent.
@@ -94,9 +99,8 @@ export function GuestBookingForm({
     infants: count(values.infants),
     isPrivate,
   };
-  // A private-only tour takes guests of every age (ADR-0014 decision 2).
-  const takesChildren = !service.joinerEnabled || service.childPrice !== null;
-  const takesInfants = !service.joinerEnabled || service.infantPrice !== null;
+  const rows = partyRows(service, currency, isPrivate);
+  const limit = partyLimit(departure, isPrivate);
   const quote = priceBooking(service, party);
   const deposit = quote.ok ? depositFor(quote.price.priceAmount, service.depositPercent) : null;
   const people = party.adults + party.children + party.infants;
@@ -140,6 +144,9 @@ export function GuestBookingForm({
     }
   }
 
+  const card = 'min-w-0 rounded-xl border bg-card p-5 text-card-foreground sm:p-6';
+  const legend = 'font-semibold tracking-tight data-[variant=legend]:text-lg';
+
   return (
     <form
       method="post"
@@ -149,145 +156,120 @@ export function GuestBookingForm({
       aria-label={onRequest ? 'Request this trip' : 'Book this trip'}
       className={cn(
         'grid gap-6',
-        wide && 'lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-10',
+        wide && 'lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-x-10',
       )}
     >
       <div className="grid min-w-0 gap-6">
-        {before}
-        {offer.shared && offer.private && (
-          <Controller
-            control={form.control}
-            name="isPrivate"
-            render={({ field }) => (
-              <FieldSet>
-                <FieldLegend variant="label">How you travel</FieldLegend>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {[
-                    {
-                      value: false,
-                      label: 'Shared',
-                      hint: 'Join other guests on this departure.',
-                    },
-                    {
-                      value: true,
-                      label: 'Private',
-                      hint:
-                        service.privatePrice !== null
-                          ? `Just your group, for ${formatMoney(service.privatePrice, currency)}.`
-                          : 'Just your group.',
-                    },
-                  ].map((option) => (
-                    <label
-                      key={option.label}
-                      className="flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm has-checked:border-primary has-checked:bg-accent/40 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
-                    >
-                      <input
-                        type="radio"
-                        name={field.name}
-                        value={String(option.value)}
-                        checked={field.value === option.value}
-                        onChange={() => field.onChange(option.value)}
-                        onBlur={field.onBlur}
-                        className="mt-0.5 accent-primary"
-                      />
-                      <span className="grid gap-0.5">
-                        <span className="font-medium">{option.label}</span>
-                        <span className="text-muted-foreground">{option.hint}</span>
+        <div className={card}>
+          <FieldSet className="gap-4">
+            <FieldLegend className={legend}>1. Who is coming</FieldLegend>
+            <ul className="grid divide-y rounded-lg border">
+              {rows.map((row) => (
+                <li key={row.name}>
+                  <PartyCounter row={row} control={form.control} canAdd={people < limit} />
+                </li>
+              ))}
+            </ul>
+            {offer.shared && offer.private && (
+              <Controller
+                control={form.control}
+                name="isPrivate"
+                render={({ field }) => (
+                  <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm has-checked:border-primary has-checked:bg-accent/40 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50">
+                    <input
+                      type="checkbox"
+                      name={field.name}
+                      checked={field.value === true}
+                      onChange={(e) => field.onChange(e.target.checked)}
+                      onBlur={field.onBlur}
+                      className="mt-0.5 size-4 accent-primary"
+                    />
+                    <span className="grid gap-0.5">
+                      <span className="font-medium">
+                        {service.privatePrice !== null
+                          ? `Make it a private trip: ${formatMoney(service.privatePrice, currency)}`
+                          : 'Make it a private trip'}
                       </span>
-                    </label>
-                  ))}
-                </div>
-              </FieldSet>
-            )}
-          />
-        )}
-
-        <FieldSet>
-          <FieldLegend variant="label">Who is coming</FieldLegend>
-          <div className="grid grid-cols-3 gap-3">
-            <FormField control={form.control} name="adults" label="Adults" inputMode="numeric" />
-            {takesChildren && (
-              <FormField
-                control={form.control}
-                name="children"
-                label="Children"
-                inputMode="numeric"
+                      <span className="text-muted-foreground">
+                        Your group gets the whole departure. The price is for the group, not per
+                        person.
+                      </span>
+                    </span>
+                  </label>
+                )}
               />
             )}
-            {takesInfants && (
-              <FormField
-                control={form.control}
-                name="infants"
-                label="Infants"
-                inputMode="numeric"
-              />
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {isPrivate
-              ? 'The whole departure is yours: one price for the group.'
-              : 'Everyone aboard takes a seat, infants too.'}
-          </p>
-        </FieldSet>
+            <p className="text-xs text-muted-foreground" data-testid="seats-line">
+              {seatsLine(departure, isPrivate)}
+            </p>
+          </FieldSet>
+        </div>
 
-        <FieldSet>
-          <FieldLegend variant="label">Your details</FieldLegend>
-          <FormField
-            control={form.control}
-            name="guestName"
-            label="Name"
-            autoComplete="name"
-            required
-          />
-          <div className="grid gap-4 sm:grid-cols-2">
+        <div className={card}>
+          <FieldSet className="gap-4">
+            <FieldLegend className={legend}>2. Your details</FieldLegend>
             <FormField
               control={form.control}
-              name="guestPhone"
-              label="Mobile number"
-              type="tel"
-              autoComplete="tel"
+              name="guestName"
+              label="Full name"
+              autoComplete="name"
               required
-              hint="The business may call or message you about your trip."
             />
-            <FormField
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                control={form.control}
+                name="guestPhone"
+                label="Mobile number"
+                type="tel"
+                autoComplete="tel"
+                required
+                hint={`${businessName} may call or message you about your trip.`}
+              />
+              <FormField
+                control={form.control}
+                name="guestEmail"
+                label={onRequest ? 'Email' : 'Email (optional)'}
+                type="email"
+                autoComplete="email"
+                required={onRequest}
+                hint={
+                  onRequest
+                    ? `${businessName} answers your request by email.`
+                    : 'For your receipt and booking link.'
+                }
+              />
+            </div>
+            <FormTextarea
               control={form.control}
-              name="guestEmail"
-              label="Email"
-              type="email"
-              autoComplete="email"
-              required={onRequest}
-              hint={onRequest ? `${businessName} answers your request by email.` : 'Optional.'}
+              name="notes"
+              label={`Notes for ${businessName} (optional)`}
+              placeholder="Your hotel for pick-up, dietary needs, anything we should know"
+              rows={3}
             />
-          </div>
-          <FormTextarea
-            control={form.control}
-            name="notes"
-            label="Notes for the business"
-            hint="Optional, such as your hotel or dietary needs."
-            rows={3}
-          />
-        </FieldSet>
+          </FieldSet>
+        </div>
+
+        {after}
       </div>
 
-      {/* The trip page's price card, on the right on wide screens, with the button in it. */}
-      <div
+      {/* The trip, the total and the button, on the right on wide screens; it stays in view. */}
+      <aside
+        aria-label="Your trip"
         className={cn(
-          'grid gap-4',
-          wide && 'lg:sticky lg:top-6 lg:rounded-xl lg:border lg:bg-card lg:p-5 lg:shadow-sm',
+          'grid gap-4 rounded-xl border bg-card p-5 text-card-foreground',
+          wide && 'lg:sticky lg:top-6 lg:overflow-hidden lg:shadow-sm',
         )}
       >
-        <section
-          aria-labelledby="total-heading"
-          className={cn('grid gap-2 rounded-lg border p-4', wide && 'lg:border-0 lg:p-0')}
-        >
-          <h3 id="total-heading" className="text-sm font-semibold">
+        {tripCard}
+        <section aria-labelledby="total-heading" className="grid gap-2">
+          <h3 id="total-heading" className="sr-only">
             Total
           </h3>
           {!quote.ok ? (
             <p className="text-sm text-destructive-text">{quote.message}</p>
           ) : (
             <>
-              <ul className="grid gap-1 text-sm" data-testid="price-lines">
+              <ul className="grid gap-1.5 text-sm" data-testid="price-lines">
                 {quote.price.lines.map((l, i) => (
                   <li key={i} className="flex justify-between gap-3">
                     <span>
@@ -299,7 +281,7 @@ export function GuestBookingForm({
                   </li>
                 ))}
               </ul>
-              <p className="flex justify-between gap-3 border-t pt-2 font-semibold">
+              <p className="mt-1 flex justify-between gap-3 border-t pt-2.5 text-base font-bold">
                 <span>Total</span>
                 <span className="tabular-nums" data-testid="total">
                   {formatMoney(quote.price.totalAmount, currency)}
@@ -325,25 +307,25 @@ export function GuestBookingForm({
                 </div>
               ) : deposit === null ? (
                 <p className="text-xs text-muted-foreground">
-                  Nothing to pay now: you pay the business on the day.
+                  Nothing to pay now: you pay {businessName} on the day.
                 </p>
               ) : (
                 <>
-                  <p className="flex justify-between gap-3 text-sm" data-testid="deposit-now">
-                    <span>Deposit to pay now</span>
+                  <p
+                    className="flex justify-between gap-3 text-sm font-semibold text-primary"
+                    data-testid="deposit-now"
+                  >
+                    <span>
+                      Deposit to pay now
+                      {service.depositPercent !== null ? ` (${service.depositPercent}%)` : ''}
+                    </span>
                     <span className="tabular-nums">{formatMoney(deposit, currency)}</span>
                   </p>
-                  <p className="flex justify-between gap-3 text-sm">
+                  <p className="flex justify-between gap-3 text-sm text-muted-foreground">
                     <span>To pay on the day</span>
                     <span className="tabular-nums">
                       {formatMoney(quote.price.totalAmount - deposit, currency)}
                     </span>
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Next you pay the deposit on PayMongo&apos;s secure page (card, GCash, Maya or QR
-                    Ph). {isPrivate ? 'The departure is' : 'Your seats are'} held for{' '}
-                    {BOOKING_HOLD_MINUTES} minutes while you pay; the booking is confirmed once
-                    PayMongo tells us the deposit is paid.
                   </p>
                 </>
               )}
@@ -353,23 +335,94 @@ export function GuestBookingForm({
         </section>
 
         {error && <Notice tone="error">{error}</Notice>}
-        <div className="flex justify-end">
-          <Button
-            type="submit"
-            size={wide ? 'lg' : 'default'}
-            disabled={pending}
-            className={cn(wide && 'lg:w-full')}
-          >
-            {pending
-              ? 'Please wait…'
-              : onRequest
-                ? 'Send request'
-                : deposit !== null
-                  ? 'Book and pay deposit'
-                  : 'Book now'}
-          </Button>
-        </div>
-      </div>
+        <Button type="submit" size="lg" disabled={pending} className="w-full">
+          {!onRequest && deposit !== null && <Lock aria-hidden="true" />}
+          {pending
+            ? 'Please wait…'
+            : onRequest
+              ? 'Send request'
+              : deposit !== null
+                ? `Book and pay ${formatMoney(deposit, currency)}`
+                : 'Book now'}
+        </Button>
+        {!onRequest && deposit !== null && (
+          <p className="text-xs text-muted-foreground">
+            You pay the deposit on PayMongo&apos;s secure page (card, GCash, Maya or QR Ph).{' '}
+            {isPrivate ? 'The departure is' : 'Your seats are'} held for {BOOKING_HOLD_MINUTES}{' '}
+            minutes while you pay, and the booking is confirmed once PayMongo tells us the deposit
+            is paid.
+          </p>
+        )}
+      </aside>
     </form>
+  );
+}
+
+/** One age's counter in "Who is coming": − and + buttons around the number. */
+function PartyCounter({
+  row,
+  control,
+  canAdd,
+}: {
+  row: PartyRow;
+  control: Control<GuestBookingFormValues, unknown, GuestBookingFormOutput>;
+  /** False once the party fills the seats it can book. */
+  canAdd: boolean;
+}) {
+  const id = `party-${row.name}`;
+  return (
+    <Controller
+      control={control}
+      name={row.name}
+      render={({ field, fieldState }) => {
+        const value = count(field.value);
+        const set = (next: number) => field.onChange(String(next));
+        const button =
+          'grid size-11 place-items-center rounded-full border bg-background text-foreground hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:text-muted-foreground disabled:opacity-60';
+        return (
+          <div className="grid gap-1 px-4 py-3">
+            <div className="flex items-center justify-between gap-4">
+              <span className="grid">
+                <span id={id} className="text-sm font-medium">
+                  {row.label}
+                </span>
+                <span className="text-xs text-muted-foreground">{row.hint}</span>
+              </span>
+              <span role="group" aria-labelledby={id} className="flex items-center gap-1">
+                <button
+                  type="button"
+                  className={button}
+                  aria-label={`One fewer ${row.one}`}
+                  disabled={value <= row.min}
+                  onClick={() => set(value - 1)}
+                  onBlur={field.onBlur}
+                >
+                  <Minus aria-hidden="true" className="size-4" />
+                </button>
+                <output
+                  aria-live="polite"
+                  aria-labelledby={id}
+                  className="w-9 text-center text-base font-semibold tabular-nums"
+                  data-testid={`${row.name}-count`}
+                >
+                  {value}
+                </output>
+                <button
+                  type="button"
+                  className={button}
+                  aria-label={`One more ${row.one}`}
+                  disabled={!canAdd || value >= 999}
+                  onClick={() => set(value + 1)}
+                  onBlur={field.onBlur}
+                >
+                  <Plus aria-hidden="true" className="size-4" />
+                </button>
+              </span>
+            </div>
+            <FieldError errors={[fieldState.error]} />
+          </div>
+        );
+      }}
+    />
   );
 }
