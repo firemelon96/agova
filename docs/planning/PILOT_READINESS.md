@@ -1,6 +1,7 @@
 # Pilot readiness plan (roadmap phase 7)
 
-- Status: Proposed (2026-12-12). Nothing here is decided. Each "Decision" below needs the owner.
+- Status: In progress. Proposed 2026-12-12; D1 and D2 decided 2026-12-13 (ADR-0008); D3 to D6 still
+  need the owner. The first deployment started 2026-12-14.
 - Leads to: ADR-0008 (deployment), accepted 2026-12-13 (D1, D2 decided).
 - Sources: SAD §6, §15, §16, §17.1 and Appendix B; ADR-0005, ADR-0010, ADR-0011.
 
@@ -61,8 +62,11 @@ data region chosen; and a line in the privacy policy listing it as a processor.
 
 ### D4. Domain and email
 
-Buy Kumpas's domain, move email sending to it, and publish the homepage, privacy policy and
-terms there. Google sign-in needs those before production (ADR-0011).
+**Decided for now, 2026-12-13:** the pilot runs on a subdomain of palawanwebsolutions.com
+(ADR-0008 decision 2), and email keeps sending from `mail.palawanwebsolutions.com`. Still open:
+buy Kumpas's domain, move the site and email sending to it, and publish the homepage, privacy
+policy and terms there. Google sign-in needs those before production (ADR-0011), so it stays off
+in production until then.
 
 ### D5. Support
 
@@ -116,13 +120,14 @@ and the main booking paths are tried before production (SAD §17.1).
 
 Small steps, in order. "Owner" steps are decisions or accounts only the owner can make.
 
-1. Owner: decide D1 to D5; start D6.
-2. Engineering: write ADR-0008 from D1 and D2.
-3. Engineering: a deployment guide (first setup, where the settings and secrets live, a release,
-   a rollback).
-4. Engineering: production setup for the chosen hosting: reverse proxy with TLS, migrations on
-   deploy, a deploy job in GitHub Actions after CI passes.
-5. Engineering: backups as above, then the first restore drill.
+1. Owner: decide D1 to D5; start D6. D1 and D2 decided, D4 for now (2026-12-13).
+2. Done (2026-12-13): ADR-0008 from D1 and D2.
+3. Done (2026-12-13): the deployment guide, `deploy/README.md`.
+4. Done in part (2026-12-13): nginx with TLS, migrations as a one-off `migrate` container, and CI
+   publishing the images. Not built: a deploy job in GitHub Actions; releases are pulled on the
+   server by hand (`deploy/README.md`).
+5. Done in part: hourly backups to R2 are built. In progress (2026-12-14): the first deployment,
+   then the first restore drill.
 6. Engineering: error tracking (after D3) and uptime checks.
 7. Engineering: staging, and a release checklist.
 8. Owner: privacy review (D6); engineering then builds what it asks for, such as deleting a

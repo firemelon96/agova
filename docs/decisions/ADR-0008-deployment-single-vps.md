@@ -37,6 +37,9 @@ Owner decisions, 2026-12-13:
    of the ports in use. The API publishes no port: the web app reaches it on the Compose network
    (ADR-0009's same-origin proxy). The database listens on `127.0.0.1:5433` only, for a desktop
    client through an SSH tunnel. nginx config: `deploy/nginx/kumpas.conf`.
+   The server runs nginx 1.24.0
+   (checked 2026-12-14), so the config turns on HTTP/2 with `listen 443 ssl http2;`; `http2 on;`
+   needs 1.25.1.
 4. **Hourly backups to a private Cloudflare R2 bucket**, separate from the photo bucket and with
    its own token: `pg_dump` every hour, kept 48 hours; daily copies kept 14 days; weekly kept 8
    weeks. Restores go into a new database, never over the live one; rehearsals restore into a
@@ -78,8 +81,9 @@ Owner decisions, 2026-12-13:
 
 - [x] `deploy/`: compose file, production settings template, nginx config, backup image and
       deployment guide; CI publishes the images.
-- [ ] Owner: subdomain DNS record, private backup bucket, GHCR packages private, repository
-      variable `MEDIA_PUBLIC_URL`.
+- [x] Owner (2026-12-14): private backup bucket with lock rules, GHCR packages published and
+      private, repository variable `MEDIA_PUBLIC_URL`, Resend tracking off.
+- [ ] Owner: subdomain DNS record.
 - [ ] First deployment, then the first restore drill (PILOT_READINESS step 5).
 - [ ] Uptime checks and error tracking (D3, D6).
 - [ ] Check that the API's rate limits see each visitor's address through nginx and the web
