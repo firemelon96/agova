@@ -126,8 +126,8 @@ Small steps, in order. "Owner" steps are decisions or accounts only the owner ca
 4. Done in part (2026-12-13): nginx with TLS, migrations as a one-off `migrate` container, and CI
    publishing the images. Not built: a deploy job in GitHub Actions; releases are pulled on the
    server by hand (`deploy/README.md`).
-5. Done in part: hourly backups to R2 are built. In progress (2026-12-14): the first deployment,
-   then the first restore drill.
+5. Done in part: hourly backups to R2 are built, and the first deployment is up (2026-12-15).
+   To do: the first restore drill, timed, and the checks after the first deployment (ADR-0008).
 6. Engineering: error tracking (after D3) and uptime checks.
 7. Engineering: staging, and a release checklist.
 8. Owner: privacy review (D6); engineering then builds what it asks for, such as deleting a

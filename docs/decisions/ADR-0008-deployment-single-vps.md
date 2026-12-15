@@ -83,8 +83,11 @@ Owner decisions, 2026-12-13:
       deployment guide; CI publishes the images.
 - [x] Owner (2026-12-14): private backup bucket with lock rules, GHCR packages published and
       private, repository variable `MEDIA_PUBLIC_URL`, Resend tracking off.
-- [ ] Owner: subdomain DNS record.
-- [ ] First deployment, then the first restore drill (PILOT_READINESS step 5).
+- [x] Owner: subdomain DNS record.
+- [x] First deployment (2026-12-15, owner-confirmed; images `c336d81`).
+- [ ] The first restore drill, timed (PILOT_READINESS step 5).
+- [ ] Record the first deployment's checks: health and `ps`, the backup log, a test booking's
+      email from the business's name.
 - [ ] Uptime checks and error tracking (D3, D6).
 - [ ] Check that the API's rate limits see each visitor's address through nginx and the web
       app's proxy (ADR-0009).
