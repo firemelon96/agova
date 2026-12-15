@@ -1,0 +1,180 @@
+# Setting up a pilot business on Kumpas
+
+For the Kumpas operator (you), setting up a tour or activity business for the pilot. Follow it in
+order; each business takes about an hour, most of it spent with the owner on their trips.
+
+Sign-up is invite-only (ADR-0009, ADR-0012): you create each business and its owner; the owner
+then sets up their trips and invites their team.
+
+## 1. Before you start
+
+Collect from the business:
+
+- Business name, as guests should see it.
+- Owner's full name and email address (the one they will sign in with; a Gmail address also
+  allows "Continue with Google").
+- Their trips: name, duration, prices (adult, child, infant, private), fees (included or paid on
+  the day), whether a trip is booked at once or **on request**, and the usual departure times and
+  seats.
+- Contact phone and email for guests, location, Facebook page, and booking policies (cancellation,
+  weather, what to bring).
+
+Check on your side:
+
+- You can run commands against the production API (or the pilot server) with its `.env`.
+- `pnpm --filter @agova/api email:test --to <your address>` delivers, so the invitation will arrive.
+
+## 2. Create the business and invite the owner
+
+```sh
+pnpm --filter @agova/api org:create \
+  --name "El Nido Island Tours" \
+  --owner-email owner@example.com \
+  --owner-name "Ana Reyes"
+```
+
+- `--owner-name` is needed when the owner has no Kumpas account yet: they get an invitation email
+  naming the business. Leave it out if they already have an account.
+- The timezone defaults to `Asia/Manila` and the currency to PHP; set `--timezone` or
+  `--currency` only for a business elsewhere.
+- The public booking page is `/b/<address>`, made from the name (for example
+  `/b/el-nido-island-tours`, with `-2` if taken). Give `--slug <address>` to choose it.
+- The command does not check whether the name looks like Kumpas (only owners renaming are
+  refused): do not create a business with a name that could pass for Kumpas.
+- The command prints the organization id: note it with the business's details.
+- Every new business starts on the **Booking page and widget** plan. To give it a website, switch
+  it to **Website** now (section 8).
+
+To change the address later (old links stop working):
+
+```sh
+pnpm --filter @agova/api org:set-slug --organization <organization id> --slug <new-address>
+```
+
+## 3. The owner signs in
+
+- The owner opens the invitation email and chooses a password (or continues with Google). The
+  link expires after 72 hours; to send a new one:
+
+  ```sh
+  pnpm --filter @agova/api user:create --resend --email owner@example.com
+  ```
+
+- Not in their inbox: check spam, then that the address was typed right.
+- After signing in they land straight in their business.
+
+## 4. Set up the business with the owner
+
+Do this together, on a call or in person. All of it happens in the app; the owner (or an admin)
+can change any of it later.
+
+1. **Business details:** contact phone and email, slogan, description, location, Facebook and
+   other links, and booking policies. These show on the booking page and in guests' emails. On
+   the Booking page and widget plan it is its own sidebar item; on the Website plan it is the
+   **Business details** tab of **Website**.
+2. **Services:** one per trip, with prices, fees, and confirmation (instant or on request). Leave
+   **Deposit** empty for the pilot (see section 6). **Publish** each one; drafts are not shown to
+   guests. Descriptions, photos, itineraries and what is included come with the Website plan
+   (section 8).
+3. **When it runs:** on each service, its departure periods (such as Morning at 08:00), the days
+   of the week it runs and the seats per departure. Close the dates it does not run on the
+   service's page; **Departures** shows every trip's dates and seats.
+4. **Website** (Website plan only): the owner fills in the website from its ready design, checks
+   it with **Preview draft**, then **Publish website**.
+5. **Members:** the owner invites admins and staff by email. Admins manage trips and settings;
+   staff take bookings and record payments.
+
+## 5. Check it works, then hand over
+
+1. Open the booking page from the business's **Overview** (copy the address there) on a phone.
+2. Make a test booking as a guest with your own email: you get the confirmation email, and the
+   owner and admins get "New online booking".
+3. If they have an on-request trip, send a test request and have the owner approve it from
+   **Bookings**; you get the answer by email.
+4. Cancel the test bookings from their booking pages in **Bookings**.
+5. Show the owner the **Bookings** day list and month calendar, how to add a phone or walk-in
+   booking, and how to record a cash, GCash, Maya or bank-transfer payment.
+6. The owner shares the booking page address: Facebook page, Messenger and WhatsApp replies,
+   their bio.
+
+## 6. Online deposits: not yet
+
+Online deposits through PayMongo stay off during the pilot: PayMongo's terms for platforms are
+not confirmed (ADR-0005, proposed change), and a production server refuses test keys. Guests
+book and pay on the day; staff record payments. Do not ask owners for their PayMongo keys.
+
+## 7. Support during the pilot
+
+- Owners contact you directly; keep their organization id with their details.
+- A guest asking about a booking: the business answers; Kumpas shows the guest only their
+  booking page.
+- Lost access: the owner uses "Forgot password" on the sign-in page; an invitation that expired
+  is re-sent with `user:create --resend` (section 3).
+- A member who left: the owner or an admin removes them in **Members**; their sign-in stays, but
+  they can no longer open the business.
+- Write down what owners ask for and what confuses them: it feeds the pilot interviews and
+  pricing (PD-008, PD-011).
+
+## 8. Plans: Booking page and widget, or Website
+
+Each business is on one of two plans (ADR-0017). Nothing is billed during the pilot (PD-008), and
+only you switch plans: owners cannot.
+
+| | Booking page and widget | Website |
+|---|---|---|
+| Booking page at `/b/<address>` and the Book button widget | Yes | Yes |
+| A website from a ready design, at the same address | No | Yes, once the owner publishes it |
+| Trip descriptions, photos, itineraries and what is included | Not shown, and cannot be edited | Yes |
+| Sidebar | **Business details** | **Website** (with a Business details tab) |
+
+A new business starts on **Booking page and widget**.
+
+### Switching a business's plan
+
+Use the organization id that `org:create` printed:
+
+```sh
+# To the Website plan
+pnpm --filter @agova/api org:set-plan --organization <organization id> --plan website
+
+# Back to Booking page and widget
+pnpm --filter @agova/api org:set-plan --organization <organization id> --plan booking-page
+```
+
+On the production server, run it in the API container instead:
+
+```sh
+docker compose exec api node dist/org-set-plan.js --organization <organization id> --plan website
+```
+
+It prints, for example, `"El Nido Island Tours" is now on the Website plan.` The owner sees the
+change the next time a page loads.
+
+### When an owner asks for a website
+
+On the Booking page and widget plan, the owner and admins see a **Request a website** button
+(under **Business details**, and in the locked website editor). It opens an email to the address
+in `CONTACT_EMAIL`, naming the business and its organization id. Nothing is stored in Kumpas: the
+email is the request. Without `CONTACT_EMAIL` set on the server, the button says "contact details
+coming soon" instead.
+
+When you get one:
+
+1. Check the organization id in the email against your notes.
+2. Switch the business to `--plan website` (above).
+3. Reply to the owner: **Website** is now in their sidebar. They fill it in, preview it, and
+   publish it; nothing shows to guests until they do.
+
+### What a switch changes
+
+- **To Website:** the owner and admins can build and publish a website, and add descriptions,
+  photos, itineraries and inclusions to their trips. Anything saved before (a website draft, trip
+  descriptions or photos) comes back. A website they had published before is not shown again
+  until they publish it again.
+- **Back to Booking page and widget:** a published website comes down at once, and
+  `/b/<address>` shows the trip list again. The website draft and the trips' descriptions,
+  photos and itineraries are kept, hidden from guests, for if the business moves back. A share
+  image already posted may show the old picture for up to an hour.
+- Bookings, services, departures, members and payments do not change either way.
+
+Tell the owner before you move them back: guests lose the website immediately.
