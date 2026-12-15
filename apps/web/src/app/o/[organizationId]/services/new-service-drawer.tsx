@@ -1,5 +1,6 @@
 'use client';
 
+import type { OrganizationPlan } from '@agova/validation';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,9 +21,11 @@ import { ServiceForm } from './service-form';
 export function NewServiceDrawer({
   organizationId,
   currency,
+  plan,
 }: {
   organizationId: string;
   currency: string;
+  plan: OrganizationPlan;
 }) {
   return (
     <Drawer>
@@ -47,7 +50,7 @@ export function NewServiceDrawer({
             </DrawerClose>
           </DrawerHeader>
           <div className="overflow-y-auto px-4 pb-8" data-vaul-no-drag>
-            <ServiceForm organizationId={organizationId} currency={currency} />
+            <ServiceForm organizationId={organizationId} currency={currency} plan={plan} />
           </div>
         </div>
       </DrawerContent>

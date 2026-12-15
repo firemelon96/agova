@@ -2,13 +2,12 @@
 
 import {
   DEPARTURE_PERIODS_MAX,
-  EMPTY_SERVICE_FORM,
   INCLUSIONS_MAX,
   PACKAGE_DAYS_MAX,
   serviceFormSchema,
   serviceResponseSchema,
-  serviceToFormValues,
   type InclusionCategory,
+  type OrganizationPlan,
   type Service,
   type ServiceFormOutput,
   type ServiceFormValues,
@@ -16,7 +15,7 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import {
   Controller,
   useFieldArray,
@@ -29,10 +28,12 @@ import { FormField } from '@/components/form-field';
 import { FormSelect } from '@/components/form-select';
 import { FormTextarea } from '@/components/form-textarea';
 import { Notice } from '@/components/notice';
+import { TextLink } from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
 import { notify } from '@/lib/notify';
+import { serviceFormValuesFor, serviceRequestFor } from '@/lib/service-plan';
 import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 
 interface ServiceFormProps {
@@ -40,6 +41,50 @@ interface ServiceFormProps {
   currency: string;
   /** The service being edited; omitted when creating one. */
   service?: Service;
+  /**
+   * "stack": one column, for the drawer and the new-service page. "page": the service page's
+   * sections in two columns, with one save bar (the ServiceDetail board).
+   */
+  layout?: 'stack' | 'page';
+  /** On the page layout, shown under Details: the trip's photos, which save on their own. */
+  photos?: ReactNode;
+  /**
+   * The business's plan (ADR-0017, amended 2026-12-15): off "Website" a trip holds only what
+   * booking needs, so the description and a package's itinerary and inclusions are not shown or
+   * sent. What is saved stays.
+   */
+  plan: OrganizationPlan;
+}
+
+/** A titled block of the page layout; in the stack layout only its fields show, as before. */
+function FormSection({
+  layout,
+  id,
+  title,
+  description,
+  children,
+}: {
+  layout: 'stack' | 'page';
+  id: string;
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  if (layout === 'stack') return <>{children}</>;
+  return (
+    <section
+      aria-labelledby={id}
+      className="grid min-w-0 gap-5 rounded-xl border bg-card p-4 text-card-foreground sm:p-6"
+    >
+      <div className="grid gap-1">
+        <h2 id={id} className="text-base font-semibold">
+          {title}
+        </h2>
+        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+      </div>
+      {children}
+    </section>
+  );
 }
 
 const TOUR_TYPE_OPTIONS = [
@@ -240,12 +285,20 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
  * both, with departure periods, and for a package its itinerary and what it includes. Amounts are
  * typed in the organization's currency and sent as centavos; the API checks everything again.
  */
-export function ServiceForm({ organizationId, currency, service }: ServiceFormProps) {
+export function ServiceForm({
+  organizationId,
+  currency,
+  service,
+  layout = 'stack',
+  photos,
+  plan,
+}: ServiceFormProps) {
+  const full = plan === 'WEBSITE';
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const form = useForm<ServiceFormValues, unknown, ServiceFormOutput>({
     resolver: zodResolver(serviceFormSchema),
-    defaultValues: service ? serviceToFormValues(service) : EMPTY_SERVICE_FORM,
+    defaultValues: serviceFormValuesFor(service, full),
   });
   const pending = form.formState.isSubmitting;
   const base = `/api/v1/organizations/${organizationId}/services` as const;
@@ -261,8 +314,8 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
     setError(null);
     try {
       const res = service
-        ? await apiRequest(`${base}/${service.id}`, 'PATCH', values)
-        : await apiRequest(base, 'POST', values);
+        ? await apiRequest(`${base}/${service.id}`, 'PATCH', serviceRequestFor(values, full))
+        : await apiRequest(base, 'POST', serviceRequestFor(values, full));
       if (!res.ok) {
         setError(await apiErrorMessage(res));
         return;
@@ -274,7 +327,7 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
       }
       const result = parsed.data.service;
       if (service) {
-        form.reset(serviceToFormValues(result));
+        form.reset(serviceFormValuesFor(result, full));
         notify.success('Changes saved.');
         router.refresh();
       } else {
@@ -288,23 +341,37 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
 
   const priceHint = (extra: string) => `In ${currency}. ${extra}`;
 
-  return (
-    <form
-      method="post"
-      noValidate
-      onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
-      aria-busy={pending}
-      className="grid gap-5"
+  const submit = (
+    <Button type="submit" disabled={pending}>
+      {pending ? 'Please wait…' : service ? 'Save changes' : 'Create service'}
+    </Button>
+  );
+  const details = (
+    <FormSection
+      layout={layout}
+      id="service-details"
+      title="Details"
+      description="Changes apply to new bookings. Existing bookings keep what they were sold."
     >
       <FormField control={form.control} name="name" label="Name" maxLength={200} required />
-      <FormTextarea
-        control={form.control}
-        name="description"
-        label="Description"
-        rows={4}
-        maxLength={5000}
-        hint="What guests do and where they go."
-      />
+      {full ? (
+        <FormTextarea
+          control={form.control}
+          name="description"
+          label="Description"
+          rows={4}
+          maxLength={5000}
+          hint="What guests do and where they go."
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground" data-testid="service-website-plan-note">
+          Descriptions, photos, day-by-day itineraries and what is included come with the Website
+          plan. Your booking page and Book buttons show what guests need to book.{' '}
+          <TextLink href={`/o/${organizationId}/public-page#website-plan-heading`}>
+            Request a website
+          </TextLink>
+        </p>
+      )}
       <ChoiceField
         control={form.control}
         name="tourType"
@@ -364,6 +431,21 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
         options={BOOKING_MODE_OPTIONS}
         columns={3}
       />
+      <ChoiceField
+        control={form.control}
+        name="confirmationMode"
+        legend="Guest bookings"
+        options={CONFIRMATION_OPTIONS}
+      />
+    </FormSection>
+  );
+  const pricing = (
+    <FormSection
+      layout={layout}
+      id="service-prices"
+      title="Prices"
+      description={`In ${currency}, per person unless it says otherwise.`}
+    >
       {bookingModes !== 'PRIVATE' && (
         <FieldSet>
           <FieldLegend variant="label">Prices per person</FieldLegend>
@@ -419,13 +501,10 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
         inputMode="numeric"
         hint="The share of the price guests pay online when they book, from 1 to 100; fees paid on the day are not included. Empty: everything is paid on the day. Guests pay it through your PayMongo account, which the owner connects; until then, guests are asked to contact you. Guests book private trips online only with a deposit."
       />
-      <ChoiceField
-        control={form.control}
-        name="confirmationMode"
-        legend="Guest bookings"
-        options={CONFIRMATION_OPTIONS}
-      />
-
+    </FormSection>
+  );
+  const schedule = (
+    <FormSection layout={layout} id="service-schedule" title="Schedule">
       <RowsSection
         legend="Departure periods"
         hint="Name the times this tour leaves, such as Morning at 08:00. Guests book each one on every day the tour runs. A tour without a departure period cannot be booked."
@@ -462,120 +541,156 @@ export function ServiceForm({ organizationId, currency, service }: ServiceFormPr
           </ul>
         )}
       </RowsSection>
-
       <WeekdaysField control={form.control} />
-
-      {isPackage && (
-        <>
-          <RowsSection
-            legend="Itinerary"
-            hint="Optional. One entry per day, in order, shown to guests."
-            error={errors.itinerary?.message ?? errors.itinerary?.root?.message}
-            addLabel="Add day"
-            canAdd={itinerary.fields.length < PACKAGE_DAYS_MAX}
-            onAdd={() =>
-              itinerary.append({ title: '', description: '', activities: '', destinations: '' })
-            }
-          >
-            {itinerary.fields.length > 0 && (
-              <ol className="grid gap-4">
-                {itinerary.fields.map((item, index) => (
-                  <li key={item.id} className="grid gap-3 rounded-md border p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-medium">Day {index + 1}</p>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => itinerary.remove(index)}
-                        aria-label={`Remove day ${index + 1}`}
-                      >
-                        <Trash2 aria-hidden />
-                      </Button>
-                    </div>
-                    <FormField
-                      control={form.control}
-                      name={`itinerary.${index}.title`}
-                      label="Title"
-                      maxLength={120}
-                      required
-                    />
-                    <FormTextarea
-                      control={form.control}
-                      name={`itinerary.${index}.description`}
-                      label="Description"
-                      rows={2}
-                      maxLength={2000}
-                    />
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <FormTextarea
-                        control={form.control}
-                        name={`itinerary.${index}.destinations`}
-                        label="Places"
-                        rows={3}
-                        hint="One per line."
-                      />
-                      <FormTextarea
-                        control={form.control}
-                        name={`itinerary.${index}.activities`}
-                        label="Activities"
-                        rows={3}
-                        hint="One per line."
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </RowsSection>
-
-          <RowsSection
-            legend="What is included"
-            hint="Optional. Shown to guests; nothing here is booked separately."
-            error={errors.inclusions?.message ?? errors.inclusions?.root?.message}
-            addLabel="Add item"
-            canAdd={inclusions.fields.length < INCLUSIONS_MAX}
-            onAdd={() => inclusions.append({ category: 'ACCOMMODATION', description: '' })}
-          >
-            {inclusions.fields.length > 0 && (
-              <ul className="grid gap-3">
-                {inclusions.fields.map((item, index) => (
-                  <li
-                    key={item.id}
-                    className="grid gap-3 sm:grid-cols-[11rem_1fr_auto] sm:items-start"
+    </FormSection>
+  );
+  const packageDetails = full && isPackage && (
+    <FormSection
+      layout={layout}
+      id="service-package"
+      title="Package details"
+      description="Package tours only."
+    >
+      <RowsSection
+        legend="Itinerary"
+        hint="Optional. One entry per day, in order, shown to guests."
+        error={errors.itinerary?.message ?? errors.itinerary?.root?.message}
+        addLabel="Add day"
+        canAdd={itinerary.fields.length < PACKAGE_DAYS_MAX}
+        onAdd={() =>
+          itinerary.append({ title: '', description: '', activities: '', destinations: '' })
+        }
+      >
+        {itinerary.fields.length > 0 && (
+          <ol className="grid gap-4">
+            {itinerary.fields.map((item, index) => (
+              <li key={item.id} className="grid gap-3 rounded-md border p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium">Day {index + 1}</p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => itinerary.remove(index)}
+                    aria-label={`Remove day ${index + 1}`}
                   >
-                    <FormSelect
-                      control={form.control}
-                      name={`inclusions.${index}.category`}
-                      label="Kind"
-                      options={INCLUSION_OPTIONS}
-                    />
-                    <FormField
-                      control={form.control}
-                      name={`inclusions.${index}.description`}
-                      label="Description"
-                      maxLength={200}
-                      placeholder="2 nights, beachfront room"
-                      required
-                    />
-                    <RemoveButton
-                      label={`Remove item ${index + 1}`}
-                      onClick={() => inclusions.remove(index)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </RowsSection>
-        </>
-      )}
+                    <Trash2 aria-hidden />
+                  </Button>
+                </div>
+                <FormField
+                  control={form.control}
+                  name={`itinerary.${index}.title`}
+                  label="Title"
+                  maxLength={120}
+                  required
+                />
+                <FormTextarea
+                  control={form.control}
+                  name={`itinerary.${index}.description`}
+                  label="Description"
+                  rows={2}
+                  maxLength={2000}
+                />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <FormTextarea
+                    control={form.control}
+                    name={`itinerary.${index}.destinations`}
+                    label="Places"
+                    rows={3}
+                    hint="One per line."
+                  />
+                  <FormTextarea
+                    control={form.control}
+                    name={`itinerary.${index}.activities`}
+                    label="Activities"
+                    rows={3}
+                    hint="One per line."
+                  />
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </RowsSection>
 
+      <RowsSection
+        legend="What is included"
+        hint="Optional. Shown to guests; nothing here is booked separately."
+        error={errors.inclusions?.message ?? errors.inclusions?.root?.message}
+        addLabel="Add item"
+        canAdd={inclusions.fields.length < INCLUSIONS_MAX}
+        onAdd={() => inclusions.append({ category: 'ACCOMMODATION', description: '' })}
+      >
+        {inclusions.fields.length > 0 && (
+          <ul className="grid gap-3">
+            {inclusions.fields.map((item, index) => (
+              <li key={item.id} className="grid gap-3 sm:grid-cols-[11rem_1fr_auto] sm:items-start">
+                <FormSelect
+                  control={form.control}
+                  name={`inclusions.${index}.category`}
+                  label="Kind"
+                  options={INCLUSION_OPTIONS}
+                />
+                <FormField
+                  control={form.control}
+                  name={`inclusions.${index}.description`}
+                  label="Description"
+                  maxLength={200}
+                  placeholder="2 nights, beachfront room"
+                  required
+                />
+                <RemoveButton
+                  label={`Remove item ${index + 1}`}
+                  onClick={() => inclusions.remove(index)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </RowsSection>
+    </FormSection>
+  );
+  const formProps = {
+    method: 'post',
+    noValidate: true,
+    onSubmit: (e: FormEvent<HTMLFormElement>) => void form.handleSubmit(onSubmit)(e),
+    'aria-busy': pending,
+  } as const;
+
+  if (layout === 'page') {
+    return (
+      <form {...formProps} className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="grid min-w-0 gap-6">
+          {details}
+          {photos}
+        </div>
+        <div className="grid min-w-0 gap-6">
+          {pricing}
+          {schedule}
+          {packageDetails}
+        </div>
+        <div className="grid gap-3 rounded-xl border bg-card px-4 py-3 lg:col-span-2">
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <p className="mr-auto text-sm text-muted-foreground">
+              {photos
+                ? 'Photos save as you add or move them. Details, prices and schedule save here.'
+                : 'Details, prices and schedule save here.'}
+            </p>
+            {submit}
+          </div>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <form {...formProps} className="grid gap-5">
+      {details}
+      {pricing}
+      {schedule}
+      {packageDetails}
       {error && <Notice tone="error">{error}</Notice>}
-      <div className="flex justify-end gap-2">
-        <Button type="submit" disabled={pending}>
-          {pending ? 'Please wait…' : service ? 'Save changes' : 'Create service'}
-        </Button>
-      </div>
+      <div className="flex justify-end gap-2">{submit}</div>
     </form>
   );
 }

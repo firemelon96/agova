@@ -28,7 +28,7 @@ import {
 import { getServerEnv } from '../../../../../env';
 import { ServiceForm } from '../service-form';
 import { addDays, todayIn } from '@/lib/departures';
-import { BookButtonSnippet } from './book-button-snippet';
+import { BookButtonDialog } from './book-button-snippet';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ServiceFeesForm } from './service-fees-form';
 import { ServicePhotos } from './service-photos';
@@ -87,102 +87,99 @@ export default async function ServicePage({ params }: ServicePageProps) {
       : null;
   if (closed?.state === 'signed-out') redirect('/sign-in');
 
-  return (
-    <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
-      <PageHeader
-        title={<span data-testid="service-name">{service.name}</span>}
-        description="The trip's details, prices, departure periods and closed dates."
-        actions={
-          <Badge
-            data-testid="service-status"
-            variant={service.status === 'PUBLISHED' ? 'success' : 'outline'}
-          >
-            {serviceStatusLabel(service.status)}
-          </Badge>
-        }
-      />
-      {/* Every member may share the booking page (owner decision, 2026-12-07); so the button. */}
-      {service.status === 'PUBLISHED' && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h3>Book button and link</h3>
-            </CardTitle>
-            <CardDescription>
-              Let guests book this trip from your website or a post.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {current.organization.slug ? (
-              <BookButtonSnippet slug={current.organization.slug} serviceId={service.id} />
-            ) : (
-              <Notice tone="info">
-                Choose your public page&apos;s address first, under{' '}
-                <TextLink href={`/o/${current.organization.id}/website?tab=details`}>
-                  Website, Business details
-                </TextLink>
-                .
-              </Notice>
-            )}
-          </CardContent>
-        </Card>
-      )}
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h3>Photos</h3>
-          </CardTitle>
-          <CardDescription>
-            {canManage
+  // Photos come with the Website plan (ADR-0017, amended 2026-12-15); elsewhere saved ones are
+  // listed so they can be removed, and nothing shows when there are none.
+  const onWebsitePlan = current.organization.plan === 'WEBSITE';
+  const savedPhotos = photos.state === 'ok' ? photos.photos.length : 0;
+  const photosSection = (onWebsitePlan || savedPhotos > 0) && (
+    <section
+      aria-labelledby="service-photos"
+      className="grid min-w-0 gap-4 rounded-xl border bg-card p-4 text-card-foreground sm:p-6"
+    >
+      <div className="grid gap-1">
+        <h2 id="service-photos" className="text-base font-semibold">
+          {onWebsitePlan ? 'Photos' : 'Saved photos'}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {!onWebsitePlan
+            ? canManage
+              ? 'Photos come with the Website plan and are not shown to guests now. They are kept in case you move to it; remove any you no longer need.'
+              : 'Photos come with the Website plan and are not shown to guests now.'
+            : canManage
               ? 'Shown on the trip page, in this order. The first is the cover.'
               : 'Shown on the trip page, in this order.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {photos.state === 'ok' ? (
-            <ServicePhotos
-              organizationId={current.organization.id}
-              serviceId={service.id}
-              photos={photos.photos}
-              canManage={canManage && service.status !== 'ARCHIVED'}
-            />
-          ) : (
-            <Notice tone="error">
-              We could not load the photos right now. Please try again shortly.
-            </Notice>
-          )}
-        </CardContent>
-      </Card>
+        </p>
+      </div>
+      {photos.state === 'ok' ? (
+        <ServicePhotos
+          organizationId={current.organization.id}
+          serviceId={service.id}
+          photos={photos.photos}
+          canManage={canManage && service.status !== 'ARCHIVED'}
+          removeOnly={!onWebsitePlan}
+        />
+      ) : (
+        <Notice tone="error">
+          We could not load the photos right now. Please try again shortly.
+        </Notice>
+      )}
+    </section>
+  );
+
+  return (
+    <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-10 sm:px-6">
+      <p className="text-sm">
+        <TextLink href={`/o/${current.organization.id}/services`}>← Services</TextLink>
+      </p>
+      <PageHeader
+        title={
+          <span className="flex flex-wrap items-center gap-2">
+            <span data-testid="service-name">{service.name}</span>
+            <Badge
+              data-testid="service-status"
+              variant={service.status === 'PUBLISHED' ? 'success' : 'outline'}
+            >
+              {serviceStatusLabel(service.status)}
+            </Badge>
+          </span>
+        }
+        description="The trip's details, prices, departure periods and closed dates."
+        actions={
+          <>
+            {/* Every member may share the booking page (owner decision, 2026-12-07). */}
+            {service.status === 'PUBLISHED' && (
+              <BookButtonDialog
+                slug={current.organization.slug}
+                serviceId={service.id}
+                serviceName={service.name}
+              />
+            )}
+            {canManage && (
+              <ServiceStatusActions
+                organizationId={current.organization.id}
+                serviceId={service.id}
+                serviceName={service.name}
+                status={service.status}
+              />
+            )}
+          </>
+        }
+      />
       {canManage ? (
         <>
-          <ServiceStatusActions
+          <ServiceForm
             organizationId={current.organization.id}
-            serviceId={service.id}
-            serviceName={service.name}
-            status={service.status}
+            currency={currency}
+            service={service}
+            layout="page"
+            photos={photosSection || undefined}
+            plan={current.organization.plan}
           />
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h3>Details and prices</h3>
-              </CardTitle>
-              <CardDescription>
-                Changes apply to new bookings. Existing bookings keep the prices they were sold at.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ServiceForm
-                organizationId={current.organization.id}
-                currency={currency}
-                service={service}
-              />
-            </CardContent>
-          </Card>
           {service.status !== 'ARCHIVED' && (
             <Card>
               <CardHeader>
                 <CardTitle>
-                  <h3>Open for booking</h3>
+                  <h2>Open for booking</h2>
                 </CardTitle>
                 <CardDescription>
                   {service.departurePeriods.length > 0
@@ -212,9 +209,11 @@ export default async function ServicePage({ params }: ServicePageProps) {
           <Card>
             <CardHeader>
               <CardTitle>
-                <h3>Fees</h3>
+                <h2>Fees</h2>
               </CardTitle>
-              <CardDescription>Per-person fees, such as an environmental fee.</CardDescription>
+              <CardDescription>
+                Per-person fees, such as an environmental fee. Saved on their own.
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <ServiceFeesForm
@@ -226,12 +225,15 @@ export default async function ServicePage({ params }: ServicePageProps) {
           </Card>
         </>
       ) : (
-        <>
-          <ServiceDetails service={service} currency={currency} />
-          <p className="text-sm">
-            <TextLink href={departuresHref}>See this service’s departures</TextLink>
-          </p>
-        </>
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <div className="grid min-w-0 gap-3">
+            <ServiceDetails service={service} currency={currency} />
+            <p className="text-sm">
+              <TextLink href={departuresHref}>See this service’s departures</TextLink>
+            </p>
+          </div>
+          {photosSection}
+        </div>
       )}
       <p className="text-sm">
         <TextLink href={`/o/${current.organization.id}/services`}>Back to services</TextLink>

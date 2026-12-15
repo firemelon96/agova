@@ -25,6 +25,8 @@ import { readPhotoUpload } from './upload';
 export const PHOTO_UPLOAD_RULE: RateLimitRule = { max: 60, windowMs: 10 * 60 * 1000 };
 
 export const UPLOADS_OFF = 'Photo uploads are not set up yet.';
+export const NEEDS_WEBSITE_PLAN_FOR_PHOTOS =
+  'Trip photos come with the Website plan. Ask the Kumpas team to move you.';
 
 export interface PhotoRoutesOptions {
   db: PrismaClient;
@@ -50,6 +52,13 @@ export function servicePhotosRouter({
     const body: ServicePhotosResponse = { photos };
     res.status(status).json(body);
   };
+  // Off the Website plan photos are not shown, so none are added or reordered; removing one is
+  // allowed on any plan (ADR-0017, amended 2026-12-15).
+  const requireWebsitePlan = (res: Response) => {
+    if (getMembership(res).organization.plan !== 'WEBSITE') {
+      throw new DomainError('FORBIDDEN', NEEDS_WEBSITE_PLAN_FOR_PHOTOS);
+    }
+  };
   const requireStorage = (): ImageStorage => {
     if (!storage) throw new DomainError('UNAVAILABLE', UPLOADS_OFF);
     return storage;
@@ -72,6 +81,7 @@ export function servicePhotosRouter({
     handle(async (req, res) => {
       const serviceId = serviceIdOf(req, res);
       if (!serviceId) return;
+      requireWebsitePlan(res);
       const store = requireStorage();
       const { user } = getSession(res);
       const retryAfter = uploadLimiter.hit(user.id);
@@ -102,6 +112,7 @@ export function servicePhotosRouter({
     handle(async (req, res) => {
       const serviceId = serviceIdOf(req, res);
       if (!serviceId) return;
+      requireWebsitePlan(res);
       const store = requireStorage();
       const input = parseBody(reorderServicePhotosSchema, req, res);
       if (!input) return;

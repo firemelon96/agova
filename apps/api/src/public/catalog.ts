@@ -3,6 +3,7 @@ import { toImage } from '../media/photos';
 import type { ImageStorage } from '../media/storage';
 import { loadProfile } from '../organizations/profile';
 import {
+  type OrganizationPlan,
   PUBLIC_DEPARTURES_LIST_MAX,
   REQUEST_CUTOFF_HOURS,
   SCHEDULE_AHEAD_MAX_DAYS,
@@ -32,6 +33,11 @@ import {
 
 export interface PublicOrganizationContext extends PublicOrganization {
   id: string;
+  /**
+   * What the trip pages show (ADR-0017, amended 2026-12-15): on "Booking page and widget" only what
+   * booking needs; descriptions, photos, itineraries and inclusions come with "Website".
+   */
+  plan: OrganizationPlan;
 }
 
 const SLUG_SHAPE = /^[a-z0-9-]{3,40}$/;
@@ -51,7 +57,7 @@ export async function findPublicOrganization(
   if (!SLUG_SHAPE.test(slug)) return null;
   const row = await db.organization.findUnique({
     where: { slug },
-    select: { id: true, slug: true, name: true, timezone: true, currency: true },
+    select: { id: true, slug: true, name: true, timezone: true, currency: true, plan: true },
   });
   return row?.slug ? { ...row, slug: row.slug } : null;
 }
@@ -120,15 +126,18 @@ export async function getPublicCatalog(
     ),
     loadProfile(db, organization.id),
   ]);
-  const { id: _id, ...publicOrganization } = organization;
+  const { id: _id, plan, ...publicOrganization } = organization;
+  // Off the Website plan a trip shows only what booking needs; what is saved is kept, not sent.
+  const full = plan === 'WEBSITE';
   return {
     organization: { ...publicOrganization, profile },
     services: services.map(({ photos, ...service }) => ({
       ...service,
-      photos: imageStorage ? photos.map((p) => toImage(imageStorage, p.image)) : [],
+      description: full ? service.description : '',
+      photos: full && imageStorage ? photos.map((p) => toImage(imageStorage, p.image)) : [],
       // Stored as JSON, written only through the validated service API (ADR-0014).
-      itinerary: z.array(itineraryDaySchema).parse(service.itinerary),
-      inclusions: z.array(inclusionSchema).parse(service.inclusions),
+      itinerary: full ? z.array(itineraryDaySchema).parse(service.itinerary) : [],
+      inclusions: full ? z.array(inclusionSchema).parse(service.inclusions) : [],
       closedDates: [...(closed.get(service.id) ?? [])].sort(),
       bookableOnline: bookableOnline(service, onlinePayments),
     })),

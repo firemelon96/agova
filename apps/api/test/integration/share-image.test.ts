@@ -11,8 +11,8 @@ import { integrationDb } from './db';
 
 // The picture a shared link shows (ADR-0006 decision 6), against real PostgreSQL.
 //   Org A (Website plan, live site with a cover): a published trip with photos, a draft trip
-//   with a photo.   Org B (Booking page plan): a published trip with a photo, a website cover
-//   that is not shown.   Org C: no photos.
+//   with a photo.   Org B (Booking page plan): a published trip with a photo, a website cover,
+//   neither shown (ADR-0017, amended 2026-12-15).   Org C (Website plan, no site): no photos.
 const db = integrationDb();
 const storage = createMemoryImageStorage(MEDIA_ORIGIN);
 const { app, auth } = buildTestApp({ db, imageStorage: storage });
@@ -89,6 +89,7 @@ beforeAll(async () => {
   orgC = await make(slugC);
   orgIds.push(orgA, orgB, orgC);
   await setOrganizationPlan(db, orgA, 'WEBSITE');
+  await setOrganizationPlan(db, orgC, 'WEBSITE');
 
   tripA = await trip(orgA, 'A trip', 'PUBLISHED', colours.tripA);
   draftTripA = await trip(orgA, 'A draft', 'DRAFT', colours.draftA);
@@ -167,11 +168,20 @@ describe('the picture a shared link shows', () => {
     expect(near((await read(res.body as Buffer)).hex, colours.tripA)).toBe(true);
   });
 
-  it('falls back to the first trip photo when no website shows', async () => {
-    // Org B has a cover in its published copy, but is on the Booking page plan.
-    const res = await shareImage(slugB);
-    expect(res.status).toBe(200);
-    expect(near((await read(res.body as Buffer)).hex, colours.tripB)).toBe(true);
+  it('shows no picture for a business on the Booking page plan', async () => {
+    // Org B has a cover in its published copy and a trip photo, but trip photos and websites
+    // come with the Website plan.
+    expect((await shareImage(slugB)).status).toBe(404);
+    expect((await shareImage(slugB, `?trip=${tripB}`)).status).toBe(404);
+    await setOrganizationPlan(db, orgB, 'WEBSITE');
+    try {
+      // On the Website plan its trip's photo shows again.
+      const res = await shareImage(slugB, `?trip=${tripB}`);
+      expect(res.status).toBe(200);
+      expect(near((await read(res.body as Buffer)).hex, colours.tripB)).toBe(true);
+    } finally {
+      await setOrganizationPlan(db, orgB, 'BOOKING_PAGE');
+    }
   });
 
   it('shows nothing guests cannot see', async () => {

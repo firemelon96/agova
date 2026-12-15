@@ -76,6 +76,7 @@ export default async function ServicesPage({ params }: ServicesPageProps) {
             <NewServiceDrawer
               organizationId={current.organization.id}
               currency={current.organization.currency}
+              plan={current.organization.plan}
             />
           )
         }

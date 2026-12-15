@@ -13,7 +13,7 @@ import {
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DATE_HAS_BOOKINGS } from '../../src/catalog/closed-dates';
-import { TOUR_SHAPE_LOCKED } from '../../src/catalog/services';
+import { NEEDS_WEBSITE_PLAN_FOR_DETAILS, TOUR_SHAPE_LOCKED } from '../../src/catalog/services';
 import { fromLocal, toLocal } from '../../src/departures/local-time';
 import { createOrganization } from '../../src/organizations/service';
 import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
@@ -78,6 +78,13 @@ beforeAll(async () => {
     })
   ).id;
   orgIds.push(orgA, orgB);
+  // Trip descriptions, photos and package details need the Website plan (ADR-0017, amended
+  // 2026-12-15); these tests are about everything else, and the plan has its own tests.
+  await db.organization.updateMany({
+    where: { id: { in: [orgA, orgB] } },
+    data: { plan: 'WEBSITE' },
+  });
+
   await db.membership.createMany({
     data: [
       { organizationId: orgA, userId: admin.id, role: 'ADMIN' },
@@ -207,6 +214,8 @@ describe('creating services', () => {
       await createOrganization(db, { name: `C ${tag}`, timezone: 'UTC', ownerUserId: outsider.id })
     ).id;
     orgIds.push(orgC);
+    await db.organization.updateMany({ where: { id: { in: [orgC] } }, data: { plan: 'WEBSITE' } });
+
     await db.service.createMany({
       data: Array.from({ length: SERVICES_PER_ORGANIZATION_MAX - 1 }, (_, i) => ({
         ...islandTour,
@@ -907,5 +916,73 @@ describe('changing a booked tour (owner decision, 2026-12-12)', () => {
     const res = await write('patch', admin, `/${done.id}`, { durationDays: 2, durationNights: 1 });
     expect(res.status).toBe(200);
     expect(serviceResponseSchema.parse(res.body).service.durationDays).toBe(2);
+  });
+});
+
+describe('trip details on the Booking page plan (ADR-0017, amended 2026-12-15)', () => {
+  it('saves what booking needs, refuses descriptions and package details, and keeps what was saved', async () => {
+    const saved = await create(owner, islandTour);
+    await db.organization.update({ where: { id: orgA }, data: { plan: 'BOOKING_PAGE' } });
+    try {
+      const { description: _description, ...bare } = islandTour;
+      expect((await create(admin, { ...bare, name: 'No description' })).description).toBe('');
+
+      const refusals = [
+        await write('post', owner, '', islandTour),
+        await write('patch', admin, `/${saved.id}`, { description: 'New words' }),
+        await write('patch', owner, `/${saved.id}`, {
+          itinerary: [
+            { day: 1, title: 'Arrival', description: '', activities: [], destinations: [] },
+          ],
+        }),
+        await write('patch', owner, `/${saved.id}`, {
+          inclusions: [{ category: 'MEAL', description: 'Breakfast' }],
+        }),
+      ];
+      for (const res of refusals) {
+        expect(res.status).toBe(403);
+        expect(errorOf(res).message).toBe(NEEDS_WEBSITE_PLAN_FOR_DETAILS);
+      }
+
+      // Other changes keep the saved description; emptying it is allowed.
+      const renamed = await write('patch', owner, `/${saved.id}`, { name: 'Renamed' });
+      expect(renamed.status).toBe(200);
+      expect(serviceResponseSchema.parse(renamed.body).service.description).toBe(
+        islandTour.description,
+      );
+      const emptied = await write('patch', owner, `/${saved.id}`, { description: '  ' });
+      expect(emptied.status).toBe(200);
+      expect(serviceResponseSchema.parse(emptied.body).service.description).toBe('');
+
+      // Staff are still refused for their role first.
+      expect((await write('patch', staff, `/${saved.id}`, { name: 'x' })).status).toBe(403);
+    } finally {
+      await db.organization.update({ where: { id: orgA }, data: { plan: 'WEBSITE' } });
+    }
+  });
+
+  it('drops hidden itinerary days past a package made shorter, and keeps the rest', async () => {
+    const day = (n: number) => ({ day: n, title: `Day ${n}`, activities: [], destinations: [] });
+    const saved = await create(owner, {
+      ...islandTour,
+      tourType: 'PACKAGE',
+      durationDays: 3,
+      durationNights: 2,
+      departurePeriods: [{ name: 'Morning', startTime: '07:30' }],
+      itinerary: [day(1), day(2), day(3)],
+    });
+    await db.organization.update({ where: { id: orgA }, data: { plan: 'BOOKING_PAGE' } });
+    try {
+      const shorter = await write('patch', owner, `/${saved.id}`, {
+        durationDays: 2,
+        durationNights: 1,
+      });
+      expect(shorter.status).toBe(200);
+      const { service } = serviceResponseSchema.parse(shorter.body);
+      expect(service.durationDays).toBe(2);
+      expect(service.itinerary.map((d) => d.day)).toEqual([1, 2]);
+    } finally {
+      await db.organization.update({ where: { id: orgA }, data: { plan: 'WEBSITE' } });
+    }
   });
 });

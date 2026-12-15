@@ -6,6 +6,7 @@ import {
   itineraryDaySchema,
   storedDurationMinutes,
   tourConfigIssues,
+  type OrganizationPlan,
   type Service,
   type ServiceStatus,
   type createServiceRequestSchema,
@@ -133,6 +134,25 @@ export async function createService(
   return getService(db, organizationId, id);
 }
 
+export const NEEDS_WEBSITE_PLAN_FOR_DETAILS =
+  'Descriptions, itineraries and what is included come with the Website plan. Ask the Kumpas team to move you.';
+
+/**
+ * Off the Website plan a trip holds only what booking needs (ADR-0017, amended 2026-12-15): a
+ * description, an itinerary or inclusions may be emptied but not written. What is saved stays.
+ */
+export function requireWebsitePlanForDetails(
+  plan: OrganizationPlan,
+  input: { description?: string; itinerary?: readonly unknown[]; inclusions?: readonly unknown[] },
+): void {
+  if (plan === 'WEBSITE') return;
+  const writes =
+    (input.description !== undefined && input.description.trim() !== '') ||
+    (input.itinerary?.length ?? 0) > 0 ||
+    (input.inclusions?.length ?? 0) > 0;
+  if (writes) throw new DomainError('FORBIDDEN', NEEDS_WEBSITE_PLAN_FOR_DETAILS);
+}
+
 export const TOUR_SHAPE_LOCKED =
   'This tour has bookings for trips that are not over yet. Its tour type and number of days cannot change until they are cancelled or the trips end.';
 
@@ -146,6 +166,7 @@ export async function updateService(
   organizationId: string,
   serviceId: string,
   input: z.output<typeof updateServiceRequestSchema>,
+  plan: OrganizationPlan = 'WEBSITE',
 ): Promise<Service> {
   await db.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string }[]>`
@@ -164,6 +185,18 @@ export async function updateService(
       throw new DomainError('BAD_REQUEST', 'Enter the duration.');
     }
     const merged = { ...current, ...input };
+    // Off the Website plan the itinerary is hidden from the owner but kept (ADR-0017). A package
+    // made shorter would leave saved days past its end, which the owner can't see to fix: those
+    // days are dropped with the save instead.
+    let data: typeof input = input;
+    if (plan !== 'WEBSITE' && input.itinerary === undefined && merged.tourType === 'PACKAGE') {
+      const days = merged.durationDays ?? 0;
+      const itinerary = current.itinerary.filter((day) => day.day <= days);
+      if (itinerary.length !== current.itinerary.length) {
+        merged.itinerary = itinerary;
+        data = { ...input, itinerary };
+      }
+    }
     // A tour's type and a package's days decide which dates its bookings hold (ADR-0014 decision
     // 5): not changed while it has bookings on trips not yet over (owner decision, 2026-12-12).
     // Under the row lock, which bookings take shared, so none is made meanwhile.
@@ -189,7 +222,7 @@ export async function updateService(
     const durationMinutes = storedDurationMinutes(merged);
     if (durationMinutes === null) throw new DomainError('BAD_REQUEST', 'Enter the duration.');
     // The row is locked and known to be this organization's (above).
-    await tx.service.update({ where: { id: serviceId }, data: { ...input, durationMinutes } });
+    await tx.service.update({ where: { id: serviceId }, data: { ...data, durationMinutes } });
   });
   return getService(db, organizationId, serviceId);
 }

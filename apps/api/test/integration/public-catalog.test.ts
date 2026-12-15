@@ -11,8 +11,9 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from '../../src/organizations/service';
 import { fromLocal, toLocal, weekdayOf } from '../../src/departures/local-time';
+import { createMemoryImageStorage, newImageKey } from '../../src/media/storage';
 import { PUBLIC_READS_PER_MINUTE } from '../../src/public/routes';
-import { buildTestApp, nextClientIp } from '../helpers';
+import { buildTestApp, MEDIA_ORIGIN, nextClientIp } from '../helpers';
 import { integrationDb } from './db';
 
 // The public booking page's reads (ADR-0004 slice 2) against real PostgreSQL. Two organizations
@@ -123,6 +124,12 @@ beforeAll(async () => {
     await createOrganization(db, { name: `Hidden ${tag}`, timezone: 'UTC', ownerUserId: ownerId })
   ).id;
   orgIds.push(orgA, orgB, orgHidden);
+  // Trip descriptions, photos and package details need the Website plan (ADR-0017, amended
+  // 2026-12-15); these tests are about everything else, and the plan has its own tests.
+  await db.organization.updateMany({
+    where: { id: { in: [orgA, orgB, orgHidden] } },
+    data: { plan: 'WEBSITE' },
+  });
 });
 
 afterAll(async () => {
@@ -284,6 +291,8 @@ describe('GET /api/v1/public/organizations/:slug', () => {
       })
     ).id;
     orgIds.push(id);
+    await db.organization.updateMany({ where: { id: { in: [id] } }, data: { plan: 'WEBSITE' } });
+
     expect((await catalog(`pg-${short}`)).status).toBe(200);
     await db.organization.update({ where: { id }, data: { slug: null } });
     expect((await catalog(`pg-${short}`)).status).toBe(404);
@@ -323,6 +332,80 @@ describe('package tours on the public page (ADR-0014 decision 7)', () => {
       itinerary,
       inclusions,
     });
+  });
+});
+
+describe('trips on the Booking page plan (ADR-0017, amended 2026-12-15)', () => {
+  it('shows only what booking needs, keeps the rest, and shows it again on the Website plan', async () => {
+    const withPhotos = buildTestApp({ db, imageStorage: createMemoryImageStorage(MEDIA_ORIGIN) });
+    const slug = `pw-${short}`;
+    const org = (
+      await createOrganization(db, {
+        name: `Widget ${tag}`,
+        timezone: 'Asia/Manila',
+        slug,
+        ownerUserId: (await db.membership.findFirstOrThrow({ where: { organizationId: orgA } }))
+          .userId,
+      })
+    ).id;
+    orgIds.push(org);
+    const itinerary = [
+      { day: 1, title: 'Arrival', description: '', activities: [], destinations: ['El Nido'] },
+    ];
+    const inclusions = [{ category: 'MEAL', description: 'Daily breakfast' }];
+    const id = await service(org, {
+      description: 'Big Lagoon and lunch on the beach.',
+      tourType: 'PACKAGE',
+      durationDays: 2,
+      durationNights: 1,
+      durationMinutes: 2 * 1440,
+      itinerary,
+      inclusions,
+    });
+    const image = await db.image.create({
+      data: {
+        organizationId: org,
+        key: newImageKey(),
+        width: 1600,
+        height: 1067,
+        bytes: 1000,
+      },
+    });
+    await db.servicePhoto.create({
+      data: { organizationId: org, serviceId: id, imageId: image.id, position: 0 },
+    });
+    const trip = async () => {
+      const res = await request(withPhotos.app)
+        .get(`/api/v1/public/organizations/${slug}`)
+        .set('x-forwarded-for', nextClientIp());
+      expect(res.status).toBe(200);
+      return publicCatalogResponseSchema.parse(res.body).services.find((s) => s.id === id);
+    };
+
+    // A new business is on "Booking page and widget".
+    expect(await trip()).toMatchObject({
+      description: '',
+      photos: [],
+      itinerary: [],
+      inclusions: [],
+      tourType: 'PACKAGE',
+      durationDays: 2,
+      adultPrice: 140000,
+    });
+    expect(await db.service.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      description: 'Big Lagoon and lunch on the beach.',
+      itinerary,
+      inclusions,
+    });
+
+    await db.organization.update({ where: { id: org }, data: { plan: 'WEBSITE' } });
+    const full = await trip();
+    expect(full).toMatchObject({
+      description: 'Big Lagoon and lunch on the beach.',
+      itinerary,
+      inclusions,
+    });
+    expect(full?.photos.map((p) => p.id)).toEqual([image.id]);
   });
 });
 

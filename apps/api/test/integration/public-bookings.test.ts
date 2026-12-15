@@ -161,6 +161,12 @@ beforeAll(async () => {
     })
   ).id;
   orgIds.push(orgA, orgB);
+  // Trip descriptions, photos and package details need the Website plan (ADR-0017, amended
+  // 2026-12-15); these tests are about everything else, and the plan has its own tests.
+  await db.organization.updateMany({
+    where: { id: { in: [orgA, orgB] } },
+    data: { plan: 'WEBSITE' },
+  });
 });
 
 afterAll(async () => {

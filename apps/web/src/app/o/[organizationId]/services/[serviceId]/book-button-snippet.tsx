@@ -1,8 +1,17 @@
 'use client';
 
-import { Check, Copy } from 'lucide-react';
+import { Check, Code, Copy } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
+import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { bookButtonSnippet, publicBase } from '@/lib/public-paths';
 
 const noSubscription = () => () => undefined;
@@ -48,9 +57,9 @@ export function BookButtonSnippet({ slug, serviceId }: { slug: string; serviceId
   const tripUrl = `${origin}${publicBase(slug, 'page')}/services/${serviceId}`;
   const snippet = bookButtonSnippet(origin, tripUrl);
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-2">
-        <h4 className="text-sm font-medium">On your website</h4>
+    <div className="grid items-start gap-6 md:grid-cols-2">
+      <div className="grid min-w-0 gap-2">
+        <h3 className="text-sm font-medium">On your website</h3>
         <p className="text-sm text-muted-foreground">
           Paste this where your Book button goes. Guests book and pay without leaving your site. The
           script line is needed once per page, even with several buttons. You can change the
@@ -64,8 +73,8 @@ export function BookButtonSnippet({ slug, serviceId }: { slug: string; serviceId
         </pre>
         <CopyButton text={snippet} label="Copy code" />
       </div>
-      <div className="grid gap-2">
-        <h4 className="text-sm font-medium">On social media and in messages</h4>
+      <div className="grid min-w-0 gap-2">
+        <h3 className="text-sm font-medium">On social media and in messages</h3>
         <p className="text-sm text-muted-foreground">
           Share this link: it opens this trip&apos;s booking page.
         </p>
@@ -78,5 +87,47 @@ export function BookButtonSnippet({ slug, serviceId }: { slug: string; serviceId
         <CopyButton text={tripUrl} label="Copy link" />
       </div>
     </div>
+  );
+}
+
+/**
+ * The trip page's "Book button" (the ServiceDetail board, owner request 2026-12-15): the code and
+ * the link in a dialog, opened from the page header while the trip is published. Every member may
+ * share it (owner decision, 2026-12-07). Full screen on phones.
+ */
+export function BookButtonDialog({
+  slug,
+  serviceId,
+  serviceName,
+}: {
+  slug: string | null;
+  serviceId: string;
+  serviceName: string;
+}) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" data-testid="book-button-open">
+          <Code aria-hidden="true" />
+          Book button
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0">
+        <DialogHeader>
+          <DialogTitle>Book button and link</DialogTitle>
+          <DialogDescription>
+            Let guests book {serviceName} from your website or a post. Shown while the trip is
+            published.
+          </DialogDescription>
+        </DialogHeader>
+        {slug ? (
+          <BookButtonSnippet slug={slug} serviceId={serviceId} />
+        ) : (
+          <Notice tone="info">
+            Your business has no public address yet. Ask the Kumpas team to set one.
+          </Notice>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -20,6 +20,7 @@ import { getMembership, requirePermission } from '../organizations/membership';
 import { closeDate, listClosedDates, reopenDate } from './closed-dates';
 import {
   createService,
+  requireWebsitePlanForDetails,
   getService,
   listServices,
   replaceServiceFees,
@@ -66,6 +67,7 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
     handle(async (req, res) => {
       const input = parseBody(createServiceRequestSchema, req, res);
       if (!input) return;
+      requireWebsitePlanForDetails(getMembership(res).organization.plan, input);
       const service = await createService(db, orgId(res), input);
       req.log.info(
         { event: 'service.created', organizationId: orgId(res), serviceId: service.id },
@@ -93,7 +95,9 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
       if (!serviceId) return;
       const input = parseBody(updateServiceRequestSchema, req, res);
       if (!input) return;
-      const service = await updateService(db, orgId(res), serviceId, input);
+      const { plan } = getMembership(res).organization;
+      requireWebsitePlanForDetails(plan, input);
+      const service = await updateService(db, orgId(res), serviceId, input, plan);
       req.log.info(
         {
           event: 'service.updated',

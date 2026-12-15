@@ -10,7 +10,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { NOT_A_PHOTO } from '../../src/media/images';
 import { PHOTOS_CHANGED, sweepUnusedImages, TOO_MANY_PHOTOS } from '../../src/media/photos';
-import { UPLOADS_OFF } from '../../src/media/routes';
+import { NEEDS_WEBSITE_PLAN_FOR_PHOTOS, UPLOADS_OFF } from '../../src/media/routes';
 import {
   createMemoryImageStorage,
   ImageStorageError,
@@ -97,6 +97,13 @@ beforeAll(async () => {
     })
   ).id;
   orgIds.push(orgA, orgB);
+  // Trip descriptions, photos and package details need the Website plan (ADR-0017, amended
+  // 2026-12-15); these tests are about everything else, and the plan has its own tests.
+  await db.organization.updateMany({
+    where: { id: { in: [orgA, orgB] } },
+    data: { plan: 'WEBSITE' },
+  });
+
   await db.membership.createMany({
     data: [
       { organizationId: orgA, userId: admin.id, role: 'ADMIN' },
@@ -470,5 +477,39 @@ describe('sweepUnusedImages', () => {
     expect(await db.image.findUnique({ where: { id: fresh.id } })).not.toBeNull();
     expect(await db.image.findUnique({ where: { id: attached.id } })).not.toBeNull();
     expect(sweepStorage.objects.has(attached.key)).toBe(true);
+  });
+});
+
+describe('photos on the Booking page plan (ADR-0017, amended 2026-12-15)', () => {
+  it('refuses adding or reordering photos, but lets the business remove saved ones', async () => {
+    const serviceId = await trip(orgA);
+    const added = await upload(owner, orgA, serviceId, small);
+    expect(added.status).toBe(201);
+    const [photo] = photosOf(added.body);
+    await db.organization.update({ where: { id: orgA }, data: { plan: 'BOOKING_PAGE' } });
+    try {
+      const send = (method: 'put' | 'delete', path: string, body: object = {}) =>
+        request(app)
+          [method](`${photosPath(orgA, serviceId)}${path}`)
+          .set('cookie', owner.cookie)
+          .set('origin', WEB_ORIGIN)
+          .send(body);
+      for (const res of [
+        await upload(owner, orgA, serviceId, small),
+        await send('put', '', { imageIds: [photo!.id] }),
+      ]) {
+        expect(res.status).toBe(403);
+        expect((res.body as { error: { message: string } }).error.message).toBe(
+          NEEDS_WEBSITE_PLAN_FOR_PHOTOS,
+        );
+      }
+      // The dashboard still lists what was saved, so it can be removed.
+      expect(photosOf((await list(owner, orgA, serviceId)).body)).toHaveLength(1);
+      const removed = await send('delete', `/${photo!.id}`);
+      expect(removed.status).toBe(200);
+      expect(photosOf(removed.body)).toEqual([]);
+    } finally {
+      await db.organization.update({ where: { id: orgA }, data: { plan: 'WEBSITE' } });
+    }
   });
 });

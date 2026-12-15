@@ -5,6 +5,7 @@ import type { ImageStorage } from '../media/storage';
 // The picture a shared link shows, as on Facebook or Messenger (ADR-0006 decision 6): a JPEG made
 // from a photo guests can already see on the page. A trip's link shows the trip's first photo; the
 // business's link shows its live website's cover photo, or else its first trip's first photo.
+// Trip photos show only on the Website plan (ADR-0017, amended 2026-12-15), so only then.
 
 interface StoredRef {
   id: string;
@@ -20,7 +21,11 @@ export async function findShareImage(
   const image = { select: { id: true, key: true } } as const;
   const firstPhotoOf = (where: object) =>
     db.servicePhoto.findFirst({
-      where: { organizationId, position: 0, service: { status: 'PUBLISHED', ...where } },
+      where: {
+        organizationId,
+        position: 0,
+        service: { status: 'PUBLISHED', organization: { plan: 'WEBSITE' }, ...where },
+      },
       // The trip list's order, so the business's link shows its first listed trip.
       orderBy: [{ service: { name: 'asc' } }, { service: { id: 'asc' } }],
       select: { image },

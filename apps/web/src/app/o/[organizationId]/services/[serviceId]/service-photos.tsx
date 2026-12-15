@@ -23,6 +23,11 @@ interface ServicePhotosProps {
   photos: StoredImage[];
   /** Owners and admins add, order and remove photos; staff only see them. */
   canManage: boolean;
+  /**
+   * Off the Website plan photos are not shown to guests: saved ones can only be removed (ADR-0017,
+   * amended 2026-12-15).
+   */
+  removeOnly?: boolean;
 }
 
 const ACCEPT = IMAGE_UPLOAD_TYPES.join(',');
@@ -36,7 +41,9 @@ export function ServicePhotos({
   serviceId,
   photos,
   canManage,
+  removeOnly = false,
 }: ServicePhotosProps) {
+  const canArrange = canManage && !removeOnly;
   const [current, setCurrent] = useState(photos);
   const [busy, setBusy] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
@@ -135,7 +142,7 @@ export function ServicePhotos({
     <div className="grid gap-4" aria-busy={pending}>
       {current.length === 0 ? (
         <p className="text-sm text-muted-foreground" data-testid="photos-empty">
-          {canManage
+          {canArrange
             ? 'No photos yet. Add up to 10; the first one leads on the trip page.'
             : 'No photos yet.'}
         </p>
@@ -153,7 +160,7 @@ export function ServicePhotos({
                   unoptimized
                   className="size-full object-cover"
                 />
-                {i === 0 && (
+                {i === 0 && !removeOnly && (
                   <Badge className="absolute top-2 left-2" variant="secondary">
                     Cover
                   </Badge>
@@ -161,7 +168,7 @@ export function ServicePhotos({
               </div>
               {canManage && (
                 <div className="flex items-center justify-between gap-1">
-                  <div className="flex gap-1">
+                  <div className={canArrange ? 'flex gap-1' : 'hidden'}>
                     <Button
                       type="button"
                       size="icon"
@@ -217,7 +224,7 @@ export function ServicePhotos({
         </Notice>
       )}
 
-      {canManage && (
+      {canArrange && (
         <div className="flex flex-wrap items-center gap-3">
           <input
             ref={input}

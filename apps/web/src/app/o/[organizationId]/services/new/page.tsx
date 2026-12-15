@@ -47,6 +47,7 @@ export default async function NewServicePage({ params }: NewServicePageProps) {
                 <ServiceForm
                   organizationId={current.organization.id}
                   currency={current.organization.currency}
+                  plan={current.organization.plan}
                 />
               </CardContent>
             </Card>
