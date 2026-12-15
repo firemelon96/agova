@@ -37,7 +37,11 @@ export async function loadShell(
   const viewed =
     current?.state === 'ok'
       ? {
-          organization: { id: current.organization.id, name: current.organization.name },
+          organization: {
+            id: current.organization.id,
+            name: current.organization.name,
+            plan: current.organization.plan,
+          },
           permissions: current.permissions,
         }
       : null;

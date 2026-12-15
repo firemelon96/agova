@@ -1,6 +1,6 @@
 'use client';
 
-import type { OrganizationAction } from '@agova/validation';
+import type { OrganizationAction, OrganizationPlan } from '@agova/validation';
 import { usePathname } from 'next/navigation';
 import { activeSection, organizationSections } from '@/lib/organization-sections';
 
@@ -9,14 +9,21 @@ export function AppTitle({
   current,
   fallback,
 }: {
-  current: { organization: { id: string; name: string }; permissions: OrganizationAction[] } | null;
+  current: {
+    organization: { id: string; name: string; plan: OrganizationPlan };
+    permissions: OrganizationAction[];
+  } | null;
   fallback: string;
 }) {
   const pathname = usePathname();
   if (!current || !pathname.startsWith('/o/')) {
     return <span className="truncate text-sm font-medium">{fallback}</span>;
   }
-  const sections = organizationSections(current.organization.id, current.permissions);
+  const sections = organizationSections(
+    current.organization.id,
+    current.permissions,
+    current.organization.plan,
+  );
   const key = activeSection(pathname, sections);
   const section = sections.find((s) => s.key === key && s.key !== 'overview');
   return (

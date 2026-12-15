@@ -98,6 +98,13 @@ Owner decisions, 2026-12-12:
    tier). Only "Website" can edit and publish a site. Every business keeps the basic booking
    page and the widget on either plan. The pricing page shows both plans without amounts,
    free during the pilot.
+   *Amended 2026-12-15 (owner decisions):* the Kumpas team still switches plans. The owner and
+   admins on "Booking page and widget" ask for a website with a "Request a website" email link
+   to `CONTACT_EMAIL` (subject and body name the business and its id; no form, nothing stored;
+   without the setting, "contact details coming soon"). The sidebar follows the plan: "Website"
+   on the Website plan (the website and the business details); otherwise "Booking page" at
+   `/o/<id>/public-page` (the business details, the page's link, where the Book buttons are, and
+   the request), from which the locked website editor and its kept draft stay reachable.
 7. **Switching back.** A business moved from "Website" to "Booking page and widget" loses its
    published site at once: `/b/<slug>` shows the trip list again. Its draft is kept, so moving
    back to "Website" lets it publish again.

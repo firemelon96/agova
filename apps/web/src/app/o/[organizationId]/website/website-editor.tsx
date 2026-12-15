@@ -48,6 +48,8 @@ interface WebsiteEditorProps {
   initial: WebsiteResponse;
   /** The owner and admins (`settings:manage`); staff read the website only. */
   canManage: boolean;
+  /** Off the Website plan: how to ask the Kumpas team for it (`WebsiteRequest`). */
+  request?: ReactNode;
 }
 
 /**
@@ -60,6 +62,7 @@ export function WebsiteEditor({
   businessName,
   initial,
   canManage,
+  request,
 }: WebsiteEditorProps) {
   const router = useRouter();
   const [site, setSite] = useState<WebsiteResponse>(initial);
@@ -149,10 +152,13 @@ export function WebsiteEditor({
   return (
     <div className="grid gap-8">
       {!onPlan && (
-        <Notice tone="info">
-          Your plan is Booking page and widget. A website comes with the Website plan: ask the
-          Kumpas team to move you. Your draft is kept, and your booking page works as before.
-        </Notice>
+        <div className="grid gap-3">
+          <Notice tone="info">
+            Your plan is Booking page and widget. A website comes with the Website plan, which the
+            Kumpas team switches on. Your draft is kept, and your booking page works as before.
+          </Notice>
+          {request}
+        </div>
       )}
       {onPlan && !canManage && (
         <Notice tone="info">Only the owner and admins can change the website.</Notice>

@@ -8,6 +8,7 @@ import { getOrganizationProfile } from '@/lib/profile';
 import { getWebsite, parseWebsiteTab } from '@/lib/website';
 import { getServerEnv } from '../../../../env';
 import { PublicPageLink } from '../public-page-link';
+import { WebsiteRequest } from '../website-request';
 import { PublicPageForm } from './public-page-form';
 import { WebsiteEditor } from './website-editor';
 import { WebsiteTabs } from './website-tabs';
@@ -27,7 +28,8 @@ interface Props {
 export default async function WebsitePage({ params, searchParams }: Props) {
   // Read the request first: it marks the page dynamic, so the build never prerenders it.
   const cookieHeader = (await headers()).get('cookie');
-  const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
+  const env = getServerEnv();
+  const apiBaseUrl = env.API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
   const [current, website, profile] = await Promise.all([
@@ -76,6 +78,13 @@ export default async function WebsitePage({ params, searchParams }: Props) {
                 businessName={current.organization.name}
                 initial={website}
                 canManage={canManage}
+                request={
+                  <WebsiteRequest
+                    contactEmail={env.CONTACT_EMAIL}
+                    business={{ id: current.organization.id, name: current.organization.name }}
+                    canRequest={canManage}
+                  />
+                }
               />
             ) : (
               <Notice tone="error">

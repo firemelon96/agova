@@ -8,8 +8,10 @@ import {
 } from '../src/lib/organization-sections';
 
 const ORG = '019a0000-0000-7000-8000-000000000001';
-const keys = (permissions: Parameters<typeof organizationSections>[1]) =>
-  organizationSections(ORG, permissions).map((s) => s.key);
+const keys = (
+  permissions: Parameters<typeof organizationSections>[1],
+  plan: Parameters<typeof organizationSections>[2] = 'WEBSITE',
+) => organizationSections(ORG, permissions, plan).map((s) => s.key);
 
 describe('organizationSections', () => {
   it('shows each role only the sections it may use', () => {
@@ -26,8 +28,26 @@ describe('organizationSections', () => {
     expect(keys(['organization:view', 'gateway:manage'])).toContain('payments');
   });
 
+  it('shows Website on the Website plan and Booking page otherwise, to every role', () => {
+    const roles = [
+      ['organization:view'],
+      ['organization:view', 'settings:manage', 'bookings:manage', 'members:view'],
+      ['organization:view', 'settings:manage', 'billing:manage', 'gateway:manage'],
+    ] as const;
+    for (const permissions of roles) {
+      expect(keys(permissions, 'WEBSITE')).toContain('website');
+      expect(keys(permissions, 'WEBSITE')).not.toContain('booking-page');
+      expect(keys(permissions, 'BOOKING_PAGE')).toContain('booking-page');
+      expect(keys(permissions, 'BOOKING_PAGE')).not.toContain('website');
+    }
+    const bookingPage = organizationSections(ORG, [], 'BOOKING_PAGE').find(
+      (s) => s.key === 'booking-page',
+    );
+    expect(bookingPage).toMatchObject({ label: 'Booking page', href: `/o/${ORG}/public-page` });
+  });
+
   it('links into the organization', () => {
-    expect(organizationSections(ORG, [])[0]).toEqual({
+    expect(organizationSections(ORG, [], 'WEBSITE')[0]).toEqual({
       key: 'overview',
       label: 'Overview',
       href: `/o/${ORG}`,
@@ -36,12 +56,21 @@ describe('organizationSections', () => {
 });
 
 describe('activeSection', () => {
-  const sections = organizationSections(ORG, ['bookings:manage']);
+  const sections = organizationSections(ORG, ['bookings:manage'], 'WEBSITE');
   it('picks the most specific section, including pages below it', () => {
     expect(activeSection(`/o/${ORG}`, sections)).toBe('overview');
     expect(activeSection(`/o/${ORG}/bookings`, sections)).toBe('bookings');
     expect(activeSection(`/o/${ORG}/bookings/new`, sections)).toBe('bookings');
     expect(activeSection(`/o/${ORG}/services/abc`, sections)).toBe('services');
+  });
+
+  it('keeps the website and the business details in one section on either plan', () => {
+    const onBookingPage = organizationSections(ORG, [], 'BOOKING_PAGE');
+    for (const path of ['/public-page', '/website', '/website/preview']) {
+      expect(activeSection(`/o/${ORG}${path}`, sections), path).toBe('website');
+      expect(activeSection(`/o/${ORG}${path}`, onBookingPage), path).toBe('booking-page');
+    }
+    expect(activeSection(`/o/${ORG}/websitex`, onBookingPage)).toBe('overview');
   });
 
   it('does not match a section by a shared prefix only', () => {

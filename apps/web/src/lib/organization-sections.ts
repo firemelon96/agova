@@ -1,15 +1,25 @@
-import type { OrganizationAction } from '@agova/validation';
+import type { OrganizationAction, OrganizationPlan } from '@agova/validation';
 
 // The organization's sections in the signed-in app's sidebar (ADR-0012). Sections the member's
-// role cannot use are not shown; the API refuses them anyway.
+// role cannot use are not shown; the API refuses them anyway. The business's plan picks one entry
+// (ADR-0017, owner decision 2026-12-15): "Website" on the Website plan, otherwise "Booking page".
 
 export type OrganizationSectionKey =
-  'overview' | 'bookings' | 'departures' | 'services' | 'website' | 'members' | 'payments';
+  | 'overview'
+  | 'bookings'
+  | 'departures'
+  | 'services'
+  | 'website'
+  | 'booking-page'
+  | 'members'
+  | 'payments';
 
 export interface OrganizationSection {
   key: OrganizationSectionKey;
   label: string;
   href: string;
+  /** Other addresses that belong to this section, with the pages below them. */
+  alsoAt?: string[];
 }
 
 const SECTIONS: {
@@ -17,28 +27,44 @@ const SECTIONS: {
   label: string;
   path: string;
   needs?: OrganizationAction;
+  /** Shown only on this plan. */
+  plan?: OrganizationPlan;
+  alsoAt?: string[];
 }[] = [
   { key: 'overview', label: 'Overview', path: '' },
   { key: 'bookings', label: 'Bookings', path: '/bookings', needs: 'bookings:manage' },
   { key: 'departures', label: 'Departures', path: '/departures' },
   { key: 'services', label: 'Services', path: '/services' },
   // Every member may read the website and the business details (ADR-0017, ADR-0012); the owner
-  // and admins edit them, and the page says which plan includes a website.
-  { key: 'website', label: 'Website', path: '/website' },
+  // and admins edit them. On the Website plan, "Website" holds both (/public-page redirects into
+  // it). On "Booking page and widget", "Booking page" holds the details and a way to ask for a
+  // website; the locked website editor, with its kept draft, stays reachable from there.
+  { key: 'website', label: 'Website', path: '/website', plan: 'WEBSITE', alsoAt: ['/public-page'] },
+  {
+    key: 'booking-page',
+    label: 'Booking page',
+    path: '/public-page',
+    plan: 'BOOKING_PAGE',
+    alsoAt: ['/website'],
+  },
   { key: 'members', label: 'Members', path: '/members', needs: 'members:view' },
   { key: 'payments', label: 'Payments', path: '/payments', needs: 'gateway:manage' },
 ];
 
-/** The sections this member may open in the organization, in sidebar order. */
+/** The sections this member may open in the organization on its plan, in sidebar order. */
 export function organizationSections(
   organizationId: string,
   permissions: readonly OrganizationAction[],
+  plan: OrganizationPlan,
 ): OrganizationSection[] {
   const base = `/o/${organizationId}`;
-  return SECTIONS.filter((s) => !s.needs || permissions.includes(s.needs)).map((s) => ({
+  return SECTIONS.filter(
+    (s) => (!s.needs || permissions.includes(s.needs)) && (!s.plan || s.plan === plan),
+  ).map((s) => ({
     key: s.key,
     label: s.label,
     href: `${base}${s.path}`,
+    ...(s.alsoAt ? { alsoAt: s.alsoAt.map((path) => `${base}${path}`) } : {}),
   }));
 }
 
@@ -47,10 +73,13 @@ export function activeSection(
   pathname: string,
   sections: readonly OrganizationSection[],
 ): OrganizationSectionKey | null {
-  let best: OrganizationSection | null = null;
+  let best: { key: OrganizationSectionKey; length: number } | null = null;
   for (const section of sections) {
-    const matches = pathname === section.href || pathname.startsWith(`${section.href}/`);
-    if (matches && (!best || section.href.length > best.href.length)) best = section;
+    for (const href of [section.href, ...(section.alsoAt ?? [])]) {
+      const matches = pathname === href || pathname.startsWith(`${href}/`);
+      if (matches && (!best || href.length > best.length))
+        best = { key: section.key, length: href.length };
+    }
   }
   return best?.key ?? null;
 }

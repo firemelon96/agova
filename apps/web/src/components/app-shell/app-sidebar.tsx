@@ -1,6 +1,6 @@
 'use client';
 
-import type { OrganizationAction, OrganizationSummary } from '@agova/validation';
+import type { OrganizationAction, OrganizationPlan, OrganizationSummary } from '@agova/validation';
 import {
   Activity,
   Building2,
@@ -15,6 +15,7 @@ import {
   LogOut,
   Map,
   Plus,
+  Store,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -59,6 +60,7 @@ const SECTION_ICONS: Record<OrganizationSectionKey, LucideIcon> = {
   departures: CalendarClock,
   services: Map,
   website: Globe,
+  'booking-page': Store,
   members: Users,
   payments: CreditCard,
 };
@@ -67,7 +69,10 @@ export interface AppSidebarProps {
   user: { name: string; email: string };
   organizations: OrganizationSummary[];
   /** The organization shown (viewed, or last opened on /account); null when there is none. */
-  current: { organization: { id: string; name: string }; permissions: OrganizationAction[] } | null;
+  current: {
+    organization: { id: string; name: string; plan: OrganizationPlan };
+    permissions: OrganizationAction[];
+  } | null;
   /** Guests' requests waiting for an answer, shown on Bookings; null when not known. */
   waitingRequests?: number | null;
 }
@@ -96,6 +101,7 @@ export function AppSidebar({
           <OrganizationNav
             organizationId={current.organization.id}
             permissions={current.permissions}
+            plan={current.organization.plan}
             waitingRequests={waitingRequests}
           />
         )}
@@ -199,15 +205,17 @@ function OrganizationSwitcher({
 function OrganizationNav({
   organizationId,
   permissions,
+  plan,
   waitingRequests,
 }: {
   organizationId: string;
   permissions: OrganizationAction[];
+  plan: OrganizationPlan;
   waitingRequests: number | null;
 }) {
   const pathname = usePathname();
   const close = useCloseOnNavigate();
-  const sections = organizationSections(organizationId, permissions);
+  const sections = organizationSections(organizationId, permissions, plan);
   const active = activeSection(pathname, sections);
   return (
     <SidebarGroup>
