@@ -46,7 +46,7 @@ interface ServiceFormProps {
    * sections in two columns, with one save bar (the ServiceDetail board).
    */
   layout?: 'stack' | 'page';
-  /** On the page layout, shown under Details: the trip's photos, which save on their own. */
+  /** On the page layout, shown above the prices: the trip's photos, which save on their own. */
   photos?: ReactNode;
   /**
    * The business's plan (ADR-0017, amended 2026-12-15): off "Website" a trip holds only what
@@ -682,15 +682,19 @@ export function ServiceForm({
 
   if (layout === 'page') {
     return (
-      <form {...formProps} className="grid items-start gap-6 lg:grid-cols-2">
+      // The first column, the trip's words, is wider; photos head the second, above the prices.
+      <form
+        {...formProps}
+        className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+      >
         <div className="grid min-w-0 gap-6">
           {details}
-          {photos}
+          {packageDetails}
         </div>
         <div className="grid min-w-0 gap-6">
+          {photos}
           {pricing}
           {schedule}
-          {packageDetails}
         </div>
         <div className="grid gap-3 rounded-xl border bg-card px-4 py-3 lg:col-span-2">
           {error && <Notice tone="error">{error}</Notice>}

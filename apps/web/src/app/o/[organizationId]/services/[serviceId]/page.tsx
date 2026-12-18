@@ -28,7 +28,6 @@ import {
 import { getServerEnv } from '../../../../../env';
 import { ServiceForm } from '../service-form';
 import { addDays, todayIn } from '@/lib/departures';
-import { BookButtonDialog } from './book-button-snippet';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ServiceFeesForm } from './service-fees-form';
 import { ServicePhotos } from './service-photos';
@@ -146,14 +145,6 @@ export default async function ServicePage({ params }: ServicePageProps) {
         }
         actions={
           <>
-            {/* Every member may share the booking page (owner decision, 2026-12-07). */}
-            {service.status === 'PUBLISHED' && (
-              <BookButtonDialog
-                slug={current.organization.slug}
-                serviceId={service.id}
-                serviceName={service.name}
-              />
-            )}
             {canManage && (
               <ServiceStatusActions
                 organizationId={current.organization.id}
@@ -225,7 +216,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
           </Card>
         </>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="grid min-w-0 gap-3">
             <ServiceDetails service={service} currency={currency} />
             <p className="text-sm">

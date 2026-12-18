@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Code, Copy } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { useState, useSyncExternalStore } from 'react';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,6 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import { bookButtonSnippet, publicBase } from '@/lib/public-paths';
 
@@ -91,27 +90,25 @@ export function BookButtonSnippet({ slug, serviceId }: { slug: string; serviceId
 }
 
 /**
- * The trip page's "Book button" (the ServiceDetail board, owner request 2026-12-15): the code and
- * the link in a dialog, opened from the page header while the trip is published. Every member may
- * share it (owner decision, 2026-12-07). Full screen on phones.
+ * A trip's Book button code and link in a dialog (owner request, 2026-12-18: opened from the
+ * Services table's row menu while the trip is published). Every member may share it (owner
+ * decision, 2026-12-07). Full screen on phones.
  */
 export function BookButtonDialog({
   slug,
   serviceId,
   serviceName,
+  open,
+  onOpenChange,
 }: {
   slug: string | null;
   serviceId: string;
   serviceName: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button type="button" variant="outline" data-testid="book-button-open">
-          <Code aria-hidden="true" />
-          Book button
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0">
         <DialogHeader>
           <DialogTitle>Book button and link</DialogTitle>

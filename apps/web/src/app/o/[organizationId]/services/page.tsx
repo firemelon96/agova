@@ -2,6 +2,7 @@ import { organizationIdSchema, type Service, type ServiceStatus } from '@agova/v
 import { Search } from 'lucide-react';
 import { headers } from 'next/headers';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { PageHeader } from '@/components/page-header';
@@ -41,6 +42,7 @@ import {
 } from '@/lib/services';
 import { getServerEnv } from '../../../../env';
 import { NewServiceDrawer } from './new-service-drawer';
+import { ServiceRowActions } from './service-row-actions';
 import { ServiceFilters } from './service-filters';
 import { PageMain } from '@/components/page-main';
 
@@ -189,6 +191,9 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
                     <TableHead className="hidden xl:table-cell">Deposit</TableHead>
                     <TableHead className="hidden md:table-cell">Booking</TableHead>
                     <TableHead className="w-28">Status</TableHead>
+                    <TableHead className="w-12">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -198,6 +203,14 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
                       service={service}
                       currency={currency}
                       href={`${base}/${service.id}`}
+                      actions={
+                        <ServiceRowActions
+                          organizationId={current.organization.id}
+                          service={service}
+                          slug={current.organization.slug}
+                          canManage={canManage}
+                        />
+                      }
                     />
                   ))}
                 </TableBody>
@@ -221,10 +234,12 @@ function ServiceRow({
   service,
   currency,
   href,
+  actions,
 }: {
   service: Service;
   currency: string;
   href: string;
+  actions: ReactNode;
 }) {
   const price = priceColumn(service, currency);
   const deposit = service.depositPercent === null ? 'None' : `${service.depositPercent}%`;
@@ -284,6 +299,7 @@ function ServiceRow({
           {serviceStatusLabel(service.status)}
         </Badge>
       </TableCell>
+      <TableCell className="py-1 pr-2 text-right align-top">{actions}</TableCell>
     </TableRow>
   );
 }

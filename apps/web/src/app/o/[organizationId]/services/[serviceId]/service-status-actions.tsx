@@ -9,26 +9,23 @@ import { Button } from '@/components/ui/button';
 import { notify } from '@/lib/notify';
 import { apiErrorMessage, apiRequest } from '@/lib/api-client';
 
-interface ServiceStatusActionsProps {
+interface ServiceStatusProps {
   organizationId: string;
   serviceId: string;
   serviceName: string;
-  status: ServiceStatus;
 }
 
-/** Publish a draft or archived service; archive a draft or published one (ADR-0004). */
-export function ServiceStatusActions({
-  organizationId,
-  serviceId,
-  serviceName,
-  status,
-}: ServiceStatusActionsProps) {
+/**
+ * Publishing and archiving a service (ADR-0004), shared by the service page's header and the
+ * Services table's row menu. The API checks the role and the change again.
+ */
+export function useServiceStatusChange({ organizationId, serviceId }: ServiceStatusProps) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
 
-  async function change(action: 'publish' | 'archive') {
+  async function change(action: 'publish' | 'archive'): Promise<boolean> {
     setPending(true);
     setError(null);
     try {
@@ -38,50 +35,78 @@ export function ServiceStatusActions({
       );
       if (!res.ok) {
         setError(await apiErrorMessage(res));
-        return;
+        return false;
       }
       setConfirmArchive(false);
       router.refresh();
+      return true;
     } catch {
       notify.networkError();
+      return false;
     } finally {
       setPending(false);
     }
   }
 
+  return { pending, error, setError, confirmArchive, setConfirmArchive, change };
+}
+
+/** The archive confirmation, for either place. */
+export function ArchiveServiceDialog({
+  serviceName,
+  status,
+}: {
+  serviceName: string;
+  status: ReturnType<typeof useServiceStatusChange>;
+}) {
+  return (
+    <ConfirmDialog
+      open={status.confirmArchive}
+      onOpenChange={(open) => {
+        status.setConfirmArchive(open);
+        if (!open) status.setError(null);
+      }}
+      title={`Archive ${serviceName}?`}
+      description="It can no longer be booked. Existing bookings stay. You can publish it again later."
+      confirmLabel="Archive"
+      pending={status.pending}
+      onConfirm={() => void status.change('archive')}
+      error={status.error}
+    />
+  );
+}
+
+/** Publish a draft or archived service; archive a draft or published one (ADR-0004). */
+export function ServiceStatusActions({
+  status: serviceStatus,
+  ...props
+}: ServiceStatusProps & { status: ServiceStatus }) {
+  const status = useServiceStatusChange(props);
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap gap-2">
-        {status !== 'PUBLISHED' && (
-          <Button type="button" disabled={pending} onClick={() => void change('publish')}>
-            {status === 'ARCHIVED' ? 'Publish again' : 'Publish'}
-          </Button>
-        )}
-        {status !== 'ARCHIVED' && (
+        {serviceStatus !== 'ARCHIVED' && (
           <Button
             type="button"
             variant="outline"
-            disabled={pending}
-            onClick={() => setConfirmArchive(true)}
+            disabled={status.pending}
+            onClick={() => status.setConfirmArchive(true)}
           >
             Archive
           </Button>
         )}
+        {serviceStatus !== 'PUBLISHED' && (
+          <Button
+            type="button"
+            disabled={status.pending}
+            onClick={() => void status.change('publish')}
+          >
+            {serviceStatus === 'ARCHIVED' ? 'Publish again' : 'Publish'}
+          </Button>
+        )}
       </div>
-      {error && !confirmArchive && <Notice tone="error">{error}</Notice>}
-      <ConfirmDialog
-        open={confirmArchive}
-        onOpenChange={(open) => {
-          setConfirmArchive(open);
-          if (!open) setError(null);
-        }}
-        title={`Archive ${serviceName}?`}
-        description="It can no longer be booked. Existing bookings stay. You can publish it again later."
-        confirmLabel="Archive"
-        pending={pending}
-        onConfirm={() => void change('archive')}
-        error={error}
-      />
+      {status.error && !status.confirmArchive && <Notice tone="error">{status.error}</Notice>}
+      <ArchiveServiceDialog serviceName={props.serviceName} status={status} />
     </div>
   );
 }
