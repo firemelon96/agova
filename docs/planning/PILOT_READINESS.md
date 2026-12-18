@@ -14,7 +14,7 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 | Area | Already in the code | Missing |
 | --- | --- | --- |
 | Containers | Dockerfiles for `web` and `api`; CI publishes the images; production runs them with Docker Compose behind the server's nginx with TLS, at getkumpas.com (ADR-0008, `deploy/`) | Staging (on hold, owner 2026-12-19); releases are deployed with one command on the server (`deploy/deploy.sh`), not from GitHub |
-| Health | `GET /api/v1/health` checks the database; a System status page | An outside check that calls it and alerts someone |
+| Health | `GET /api/v1/health/ready` checks the database; a System status page; UptimeRobot checks it and the homepage every 5 minutes and alerts the owner (2026-12-19) | Nothing for the pilot |
 | Background work | Hold expiry and the email outbox run inside the API and are safe with two API instances (row locks, claim leases) | Nothing for the pilot; no worker is needed |
 | Email | Resend, with a retrying database outbox, sending from `mail.getkumpas.com` (2026-12-18) | An address on the domain that receives mail, for `CONTACT_EMAIL` and `SUPPORT_CONTACT_EMAIL` |
 | Logs | Structured JSON logs (pino), tokens and guest details kept out | Where logs go, how long they are kept |
@@ -135,7 +135,8 @@ Small steps, in order. "Owner" steps are decisions or accounts only the owner ca
    built: deploying from GitHub (it would need a server key in GitHub's secrets).
 5. Done in part: hourly backups to R2 are built, and the first deployment is up (2026-12-15).
    To do: the first restore drill, timed, and the checks after the first deployment (ADR-0008).
-6. Engineering: error tracking (after D3) and uptime checks.
+6. Engineering: error tracking (after D3). Uptime checks done (owner, 2026-12-19: UptimeRobot on
+   `/api/v1/health/ready` and the homepage).
 7. Engineering: staging (on hold, owner decision 2026-12-19), and a release checklist.
 8. Owner: privacy review (D6); engineering then builds what it asks for, such as deleting a
    guest's details.
@@ -146,7 +147,9 @@ Small steps, in order. "Owner" steps are decisions or accounts only the owner ca
 
 From the SAD (§17.1 and Appendix B):
 
-- [ ] Production runs on Kumpas's domain over HTTPS, from a deploy job after CI.
+- [x] Production runs on Kumpas's domain over HTTPS, deployed after CI: images only for green
+      commits, then `./deploy.sh <tag>` on the server (owner decision 2026-12-19, in place of a
+      deploy job). DNS only at Cloudflare, so nginx sees visitors' addresses (2026-12-19).
 - [ ] Backups are automated and off-server, and a restore has been rehearsed and timed.
 - [ ] Error tracking and uptime checks alert the owner.
 - [ ] A staging copy exists and the main booking paths pass there before each release.
