@@ -1,5 +1,5 @@
 import { organizationIdSchema, type ReportPeriod } from '@agova/validation';
-import { Inbox, Plus } from 'lucide-react';
+import { Clock, Plus } from 'lucide-react';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { Suspense } from 'react';
@@ -7,25 +7,21 @@ import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { PageHeader } from '@/components/page-header';
 import { TextLink } from '@/components/text-link';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { getOrganization, roleLabel } from '@/lib/organizations';
+import { getOrganization } from '@/lib/organizations';
 import { gatewayOwnerNotice, getGateway } from '@/lib/payments';
-import { getOverviewReport, periodFromQuery } from '@/lib/reports';
+import { getOverviewReport, PERIOD_LABELS, periodFromQuery } from '@/lib/reports';
 import { getServerEnv } from '../../../env';
 import { LeaveOrganization } from './leave-organization';
 import {
   KpiCards,
   NextDepartures,
-  PeriodPicker,
   PopularServices,
   RecentBookings,
   StatusBreakdown,
 } from './overview-sections';
-import { PublicPageLink } from './public-page-link';
+import { PeriodSelect } from './period-select';
 
 export const metadata = { title: 'Organization · Kumpas' };
 
@@ -36,7 +32,8 @@ interface OrganizationPageProps {
 
 /**
  * An organization's home (ADR-0012): the Overview's basic reporting (ADR-0016) for
- * `?period=7d|30d|90d`, default 30 days. The organization is in the address; the API checks the
+ * `?period=7d|30d|90d`, default 30 days, laid out as the Current app board "Main", centred at 1200 px at most. The role, the
+ * public page's link and the settings are in the frame and the header. The organization is in the address; the API checks the
  * signed-in user's membership on every request, so another organization's id shows 404, and sends
  * revenue only to owners and admins.
  */
@@ -60,7 +57,7 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
   const ownerNotice = gateway?.state === 'ok' ? gatewayOwnerNotice(gateway) : null;
 
   return (
-    <main className="mx-auto grid w-full max-w-5xl grid-cols-[minmax(0,1fr)] gap-6 px-4 py-10 sm:px-6">
+    <main className="mx-auto grid w-full max-w-[1200px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pt-8 pb-12 sm:px-6">
       {current.state === 'unavailable' ? (
         <>
           <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
@@ -72,16 +69,18 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
         <>
           <PageHeader
             title="Overview"
-            description="How bookings are going: by status, popular services, next departures and recent bookings."
+            description={`The ${PERIOD_LABELS[period].toLowerCase()} at ${current.organization.name}. Times in ${current.organization.timezone}; amounts in ${current.organization.currency}.`}
             actions={
               <>
-                <PeriodPicker organizationId={current.organization.id} period={period} />
+                <PeriodSelect organizationId={current.organization.id} period={period} />
                 {current.permissions.includes('services:manage') && (
-                  <Button asChild variant="outline">
-                    <Link href={`/o/${current.organization.id}/services/new`}>Add service</Link>
+                  <Button asChild variant="outline" size="lg">
+                    <Link href={`/o/${current.organization.id}/services/new`}>
+                      <Plus aria-hidden /> Add service
+                    </Link>
                   </Button>
                 )}
-                <Button asChild>
+                <Button asChild size="lg">
                   <Link href={`/o/${current.organization.id}/bookings/new`}>
                     <Plus aria-hidden /> New booking
                   </Link>
@@ -103,50 +102,6 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
               period={period}
             />
           </Suspense>
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h2>About this organization</h2>
-              </CardTitle>
-              <CardDescription>Your role and the organization&apos;s settings.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid gap-4 text-sm sm:grid-cols-2">
-                <div className="grid gap-1">
-                  <dt className="text-xs font-medium text-muted-foreground">Your role</dt>
-                  <dd>
-                    <Badge data-testid="organization-role" variant="info">
-                      {roleLabel(current.role)}
-                    </Badge>
-                  </dd>
-                </div>
-                <div className="grid gap-1">
-                  <dt className="text-xs font-medium text-muted-foreground">Timezone</dt>
-                  <dd data-testid="organization-timezone" className="font-medium">
-                    {current.organization.timezone}
-                  </dd>
-                </div>
-                <div className="grid gap-1">
-                  <dt className="text-xs font-medium text-muted-foreground">Currency</dt>
-                  <dd data-testid="organization-currency" className="font-medium">
-                    {current.organization.currency}
-                  </dd>
-                </div>
-                <div className="grid gap-1 sm:col-span-2">
-                  <dt className="text-xs font-medium text-muted-foreground">Public booking page</dt>
-                  <dd data-testid="organization-public-page">
-                    {current.organization.slug ? (
-                      <PublicPageLink slug={current.organization.slug} />
-                    ) : (
-                      <span className="text-muted-foreground">
-                        Not available. Ask Kumpas to turn your booking page back on.
-                      </span>
-                    )}
-                  </dd>
-                </div>
-              </dl>
-            </CardContent>
-          </Card>
           {current.role !== 'OWNER' && (
             <LeaveOrganization
               organizationId={current.organization.id}
@@ -154,9 +109,6 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
               membershipId={current.membershipId}
             />
           )}
-          <p className="text-sm">
-            <TextLink href="/account">Back to your account</TextLink>
-          </p>
         </>
       )}
     </main>
@@ -179,27 +131,35 @@ async function OverviewFigures({
   return overview.state === 'ok' ? (
     <>
       {overview.report.pending.requestsToAnswer > 0 && (
-        <Alert variant="warning" role="status">
-          <Inbox aria-hidden="true" />
-          <AlertDescription>
-            <span>
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/60 bg-warning-subtle px-4 py-3 text-sm text-warning-text"
+        >
+          <span className="flex items-center gap-2.5">
+            <Clock aria-hidden="true" className="size-4 shrink-0" />
+            <b className="font-semibold">
               {overview.report.pending.requestsToAnswer === 1
                 ? '1 booking request is waiting for your answer.'
-                : `${overview.report.pending.requestsToAnswer} booking requests are waiting for your answer.`}{' '}
-              <TextLink href={`/o/${organizationId}/bookings#requests-heading`}>
-                Review requests
-              </TextLink>
-            </span>
-          </AlertDescription>
-        </Alert>
+                : `${overview.report.pending.requestsToAnswer} booking requests are waiting for your answer.`}
+            </b>
+          </span>
+          <Link
+            href={`/o/${organizationId}/bookings#requests-heading`}
+            className="font-semibold underline underline-offset-4"
+          >
+            Review requests
+          </Link>
+        </div>
       )}
       <KpiCards report={overview.report} />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
+      <div className="flex flex-wrap items-start gap-4">
         <StatusBreakdown report={overview.report} />
-        <PopularServices report={overview.report} />
+        <PopularServices organizationId={organizationId} report={overview.report} />
       </div>
-      <NextDepartures organizationId={organizationId} report={overview.report} />
-      <RecentBookings organizationId={organizationId} report={overview.report} />
+      <div className="flex flex-wrap items-start gap-4">
+        <NextDepartures organizationId={organizationId} report={overview.report} />
+        <RecentBookings organizationId={organizationId} report={overview.report} />
+      </div>
     </>
   ) : (
     <Notice tone="error">
@@ -215,17 +175,19 @@ function OverviewSkeleton() {
       aria-busy="true"
       aria-label="Loading the Overview figures"
     >
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-4">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-28 rounded-xl" />
+          <Skeleton key={i} className="h-32 rounded-xl" />
         ))}
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
-        <Skeleton className="h-64 rounded-xl" />
-        <Skeleton className="h-64 rounded-xl" />
+      <div className="flex flex-wrap gap-4">
+        <Skeleton className="h-64 flex-[1_1_320px] rounded-xl" />
+        <Skeleton className="h-64 flex-[1_1_320px] rounded-xl" />
       </div>
-      <Skeleton className="h-56 rounded-xl" />
-      <Skeleton className="h-72 rounded-xl" />
+      <div className="flex flex-wrap gap-4">
+        <Skeleton className="h-72 flex-[1_1_320px] rounded-xl" />
+        <Skeleton className="h-72 flex-[2_1_560px] rounded-xl" />
+      </div>
     </div>
   );
 }

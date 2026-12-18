@@ -1,9 +1,18 @@
-import type { OverviewReport, ReportPeriod } from '@agova/validation';
-import { CalendarCheck, CalendarDays, Clock, Wallet, type LucideIcon } from 'lucide-react';
+import type { OverviewReport } from '@agova/validation';
+import {
+  ArrowRight,
+  CalendarDays,
+  Clock,
+  PhilippinePeso,
+  Plus,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import {
   Table,
   TableBody,
@@ -14,39 +23,59 @@ import {
 } from '@/components/ui/table';
 import { bookingStatusLabel, formatInstant, partyLabel, sourceLabel } from '@/lib/bookings';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
-import { PERIOD_LABELS, pendingLabel, STATUS_TONES, statusBreakdown, timeAgo } from '@/lib/reports';
+import {
+  departureDayLabel,
+  localToday,
+  PERIOD_LABELS,
+  pendingLabel,
+  STATUS_TONES,
+  statusBreakdown,
+  timeAgo,
+} from '@/lib/reports';
 import { formatMoney } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
-// The Overview's sections (ADR-0016): counts and plain labelled bars, no charts.
+// The Overview's sections (ADR-0016; Current app board, Main): counts and plain labelled bars, no
+// charts.
 
-const PERIODS: ReportPeriod[] = ['7d', '30d', '90d'];
-
-/** The period presets, as links: the page reloads with `?period=`. */
-export function PeriodPicker({
-  organizationId,
-  period,
+/** A white panel with a heading, and a link at the end of the heading's row when given. */
+function Panel({
+  id,
+  title,
+  description,
+  link,
+  className,
+  bodyClassName,
+  children,
 }: {
-  organizationId: string;
-  period: ReportPeriod;
+  id: string;
+  title: string;
+  description?: string;
+  link?: { href: string; label: string };
+  className?: string;
+  bodyClassName?: string;
+  children: ReactNode;
 }) {
   return (
-    <nav aria-label="Reporting period" className="inline-flex rounded-lg border bg-muted p-0.5">
-      {PERIODS.map((p) => (
-        <Link
-          key={p}
-          href={`/o/${organizationId}?period=${p}`}
-          aria-current={p === period ? 'page' : undefined}
-          scroll={false}
-          className={cn(
-            'rounded-md px-3 py-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-            p === period && 'bg-background text-foreground shadow-sm',
-          )}
-        >
-          {PERIOD_LABELS[p].replace('Last ', '')}
-        </Link>
-      ))}
-    </nav>
+    <section
+      aria-labelledby={id}
+      className={cn('flex min-w-0 flex-col rounded-xl border bg-card shadow-xs', className)}
+    >
+      <div className="flex items-baseline justify-between gap-3 px-5 pt-5">
+        <div className="grid gap-0.5">
+          <h2 id={id} className="text-base font-semibold">
+            {title}
+          </h2>
+          {description && <p className="text-xs text-muted-foreground">{description}</p>}
+        </div>
+        {link && (
+          <TextLink href={link.href} className="shrink-0 text-[13px]">
+            {link.label}
+          </TextLink>
+        )}
+      </div>
+      <div className={cn('px-5 pt-4 pb-5', bodyClassName)}>{children}</div>
+    </section>
   );
 }
 
@@ -64,18 +93,24 @@ function Kpi({
   testId: string;
 }) {
   return (
-    <Card className="gap-2 py-4">
-      <CardContent className="grid gap-1 px-4">
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Icon className="size-4" aria-hidden="true" />
-          {label}
-        </p>
-        <p className="text-2xl font-semibold tracking-tight tabular-nums" data-testid={testId}>
-          {value}
-        </p>
-        <p className="text-xs text-muted-foreground">{context}</p>
-      </CardContent>
-    </Card>
+    <article className="flex flex-col gap-2 rounded-xl border bg-card p-5 shadow-xs">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[13px] font-medium text-muted-foreground">{label}</p>
+        <span
+          aria-hidden="true"
+          className="grid size-8 place-items-center rounded-lg bg-muted text-muted-foreground"
+        >
+          <Icon className="size-4" />
+        </span>
+      </div>
+      <p
+        className="text-[28px] leading-9 font-semibold tracking-tight tabular-nums"
+        data-testid={testId}
+      >
+        {value}
+      </p>
+      <p className="text-xs text-muted-foreground">{context}</p>
+    </article>
   );
 }
 
@@ -84,14 +119,11 @@ export function KpiCards({ report }: { report: OverviewReport }) {
   const periodWords = PERIOD_LABELS[report.period.preset].toLowerCase();
   return (
     <section
-      aria-label="Key figures"
-      className={cn(
-        'grid gap-4 sm:grid-cols-2',
-        report.revenue ? 'lg:grid-cols-4' : 'lg:grid-cols-3',
-      )}
+      aria-label="Summary"
+      className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-4"
     >
       <Kpi
-        icon={CalendarCheck}
+        icon={CalendarDays}
         label="Bookings made"
         value={String(report.bookingsMade)}
         context={`Staff and online, ${periodWords}`}
@@ -99,7 +131,7 @@ export function KpiCards({ report }: { report: OverviewReport }) {
       />
       {report.revenue && (
         <Kpi
-          icon={Wallet}
+          icon={report.currency === 'PHP' ? PhilippinePeso : Wallet}
           label="Revenue received"
           value={formatMoney(report.revenue.netAmount, report.currency)}
           context={
@@ -118,102 +150,108 @@ export function KpiCards({ report }: { report: OverviewReport }) {
         testId="kpi-pending"
       />
       <Kpi
-        icon={CalendarDays}
+        icon={ArrowRight}
         label="Upcoming"
         value={String(report.upcoming.bookings)}
-        context={`${report.upcoming.guests} ${report.upcoming.guests === 1 ? 'guest' : 'guests'}, confirmed, next 7 days`}
+        context={`${report.upcoming.guests} ${report.upcoming.guests === 1 ? 'guest' : 'guests'} confirmed, next 7 days`}
         testId="kpi-upcoming"
       />
     </section>
   );
 }
 
-function Bar({ percent, className }: { percent: number; className: string }) {
+function Bar({ percent }: { percent: number }) {
   return (
-    <div className="h-2 w-full rounded-full bg-muted" aria-hidden="true">
+    <div className="h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
       <div
-        className={cn('h-2 rounded-full', className)}
+        className="h-2 rounded-full bg-primary"
         style={{ width: `${Math.max(percent, percent > 0 ? 2 : 0)}%` }}
       />
     </div>
   );
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
+function Empty({ children }: { children: ReactNode }) {
   return <p className="text-sm text-muted-foreground">{children}</p>;
 }
 
 export function StatusBreakdown({ report }: { report: OverviewReport }) {
   const rows = statusBreakdown(report);
+  const most = Math.max(0, ...rows.map((row) => row.count));
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Bookings by status</h2>
-        </CardTitle>
-        <CardDescription>
-          Bookings made in the {PERIOD_LABELS[report.period.preset].toLowerCase()}, by where they
-          stand now.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {rows.length === 0 ? (
-          <Empty>No bookings were made in this period.</Empty>
-        ) : (
+    <Panel
+      id="overview-status"
+      title="Bookings by status"
+      description={`Bookings made in the ${PERIOD_LABELS[report.period.preset].toLowerCase()}, as they stand now.`}
+      className="flex-[1_1_320px]"
+    >
+      {rows.length === 0 ? (
+        <Empty>No bookings in this period.</Empty>
+      ) : (
+        <>
           <ul className="grid gap-3">
             {rows.map((row) => (
               <li
                 key={row.status}
-                className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-3 text-sm"
+                className="grid grid-cols-[6rem_minmax(0,1fr)_2.5rem] items-center gap-2.5 text-sm"
               >
-                <Badge variant={STATUS_TONES[row.status].badge}>
+                <Badge variant={STATUS_TONES[row.status].badge} className="justify-self-start">
                   {bookingStatusLabel(row.status)}
                 </Badge>
-                <Bar percent={row.percent} className={STATUS_TONES[row.status].bar} />
-                <span className="text-right font-medium tabular-nums">{row.count}</span>
+                <Bar percent={most === 0 ? 0 : (row.count / most) * 100} />
+                <span className="text-right font-semibold tabular-nums">{row.count}</span>
               </li>
             ))}
           </ul>
-        )}
-      </CardContent>
-    </Card>
+          <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">
+            {report.bookingsMade} {report.bookingsMade === 1 ? 'booking' : 'bookings'}. Pending:
+            unpaid deposits and requests waiting for an answer.
+          </p>
+        </>
+      )}
+    </Panel>
   );
 }
 
-export function PopularServices({ report }: { report: OverviewReport }) {
+export function PopularServices({
+  organizationId,
+  report,
+}: {
+  organizationId: string;
+  report: OverviewReport;
+}) {
   const most = report.popularServices[0]?.bookings ?? 0;
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Popular services</h2>
-        </CardTitle>
-        <CardDescription>
-          Most booked in this period, cancelled and expired left out.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {report.popularServices.length === 0 ? (
-          <Empty>No services were booked in this period.</Empty>
-        ) : (
-          <ul className="grid gap-4">
-            {report.popularServices.map((s) => (
-              <li key={s.serviceId} className="grid gap-1.5 text-sm">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <span className="font-medium">{s.name}</span>
-                  <span className="text-muted-foreground tabular-nums">
-                    {s.bookings} {s.bookings === 1 ? 'booking' : 'bookings'}
-                    {s.revenueAmount !== undefined &&
-                      ` · ${formatMoney(s.revenueAmount, report.currency)}`}
-                  </span>
-                </div>
-                <Bar percent={most === 0 ? 0 : (s.bookings / most) * 100} className="bg-primary" />
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+    <Panel
+      id="overview-popular"
+      title="Popular services"
+      description={`Most booked in the ${PERIOD_LABELS[report.period.preset].toLowerCase()}, cancelled and expired left out.`}
+      className="flex-[1_1_320px]"
+    >
+      {report.popularServices.length === 0 ? (
+        <Empty>
+          Your services show here once they are booked.{' '}
+          <TextLink href={`/o/${organizationId}/services`}>See services</TextLink>
+        </Empty>
+      ) : (
+        <ol className="grid gap-3.5">
+          {report.popularServices.map((s) => (
+            <li key={s.serviceId} className="grid gap-1.5 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="font-medium">{s.name}</span>
+                <span className="text-muted-foreground tabular-nums">
+                  <b className="font-semibold text-foreground">{s.bookings}</b>{' '}
+                  {s.bookings === 1 ? 'booking' : 'bookings'}
+                  {s.revenueAmount !== undefined &&
+                    ` · ${formatMoney(s.revenueAmount, report.currency)}`}
+                </span>
+              </div>
+              <Bar percent={most === 0 ? 0 : (s.bookings / most) * 100} />
+            </li>
+          ))}
+        </ol>
+      )}
+    </Panel>
   );
 }
 
@@ -224,51 +262,53 @@ export function NextDepartures({
   organizationId: string;
   report: OverviewReport;
 }) {
+  const today = localToday(report.period.timezone);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Next departures</h2>
-        </CardTitle>
-        <CardDescription>
-          The next 7 days, with bookings ·{' '}
-          <TextLink href={`/o/${organizationId}/departures`}>All departures</TextLink>
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {report.nextDepartures.length === 0 ? (
-          <Empty>No booked departures in the next 7 days.</Empty>
-        ) : (
-          <ul className="grid divide-y">
-            {report.nextDepartures.map((d) => (
-              <li key={d.departureId} className="py-2 first:pt-0 last:pb-0">
-                <Link
-                  href={`/o/${organizationId}/bookings?${new URLSearchParams({ view: 'list', from: d.localDate, to: d.localDate, service: d.serviceId })}`}
-                  className="grid grid-cols-[1fr_auto] items-center gap-3 rounded-md text-sm hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
-                  <span className="grid gap-0.5">
-                    <span className="font-medium">{d.serviceName}</span>
-                    <span className="text-muted-foreground">
-                      {formatLocalDate(d.localDate)} · {departureTimeLabel(d)} · {d.guests}{' '}
-                      {d.guests === 1 ? 'guest' : 'guests'}
-                    </span>
+    <Panel
+      id="overview-departures"
+      title="Next departures"
+      link={{ href: `/o/${organizationId}/departures`, label: 'All departures' }}
+      className="flex-[1_1_320px]"
+      bodyClassName="pt-2"
+    >
+      {report.nextDepartures.length === 0 ? (
+        <Empty>No departures with bookings in the next 7 days.</Empty>
+      ) : (
+        <ul className="grid divide-y">
+          {report.nextDepartures.map((d) => (
+            <li key={d.departureId}>
+              <Link
+                href={`/o/${organizationId}/bookings?${new URLSearchParams({ view: 'list', from: d.localDate, to: d.localDate, service: d.serviceId })}`}
+                className="flex items-center gap-3 rounded-md py-2.5 text-sm hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <span className="flex w-13 flex-none flex-col">
+                  <span className="text-xs text-muted-foreground">
+                    <span className="sr-only">{formatLocalDate(d.localDate)}</span>
+                    <span aria-hidden="true">{departureDayLabel(d.localDate, today)}</span>
                   </span>
-                  {d.isPrivate ? (
-                    <Badge variant="info">Private</Badge>
-                  ) : d.seatsLeft === 0 ? (
-                    <Badge variant="warning">Full</Badge>
-                  ) : (
-                    <span className="text-muted-foreground tabular-nums">
-                      {d.seatsLeft} of {d.capacity} left
-                    </span>
-                  )}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+                  <span className="font-semibold tabular-nums">{d.localTime}</span>
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-medium">{d.serviceName}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {d.periodName ? `${d.periodName} · ` : ''}
+                    {d.guests} {d.guests === 1 ? 'guest' : 'guests'}
+                    {d.isPrivate && ' · private'}
+                  </span>
+                </span>
+                <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                  {d.isPrivate
+                    ? 'Private'
+                    : d.seatsLeft === 0
+                      ? 'Full'
+                      : `${d.seatsLeft} of ${d.capacity} left`}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }
 
@@ -281,68 +321,71 @@ export function RecentBookings({
 }) {
   const now = new Date();
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Recent bookings</h2>
-        </CardTitle>
-        <CardDescription>
-          The newest bookings ·{' '}
-          <TextLink href={`/o/${organizationId}/bookings`}>All bookings</TextLink>
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {report.recentBookings.length === 0 ? (
-          <Empty>No bookings yet. New bookings, by staff or online, show here.</Empty>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Guest</TableHead>
-                <TableHead>Trip</TableHead>
-                <TableHead className="hidden md:table-cell">Party</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Total</TableHead>
+    <Panel
+      id="overview-recent"
+      title="Recent bookings"
+      link={{ href: `/o/${organizationId}/bookings`, label: 'All bookings' }}
+      className="flex-[2_1_560px]"
+      bodyClassName="px-0 pt-2 pb-0"
+    >
+      {report.recentBookings.length === 0 ? (
+        <div className="px-5 pt-4 pb-8 text-center text-sm text-muted-foreground">
+          <p className="font-semibold text-foreground">No bookings yet</p>
+          <p>Share your public page or add a booking yourself.</p>
+          <Button asChild size="sm" className="mt-3">
+            <Link href={`/o/${organizationId}/bookings/new`}>
+              <Plus aria-hidden="true" />
+              New booking
+            </Link>
+          </Button>
+        </div>
+      ) : (
+        <Table className="min-w-[620px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-[30%] pl-4">Guest</TableHead>
+              <TableHead className="w-[30%]">Trip</TableHead>
+              <TableHead className="w-[16%]">Party</TableHead>
+              <TableHead className="w-[12%]">Status</TableHead>
+              <TableHead className="w-[12%] pr-4 text-right">Total</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {report.recentBookings.map((b) => (
+              <TableRow key={b.id}>
+                <TableCell className="pl-4">
+                  <TextLink href={`/o/${organizationId}/bookings/${b.id}`} className="font-medium">
+                    {b.guestName}
+                  </TextLink>
+                  <div className="text-xs text-muted-foreground">
+                    {sourceLabel(b.source)} ·{' '}
+                    {timeAgo(b.createdAt, now) ??
+                      formatInstant(b.createdAt, report.period.timezone)}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <div>{b.serviceName}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {formatLocalDate(b.localDate)} · {departureTimeLabel(b)}
+                  </div>
+                </TableCell>
+                <TableCell>
+                  {partyLabel(b)}
+                  {b.isPrivate && ' · private'}
+                </TableCell>
+                <TableCell>
+                  <Badge variant={STATUS_TONES[b.status].badge}>
+                    {bookingStatusLabel(b.status)}
+                  </Badge>
+                </TableCell>
+                <TableCell className="pr-4 text-right tabular-nums">
+                  {formatMoney(b.totalAmount, report.currency)}
+                </TableCell>
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {report.recentBookings.map((b) => (
-                <TableRow key={b.id}>
-                  <TableCell>
-                    <TextLink
-                      href={`/o/${organizationId}/bookings/${b.id}`}
-                      className="font-medium"
-                    >
-                      {b.guestName}
-                    </TextLink>
-                    <div className="text-xs text-muted-foreground">
-                      {sourceLabel(b.source)} ·{' '}
-                      {timeAgo(b.createdAt, now) ??
-                        formatInstant(b.createdAt, report.period.timezone)}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div>{b.serviceName}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {formatLocalDate(b.localDate)} · {departureTimeLabel(b)}
-                      {b.isPrivate && ' · Private'}
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">{partyLabel(b)}</TableCell>
-                  <TableCell>
-                    <Badge variant={STATUS_TONES[b.status].badge}>
-                      {bookingStatusLabel(b.status)}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatMoney(b.totalAmount, report.currency)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardContent>
-    </Card>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Panel>
   );
 }

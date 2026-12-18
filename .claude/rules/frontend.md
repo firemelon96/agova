@@ -15,3 +15,5 @@ paths:
 - The booking widget must use the same API and booking domain as hosted booking pages.
 - Handle loading, empty, success, validation-error, and network-error states.
 - Make booking flows responsive and test important flows at mobile viewport sizes.
+- Signed-in pages never stretch on wide screens: every page's `<main>` has a max width and `mx-auto`, centred with the sidebar open or collapsed.
+- Use shadcn/ui primitives (`Select`, `DropdownMenu`, `Dialog`, `Popover`, ...) for controls; never a native `<select>` or a hand-built menu.

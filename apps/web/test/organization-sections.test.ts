@@ -127,8 +127,8 @@ describe('breadcrumb', () => {
     return crumb && { section: crumb.section.label, href: crumb.section.href, page: crumb.page };
   };
 
-  it('is empty on the Overview', () => {
-    expect(at('')).toBeNull();
+  it('names the Overview too', () => {
+    expect(at('')).toEqual({ section: 'Overview', href: `/o/${ORG}`, page: null });
   });
 
   it('names the section, and the page below it with the section as a link', () => {

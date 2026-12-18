@@ -101,7 +101,7 @@ export interface Breadcrumb {
   page: string | null;
 }
 
-/** The breadcrumb after the organization's name; null on the Overview or outside a section. */
+/** The breadcrumb after the organization's name; null outside a section. */
 export function breadcrumb(
   pathname: string,
   organizationId: string,
@@ -109,7 +109,7 @@ export function breadcrumb(
 ): Breadcrumb | null {
   const key = activeSection(pathname, sections);
   const section = sections.find((s) => s.key === key);
-  if (!section || section.key === 'overview') return null;
+  if (!section) return null;
   const rest = pathname.slice(`/o/${organizationId}`.length);
   const sub = SUB_PAGES.find((p) => p.section.includes(section.key) && p.path.test(rest));
   return { section, page: sub?.label ?? null };

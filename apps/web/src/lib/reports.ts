@@ -117,3 +117,21 @@ export function pendingLabel(pending: OverviewReport['pending']): string {
   ];
   return parts.length > 0 ? parts.join(' · ') : 'Nothing waiting';
 }
+
+/** Today's date in a timezone, "YYYY-MM-DD". */
+export function localToday(timezone: string, now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+/** A next departure's day on the Overview (Current app board, Main): "Today", else "Mon 14". */
+export function departureDayLabel(localDate: string, today: string): string {
+  if (localDate === today) return 'Today';
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric' })
+    .format(new Date(`${localDate}T00:00:00Z`))
+    .replace(',', '');
+}

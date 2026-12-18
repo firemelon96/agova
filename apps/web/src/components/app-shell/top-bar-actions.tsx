@@ -120,7 +120,7 @@ function PublicPageButton({
 
   return (
     <div className="flex items-center rounded-md border bg-card shadow-xs">
-      <Button asChild variant="ghost" size="sm" className="h-8 gap-1.5 rounded-r-none px-2.5">
+      <Button asChild variant="ghost" size="sm" className="relative size-8 rounded-r-none p-0">
         <a
           href={path}
           target="_blank"
@@ -132,7 +132,10 @@ function PublicPageButton({
           {live !== null && (
             <span
               aria-hidden="true"
-              className={cn('size-2 rounded-full', live ? 'bg-success' : 'bg-warning')}
+              className={cn(
+                'absolute top-1 right-1 size-2 rounded-full border-[1.5px] border-card',
+                live ? 'bg-success' : 'bg-warning',
+              )}
             />
           )}
           <span className="sr-only">
@@ -163,14 +166,6 @@ function PublicPageButton({
               {displayAddress(url)}
             </span>
           </DropdownMenuLabel>
-          {live === false && (
-            <p
-              className="mx-2 mb-1 rounded-md bg-warning-subtle px-2 py-1.5 text-xs text-warning-text"
-              data-testid="public-page-not-live"
-            >
-              Guests can&apos;t book yet: publish your website or at least one service first.
-            </p>
-          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => void copy()}>
             <Copy aria-hidden="true" />
@@ -186,13 +181,20 @@ function PublicPageButton({
               Open in a new tab
             </a>
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
             <Link href={edit.href}>
               <Pencil aria-hidden="true" />
               {edit.label}
             </Link>
           </DropdownMenuItem>
+          {live === false && (
+            <p
+              className="mx-1 mt-1 rounded-md bg-warning-subtle px-2 py-1.5 text-xs text-warning-text"
+              data-testid="public-page-not-live"
+            >
+              Guests can&apos;t book yet: publish your website or at least one service first.
+            </p>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={qrOpen} onOpenChange={setQrOpen}>

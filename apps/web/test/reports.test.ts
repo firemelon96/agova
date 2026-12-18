@@ -5,6 +5,8 @@ import {
   periodFromQuery,
   statusBreakdown,
   timeAgo,
+  departureDayLabel,
+  localToday,
 } from '../src/lib/reports';
 
 const BASE = 'http://api.test';
@@ -140,5 +142,18 @@ describe('pendingLabel', () => {
     expect(pendingLabel({ requestsToAnswer: 1, depositsDue: 0 })).toBe('1 request to answer');
     expect(pendingLabel({ requestsToAnswer: 0, depositsDue: 1 })).toBe('1 deposit due');
     expect(pendingLabel({ requestsToAnswer: 0, depositsDue: 0 })).toBe('Nothing waiting');
+  });
+});
+
+describe('departure days', () => {
+  it('gives today in the organization timezone', () => {
+    // 20:00 UTC on 18 Dec is already 19 Dec in Manila.
+    expect(localToday('Asia/Manila', new Date('2026-12-18T20:00:00Z'))).toBe('2026-12-19');
+    expect(localToday('UTC', new Date('2026-12-18T20:00:00Z'))).toBe('2026-12-18');
+  });
+
+  it('says Today, else the weekday and day', () => {
+    expect(departureDayLabel('2026-12-19', '2026-12-19')).toBe('Today');
+    expect(departureDayLabel('2026-12-21', '2026-12-19')).toBe('Mon 21');
   });
 });

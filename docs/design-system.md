@@ -120,6 +120,14 @@ Tailwind's 4px scale. Conventions in use:
 Grid containers that hold wide content (tables) need `grid-cols-1` so the content scrolls
 inside its box instead of widening the page.
 
+Signed-in pages never stretch to the screen (owner rule, 2026-12-18): each page's `<main>` has a
+maximum width and `mx-auto`, so it stays centred whether the sidebar is open or collapsed and on
+wide screens. The Overview uses `max-w-[1200px]` (Current app board, Main).
+
+Controls are shadcn/ui primitives, never native elements styled by hand (owner rule,
+2026-12-18): `Select` for a choice from a list, `DropdownMenu` for a menu of actions, `Dialog`,
+`Popover`, `Tabs` and the rest from `src/components/ui`. Add a missing one with the shadcn CLI.
+
 ## Radius
 
 | Token        | Value | Used by                     |
