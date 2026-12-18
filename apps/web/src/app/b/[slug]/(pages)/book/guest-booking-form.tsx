@@ -14,6 +14,7 @@ import {
   type PublicDeparture,
   type PublicService,
   departureKey,
+  privateTierFor,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Lock, Minus, Plus } from 'lucide-react';
@@ -35,7 +36,7 @@ import {
 import { bookingLinkPath } from '@/lib/booking-link';
 import type { PublicChannel } from '@/lib/public-paths';
 import { safePayUrl } from '@/lib/payments';
-import { formatMoney } from '@/lib/services';
+import { formatMoney, privateTierLabel } from '@/lib/services';
 import { partyLimit, partyRows, seatsLine, type PartyRow } from '@/lib/guest-booking';
 import { groupTooLarge, partyTooLarge, type DepartureOffer } from '@/lib/public-availability';
 
@@ -102,6 +103,14 @@ export function GuestBookingForm({
   const rows = partyRows(service, currency, isPrivate);
   const limit = partyLimit(departure, isPrivate);
   const quote = priceBooking(service, party);
+  // With rates by group size, the rate this group would pay; adults and children count.
+  const tier = privateTierFor(service.privateTiers, party.adults + party.children);
+  const privateLabel =
+    service.privatePrice !== null
+      ? formatMoney(service.privatePrice, currency)
+      : tier
+        ? formatMoney(tier.amount, currency)
+        : null;
   const deposit = quote.ok ? depositFor(quote.price.priceAmount, service.depositPercent) : null;
   const people = party.adults + party.children + party.infants;
   const seatsWarning = isPrivate
@@ -186,13 +195,21 @@ export function GuestBookingForm({
                     />
                     <span className="grid gap-0.5">
                       <span className="font-medium">
-                        {service.privatePrice !== null
-                          ? `Make it a private trip: ${formatMoney(service.privatePrice, currency)}`
-                          : 'Make it a private trip'}
+                        {privateLabel === null
+                          ? 'Make it a private trip'
+                          : `Make it a private trip: ${privateLabel}`}
                       </span>
                       <span className="text-muted-foreground">
                         Your group gets the whole departure. The price is for the group, not per
-                        person.
+                        person
+                        {service.privateTiers.length > 0
+                          ? `: ${service.privateTiers
+                              .map(
+                                (tier) =>
+                                  `${privateTierLabel(tier.upTo).toLowerCase()} ${formatMoney(tier.amount, currency)}`,
+                              )
+                              .join(', ')}. Infants are not counted.`
+                          : '.'}
                       </span>
                     </span>
                   </label>

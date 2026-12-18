@@ -253,6 +253,7 @@ describe('GET /api/v1/public/organizations/:slug', () => {
       childPrice: 100000,
       infantPrice: 0,
       privatePrice: 900000,
+      privateTiers: [],
       depositPercent: null,
       bookableOnline: true,
       fees: [

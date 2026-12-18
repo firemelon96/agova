@@ -19,6 +19,7 @@ const row = (name: string, over: Partial<Row> = {}): Row => ({
   tourType: 'DAY',
   joinerEnabled: true,
   privatePrice: null,
+  privateTiers: [],
   confirmationMode: 'INSTANT',
   status: 'PUBLISHED',
   ...over,
@@ -125,9 +126,17 @@ describe('parseServiceListQuery', () => {
 
 describe('the table columns', () => {
   it('names who can book', () => {
-    expect(whoCanBook({ joinerEnabled: true, privatePrice: null })).toBe('joiners');
-    expect(whoCanBook({ joinerEnabled: true, privatePrice: 100 })).toBe('both');
-    expect(whoCanBook({ joinerEnabled: false, privatePrice: 100 })).toBe('private');
+    expect(whoCanBook({ joinerEnabled: true, privatePrice: null, privateTiers: [] })).toBe(
+      'joiners',
+    );
+    expect(whoCanBook({ joinerEnabled: true, privatePrice: 100, privateTiers: [] })).toBe('both');
+    expect(whoCanBook({ joinerEnabled: false, privatePrice: 100, privateTiers: [] })).toBe(
+      'private',
+    );
+    const tiers = [{ upTo: 2, amount: 200000 }];
+    expect(whoCanBook({ joinerEnabled: true, privatePrice: null, privateTiers: tiers })).toBe(
+      'both',
+    );
   });
 
   it('says the start times and the days', () => {
@@ -146,13 +155,22 @@ describe('the table columns', () => {
 
   it('prices joiners per adult, else per private trip', () => {
     expect(
-      priceColumn({ joinerEnabled: true, adultPrice: 160000, privatePrice: 1200000 }, 'PHP'),
+      priceColumn(
+        { joinerEnabled: true, adultPrice: 160000, privatePrice: 1200000, privateTiers: [] },
+        'PHP',
+      ),
     ).toMatchObject({ unit: 'per adult' });
     expect(
-      priceColumn({ joinerEnabled: false, adultPrice: null, privatePrice: 1200000 }, 'PHP'),
+      priceColumn(
+        { joinerEnabled: false, adultPrice: null, privatePrice: 1200000, privateTiers: [] },
+        'PHP',
+      ),
     ).toMatchObject({ unit: 'per private trip' });
-    expect(priceColumn({ joinerEnabled: true, adultPrice: null, privatePrice: null }, 'PHP')).toBe(
-      null,
-    );
+    expect(
+      priceColumn(
+        { joinerEnabled: true, adultPrice: null, privatePrice: null, privateTiers: [] },
+        'PHP',
+      ),
+    ).toBe(null);
   });
 });

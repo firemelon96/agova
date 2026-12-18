@@ -11,6 +11,7 @@ import {
   depositPercentSchema,
   feeCollectionSchema,
   feeNameSchema,
+  hasPrivateOption,
   INCLUSIONS_MAX,
   ITINERARY_DESCRIPTION_MAX_LENGTH,
   multiLineText,
@@ -20,6 +21,8 @@ import {
   itineraryDaySchema,
   moneySchema,
   PACKAGE_DAYS_MAX,
+  PRIVATE_TIERS_MAX,
+  privateTiersSchema,
   SERVICE_DURATION_MAX_MINUTES,
   SERVICE_FEES_MAX,
   serviceDescriptionSchema,
@@ -102,6 +105,10 @@ function optionalWhole(message: string) {
 export const bookingModesSchema = z.enum(['BOTH', 'JOINERS', 'PRIVATE']);
 export type BookingModes = z.infer<typeof bookingModesSchema>;
 
+/** How a private trip is priced: one price for the group, or rates by group size. */
+export const privatePricingSchema = z.enum(['GROUP', 'TIERS']);
+export type PrivatePricing = z.infer<typeof privatePricingSchema>;
+
 /** One line per item, empty lines dropped. */
 const itemLines = z
   .string()
@@ -145,6 +152,22 @@ const serviceFormFields = z.object({
   childPrice: money(false),
   infantPrice: money(false),
   privatePrice: money(false),
+  privatePricing: privatePricingSchema,
+  /** Rates by group size: "up to 2" guests, "2000" for the group. */
+  privateTiers: z
+    .array(
+      z.object({
+        upTo: wholeNumber('Enter a whole number of guests.').pipe(
+          z
+            .int()
+            .min(1, 'Use at least 1 guest.')
+            .max(CAPACITY_MAX, `Use at most ${CAPACITY_MAX} guests.`),
+        ),
+        // Required: never null; the transform only narrows the type.
+        amount: money(true).transform((amount) => amount ?? 0),
+      }),
+    )
+    .max(PRIVATE_TIERS_MAX, `Use at most ${PRIVATE_TIERS_MAX} rates.`),
   confirmationMode: confirmationModeSchema,
   /** Empty: no deposit. "30" or "30%": 30 percent. */
   depositPercent: z
@@ -185,6 +208,7 @@ function toServiceRequest(v: ServiceFormFields) {
   const isPackage = v.tourType === 'PACKAGE';
   const joiners = v.bookingModes !== 'PRIVATE';
   const privateTrips = v.bookingModes !== 'JOINERS';
+  const tiers = privateTrips && v.privatePricing === 'TIERS';
   return {
     name: v.name,
     description: v.description,
@@ -197,7 +221,8 @@ function toServiceRequest(v: ServiceFormFields) {
     adultPrice: joiners ? v.adultPrice : null,
     childPrice: joiners ? v.childPrice : null,
     infantPrice: joiners ? v.infantPrice : null,
-    privatePrice: privateTrips ? v.privatePrice : null,
+    privatePrice: privateTrips && !tiers ? v.privatePrice : null,
+    privateTiers: tiers ? v.privateTiers : [],
     confirmationMode: v.confirmationMode,
     depositPercent: v.depositPercent,
     departurePeriods: v.departurePeriods,
@@ -215,6 +240,7 @@ const ISSUE_FIELD: Partial<Record<keyof TourConfig, keyof ServiceFormFields>> = 
   inclusions: 'inclusions',
   departurePeriods: 'departurePeriods',
   joinerEnabled: 'bookingModes',
+  privateTiers: 'privateTiers',
 };
 
 /**
@@ -235,8 +261,19 @@ export const serviceFormSchema = serviceFormFields
     }
     if (v.bookingModes !== 'PRIVATE' && v.adultPrice === null)
       issue('adultPrice', 'Enter a price.');
-    if (v.bookingModes !== 'JOINERS' && v.privatePrice === null) {
-      issue('privatePrice', 'Enter the private trip price.');
+    if (v.bookingModes !== 'JOINERS') {
+      if (v.privatePricing === 'GROUP' && v.privatePrice === null) {
+        issue('privatePrice', 'Enter the private trip price.');
+      }
+      if (v.privatePricing === 'TIERS') {
+        if (v.privateTiers.length === 0) issue('privateTiers', 'Add at least one rate.');
+        else if (!privateTiersSchema.safeParse(v.privateTiers).success) {
+          issue(
+            'privateTiers',
+            'List the rates from the smallest group up, each for more guests than the one before.',
+          );
+        }
+      }
     }
     // The rules across fields the form does not already check above.
     for (const rule of tourConfigIssues(toServiceRequest(v))) {
@@ -263,6 +300,8 @@ export const EMPTY_SERVICE_FORM: ServiceFormValues = {
   childPrice: '',
   infantPrice: '',
   privatePrice: '',
+  privatePricing: 'GROUP',
+  privateTiers: [],
   confirmationMode: 'INSTANT',
   depositPercent: '',
   departurePeriods: [],
@@ -273,10 +312,10 @@ export const EMPTY_SERVICE_FORM: ServiceFormValues = {
 
 /** How a service's booking modes show in the form. */
 export function bookingModesOf(
-  service: Pick<Service, 'joinerEnabled' | 'privatePrice'>,
+  service: Pick<Service, 'joinerEnabled' | 'privatePrice' | 'privateTiers'>,
 ): BookingModes {
   if (!service.joinerEnabled) return 'PRIVATE';
-  return service.privatePrice === null ? 'JOINERS' : 'BOTH';
+  return hasPrivateOption(service) ? 'BOTH' : 'JOINERS';
 }
 
 /** An existing service as form values, for editing. */
@@ -297,6 +336,11 @@ export function serviceToFormValues(service: Service): ServiceFormValues {
     childPrice: formatMoneyInput(service.childPrice),
     infantPrice: formatMoneyInput(service.infantPrice),
     privatePrice: formatMoneyInput(service.privatePrice),
+    privatePricing: service.privateTiers.length > 0 ? 'TIERS' : 'GROUP',
+    privateTiers: service.privateTiers.map((tier) => ({
+      upTo: String(tier.upTo),
+      amount: formatMoneyInput(tier.amount),
+    })),
     confirmationMode: service.confirmationMode,
     depositPercent: service.depositPercent === null ? '' : String(service.depositPercent),
     departurePeriods: service.departurePeriods.map((p) => ({ ...p })),

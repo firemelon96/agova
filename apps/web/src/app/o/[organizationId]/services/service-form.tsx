@@ -4,6 +4,7 @@ import {
   DEPARTURE_PERIODS_MAX,
   INCLUSIONS_MAX,
   PACKAGE_DAYS_MAX,
+  PRIVATE_TIERS_MAX,
   serviceFormSchema,
   serviceResponseSchema,
   type InclusionCategory,
@@ -100,6 +101,15 @@ const BOOKING_MODE_OPTIONS = [
   { value: 'JOINERS', label: 'Joiners', hint: 'Guests share a departure’s seats.' },
   { value: 'PRIVATE', label: 'Private groups', hint: 'One group takes every seat.' },
   { value: 'BOTH', label: 'Both', hint: 'Guests choose joining or private.' },
+] as const;
+
+const PRIVATE_PRICING_OPTIONS = [
+  { value: 'GROUP', label: 'One price', hint: 'The same price for any group.' },
+  {
+    value: 'TIERS',
+    label: 'By group size',
+    hint: 'Such as up to 2 guests for one price, up to 4 for another.',
+  },
 ] as const;
 
 const CONFIRMATION_OPTIONS = [
@@ -322,6 +332,8 @@ export function ServiceForm({
   const base = `/api/v1/organizations/${organizationId}/services` as const;
   const tourType = useWatch({ control: form.control, name: 'tourType' });
   const bookingModes = useWatch({ control: form.control, name: 'bookingModes' });
+  const privatePricing = useWatch({ control: form.control, name: 'privatePricing' });
+  const privateTiers = useFieldArray({ control: form.control, name: 'privateTiers' });
   const periods = useFieldArray({ control: form.control, name: 'departurePeriods' });
   const itinerary = useFieldArray({ control: form.control, name: 'itinerary' });
   const inclusions = useFieldArray({ control: form.control, name: 'inclusions' });
@@ -496,7 +508,7 @@ export function ServiceForm({
               />
             </>
           )}
-          {bookingModes !== 'JOINERS' && (
+          {bookingModes !== 'JOINERS' && privatePricing === 'GROUP' && (
             <FormField
               control={form.control}
               name="privatePrice"
@@ -512,6 +524,56 @@ export function ServiceForm({
           )}
         </div>
       </FieldSet>
+      {bookingModes !== 'JOINERS' && (
+        <ChoiceField
+          control={form.control}
+          name="privatePricing"
+          legend="Private trip price"
+          options={PRIVATE_PRICING_OPTIONS}
+        />
+      )}
+      {bookingModes !== 'JOINERS' && privatePricing === 'TIERS' && (
+        <RowsSection
+          legend="Rates by group size"
+          hint="The price for the whole group. Adults and children count; infants don't. List the smallest group first. A group larger than the last rate can't book online; you can still book it at a price you set."
+          error={errors.privateTiers?.message ?? errors.privateTiers?.root?.message}
+          addLabel="Add rate"
+          canAdd={privateTiers.fields.length < PRIVATE_TIERS_MAX}
+          onAdd={() => privateTiers.append({ upTo: '', amount: '' })}
+        >
+          {privateTiers.fields.length > 0 && (
+            <ul className="grid gap-3">
+              {privateTiers.fields.map((item, index) => (
+                <li
+                  key={item.id}
+                  className="grid gap-3 sm:grid-cols-[9rem_1fr_auto] sm:items-start"
+                >
+                  <FormField
+                    control={form.control}
+                    name={`privateTiers.${index}.upTo`}
+                    label="Up to (guests)"
+                    inputMode="numeric"
+                    placeholder="2"
+                    required
+                  />
+                  <FormField
+                    control={form.control}
+                    name={`privateTiers.${index}.amount`}
+                    label={`Price for the group, in ${currency}`}
+                    inputMode="decimal"
+                    placeholder="2000"
+                    required
+                  />
+                  <RemoveButton
+                    label={`Remove rate ${index + 1}`}
+                    onClick={() => privateTiers.remove(index)}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </RowsSection>
+      )}
       {isPackage && bookingModes !== 'JOINERS' && (
         <p className="text-xs text-muted-foreground">
           A private package also closes this tour&apos;s other departures during its days.

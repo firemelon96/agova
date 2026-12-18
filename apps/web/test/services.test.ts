@@ -5,6 +5,8 @@ import {
   formatDuration,
   formatMoney,
   formatTourDuration,
+  privatePriceLabel,
+  privateTierLabel,
   runsOnLabel,
   startingPriceLabel,
   tripCardPrice,
@@ -80,6 +82,7 @@ const service: Service = {
   childPrice: null,
   infantPrice: 0,
   privatePrice: null,
+  privateTiers: [],
   depositPercent: null,
   departurePeriods: [],
   itinerary: [],
@@ -155,11 +158,42 @@ describe('formatting', () => {
   });
 
   it('prices a tour per adult for joiners, else per private trip', () => {
-    const joiners = { joinerEnabled: true, adultPrice: 160000, privatePrice: 1200000 };
+    const joiners = {
+      joinerEnabled: true,
+      adultPrice: 160000,
+      privatePrice: 1200000,
+      privateTiers: [],
+    };
     expect(startingPriceLabel(joiners, 'PHP')).toBe('₱1,600.00 per adult');
-    const privateOnly = { joinerEnabled: false, adultPrice: null, privatePrice: 1200000 };
+    const privateOnly = {
+      joinerEnabled: false,
+      adultPrice: null,
+      privatePrice: 1200000,
+      privateTiers: [],
+    };
     expect(startingPriceLabel(privateOnly, 'PHP')).toBe('₱12,000.00 per private trip');
     expect(startingPriceLabel({ ...privateOnly, privatePrice: null }, 'PHP')).toBe('No price yet');
+  });
+
+  it('leads with the lowest rate by group size, as a starting price', () => {
+    const tiered = {
+      joinerEnabled: false,
+      adultPrice: null,
+      privatePrice: null,
+      privateTiers: [
+        { upTo: 2, amount: 200000 },
+        { upTo: 4, amount: 350000 },
+      ],
+    };
+    expect(privatePriceLabel(tiered, 'PHP')).toBe('From ₱2,000.00');
+    expect(privatePriceLabel({ ...tiered, privatePrice: 900000, privateTiers: [] }, 'PHP')).toBe(
+      '₱9,000.00',
+    );
+    expect(privatePriceLabel({ ...tiered, privateTiers: [] }, 'PHP')).toBeNull();
+    expect(startingPriceLabel(tiered, 'PHP')).toBe('From ₱2,000.00 per private trip');
+    expect(tripCardPrice(tiered, 'PHP')).toEqual({ amount: 'From ₱2,000.00', unit: 'per group' });
+    expect(privateTierLabel(1)).toBe('Up to 1 guest');
+    expect(privateTierLabel(4)).toBe('Up to 4 guests');
   });
 
   it('formats centavos as pesos', () => {
@@ -209,7 +243,7 @@ describe('formatting', () => {
 });
 
 describe('tripCardPrice', () => {
-  const trip = { joinerEnabled: true, adultPrice: 180000, privatePrice: 900000 };
+  const trip = { joinerEnabled: true, adultPrice: 180000, privatePrice: 900000, privateTiers: [] };
 
   it('leads with the adult price for trips people can join', () => {
     expect(tripCardPrice(trip, 'PHP')).toEqual({ amount: 'From ₱1,800.00', unit: 'per adult' });
@@ -232,7 +266,10 @@ describe('tripCardPrice', () => {
       unit: null,
     });
     expect(
-      tripCardPrice({ joinerEnabled: false, adultPrice: null, privatePrice: null }, 'PHP'),
+      tripCardPrice(
+        { joinerEnabled: false, adultPrice: null, privatePrice: null, privateTiers: [] },
+        'PHP',
+      ),
     ).toBeNull();
   });
 });

@@ -1,5 +1,7 @@
 import {
   closedDatesResponseSchema,
+  hasPrivateOption,
+  lowestPrivatePrice,
   serviceResponseSchema,
   type ClosedDate,
   servicesResponseSchema,
@@ -7,6 +9,7 @@ import {
   type StoredImage,
   type ConfirmationMode,
   type FeeCollection,
+  type PrivateTier,
   type Service,
   type ServiceStatus,
 } from '@agova/validation';
@@ -167,9 +170,26 @@ export function formatTourDuration(service: {
 export function bookingModesLabel(service: {
   joinerEnabled: boolean;
   privatePrice: number | null;
+  privateTiers: readonly PrivateTier[];
 }): string {
   if (!service.joinerEnabled) return 'Private groups only';
-  return service.privatePrice === null ? 'Joiners' : 'Joiners and private groups';
+  return hasPrivateOption(service) ? 'Joiners and private groups' : 'Joiners';
+}
+
+/** The private trip's price: "₱9,000", or "From ₱2,000" with rates by group size. */
+export function privatePriceLabel(
+  service: { privatePrice: number | null; privateTiers: readonly PrivateTier[] },
+  currency: string,
+): string | null {
+  const lowest = lowestPrivatePrice(service);
+  if (lowest === null) return null;
+  const amount = formatMoney(lowest, currency);
+  return service.privatePrice === null ? `From ${amount}` : amount;
+}
+
+/** One rate by group size, as guests and staff read it: "Up to 2 guests". */
+export function privateTierLabel(upTo: number): string {
+  return upTo === 1 ? 'Up to 1 guest' : `Up to ${upTo} guests`;
 }
 
 const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -190,16 +210,19 @@ export function runsOnLabel(weekdays: readonly number[]): string {
 
 /** What a tour costs, in a line: per adult for joiners, else the private trip's price. */
 export function startingPriceLabel(
-  service: { joinerEnabled: boolean; adultPrice: number | null; privatePrice: number | null },
+  service: {
+    joinerEnabled: boolean;
+    adultPrice: number | null;
+    privatePrice: number | null;
+    privateTiers: readonly PrivateTier[];
+  },
   currency: string,
 ): string {
   if (service.joinerEnabled && service.adultPrice !== null) {
     return `${formatMoney(service.adultPrice, currency)} per adult`;
   }
-  if (service.privatePrice !== null) {
-    return `${formatMoney(service.privatePrice, currency)} per private trip`;
-  }
-  return 'No price yet';
+  const privatePrice = privatePriceLabel(service, currency);
+  return privatePrice === null ? 'No price yet' : `${privatePrice} per private trip`;
 }
 
 /**
@@ -208,11 +231,16 @@ export function startingPriceLabel(
  * list, fees and deposit stay on the trip's own page.
  */
 export function tripCardPrice(
-  service: { joinerEnabled: boolean; adultPrice: number | null; privatePrice: number | null },
+  service: {
+    joinerEnabled: boolean;
+    adultPrice: number | null;
+    privatePrice: number | null;
+    privateTiers: readonly PrivateTier[];
+  },
   currency: string,
 ): { amount: string; unit: string | null } | null {
   const shared = service.joinerEnabled && service.adultPrice !== null;
-  const minor = shared ? service.adultPrice : service.privatePrice;
+  const minor = shared ? service.adultPrice : lowestPrivatePrice(service);
   if (minor === null) return null;
   if (minor === 0) return { amount: 'Free', unit: null };
   return {

@@ -1,5 +1,5 @@
-import type { Service, ServiceStatus } from '@agova/validation';
-import { formatMoney, runsOnLabel } from './services';
+import { hasPrivateOption, type Service, type ServiceStatus } from '@agova/validation';
+import { formatMoney, privatePriceLabel, runsOnLabel } from './services';
 
 // The Services page's table (wireframes canvas, "Services" board; owner request 2026-12-15):
 // search, four filters and pages over the business's services. A business has at most
@@ -83,9 +83,11 @@ export function isFiltered(filters: ServiceListFilters): boolean {
 }
 
 /** Who can book a tour (ADR-0014 decision 2), as the "Who can book" filter names it. */
-export function whoCanBook(service: Pick<Service, 'joinerEnabled' | 'privatePrice'>): WhoFilter {
+export function whoCanBook(
+  service: Pick<Service, 'joinerEnabled' | 'privatePrice' | 'privateTiers'>,
+): WhoFilter {
   if (!service.joinerEnabled) return 'private';
-  return service.privatePrice === null ? 'joiners' : 'both';
+  return hasPrivateOption(service) ? 'both' : 'joiners';
 }
 
 const STATUS_ORDER: Record<ServiceStatus, number> = { PUBLISHED: 0, DRAFT: 1, ARCHIVED: 2 };
@@ -102,7 +104,13 @@ const STATUS_FILTER: Record<ServiceStatus, StatusFilter> = {
 export function filterServices<
   T extends Pick<
     Service,
-    'name' | 'tourType' | 'joinerEnabled' | 'privatePrice' | 'confirmationMode' | 'status'
+    | 'name'
+    | 'tourType'
+    | 'joinerEnabled'
+    | 'privatePrice'
+    | 'privateTiers'
+    | 'confirmationMode'
+    | 'status'
   >,
 >(services: readonly T[], filters: ServiceListFilters): T[] {
   const q = filters.q.toLocaleLowerCase();
@@ -136,14 +144,12 @@ export function runsOnColumn(weekdays: readonly number[]): string {
 
 /** The Price column: the adult price for joiners, else the private trip's. */
 export function priceColumn(
-  service: Pick<Service, 'joinerEnabled' | 'adultPrice' | 'privatePrice'>,
+  service: Pick<Service, 'joinerEnabled' | 'adultPrice' | 'privatePrice' | 'privateTiers'>,
   currency: string,
 ): { amount: string; unit: string } | null {
   if (service.joinerEnabled && service.adultPrice !== null) {
     return { amount: formatMoney(service.adultPrice, currency), unit: 'per adult' };
   }
-  if (service.privatePrice !== null) {
-    return { amount: formatMoney(service.privatePrice, currency), unit: 'per private trip' };
-  }
-  return null;
+  const amount = privatePriceLabel(service, currency);
+  return amount === null ? null : { amount, unit: 'per private trip' };
 }

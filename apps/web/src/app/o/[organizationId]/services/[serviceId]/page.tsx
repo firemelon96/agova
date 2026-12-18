@@ -23,6 +23,7 @@ import {
   getClosedDates,
   getService,
   getServicePhotos,
+  privateTierLabel,
   serviceStatusLabel,
 } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
@@ -249,7 +250,14 @@ function ServiceDetails({ service, currency }: { service: Service; currency: str
           ['Infant', money(service.infantPrice, 'No infants')],
         ] as [string, string][])
       : []),
-    ['Private trip', money(service.privatePrice, 'No private option')],
+    [
+      'Private trip',
+      service.privateTiers.length > 0
+        ? service.privateTiers
+            .map((tier) => `${privateTierLabel(tier.upTo)}: ${money(tier.amount, '')}`)
+            .join(', ')
+        : money(service.privatePrice, 'No private option'),
+    ],
     [
       'Departure periods',
       service.departurePeriods.length === 0

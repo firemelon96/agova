@@ -16,6 +16,7 @@ const dayTour: TourConfig = {
   childPrice: null,
   infantPrice: null,
   privatePrice: null,
+  privateTiers: [],
   departurePeriods: [],
   itinerary: [],
   inclusions: [],
@@ -95,6 +96,50 @@ describe('tourConfigIssues (ADR-0014)', () => {
     expect(messages({ ...dayTour, adultPrice: null })).toEqual([
       'adultPrice: Enter the adult price.',
     ]);
+  });
+
+  it('takes rates by group size as a private option, but not with a private price too', () => {
+    const tiers = [
+      { upTo: 2, amount: 200000 },
+      { upTo: 4, amount: 350000 },
+    ];
+    expect(tourConfigIssues({ ...dayTour, privateTiers: tiers })).toEqual([]);
+    expect(
+      tourConfigIssues({ ...dayTour, joinerEnabled: false, adultPrice: null, privateTiers: tiers }),
+    ).toEqual([]);
+    expect(messages({ ...dayTour, privatePrice: 900000, privateTiers: tiers })).toEqual([
+      'privateTiers: Use one private price or rates by group size, not both.',
+    ]);
+  });
+
+  it('lists private rates from the smallest group up', () => {
+    const parse = (privateTiers: unknown) =>
+      createServiceRequestSchema.safeParse({
+        name: 'Tour A',
+        durationMinutes: 480,
+        defaultCapacity: 10,
+        adultPrice: 100000,
+        privateTiers,
+      });
+    expect(
+      parse([
+        { upTo: 2, amount: 200000 },
+        { upTo: 4, amount: 350000 },
+      ]).success,
+    ).toBe(true);
+    expect(
+      parse([
+        { upTo: 4, amount: 350000 },
+        { upTo: 2, amount: 200000 },
+      ]).success,
+    ).toBe(false);
+    expect(
+      parse([
+        { upTo: 2, amount: 200000 },
+        { upTo: 2, amount: 250000 },
+      ]).success,
+    ).toBe(false);
+    expect(parse([{ upTo: 0, amount: 200000 }]).success).toBe(false);
   });
 
   it('gives a private-only tour no per-person prices (every age is taken)', () => {

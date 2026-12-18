@@ -70,6 +70,7 @@ describe('serviceFormSchema', () => {
       childPrice: null,
       infantPrice: 0,
       privatePrice: null,
+      privateTiers: [],
       confirmationMode: 'INSTANT',
       depositPercent: null,
       departurePeriods: [],
@@ -131,6 +132,7 @@ describe('serviceFormSchema', () => {
       childPrice: null,
       infantPrice: 0,
       privatePrice: 900000,
+      privateTiers: [],
       depositPercent: 30,
       departurePeriods: [],
       itinerary: [],
@@ -242,7 +244,75 @@ describe('serviceFormSchema for tours (ADR-0014)', () => {
     });
   });
 
+  it('sends rates by group size in place of the private price', () => {
+    const tiers = {
+      bookingModes: 'BOTH' as const,
+      privatePrice: '9000',
+      privatePricing: 'TIERS' as const,
+      privateTiers: [
+        { upTo: '2', amount: '2,000' },
+        { upTo: '4', amount: '3500' },
+      ],
+    };
+    expect(serviceFormSchema.parse({ ...filled, ...tiers })).toMatchObject({
+      privatePrice: null,
+      privateTiers: [
+        { upTo: 2, amount: 200000 },
+        { upTo: 4, amount: 350000 },
+      ],
+    });
+    expect(serviceFormSchema.parse({ ...filled, ...tiers, privatePricing: 'GROUP' })).toMatchObject(
+      { privatePrice: 900000, privateTiers: [] },
+    );
+    expect(serviceFormSchema.parse({ ...filled, ...tiers, bookingModes: 'JOINERS' })).toMatchObject(
+      { privatePrice: null, privateTiers: [] },
+    );
+  });
+
+  it('turns rates by group size back into the same form values', () => {
+    const values = serviceToFormValues({
+      ...serviceFormSchema.parse({
+        ...filled,
+        bookingModes: 'PRIVATE',
+        adultPrice: '',
+        infantPrice: '',
+        privatePricing: 'TIERS',
+        privateTiers: [{ upTo: '2', amount: '2000.50' }],
+      }),
+      id: '019a0000-0000-7000-8000-000000000001',
+      status: 'DRAFT',
+      kind: 'TOUR',
+      durationMinutes: 510,
+      fees: [],
+      createdAt: '2026-12-06T00:00:00.000Z',
+      updatedAt: '2026-12-06T00:00:00.000Z',
+    });
+    expect(values).toMatchObject({
+      bookingModes: 'PRIVATE',
+      privatePricing: 'TIERS',
+      privateTiers: [{ upTo: '2', amount: '2000.50' }],
+    });
+  });
+
   it.each([
+    [{ bookingModes: 'BOTH', privatePricing: 'TIERS' }, 'privateTiers', 'Add at least one rate.'],
+    [
+      {
+        bookingModes: 'BOTH',
+        privatePricing: 'TIERS',
+        privateTiers: [
+          { upTo: '4', amount: '3500' },
+          { upTo: '2', amount: '2000' },
+        ],
+      },
+      'privateTiers',
+      'smallest group up',
+    ],
+    [
+      { bookingModes: 'BOTH', privatePricing: 'TIERS', privateTiers: [{ upTo: '2', amount: '' }] },
+      'privateTiers',
+      'Enter a price.',
+    ],
     [{ bookingModes: 'BOTH' }, 'privatePrice', 'Enter the private trip price.'],
     [{ bookingModes: 'PRIVATE', adultPrice: '' }, 'privatePrice', 'Enter the private trip price.'],
     [{ ...pkg, durationDays: '' }, 'durationDays', 'Enter the number of days.'],

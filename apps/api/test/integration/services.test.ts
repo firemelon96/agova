@@ -554,6 +554,40 @@ describe('tours (ADR-0014)', () => {
     });
   });
 
+  it('saves private rates by group size, and switches back to one private price', async () => {
+    const tiers = [
+      { upTo: 2, amount: 200000 },
+      { upTo: 4, amount: 350000 },
+    ];
+    const service = await create(admin, {
+      name: 'Private boat by group',
+      durationMinutes: 480,
+      defaultCapacity: 8,
+      joinerEnabled: false,
+      privateTiers: tiers,
+    });
+    expect(service).toMatchObject({ privatePrice: null, privateTiers: tiers });
+    const both = await write('patch', admin, `/${service.id}`, { privatePrice: 900000 });
+    expect(both.status).toBe(400);
+    expect(errorOf(both).message).toBe('Use one private price or rates by group size, not both.');
+    const back = await write('patch', admin, `/${service.id}`, {
+      privatePrice: 900000,
+      privateTiers: [],
+    });
+    expect(back.status).toBe(200);
+    expect(serviceResponseSchema.parse(back.body).service).toMatchObject({
+      privatePrice: 900000,
+      privateTiers: [],
+    });
+    const none = await write('patch', admin, `/${service.id}`, { privatePrice: null });
+    expect(errorOf(none).message).toBe('Offer joiners, a private option, or both.');
+    const unordered = await write('patch', admin, `/${service.id}`, {
+      privatePrice: null,
+      privateTiers: [...tiers].reverse(),
+    });
+    expect(unordered.status).toBe(400);
+  });
+
   it.each([
     [{ ...islandTour, tourType: 'PACKAGE' }, 'Enter the number of days.'],
     [{ ...packageTour, durationNights: 0 }, 'A 3-day package has 2 or 3 nights.'],
@@ -664,6 +698,18 @@ describe('tours (ADR-0014)', () => {
     ).rejects.toThrow(/service_duration_check/);
     await expect(
       db.service.update({ where: { id: tour.id }, data: { joinerEnabled: false } }),
+    ).rejects.toThrow(/service_modes_check/);
+    await expect(
+      db.service.update({
+        where: { id: tour.id },
+        data: { privatePrice: 900000, privateTiers: [{ upTo: 2, amount: 200000 }] },
+      }),
+    ).rejects.toThrow(/service_private_tiers_check/);
+    await expect(
+      db.service.update({
+        where: { id: tour.id },
+        data: { joinerEnabled: false, adultPrice: null, privatePrice: null, privateTiers: [] },
+      }),
     ).rejects.toThrow(/service_modes_check/);
   });
 });

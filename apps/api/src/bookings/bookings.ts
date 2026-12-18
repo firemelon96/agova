@@ -24,6 +24,7 @@ import {
   type BookingStatus,
   type Payment,
   PICK_DEPARTURE_MESSAGE,
+  privateTiersSchema,
   type createBookingRequestSchema,
   type listBookingsQuerySchema,
   type updateBookingRequestSchema,
@@ -749,6 +750,7 @@ const DEPOSIT_SERVICE_SELECT = {
   childPrice: true,
   infantPrice: true,
   privatePrice: true,
+  privateTiers: true,
   operatingWeekdays: true,
   departurePeriods: true,
   defaultCapacity: true,
@@ -860,7 +862,10 @@ async function draftDeposit(
     infants: input.infants,
     isPrivate: input.isPrivate,
   };
-  const priced = priceBooking(service, party);
+  const priced = priceBooking(
+    { ...service, privateTiers: privateTiersSchema.parse(service.privateTiers) },
+    party,
+  );
   if (!priced.ok) return null;
   const amount = depositFor(priced.price.priceAmount, service.depositPercent);
   if (amount === null) return null;
@@ -959,6 +964,7 @@ async function insertBooking(
       childPrice: true,
       infantPrice: true,
       privatePrice: true,
+      privateTiers: true,
       fees: {
         select: { name: true, amount: true, collection: true },
         orderBy: { position: 'asc' },
@@ -1015,7 +1021,11 @@ async function insertBooking(
   ) {
     throw new DomainError('CONFLICT', GUEST_PRIVATE_MESSAGE);
   }
-  const priced = priceBooking(service, party, input.priceOverride);
+  const priced = priceBooking(
+    { ...service, privateTiers: privateTiersSchema.parse(service.privateTiers) },
+    party,
+    input.priceOverride,
+  );
   if (!priced.ok) throw new DomainError('BAD_REQUEST', priced.message);
   const { price } = priced;
   // Guests pay the deposit online; staff bookings take none (ADR-0005). Checked under the share

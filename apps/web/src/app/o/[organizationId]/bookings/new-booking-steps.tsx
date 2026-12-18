@@ -16,6 +16,7 @@ import {
   type ClosedDate,
   type Departure,
   type Service,
+  hasPrivateOption,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarIcon, Check } from 'lucide-react';
@@ -65,7 +66,7 @@ import { BOOKING_SOURCES, partyLabel, sourceLabel } from '@/lib/bookings';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { notify } from '@/lib/notify';
 import { fromPickerDate, toPickerDate, tripDates, tripRangeModifiers } from '@/lib/public-dates';
-import { formatMoney } from '@/lib/services';
+import { formatMoney, privateTierLabel } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
 interface FlowProps {
@@ -288,7 +289,11 @@ function Flow({
     adults: count(values.adults),
     children: count(values.children),
     infants: count(values.infants),
-    isPrivate: service?.privatePrice != null && (privateOnly(service) || values.isPrivate === true),
+    isPrivate:
+      service !== undefined &&
+      service !== null &&
+      hasPrivateOption(service) &&
+      (privateOnly(service) || values.isPrivate === true),
   };
   const people = party.adults + party.children + party.infants;
   const seats: SeatCheck | null =
@@ -367,7 +372,7 @@ function Flow({
     try {
       res = await apiRequest(`${base(organizationId)}/bookings`, 'POST', {
         ...request,
-        isPrivate: service.privatePrice !== null && (privateOnly(service) || request.isPrivate),
+        isPrivate: hasPrivateOption(service) && (privateOnly(service) || request.isPrivate),
       });
     } catch {
       setSave({ state: 'offline' });
@@ -681,7 +686,12 @@ function PriceStep({
             Price
           </h4>
           <p className="text-sm text-destructive-text" role="alert">
-            {quote.message}
+            {quote.refusal === 'PRIVATE_GROUP_TOO_LARGE'
+              ? quote.message.replace(
+                  'For a larger group, contact the business.',
+                  'To book a larger group, set the price below.',
+                )
+              : quote.message}
           </p>
         </section>
       ) : quote?.ok ? (
@@ -1188,7 +1198,16 @@ function GuestsStep({
   currency: string;
 }) {
   const onlyPrivate = privateOnly(service);
-  const privateAt = formatMoney(service.privatePrice ?? 0, currency);
+  // One price for the group, or its rates by group size (adults and children count).
+  const privateAt =
+    service.privateTiers.length > 0
+      ? `by group size: ${service.privateTiers
+          .map(
+            (tier) =>
+              `${privateTierLabel(tier.upTo).toLowerCase()} ${formatMoney(tier.amount, currency)}`,
+          )
+          .join(', ')}`
+      : `at ${formatMoney(service.privatePrice ?? 0, currency)}`;
   return (
     <div className="grid gap-5">
       <FieldSet>
@@ -1200,9 +1219,9 @@ function GuestsStep({
         </div>
         <p className="text-xs text-muted-foreground">Everyone aboard takes a seat, infants too.</p>
         {onlyPrivate ? (
-          <p className="text-sm">Private only: the group takes every seat, at {privateAt}.</p>
+          <p className="text-sm">Private only: the group takes every seat, priced {privateAt}.</p>
         ) : (
-          service.privatePrice !== null && (
+          hasPrivateOption(service) && (
             <Controller
               control={form.control}
               name="isPrivate"
@@ -1215,7 +1234,7 @@ function GuestsStep({
                     onBlur={field.onBlur}
                     className="accent-primary"
                   />
-                  Private trip: the group takes every seat, at {privateAt}
+                  Private trip: the group takes every seat, priced {privateAt}
                 </label>
               )}
             />

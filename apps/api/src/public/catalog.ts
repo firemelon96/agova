@@ -9,6 +9,7 @@ import {
   SCHEDULE_AHEAD_MAX_DAYS,
   inclusionSchema,
   itineraryDaySchema,
+  privateTiersSchema,
   type PublicCatalogResponse,
   type PublicDeparture,
   type PublicOrganization,
@@ -103,6 +104,7 @@ export async function getPublicCatalog(
       childPrice: true,
       infantPrice: true,
       privatePrice: true,
+      privateTiers: true,
       depositPercent: true,
       fees: {
         select: { name: true, amount: true, collection: true },
@@ -138,6 +140,7 @@ export async function getPublicCatalog(
       // Stored as JSON, written only through the validated service API (ADR-0014).
       itinerary: full ? z.array(itineraryDaySchema).parse(service.itinerary) : [],
       inclusions: full ? z.array(inclusionSchema).parse(service.inclusions) : [],
+      privateTiers: privateTiersSchema.parse(service.privateTiers),
       closedDates: [...(closed.get(service.id) ?? [])].sort(),
       bookableOnline: bookableOnline(service, onlinePayments),
     })),
@@ -158,6 +161,7 @@ export async function listPublicDepartures(
   const range = localRange(query.from, query.to, organization.timezone);
   const serviceSelect = {
     privatePrice: true,
+    privateTiers: true,
     depositPercent: true,
     confirmationMode: true,
     tourType: true,
@@ -259,8 +263,11 @@ export async function listPublicDepartures(
       const window = windows.get(row.id);
       // Closed by a private package of the same tour (ADR-0014 decision 5): nothing to book.
       const seatsLeft = window?.held ? 0 : Math.max(0, row.capacity - row.seatsTaken);
+      const privateOffered =
+        row.service.privatePrice !== null ||
+        privateTiersSchema.parse(row.service.privateTiers).length > 0;
       const privateAvailable =
-        row.service.privatePrice !== null && row.seatsTaken === 0 && !window?.held && !window?.busy;
+        privateOffered && row.seatsTaken === 0 && !window?.held && !window?.busy;
       return {
         id: row.open ? null : row.id,
         serviceId: row.serviceId,

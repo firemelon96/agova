@@ -27,6 +27,7 @@ const packageTour: Service = {
   childPrice: null,
   infantPrice: 0,
   privatePrice: null,
+  privateTiers: [],
   depositPercent: null,
   departurePeriods: [{ name: 'Morning', startTime: '08:00' }],
   itinerary,

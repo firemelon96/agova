@@ -235,6 +235,77 @@ describe('booking modes (ADR-0014 decision 2)', () => {
   });
 });
 
+describe('private rates by group size (owner decision 2026-12-18)', () => {
+  const tiers = [
+    { upTo: 2, amount: 200000 },
+    { upTo: 4, amount: 350000 },
+  ];
+
+  it('price a private group by its adults and children, infants not counted', async () => {
+    const tour = await dayTour({
+      childPrice: 100000,
+      infantPrice: 0,
+      privatePrice: null,
+      privateTiers: tiers,
+    });
+    const small = await staffBook(await departure(tour, 0), {
+      isPrivate: true,
+      infants: 2,
+    });
+    expect(small.booking.price.priceAmount).toBe(200000);
+    const { booking } = await staffBook(await departure(tour, 1), {
+      isPrivate: true,
+      children: 1,
+    });
+    expect(booking.price.lines[0]).toMatchObject({
+      label: 'Private trip, up to 4 guests',
+      amount: 350000,
+    });
+  });
+
+  it('refuse a group larger than the last rate, unless staff set the price', async () => {
+    const tour = await dayTour({
+      joinerEnabled: false,
+      adultPrice: null,
+      privatePrice: null,
+      privateTiers: tiers,
+      depositPercent: 30,
+    });
+    const dep = await departure(tour, 0);
+    expect((await publicDepartures(tour)).get(dep)).toMatchObject({
+      privateAvailable: true,
+      privateOnline: true,
+    });
+    const message = 'Private rates go up to 4 guests. For a larger group, contact the business.';
+    const res = await guestBook(dep, { isPrivate: true, adults: 5 });
+    expect(res.status).toBe(400);
+    expect(errorOf(res).message).toBe(message);
+    await expect(staffBook(dep, { isPrivate: true, adults: 5 })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message,
+    });
+    expect(await seatsOf(dep)).toEqual({ seatsTaken: 0, isPrivate: false });
+    const { booking } = await staffBook(dep, {
+      isPrivate: true,
+      adults: 5,
+      priceOverride: { amount: 450000, reason: 'Group of five' },
+    });
+    expect(booking.price).toMatchObject({ priceAmount: 450000, overrideReason: 'Group of five' });
+  });
+
+  it('take the deposit from the rate online', async () => {
+    const tour = await dayTour({ privatePrice: null, privateTiers: tiers, depositPercent: 30 });
+    const res = await guestBook(await departure(tour, 0), { isPrivate: true });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const { booking } = guestBookingResponseSchema.parse(res.body);
+    const row = await db.booking.findUniqueOrThrow({
+      where: { reference: booking.reference },
+      select: { depositAmount: true },
+    });
+    expect(row.depositAmount).toBe(60000);
+  });
+});
+
 describe('private packages (ADR-0014 decision 5)', () => {
   it('close the tour’s other departures during their days, until cancelled', async () => {
     const tour = await packageTour();

@@ -9,6 +9,7 @@ const tour: PricedService = {
   childPrice: 100000,
   infantPrice: 0,
   privatePrice: 900000,
+  privateTiers: [],
   fees: [
     { name: 'Environmental fee', amount: 20000, collection: 'PAY_ON_DAY' },
     { name: 'Boat fee', amount: 5000, collection: 'INCLUDED' },
@@ -186,6 +187,74 @@ describe('priceBooking', () => {
       amount: 900000,
     });
     expect(price.listPriceAmount).toBe(900000);
+  });
+
+  describe('private rates by group size (owner decision 2026-12-18)', () => {
+    const tiered: PricedService = {
+      ...tour,
+      privatePrice: null,
+      privateTiers: [
+        { upTo: 2, amount: 200000 },
+        { upTo: 4, amount: 350000 },
+      ],
+      fees: [],
+    };
+    const party = (adults: number, children = 0, infants = 0) => ({
+      adults,
+      children,
+      infants,
+      isPrivate: true,
+    });
+
+    it('charges the first rate that fits the adults and children, infants not counted', () => {
+      expect(priced(priceBooking(tiered, party(1))).lines).toEqual([
+        {
+          kind: 'PRIVATE',
+          label: 'Private trip, up to 2 guests',
+          quantity: 1,
+          unitAmount: 200000,
+          amount: 200000,
+        },
+      ]);
+      expect(priced(priceBooking(tiered, party(2, 0, 2))).priceAmount).toBe(200000);
+      expect(priced(priceBooking(tiered, party(2, 1))).priceAmount).toBe(350000);
+      expect(priced(priceBooking(tiered, party(2, 2))).lines[0]?.label).toBe(
+        'Private trip, up to 4 guests',
+      );
+    });
+
+    it('refuses a group larger than the last rate', () => {
+      expect(priceBooking(tiered, party(3, 2))).toEqual({
+        ok: false,
+        refusal: 'PRIVATE_GROUP_TOO_LARGE',
+        message: 'Private rates go up to 4 guests. For a larger group, contact the business.',
+      });
+    });
+
+    it('books a larger group at an override, listed as the group price', () => {
+      const price = priced(
+        priceBooking(tiered, party(5, 1), { amount: 500000, reason: 'Group of six' }),
+      );
+      expect(price.lines[0]).toEqual({
+        kind: 'PRIVATE',
+        label: 'Private trip, 6 guests',
+        quantity: 1,
+        unitAmount: 500000,
+        amount: 500000,
+      });
+      expect(price).toMatchObject({ priceAmount: 500000, overrideReason: 'Group of six' });
+    });
+
+    it('takes every age on a private-only tour with rates', () => {
+      const privateOnly = { ...tiered, joinerEnabled: false, adultPrice: null, childPrice: null };
+      expect(priced(priceBooking(privateOnly, party(1, 1, 1))).priceAmount).toBe(200000);
+    });
+
+    it('refuses a private trip when the tour has no private option', () => {
+      expect(priceBooking({ ...tiered, privateTiers: [] }, party(2))).toMatchObject({
+        refusal: 'NO_PRIVATE',
+      });
+    });
   });
 
   it('refuses totals over the booking maximum', () => {

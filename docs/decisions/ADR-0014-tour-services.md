@@ -65,6 +65,14 @@ override. This ADR keeps the departure model.
 8. **Tour type and package days are locked while booked** (owner decision, 2026-12-12). They decide
    which dates a booking holds (decision 5), so they cannot change while the tour has pending or
    confirmed bookings on trips not yet over; other fields still change.
+9. **Private rates by group size** (owner decision, 2026-12-18). Instead of one private price, a
+   tour may list up to 10 rates, each "up to N guests: an amount for the whole group", N rising
+   from one rate to the next. A tour has one private price or rates, never both (a database
+   check). The group's adults and children count; infants don't, as with fees (ADR-0004). The
+   group pays the first rate it fits, and its booking takes every seat as in decision 4. A group
+   larger than the last rate cannot book online: guests are told to contact the business, and
+   staff can book it only with a price override. Rates are stored as JSON on the service
+   (`privateTiers`, migration `20261218150000_service_private_tiers`), checked by the API.
 
 ## Consequences
 
@@ -97,3 +105,5 @@ override. This ADR keeps the departure model.
 - [x] Dashboard forms and labels (2026-12-11): the service form takes the tour type, who can book,
       days and nights, departure periods, itinerary and inclusions; staff departures carry
       `closedByPackage`, and bookings their departure's `periodName`.
+- [x] Private rates by group size (2026-12-18, decision 9): service API, pricing, public price
+      list and booking form, staff New booking, and the service form's "By group size" rates.

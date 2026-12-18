@@ -4,6 +4,7 @@ import {
   departurePeriodSchema,
   inclusionSchema,
   itineraryDaySchema,
+  privateTiersSchema,
   storedDurationMinutes,
   tourConfigIssues,
   type OrganizationPlan,
@@ -40,6 +41,7 @@ const SELECT = {
   childPrice: true,
   infantPrice: true,
   privatePrice: true,
+  privateTiers: true,
   depositPercent: true,
   createdAt: true,
   updatedAt: true,
@@ -51,19 +53,21 @@ const SELECT = {
 
 type ServiceRow = Omit<
   Service,
-  'createdAt' | 'updatedAt' | 'departurePeriods' | 'itinerary' | 'inclusions'
+  'createdAt' | 'updatedAt' | 'departurePeriods' | 'itinerary' | 'inclusions' | 'privateTiers'
 > & {
   createdAt: Date;
   updatedAt: Date;
   departurePeriods: unknown;
   itinerary: unknown;
   inclusions: unknown;
+  privateTiers: unknown;
 };
 
 const details = {
   departurePeriods: z.array(departurePeriodSchema),
   itinerary: z.array(itineraryDaySchema),
   inclusions: z.array(inclusionSchema),
+  privateTiers: privateTiersSchema,
 };
 
 /** The stored JSON details, checked: they were written by this API from validated input. */
@@ -73,6 +77,7 @@ function toService(row: ServiceRow): Service {
     departurePeriods: details.departurePeriods.parse(row.departurePeriods),
     itinerary: details.itinerary.parse(row.itinerary),
     inclusions: details.inclusions.parse(row.inclusions),
+    privateTiers: details.privateTiers.parse(row.privateTiers),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

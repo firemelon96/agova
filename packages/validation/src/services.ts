@@ -141,6 +141,59 @@ export const departurePeriodSchema = z.object({
 });
 export type DeparturePeriod = z.infer<typeof departurePeriodSchema>;
 
+export const PRIVATE_TIERS_MAX = 10;
+
+/** A private rate by group size: a group of up to `upTo` guests pays `amount` in all. */
+export const privateTierSchema = z.object({
+  upTo: z
+    .int('Enter a whole number of guests.')
+    .min(1, 'Use at least 1 guest.')
+    .max(CAPACITY_MAX, `Use at most ${CAPACITY_MAX} guests.`),
+  amount: moneySchema,
+});
+export type PrivateTier = z.infer<typeof privateTierSchema>;
+
+/**
+ * Private rates by group size (ADR-0014, owner decision 2026-12-18), smallest group first, each
+ * for more guests than the one before: "up to 2 guests ₱2,000, up to 4 guests ₱3,500".
+ */
+export const privateTiersSchema = z
+  .array(privateTierSchema)
+  .max(PRIVATE_TIERS_MAX, `Use at most ${PRIVATE_TIERS_MAX} rates.`)
+  .refine(
+    (tiers) => tiers.every((tier, i) => i === 0 || tier.upTo > (tiers[i - 1]?.upTo ?? 0)),
+    'List the rates from the smallest group up, each for more guests than the one before.',
+  );
+
+/** Whether a tour offers private trips: one private price, or rates by group size. */
+export function hasPrivateOption(service: {
+  privatePrice: number | null;
+  privateTiers: readonly PrivateTier[];
+}): boolean {
+  return service.privatePrice !== null || service.privateTiers.length > 0;
+}
+
+/**
+ * The rate a private group of `guests` (adults and children; infants don't count) pays: the
+ * first that fits. Undefined when the group is larger than the last rate.
+ */
+export function privateTierFor(
+  tiers: readonly PrivateTier[],
+  guests: number,
+): PrivateTier | undefined {
+  return tiers.find((tier) => guests <= tier.upTo);
+}
+
+/** The lowest private price a tour asks for, or null with no private option. */
+export function lowestPrivatePrice(service: {
+  privatePrice: number | null;
+  privateTiers: readonly PrivateTier[];
+}): number | null {
+  if (service.privatePrice !== null) return service.privatePrice;
+  if (service.privateTiers.length === 0) return null;
+  return Math.min(...service.privateTiers.map((tier) => tier.amount));
+}
+
 const itineraryItems = z
   .array(oneLineText(ITINERARY_ITEM_MAX_LENGTH).pipe(z.string().min(1, 'Remove empty items.')))
   .max(ITINERARY_ITEMS_MAX, `Use at most ${ITINERARY_ITEMS_MAX} items.`);
@@ -186,6 +239,7 @@ export interface TourConfig {
   childPrice: number | null;
   infantPrice: number | null;
   privatePrice: number | null;
+  privateTiers: readonly PrivateTier[];
   departurePeriods: readonly DeparturePeriod[];
   itinerary: readonly ItineraryDay[];
   inclusions: readonly Inclusion[];
@@ -203,6 +257,7 @@ export interface TourIssue {
  *   one entry per day; its minutes are derived and not read here;
  * - it offers joiners, a private option, or both; joiners need an adult price, and a private-only
  *   tour has no per-person prices (it takes every age);
+ * - a private option is one price for the group or rates by group size, not both;
  * - departure periods have different names and start times.
  */
 export function tourConfigIssues(c: TourConfig): TourIssue[] {
@@ -250,7 +305,13 @@ export function tourConfigIssues(c: TourConfig): TourIssue[] {
       seen.add(entry.day);
     }
   }
-  if (!c.joinerEnabled && c.privatePrice === null) {
+  if (c.privatePrice !== null && c.privateTiers.length > 0) {
+    issues.push({
+      path: 'privateTiers',
+      message: 'Use one private price or rates by group size, not both.',
+    });
+  }
+  if (!c.joinerEnabled && !hasPrivateOption(c)) {
     issues.push({ path: 'joinerEnabled', message: 'Offer joiners, a private option, or both.' });
   }
   if (c.joinerEnabled && c.adultPrice === null) {
@@ -357,8 +418,10 @@ const serviceFields = {
   childPrice: moneySchema.nullable(),
   /** Null: a tour with joiners does not take infants. */
   infantPrice: moneySchema.nullable(),
-  /** Null: no private option. Otherwise one group's price for every seat of a departure. */
+  /** Null: no single private price. Otherwise one group's price for every seat of a departure. */
   privatePrice: moneySchema.nullable(),
+  /** Private rates by group size, in place of a single private price. Empty: none. */
+  privateTiers: privateTiersSchema,
   /**
    * Null: no deposit. Otherwise the share of the price (not fees paid on the day) guests pay
    * online when booking, rounded up (ADR-0005). Needs a connected PayMongo account.
@@ -391,6 +454,7 @@ export const createServiceRequestSchema = z
     childPrice: serviceFields.childPrice.default(null),
     infantPrice: serviceFields.infantPrice.default(null),
     privatePrice: serviceFields.privatePrice.default(null),
+    privateTiers: serviceFields.privateTiers.default([]),
     depositPercent: serviceFields.depositPercent.default(null),
     departurePeriods: serviceFields.departurePeriods.default([]),
     itinerary: serviceFields.itinerary.default([]),
@@ -457,6 +521,7 @@ export const serviceSchema = z.object({
   childPrice: z.int().nullable(),
   infantPrice: z.int().nullable(),
   privatePrice: z.int().nullable(),
+  privateTiers: z.array(privateTierSchema),
   depositPercent: z.int().nullable(),
   departurePeriods: z.array(departurePeriodSchema),
   itinerary: z.array(itineraryDaySchema),

@@ -3,6 +3,8 @@ import {
   type BookingPrice,
   type BookingPriceLine,
   type FeeCollection,
+  type PrivateTier,
+  privateTierFor,
 } from '@agova/validation';
 
 // Booking prices (ADR-0004). Pure functions: the API's result is the one that counts, and the
@@ -21,6 +23,11 @@ export interface PricedService {
   childPrice: number | null;
   infantPrice: number | null;
   privatePrice: number | null;
+  /**
+   * Private rates by group size, in place of a single private price (ADR-0014, 2026-12-18):
+   * the group's adults and children pay the first rate that fits; infants don't count.
+   */
+  privateTiers: readonly PrivateTier[];
   /** Fees per adult and child, in the service's order. */
   fees: readonly { name: string; amount: number; collection: FeeCollection }[];
 }
@@ -37,7 +44,13 @@ export interface PriceOverride {
   reason: string;
 }
 
-export type PriceRefusal = 'NO_CHILDREN' | 'NO_INFANTS' | 'NO_PRIVATE' | 'NO_SHARED' | 'TOO_LARGE';
+export type PriceRefusal =
+  | 'NO_CHILDREN'
+  | 'NO_INFANTS'
+  | 'NO_PRIVATE'
+  | 'NO_SHARED'
+  | 'PRIVATE_GROUP_TOO_LARGE'
+  | 'TOO_LARGE';
 
 export type PriceResult =
   { ok: true; price: BookingPrice } | { ok: false; refusal: PriceRefusal; message: string };
@@ -47,11 +60,16 @@ const REFUSALS: Record<PriceRefusal, string> = {
   NO_INFANTS: 'This service does not take infants.',
   NO_PRIVATE: 'This service has no private option.',
   NO_SHARED: 'This tour is private only. Book it as a private trip.',
+  PRIVATE_GROUP_TOO_LARGE: 'This private trip has no rate for a group this large.',
   TOO_LARGE: 'This booking is too large to total. Split it into smaller bookings.',
 };
 
-function refuse(refusal: PriceRefusal): PriceResult {
-  return { ok: false, refusal, message: REFUSALS[refusal] };
+function refuse(refusal: PriceRefusal, message = REFUSALS[refusal]): PriceResult {
+  return { ok: false, refusal, message };
+}
+
+function guestsWord(count: number): string {
+  return count === 1 ? '1 guest' : `${count} guests`;
 }
 
 function line(
@@ -66,7 +84,9 @@ function line(
 /**
  * Prices a booking (ADR-0004 rules 1–3):
  * - shared seats are priced per adult, child and infant; a private booking takes the private
- *   price for the group;
+ *   price for the group, or the first rate by group size that fits its adults and children
+ *   (ADR-0014, 2026-12-18). A group larger than the last rate is refused unless an override
+ *   prices it;
  * - each fee is charged per adult and child, never per infant. A fee INCLUDED in the price is
  *   listed for information; a fee PAY_ON_DAY is added to the total;
  * - an override replaces the price, and fees paid on the day are still added on top.
@@ -87,8 +107,26 @@ export function priceBooking(
   }
   const lines: BookingPriceLine[] = [];
   if (party.isPrivate) {
-    if (service.privatePrice === null) return refuse('NO_PRIVATE');
-    lines.push(line('PRIVATE', 'Private trip', 1, service.privatePrice));
+    const guests = party.adults + party.children;
+    const last = service.privateTiers.at(-1);
+    if (service.privatePrice !== null) {
+      lines.push(line('PRIVATE', 'Private trip', 1, service.privatePrice));
+    } else if (last === undefined) {
+      return refuse('NO_PRIVATE');
+    } else {
+      const tier = privateTierFor(service.privateTiers, guests);
+      if (tier) {
+        lines.push(line('PRIVATE', `Private trip, up to ${guestsWord(tier.upTo)}`, 1, tier.amount));
+      } else if (override) {
+        // No rate for this size: the override is the price, listed as the group's.
+        lines.push(line('PRIVATE', `Private trip, ${guestsWord(guests)}`, 1, override.amount));
+      } else {
+        return refuse(
+          'PRIVATE_GROUP_TOO_LARGE',
+          `Private rates go up to ${guestsWord(last.upTo)}. For a larger group, contact the business.`,
+        );
+      }
+    }
   } else if (service.adultPrice !== null) {
     lines.push(line('ADULT', 'Adult', party.adults, service.adultPrice));
     if (party.children > 0) {

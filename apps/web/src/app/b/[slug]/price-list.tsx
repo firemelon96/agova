@@ -1,5 +1,5 @@
-import { REQUEST_REPLY_HOURS, type PublicService } from '@agova/validation';
-import { formatMoney } from '@/lib/services';
+import { hasPrivateOption, REQUEST_REPLY_HOURS, type PublicService } from '@agova/validation';
+import { formatMoney, privateTierLabel } from '@/lib/services';
 
 /** A service's prices and fees, as guests see them before booking (ADR-0004: the full cost). */
 /**
@@ -22,11 +22,11 @@ export function bookVerb(service: Pick<PublicService, 'confirmationMode'>): stri
 export function privateBookedOnline(
   service: Pick<
     PublicService,
-    'privatePrice' | 'confirmationMode' | 'depositPercent' | 'bookableOnline'
+    'privatePrice' | 'privateTiers' | 'confirmationMode' | 'depositPercent' | 'bookableOnline'
   >,
 ): boolean {
   return (
-    service.privatePrice !== null &&
+    hasPrivateOption(service) &&
     service.confirmationMode === 'INSTANT' &&
     service.depositPercent !== null &&
     service.bookableOnline
@@ -81,6 +81,33 @@ export function PriceList({ service, currency }: { service: PublicService; curre
       )}
       {service.joinerEnabled && service.childPrice === null && (
         <p className="text-muted-foreground">This trip does not take children.</p>
+      )}
+      {service.privateTiers.length > 0 && (
+        <div
+          data-testid="private-rates"
+          className={service.joinerEnabled ? 'grid gap-1 text-muted-foreground' : 'grid gap-1'}
+        >
+          <p>
+            {service.joinerEnabled
+              ? 'Private trip for your group'
+              : 'Private trips only, for your group'}
+            , priced by group size (adults and children; infants are not counted):
+          </p>
+          <ul className="grid gap-1">
+            {service.privateTiers.map((tier) => (
+              <li key={tier.upTo}>
+                {privateTierLabel(tier.upTo)}:{' '}
+                <span className="font-semibold">{formatMoney(tier.amount, currency)}</span> for the
+                group
+              </li>
+            ))}
+          </ul>
+          <p>
+            {privateBookedOnline(service)
+              ? 'Choose a private trip when you book. For a larger group, contact the business.'
+              : 'Contact the business to book one.'}
+          </p>
+        </div>
       )}
       {service.privatePrice !== null && (
         <p className={service.joinerEnabled ? 'text-muted-foreground' : undefined}>

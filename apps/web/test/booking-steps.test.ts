@@ -44,6 +44,7 @@ const tour = {
   joinerEnabled: true,
   adultPrice: 160000,
   privatePrice: 1200000,
+  privateTiers: [],
 };
 
 describe('steps', () => {

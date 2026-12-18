@@ -261,8 +261,11 @@ model Service {
   /// Null: the service does not take children; likewise infants.
   childPrice        Int?
   infantPrice       Int?
-  /// Null: no private option. Otherwise the price for one group that takes every seat.
+  /// Null: no single private price. Otherwise the price for one group that takes every seat.
   privatePrice      Int?
+  /// Private rates by group size instead of one private price: [{ upTo, amount }], upTo rising;
+  /// a group of adults and children pays the first rate that fits (ADR-0014, 2026-12-18).
+  privateTiers      Json                @default("[]")
   /// Part of the price a guest pays online when booking, 1-100 (100: all of it); the rest is
   /// paid on the day (PD-004, ADR-0005). Null: nothing is paid online, as in slice 2.
   depositPercent    Int?

@@ -91,6 +91,8 @@ export const publicServiceSchema = z.object({
   childPrice: z.int().nullable(),
   infantPrice: z.int().nullable(),
   privatePrice: z.int().nullable(),
+  /** Private rates by group size, in place of a single private price (ADR-0014). */
+  privateTiers: z.array(z.object({ upTo: z.int(), amount: z.int() })),
   /** Share of the price paid online when booking (ADR-0005); null: everything on the day. */
   depositPercent: z.int().nullable(),
   /**

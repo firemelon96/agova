@@ -1,6 +1,6 @@
-import type { ClosedDate, Departure, Service } from '@agova/validation';
+import { hasPrivateOption, type ClosedDate, type Departure, type Service } from '@agova/validation';
 import { addDays, departureTimeLabel, formatLocalDate } from './departures';
-import { formatMoney } from './services';
+import { formatMoney, privatePriceLabel } from './services';
 
 // The New booking dialog's steps (owner decision, 2026-12-09; the NewBookingFlow board). Staff
 // pick the trip, then a date and departure, then the guests; the API decides when saving.
@@ -40,7 +40,7 @@ export function bookableServices(services: readonly Service[]): Service[] {
 export function tripCardLine(
   service: Pick<
     Service,
-    'tourType' | 'durationDays' | 'joinerEnabled' | 'adultPrice' | 'privatePrice'
+    'tourType' | 'durationDays' | 'joinerEnabled' | 'adultPrice' | 'privatePrice' | 'privateTiers'
   >,
   currency: string,
 ): string {
@@ -53,13 +53,14 @@ export function tripCardLine(
   const shared = service.joinerEnabled && service.adultPrice !== null;
   const modes = !shared
     ? 'private only'
-    : service.privatePrice === null
+    : !hasPrivateOption(service)
       ? 'shared'
       : 'shared or private';
+  const privatePrice = privatePriceLabel(service, currency);
   const price = shared
     ? `${formatMoney(service.adultPrice ?? 0, currency)} per adult`
-    : service.privatePrice !== null
-      ? `${formatMoney(service.privatePrice, currency)} per group`
+    : privatePrice !== null
+      ? `${privatePrice} per group`
       : null;
   return [kind, modes, price].filter(Boolean).join(' · ');
 }
