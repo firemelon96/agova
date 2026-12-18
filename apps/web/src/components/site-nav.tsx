@@ -6,9 +6,16 @@ import { buttonVariants } from '@/components/ui/button';
 
 /**
  * The header's links. Guests on a public booking page (/b/...) have no account, so none.
- * `signedIn` comes from the session cookie: Open AGOVA instead of Sign in.
+ * `signedIn` comes from the session cookie: Open Kumpas instead of Sign in and Request access
+ * (the Landing board). `requestAccessHref` is the mailto link to CONTACT_EMAIL, or null.
  */
-export function SiteNav({ signedIn }: { signedIn: boolean }) {
+export function SiteNav({
+  signedIn,
+  requestAccessHref,
+}: {
+  signedIn: boolean;
+  requestAccessHref: string | null;
+}) {
   const pathname = usePathname();
   if (pathname.startsWith('/b/')) return null;
   return (
@@ -25,11 +32,21 @@ export function SiteNav({ signedIn }: { signedIn: boolean }) {
           Open Kumpas
         </Link>
       ) : (
-        pathname !== '/sign-in' && (
-          <Link href="/sign-in" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-            Sign in
-          </Link>
-        )
+        <>
+          {pathname !== '/sign-in' && (
+            <Link href="/sign-in" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+              Sign in
+            </Link>
+          )}
+          {requestAccessHref && (
+            <a
+              href={requestAccessHref}
+              className={buttonVariants({ size: 'sm', className: 'max-sm:hidden' })}
+            >
+              Request access
+            </a>
+          )}
+        </>
       )}
     </nav>
   );

@@ -2,6 +2,8 @@ import { headers } from 'next/headers';
 import Link from 'next/link';
 import { SiteNav } from '@/components/site-nav';
 import { KumpasLogo } from '@/components/kumpas-logo';
+import { getServerEnv } from '@/env';
+import { contactHref, REQUEST_ACCESS_SUBJECT } from '@/lib/contact';
 import { hasSessionCookie } from '@/lib/session-refresh';
 
 export async function SiteHeader() {
@@ -17,7 +19,10 @@ export async function SiteHeader() {
         >
           <KumpasLogo title="" className="h-7 w-auto text-brand dark:text-foreground" />
         </Link>
-        <SiteNav signedIn={signedIn} />
+        <SiteNav
+          signedIn={signedIn}
+          requestAccessHref={contactHref(getServerEnv().CONTACT_EMAIL, REQUEST_ACCESS_SUBJECT)}
+        />
       </div>
     </header>
   );

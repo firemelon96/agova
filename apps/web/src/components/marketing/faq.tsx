@@ -7,11 +7,11 @@ export interface FaqItem {
 }
 
 /** Questions and answers as native disclosure widgets: keyboard-friendly, no script. */
-export function Faq({ items }: { items: FaqItem[] }) {
+export function Faq({ items, firstOpen = false }: { items: FaqItem[]; firstOpen?: boolean }) {
   return (
     <div className="divide-y rounded-lg border bg-card">
-      {items.map((item) => (
-        <details key={item.question} className="group px-5 py-4">
+      {items.map((item, index) => (
+        <details key={item.question} open={firstOpen && index === 0} className="group px-5 py-4">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-sm font-medium focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
             {item.question}
             <ChevronDown
