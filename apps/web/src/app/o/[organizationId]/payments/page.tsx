@@ -7,6 +7,7 @@ import { getOrganization } from '@/lib/organizations';
 import { getGateway } from '@/lib/payments';
 import { getServerEnv } from '../../../../env';
 import { PaymentsSettings } from './payments-settings';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Payments · Kumpas' };
 
@@ -30,7 +31,7 @@ export default async function PaymentsPage({ params }: PaymentsPageProps) {
   if (current.state === 'not-found' || gateway.state === 'not-found') notFound();
 
   return (
-    <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+    <PageMain>
       {current.state === 'unavailable' ? (
         <>
           <h1 className="text-2xl font-semibold tracking-tight">Payments</h1>
@@ -67,6 +68,6 @@ export default async function PaymentsPage({ params }: PaymentsPageProps) {
           )}
         </>
       )}
-    </main>
+    </PageMain>
   );
 }

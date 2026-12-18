@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/page-header';
 import { getMembers, getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../env';
 import { MembersPanel } from './members-panel';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Members · Kumpas' };
 
@@ -29,7 +30,7 @@ export default async function MembersPage({ params }: MembersPageProps) {
   if (current.state === 'not-found' || members.state === 'not-found') notFound();
 
   return (
-    <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+    <PageMain>
       {current.state === 'unavailable' ? (
         <>
           <h1 className="text-2xl font-semibold tracking-tight">Members</h1>
@@ -62,6 +63,6 @@ export default async function MembersPage({ params }: MembersPageProps) {
           )}
         </>
       )}
-    </main>
+    </PageMain>
   );
 }

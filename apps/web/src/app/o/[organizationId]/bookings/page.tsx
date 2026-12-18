@@ -7,7 +7,6 @@ import {
   SCHEDULE_AHEAD_MAX_DAYS,
 } from '@agova/validation';
 import { headers } from 'next/headers';
-import type { ComponentProps, ReactNode } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { PageHeader } from '@/components/page-header';
@@ -20,6 +19,7 @@ import { ListView } from './list-view';
 import { NewBookingButton } from './new-booking-button';
 import { ViewToggle } from './view-toggle';
 import { WaitingRequests } from './waiting-requests';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Bookings · Kumpas' };
 
@@ -53,26 +53,21 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
   if (current.state === 'not-found') notFound();
   if (current.state === 'unavailable') {
     return (
-      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+      <PageMain>
         <h1 className="text-2xl font-semibold tracking-tight">Bookings</h1>
         <Notice tone="error">
           We could not load this organization right now. Please try again shortly.
         </Notice>
-      </main>
+      </PageMain>
     );
   }
-  const header = (
-    <PageHeader
-      title="Bookings"
-      description="Bookings by month, by week or as a list, and guests' requests waiting for your answer."
-    />
-  );
+  const header = <PageHeader {...HEADING} />;
   if (!current.permissions.includes('bookings:manage')) {
     return (
-      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+      <PageMain>
         {header}
         <Notice tone="info">Your role does not include bookings.</Notice>
-      </main>
+      </PageMain>
     );
   }
 
@@ -128,8 +123,8 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
     const page = Number.isInteger(pageParam) && pageParam >= 1 ? pageParam : 1;
     const focus = from <= today && today <= to ? today : from;
     return (
-      <main className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-10 sm:px-6">
-        {header}
+      <PageMain className="gap-4">
+        <PageHeader {...HEADING} actions={<NewBookingButton {...newBooking} date={focus} />} />
         {requests}
         <ListView
           {...shared}
@@ -141,13 +136,9 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
           status={status}
           q={q}
           page={page}
-          toolbar={
-            <Toolbar {...newBooking} date={focus}>
-              <ViewToggle current="list" {...hrefs(focus, { from, to })} />
-            </Toolbar>
-          }
+          toolbar={<ViewToggle current="list" {...hrefs(focus, { from, to })} />}
         />
-      </main>
+      </PageMain>
     );
   }
 
@@ -168,10 +159,9 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
     view === 'week'
       ? { from: weekStart(date), to: addDays(weekStart(date), 6) }
       : { from: `${month}-01`, to: addDays(`${addMonths(month, 1)}-01`, -1) };
+  // The calendar views follow the Current app board "Bookings: month".
   return (
-    <main className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-10 sm:px-6">
-      {header}
-      {requests}
+    <PageMain className="gap-4">
       <CalendarView
         {...shared}
         view={view}
@@ -180,21 +170,16 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
         latest={latest}
         serviceParam={service}
         status={status}
+        heading={HEADING}
+        requests={requests}
         toolbar={<ViewToggle current={view} {...hrefs(focus, list)} />}
       />
-    </main>
+    </PageMain>
   );
 }
 
-/** The view toggle and "New booking", above the list. */
-function Toolbar({
-  children,
-  ...props
-}: ComponentProps<typeof NewBookingButton> & { children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      {children}
-      <NewBookingButton {...props} />
-    </div>
-  );
-}
+const HEADING = {
+  title: 'Bookings',
+  description:
+    "Bookings by month, by week or as a list, and guests' requests waiting for your answer.",
+};

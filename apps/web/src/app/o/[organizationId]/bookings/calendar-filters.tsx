@@ -25,7 +25,7 @@ const STATUSES: BookingStatus[] = [
 const ALL_SERVICES = 'all';
 
 /**
- * The calendar's service and status filters (wireframes canvas, Bookings calendar). A change
+ * The calendar's service and status filters (Current app board, Bookings: month: each label beside its select). A change
  * opens the same month or week with the filter in the address, so it can be shared and survives a
  * refresh; the page reads the bookings again.
  */
@@ -53,16 +53,24 @@ export function CalendarFilters({
   }
 
   return (
-    <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto" data-testid="calendar-filters">
-      <div className="grid w-full gap-1.5 sm:w-auto">
-        <Label htmlFor="calendar-service">Service</Label>
+    <div
+      className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
+      data-testid="calendar-filters"
+    >
+      <div className="flex w-full items-center gap-1.5 sm:w-auto">
+        <Label htmlFor="calendar-service" className="text-[13px] font-normal text-muted-foreground">
+          Service
+        </Label>
         <Select
           value={serviceId ?? ALL_SERVICES}
           onValueChange={(value) =>
             open({ service: value === ALL_SERVICES ? null : value, status })
           }
         >
-          <SelectTrigger id="calendar-service" className="w-full sm:w-56">
+          <SelectTrigger
+            id="calendar-service"
+            className="w-full bg-card font-medium sm:w-auto sm:min-w-36"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -76,13 +84,15 @@ export function CalendarFilters({
           </SelectContent>
         </Select>
       </div>
-      <div className="grid w-full gap-1.5 sm:w-auto">
-        <Label htmlFor="calendar-status">Status</Label>
+      <div className="flex w-full items-center gap-1.5 sm:w-auto">
+        <Label htmlFor="calendar-status" className="text-[13px] font-normal text-muted-foreground">
+          Status
+        </Label>
         <Select
           value={status}
           onValueChange={(value) => open({ service: serviceId, status: value as StatusFilter })}
         >
-          <SelectTrigger id="calendar-status" className="w-full sm:w-64">
+          <SelectTrigger id="calendar-status" className="w-full bg-card font-medium sm:w-auto">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

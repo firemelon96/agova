@@ -9,6 +9,7 @@ import { addDays, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../../env';
 import { NewBookingPageFlow } from './new-booking-page-flow';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'New booking · Kumpas' };
 
@@ -32,12 +33,12 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
   if (current.state === 'not-found') notFound();
   if (current.state === 'unavailable') {
     return (
-      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+      <PageMain>
         <h1 className="text-2xl font-semibold tracking-tight">New booking</h1>
         <Notice tone="error">
           We could not load this organization right now. Please try again shortly.
         </Notice>
-      </main>
+      </PageMain>
     );
   }
   const header = (
@@ -48,10 +49,10 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
   );
   if (!current.permissions.includes('bookings:manage')) {
     return (
-      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+      <PageMain>
         {header}
         <Notice tone="info">Your role does not include bookings.</Notice>
-      </main>
+      </PageMain>
     );
   }
 
@@ -69,7 +70,7 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
   const picked = service && departure ? { serviceId: service, departure } : undefined;
 
   return (
-    <main className="mx-auto grid w-full max-w-2xl gap-6 px-4 py-10 sm:px-6">
+    <PageMain>
       {header}
       <div className="rounded-xl border p-4 sm:p-6">
         <NewBookingPageFlow
@@ -90,6 +91,6 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
           </Link>
         </Button>
       </div>
-    </main>
+    </PageMain>
   );
 }

@@ -22,6 +22,7 @@ import {
   StatusBreakdown,
 } from './overview-sections';
 import { PeriodSelect } from './period-select';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Organization · Kumpas' };
 
@@ -57,7 +58,7 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
   const ownerNotice = gateway?.state === 'ok' ? gatewayOwnerNotice(gateway) : null;
 
   return (
-    <main className="mx-auto grid w-full max-w-[1200px] grid-cols-[minmax(0,1fr)] gap-6 px-4 pt-8 pb-12 sm:px-6">
+    <PageMain>
       {current.state === 'unavailable' ? (
         <>
           <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
@@ -111,7 +112,7 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
           )}
         </>
       )}
-    </main>
+    </PageMain>
   );
 }
 

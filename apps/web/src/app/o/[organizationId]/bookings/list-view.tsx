@@ -76,7 +76,7 @@ export async function ListView({
   status: StatusFilter;
   q: string;
   page: number;
-  /** The view toggle and "New booking". */
+  /** The view toggle, at the end of the controls' first row. */
   toolbar: ReactNode;
 }) {
   const services = await getServices(apiBaseUrl, cookieHeader, organization.id);
@@ -117,7 +117,6 @@ export async function ListView({
 
   return (
     <>
-      {toolbar}
       <DateRangeToolbar
         base={base}
         params={{ view: 'list', ...filters }}
@@ -128,21 +127,18 @@ export async function ListView({
         latest={latest}
         maxDays={DEPARTURE_RANGE_MAX_DAYS}
         name="bookings"
-      />
-      <div className="flex flex-wrap items-end gap-3">
-        <form
-          method="get"
-          action={base}
-          role="search"
-          className="grid w-full gap-1.5 sm:w-auto sm:flex-1"
-        >
-          <Label htmlFor="bookings-search">Guest or reference</Label>
-          <div className="flex gap-2">
+        variant="card"
+        end={toolbar}
+        below={
+          <form method="get" action={base} role="search" className="flex gap-2">
             <input type="hidden" name="view" value="list" />
             <input type="hidden" name="from" value={from} />
             <input type="hidden" name="to" value={to} />
             {serviceId && <input type="hidden" name="service" value={serviceId} />}
             {status !== 'active' && <input type="hidden" name="status" value={status} />}
+            <Label htmlFor="bookings-search" className="sr-only">
+              Guest or reference
+            </Label>
             <div className="relative flex-1">
               <Search
                 aria-hidden="true"
@@ -154,15 +150,16 @@ export async function ListView({
                 type="search"
                 defaultValue={q}
                 maxLength={100}
-                placeholder="Name, phone, email or reference"
-                className="pl-8"
+                placeholder="Search by guest name, phone, email or reference"
+                className="h-9 bg-card pl-8"
               />
             </div>
             <Button type="submit" variant="outline">
               Search
             </Button>
-          </div>
-        </form>
+          </form>
+        }
+      >
         <CalendarFilters
           base={base}
           params={{ view: 'list', from, to, ...(q ? { q } : {}) }}
@@ -170,7 +167,7 @@ export async function ListView({
           serviceId={serviceId}
           status={status}
         />
-      </div>
+      </DateRangeToolbar>
 
       {result.state !== 'ok' ? (
         <Notice tone="error">
@@ -210,7 +207,7 @@ export async function ListView({
               </Link>
             )}
           </div>
-          <div className="overflow-hidden rounded-lg border bg-card">
+          <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
             <Table data-testid="bookings-table">
               <TableHeader>
                 <TableRow>

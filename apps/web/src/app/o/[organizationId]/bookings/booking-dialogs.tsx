@@ -2,9 +2,10 @@
 
 import { EDITABLE_STATUSES } from '@agova/booking';
 import { REQUEST_PAY_MIN_MINUTES, type Booking, type BookingDetail } from '@agova/validation';
-import { Globe } from 'lucide-react';
+import { Clock, Globe, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -23,7 +24,7 @@ import {
   sourceLabel,
 } from '@/lib/bookings';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
-import { tripEnd } from '@/lib/calendar';
+import { eventTone, tripEnd } from '@/lib/calendar';
 import { formatMoney } from '@/lib/services';
 import { RequestActions } from './[bookingId]/request-actions';
 import { EditBookingForm } from './edit-booking-form';
@@ -34,7 +35,7 @@ const EDITABLE: ReadonlySet<string> = new Set(EDITABLE_STATUSES);
  * A booking from the calendar (owner decision, 2026-12-09; wireframes canvas, Bookings calendar):
  * a preview with where it stands, the departure's seats and, for a guest's request, Approve and
  * Decline; "Edit" for the guest and notes, and "Open booking" for payments, cancelling and the
- * rest.
+ * rest. A dialog on smaller screens; wide screens show it in `BookingAside`, beside the calendar.
  */
 export function BookingDialog({
   organizationId,
@@ -66,6 +67,7 @@ export function BookingDialog({
         {booking && (
           <BookingPanel
             key={booking.id}
+            Heading={DialogHeading}
             organizationId={organizationId}
             booking={booking}
             seats={seats}
@@ -80,7 +82,97 @@ export function BookingDialog({
   );
 }
 
+type HeadingProps = {
+  booking: Booking;
+  editing: boolean;
+  title: string;
+  description: string;
+  /** Where the booking stands: "Pending · waiting for your answer". */
+  statusLine: string;
+  /** Set when the preview can be closed from its heading (the side panel). */
+  onClose?: () => void;
+};
+
+function DialogHeading({ title, description }: HeadingProps) {
+  return (
+    <DialogHeader>
+      <DialogTitle>{title}</DialogTitle>
+      <DialogDescription data-testid="booking-status-line">{description}</DialogDescription>
+    </DialogHeader>
+  );
+}
+
+const BADGE_TONES = {
+  confirmed: 'success',
+  pending: 'warning',
+  done: 'secondary',
+  cancelled: 'danger',
+} as const;
+
+function AsideHeading({ booking, editing, title, description, statusLine, onClose }: HeadingProps) {
+  return (
+    <div className="flex items-start justify-between gap-2">
+      <div className="grid min-w-0 gap-1.5">
+        {editing ? (
+          <p className="text-xs text-muted-foreground">{description}</p>
+        ) : (
+          <Badge
+            variant={BADGE_TONES[eventTone(booking.status)]}
+            className="justify-self-start whitespace-normal"
+            data-testid="booking-status-line"
+          >
+            {booking.status === 'PENDING' && <Clock aria-hidden="true" />}
+            {statusLine}
+          </Badge>
+        )}
+        <h2 id="booking-preview-title" className="text-base font-semibold break-words">
+          {title}
+        </h2>
+        {!editing && (
+          <p className="text-xs text-muted-foreground">
+            Ref. <span className="font-mono">{booking.reference}</span>
+          </p>
+        )}
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        onClick={onClose}
+        aria-label="Close preview"
+      >
+        <X aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * The booking preview beside the calendar on wide screens (Current app board, Bookings: month):
+ * where it stands as a badge over the guest's name, then the same summary and actions as the
+ * dialog.
+ */
+export function BookingAside({
+  onClose,
+  ...props
+}: Omit<Parameters<typeof BookingDialog>[0], 'booking' | 'onOpenChange'> & {
+  booking: Booking;
+  onClose: () => void;
+}) {
+  return (
+    <aside
+      aria-labelledby="booking-preview-title"
+      className="grid min-w-0 flex-[1_1_300px] content-start gap-4 rounded-xl border bg-card p-5 shadow-md xl:max-w-[360px]"
+      data-testid="booking-aside"
+    >
+      <BookingPanel key={props.booking.id} Heading={AsideHeading} onClose={onClose} {...props} />
+    </aside>
+  );
+}
+
 function BookingPanel({
+  Heading,
+  onClose,
   organizationId,
   booking,
   seats,
@@ -89,6 +181,8 @@ function BookingPanel({
   now,
   onSaved,
 }: {
+  Heading: (props: HeadingProps) => ReactNode;
+  onClose?: () => void;
   organizationId: string;
   booking: Booking;
   seats: { capacity: number; seatsTaken: number } | undefined;
@@ -101,14 +195,18 @@ function BookingPanel({
   const [editing, setEditing] = useState(false);
   return (
     <>
-      <DialogHeader>
-        <DialogTitle>{editing ? 'Edit booking' : booking.guest.name}</DialogTitle>
-        <DialogDescription data-testid="booking-status-line">
-          {editing
+      <Heading
+        booking={booking}
+        editing={editing}
+        {...(onClose ? { onClose } : {})}
+        title={editing ? 'Edit booking' : booking.guest.name}
+        statusLine={bookingStatusLine(booking, timezone)}
+        description={
+          editing
             ? `${booking.departure.serviceName} · Ref. ${booking.reference}`
-            : `${bookingStatusLine(booking, timezone)} · Ref. ${booking.reference}`}
-        </DialogDescription>
-      </DialogHeader>
+            : `${bookingStatusLine(booking, timezone)} · Ref. ${booking.reference}`
+        }
+      />
       {editing ? (
         <EditBookingForm
           organizationId={organizationId}

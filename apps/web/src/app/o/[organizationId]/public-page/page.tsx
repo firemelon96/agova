@@ -8,6 +8,7 @@ import { getOrganizationProfile } from '@/lib/profile';
 import { getServerEnv } from '../../../../env';
 import { WebsitePlanCard } from '../website-request';
 import { PublicPageForm } from '../website/public-page-form';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Business details · Kumpas' };
 
@@ -41,19 +42,19 @@ export default async function BusinessDetailsPage({ params }: Props) {
 
   if (current.state !== 'ok') {
     return (
-      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+      <PageMain>
         <h1 className="text-2xl font-semibold tracking-tight">Business details</h1>
         <Notice tone="error">
           We could not load this organization right now. Please try again shortly.
         </Notice>
-      </main>
+      </PageMain>
     );
   }
 
   const { organization } = current;
   const canManage = current.permissions.includes('settings:manage');
   return (
-    <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+    <PageMain>
       <PageHeader
         title="Business details"
         description="What guests see about your business on your booking page and in their booking emails. Leave a field empty to leave it out."
@@ -79,6 +80,6 @@ export default async function BusinessDetailsPage({ params }: Props) {
         business={{ id: organization.id, name: organization.name }}
         canRequest={canManage}
       />
-    </main>
+    </PageMain>
   );
 }

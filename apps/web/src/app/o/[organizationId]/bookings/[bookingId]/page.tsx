@@ -22,6 +22,7 @@ import { getServerEnv } from '../../../../../env';
 import { BookingActions } from './booking-actions';
 import { PaymentsPanel } from './payments-panel';
 import { RequestActions } from './request-actions';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Booking · Kumpas' };
 
@@ -44,12 +45,12 @@ export default async function BookingPage({ params }: BookingPageProps) {
   if (current.state === 'not-found') notFound();
   if (current.state === 'unavailable') {
     return (
-      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+      <PageMain>
         <h1 className="text-2xl font-semibold tracking-tight">Booking</h1>
         <Notice tone="error">
           We could not load this organization right now. Please try again shortly.
         </Notice>
-      </main>
+      </PageMain>
     );
   }
   const header = (
@@ -60,21 +61,21 @@ export default async function BookingPage({ params }: BookingPageProps) {
   );
   if (!current.permissions.includes('bookings:manage')) {
     return (
-      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+      <PageMain>
         {header}
         <Notice tone="info">Your role does not include bookings.</Notice>
-      </main>
+      </PageMain>
     );
   }
   if (result.state === 'not-found') notFound();
   if (result.state !== 'ok') {
     return (
-      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+      <PageMain>
         {header}
         <Notice tone="error">
           We could not load this booking right now. Please try again shortly.
         </Notice>
-      </main>
+      </PageMain>
     );
   }
 
@@ -101,7 +102,7 @@ export default async function BookingPage({ params }: BookingPageProps) {
     Date.parse(b.holdExpiresAt) > now;
 
   return (
-    <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+    <PageMain>
       {header}
       <div>
         <Button asChild variant="ghost" size="sm">
@@ -302,6 +303,6 @@ export default async function BookingPage({ params }: BookingPageProps) {
           ))}
         </ol>
       </section>
-    </main>
+    </PageMain>
   );
 }

@@ -70,3 +70,23 @@ body > [role='dialog'][id*='_popover-'] > div:nth-child(2) {
   padding: 0.25rem 0.25rem 0.25rem 0.75rem;
   font-weight: 600;
 }
+
+/*
+ * Day cells and headers as the Current app board "Bookings: month" draws them: the day's number
+ * on the left with "Closed" on the right (FullCalendar's wrapper of the cell's top content would
+ * otherwise shrink to it and sit right), and the weekday names on the left. Classes are
+ * generated, so the content's own attribute and the header's role are used.
+ */
+.bookings-calendar div:has(> [data-cell-top]) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bookings-calendar [role='columnheader'] {
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.bookings-calendar [role='columnheader'] > [aria-hidden='true'] {
+  width: 100%;
+}

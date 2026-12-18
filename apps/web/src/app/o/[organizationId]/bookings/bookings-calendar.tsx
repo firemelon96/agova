@@ -9,11 +9,12 @@ import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/classic/theme.css';
 import './calendar.css';
 import type { Booking, BookingDetail } from '@agova/validation';
-import { CalendarRange, Clock, Globe, Plus } from 'lucide-react';
+import { CalendarRange, Clock, Globe, Lock, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Notice } from '@/components/notice';
+import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { bookingStatusLabel, sourceLabel } from '@/lib/bookings';
 import {
@@ -28,7 +29,7 @@ import {
 } from '@/lib/calendar';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { cn } from '@/lib/utils';
-import { BookingDialog } from './booking-dialogs';
+import { BookingAside, BookingDialog } from './booking-dialogs';
 import { NewBookingSteps } from './new-booking-steps';
 
 // Booking colours (wireframes canvas, Bookings calendar): the status triplets; pending also has
@@ -50,16 +51,17 @@ const PACKAGE_EDGE: Record<EventTone, string> = {
 };
 
 const NARROW = '(max-width: 639px)';
+// From here the booking preview sits beside the calendar (Current app board, Bookings: month).
+const WIDE = '(min-width: 1280px)';
 
-/** True on phone-sized screens, where the grids give way to a list. */
-function useNarrow(): boolean {
+function useMedia(query: string): boolean {
   return useSyncExternalStore(
     (onChange) => {
-      const query = window.matchMedia(NARROW);
-      query.addEventListener('change', onChange);
-      return () => query.removeEventListener('change', onChange);
+      const list = window.matchMedia(query);
+      list.addEventListener('change', onChange);
+      return () => list.removeEventListener('change', onChange);
     },
-    () => window.matchMedia(NARROW).matches,
+    () => window.matchMedia(query).matches,
     () => false,
   );
 }
@@ -112,6 +114,10 @@ export function BookingsCalendar({
   rangeLabel,
   filtered,
   clearHref,
+  heading,
+  requests,
+  navigation,
+  filters,
   toolbar,
   children,
 }: {
@@ -142,13 +148,22 @@ export function BookingsCalendar({
   filtered: boolean;
   /** The same month or week without filters. */
   clearHref: string;
-  /** The view toggle, beside "New booking". */
+  /** The page's title and description; "New booking" is added beside them. */
+  heading: { title: string; description: string };
+  /** Guests' requests waiting for an answer, between the heading and the controls. */
+  requests: ReactNode;
+  /** Previous, Today, Next and the month or week shown. */
+  navigation: ReactNode;
+  /** The service and status filters. */
+  filters: ReactNode;
+  /** The view toggle, at the end of the controls. */
   toolbar: ReactNode;
-  /** Navigation and notices, between the toolbar and the calendar. */
+  /** Notices, between the legend and the calendar. */
   children?: ReactNode;
 }) {
   const router = useRouter();
-  const narrow = useNarrow();
+  const narrow = useMedia(NARROW);
+  const wide = useMedia(WIDE);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // A saved edit shows at once; the refreshed list replaces it.
   const [edited, setEdited] = useState<Booking | null>(null);
@@ -188,12 +203,27 @@ export function BookingsCalendar({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <PageHeader
+        title={heading.title}
+        description={heading.description}
+        actions={
+          <Button type="button" size="lg" onClick={() => openNew(date)} data-testid="new-booking">
+            <Plus aria-hidden /> New booking
+          </Button>
+        }
+      />
+      {requests}
+      <div
+        role="group"
+        aria-label="Calendar controls"
+        className="flex flex-wrap items-center gap-2 rounded-xl border bg-card px-3 py-2.5 shadow-xs"
+      >
+        {navigation}
+        <span className="hidden flex-1 lg:block" />
+        {filters}
         {toolbar}
-        <Button type="button" onClick={() => openNew(date)} data-testid="new-booking">
-          <Plus aria-hidden /> New booking
-        </Button>
       </div>
+      <Legend status={status} />
       {children}
       {bookings === null ? (
         <Notice tone="error">
@@ -225,145 +255,191 @@ export function BookingsCalendar({
           </Notice>
         )
       )}
-      <div className="bookings-calendar" data-testid="bookings-calendar" data-view={initialView}>
-        {/* The theme sets the day cells' classes, so a closed day of the one tour shown is shaded
+      <div className="flex flex-wrap items-start gap-4">
+        <section
+          aria-label={rangeLabel}
+          className="bookings-calendar min-w-0 flex-[999_1_640px] rounded-xl border bg-card shadow-xs"
+          data-testid="bookings-calendar"
+          data-view={initialView}
+        >
+          {/* The theme sets the day cells' classes, so a closed day of the one tour shown is shaded
             by its date. The dates come checked from the API (YYYY-MM-DD). */}
-        {shadedDays.length > 0 && (
-          <style>
-            {`${shadedDays.map((d) => `.bookings-calendar [data-date="${d}"]`).join(',')}{background:var(--destructive-subtle)}`}
-          </style>
-        )}
-        <FullCalendar
-          key={`${initialView}-${date}`}
-          plugins={[dayGridPlugin, listPlugin, interactionPlugin, classicThemePlugin]}
-          initialView={initialView}
-          initialDate={date}
-          // Floating local times: events and "today" are the organization's, not the browser's.
-          timeZone="UTC"
-          now={now}
-          firstDay={0}
-          headerToolbar={false}
-          height="auto"
-          editable={false}
-          selectable={false}
-          eventInteractive
-          // Month: three a day, then "+N more"; the week has room for every booking.
-          dayMaxEvents={view === 'month' ? 3 : false}
-          eventColor="transparent"
-          eventDisplay="block"
-          displayEventEnd={false}
-          events={events}
-          noEventsContent={filtered ? 'No bookings match these filters.' : 'No active bookings.'}
-          dateClick={(info) => {
-            const day = info.dateStr.slice(0, 10);
-            if (day >= today && day <= latest) openNew(day);
-          }}
-          eventClick={(info) => {
-            info.jsEvent.preventDefault();
-            setEdited(null);
-            setSelectedId(String(info.event.extendedProps['bookingId']));
-          }}
-          dayCellTopContent={(info) => {
-            const note = info.isOther ? undefined : closedDays[isoDay(info.date)];
-            return (
-              <span className="flex w-full min-w-0 items-start justify-between gap-1 p-1">
-                {note ? (
-                  <span
-                    className="min-w-0 truncate text-[11px] leading-6 text-destructive-text"
-                    title={note.text ? `Closed: ${note.text}` : 'Closed'}
-                    data-testid="calendar-closed"
-                  >
-                    <span className="font-medium">Closed</span>
-                    {note.text && (note.shaded ? ` · ${note.text}` : `: ${note.text}`)}
-                  </span>
-                ) : (
-                  <span />
-                )}
+          {shadedDays.length > 0 && (
+            <style>
+              {`${shadedDays.map((d) => `.bookings-calendar [data-date="${d}"]`).join(',')}{background:var(--destructive-subtle)}`}
+            </style>
+          )}
+          <FullCalendar
+            key={`${initialView}-${date}`}
+            plugins={[dayGridPlugin, listPlugin, interactionPlugin, classicThemePlugin]}
+            initialView={initialView}
+            initialDate={date}
+            // Floating local times: events and "today" are the organization's, not the browser's.
+            timeZone="UTC"
+            now={now}
+            firstDay={0}
+            headerToolbar={false}
+            height="auto"
+            editable={false}
+            selectable={false}
+            eventInteractive
+            // Month: three a day, then "+N more"; the week has room for every booking.
+            dayMaxEvents={view === 'month' ? 3 : false}
+            eventColor="transparent"
+            eventDisplay="block"
+            displayEventEnd={false}
+            events={events}
+            noEventsContent={filtered ? 'No bookings match these filters.' : 'No active bookings.'}
+            dateClick={(info) => {
+              const day = info.dateStr.slice(0, 10);
+              if (day >= today && day <= latest) openNew(day);
+            }}
+            eventClick={(info) => {
+              info.jsEvent.preventDefault();
+              setEdited(null);
+              setSelectedId(String(info.event.extendedProps['bookingId']));
+            }}
+            dayCellTopContent={(info) => {
+              const note = info.isOther ? undefined : closedDays[isoDay(info.date)];
+              return (
                 <span
-                  className={cn(
-                    'inline-grid h-6 min-w-6 shrink-0 place-items-center rounded-full px-1 text-xs font-medium tabular-nums',
-                    info.isToday
-                      ? 'bg-primary font-semibold text-primary-foreground'
-                      : info.isOther || info.isPast
-                        ? 'text-muted-foreground'
-                        : 'text-foreground',
-                  )}
-                  aria-current={info.isToday ? 'date' : undefined}
+                  data-cell-top=""
+                  className="flex w-full min-w-0 flex-col gap-0.5 px-1.5 pt-1.5"
                 >
-                  {info.dayNumberText}
+                  <span className="flex items-center justify-between gap-1">
+                    <span
+                      className={cn(
+                        'inline-grid h-6 min-w-6 shrink-0 place-items-center rounded-full px-1 text-xs font-medium tabular-nums',
+                        info.isToday
+                          ? 'bg-primary font-semibold text-primary-foreground'
+                          : info.isOther || info.isPast
+                            ? 'text-muted-foreground'
+                            : 'text-foreground',
+                      )}
+                      aria-current={info.isToday ? 'date' : undefined}
+                    >
+                      {info.dayNumberText}
+                    </span>
+                    {note && (
+                      <span
+                        className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-destructive-text"
+                        title={note.text ? `Closed: ${note.text}` : 'Closed'}
+                        data-testid="calendar-closed"
+                      >
+                        <Lock aria-hidden="true" className="size-2.5" />
+                        Closed
+                      </span>
+                    )}
+                  </span>
+                  {note?.text && (
+                    <span className="truncate text-[11px] leading-[14px] text-muted-foreground">
+                      {note.text}
+                    </span>
+                  )}
                 </span>
+              );
+            }}
+            dayHeaderContent={(info) => (
+              <span className="block w-full px-2.5 py-2 text-left text-xs font-medium text-muted-foreground">
+                {info.text}
               </span>
-            );
-          }}
-          eventContent={(info) => {
-            const b = byId.get(String(info.event.extendedProps['bookingId']));
-            if (!b) return info.event.title;
-            const days = Number(info.event.extendedProps['days']);
-            const label = eventLabel(b, days);
-            const tone = eventTone(b.status);
-            if (days > 1) {
-              // A package: one bar from the first to the last day. A bar that carries on from the
-              // week before, or into the next, has no edge or rounding on that side.
+            )}
+            moreLinkContent={(info) => (
+              <span className="px-1 text-[11px] font-medium text-primary">{info.text}</span>
+            )}
+            eventContent={(info) => {
+              const b = byId.get(String(info.event.extendedProps['bookingId']));
+              if (!b) return info.event.title;
+              const days = Number(info.event.extendedProps['days']);
+              const label = eventLabel(b, days);
+              const tone = eventTone(b.status);
+              if (days > 1) {
+                // A package: one bar from the first to the last day. A bar that carries on from the
+                // week before, or into the next, has no edge or rounding on that side.
+                return (
+                  <span
+                    title={label}
+                    aria-label={label}
+                    data-testid="calendar-event"
+                    data-package=""
+                    className={cn(
+                      'flex w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-[4px] border px-1.5 py-0.5 text-[11px] leading-4',
+                      TONE_CLASSES[tone],
+                      info.isStart
+                        ? cn('border-l-4 [border-left-style:solid]', PACKAGE_EDGE[tone])
+                        : 'rounded-l-none border-l-0',
+                      !info.isEnd && 'rounded-r-none border-r-0',
+                    )}
+                  >
+                    {b.status === 'PENDING' && (
+                      <Clock aria-hidden="true" className="size-3 shrink-0" />
+                    )}
+                    <CalendarRange aria-hidden="true" className="size-3 shrink-0" />
+                    {info.isStart && (
+                      <span className="shrink-0 font-semibold tabular-nums">
+                        {b.departure.localTime}
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1 truncate">
+                      {b.guest.name}
+                      {info.isStart ? '' : ' (continued)'}
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      · {eventPeople(b)} · {days} days
+                    </span>
+                    {b.source === 'ONLINE' && (
+                      <Globe aria-hidden="true" className="size-3 shrink-0" />
+                    )}
+                  </span>
+                );
+              }
               return (
                 <span
                   title={label}
                   aria-label={label}
                   data-testid="calendar-event"
-                  data-package=""
                   className={cn(
-                    'flex w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-sm border px-1 py-0.5 text-xs leading-tight font-medium',
+                    'flex w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-[4px] border px-1.5 py-0.5 text-[11px] leading-4',
                     TONE_CLASSES[tone],
-                    info.isStart
-                      ? cn('border-l-4 [border-left-style:solid]', PACKAGE_EDGE[tone])
-                      : 'rounded-l-none border-l-0',
-                    !info.isEnd && 'rounded-r-none border-r-0',
                   )}
                 >
                   {b.status === 'PENDING' && (
-                    <Clock aria-hidden="true" className="size-3 shrink-0" />
+                    <Clock aria-hidden="true" className="size-[11px] shrink-0" />
                   )}
-                  <CalendarRange aria-hidden="true" className="size-3 shrink-0" />
-                  {info.isStart && (
-                    <span className="shrink-0 font-mono tabular-nums">{b.departure.localTime}</span>
-                  )}
-                  <span className="min-w-0 flex-1 truncate">
-                    {b.guest.name}
-                    {info.isStart ? '' : ' (continued)'}
+                  <span className="shrink-0 font-semibold tabular-nums">
+                    {b.departure.localTime}
                   </span>
-                  <span className="shrink-0 tabular-nums">
-                    · {eventPeople(b)} · {days} days
+                  <span className="min-w-0 flex-1 truncate">
+                    {b.guest.name} · {eventPeople(b)}
                   </span>
                   {b.source === 'ONLINE' && (
                     <Globe aria-hidden="true" className="size-3 shrink-0" />
                   )}
                 </span>
               );
-            }
-            return (
-              <span
-                title={label}
-                aria-label={label}
-                data-testid="calendar-event"
-                className={cn(
-                  'flex w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-sm border px-1 py-0.5 text-xs leading-tight',
-                  TONE_CLASSES[tone],
-                )}
-              >
-                {b.status === 'PENDING' && <Clock aria-hidden="true" className="size-3 shrink-0" />}
-                <span className="shrink-0 font-mono tabular-nums">{b.departure.localTime}</span>
-                <span className="min-w-0 flex-1 truncate">{b.guest.name}</span>
-                <span className="shrink-0 tabular-nums">· {eventPeople(b)}</span>
-                {b.source === 'ONLINE' && <Globe aria-hidden="true" className="size-3 shrink-0" />}
-              </span>
-            );
-          }}
-        />
+            }}
+          />
+        </section>
+        {wide && selected && (
+          <BookingAside
+            organizationId={organizationId}
+            booking={selected}
+            seats={seats[selected.departure.id]}
+            tripDays={packageDays[selected.departure.serviceId] ?? 1}
+            timezone={timezone}
+            now={now}
+            onClose={() => setSelectedId(null)}
+            onSaved={(saved: BookingDetail) => {
+              setEdited(saved);
+              router.refresh();
+            }}
+          />
+        )}
       </div>
-      <Legend status={status} />
 
       <BookingDialog
         organizationId={organizationId}
-        booking={selected}
+        booking={wide ? null : selected}
         seats={selected ? seats[selected.departure.id] : undefined}
         tripDays={selected ? (packageDays[selected.departure.serviceId] ?? 1) : 1}
         timezone={timezone}
@@ -394,21 +470,15 @@ export function BookingsCalendar({
   );
 }
 
-function Swatch({ tone, children }: { tone: EventTone; children: ReactNode }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'inline-flex h-4 min-w-7 items-center justify-center gap-0.5 rounded-sm border px-1 text-[10px]',
-        TONE_CLASSES[tone],
-      )}
-    >
-      {children}
-    </span>
-  );
+/** A small square in a status's colours, for the legend. */
+function Square({ className }: { className: string }) {
+  return <span aria-hidden="true" className={cn('size-3 rounded-[3px] border', className)} />;
 }
 
-/** What the colours and marks mean. Cancelled and expired only when the filter can show them. */
+/**
+ * What the colours and marks mean (Current app board, Bookings: month), above the calendar.
+ * Cancelled and expired only when the filter can show them.
+ */
 function Legend({ status }: { status: StatusFilter }) {
   return (
     <ul
@@ -417,41 +487,36 @@ function Legend({ status }: { status: StatusFilter }) {
       className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
     >
       <li className="inline-flex items-center gap-1.5">
-        <Swatch tone="confirmed">Abc</Swatch> Confirmed
+        <Square className="border-success/50 bg-success-subtle" /> Confirmed
       </li>
       <li className="inline-flex items-center gap-1.5">
-        <Swatch tone="pending">
-          <Clock className="size-2.5" />
-        </Swatch>
-        Pending
+        <Clock aria-hidden="true" className="size-3 text-warning-text" /> Pending
       </li>
       <li className="inline-flex items-center gap-1.5">
-        <Swatch tone="done">Abc</Swatch> Completed, no-show
+        <Square className="border-border bg-muted" /> Completed, no-show
       </li>
       {showsCancelled(status) && (
         <li className="inline-flex items-center gap-1.5">
-          <Swatch tone="cancelled">Abc</Swatch> Cancelled, expired
+          <span aria-hidden="true" className="line-through">
+            Abc
+          </span>{' '}
+          Cancelled, expired
         </li>
       )}
+      <li className="inline-flex items-center gap-1.5">
+        <Lock aria-hidden="true" className="size-3 text-destructive-text" /> Closed date: no new
+        bookings
+      </li>
       <li className="inline-flex items-center gap-1.5">
         <span
           aria-hidden="true"
           className={cn(
-            'inline-flex h-4 w-12 items-center gap-0.5 rounded-sm border border-l-4 px-1',
+            'inline-flex h-3 w-6 items-center rounded-[3px] border border-l-4',
             TONE_CLASSES.confirmed,
             PACKAGE_EDGE.confirmed,
           )}
-        >
-          <CalendarRange className="size-2.5" />
-        </span>
-        Package tour: one bar from its first to its last day
-      </li>
-      <li className="inline-flex items-center gap-1.5">
-        <span
-          aria-hidden="true"
-          className="inline-block h-4 w-7 rounded-sm border border-destructive/30 bg-destructive-subtle"
         />
-        Closed date: no new bookings
+        Package tour: one bar across its days
       </li>
       <li className="inline-flex items-center gap-1.5">
         <Globe aria-hidden="true" className="size-3" /> Online booking

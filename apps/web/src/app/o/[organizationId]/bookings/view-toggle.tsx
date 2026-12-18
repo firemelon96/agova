@@ -21,7 +21,7 @@ export function ViewToggle({
       aria-current={current === view ? 'page' : undefined}
       data-testid={`bookings-view-${view}`}
       className={cn(
-        'rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+        'inline-flex h-[30px] items-center rounded-md px-3 text-[13px] font-medium transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
         current === view
           ? 'bg-background text-foreground shadow-xs'
           : 'text-muted-foreground hover:text-foreground',
@@ -31,7 +31,10 @@ export function ViewToggle({
     </Link>
   );
   return (
-    <nav aria-label="Bookings view" className="inline-flex w-fit gap-1 rounded-lg bg-muted p-1">
+    <nav
+      aria-label="Bookings view"
+      className="inline-flex w-fit gap-0.5 rounded-lg bg-muted p-[3px]"
+    >
       {item('month', monthHref, 'Month')}
       {item('week', weekHref, 'Week')}
       {item('list', listHref, 'List')}

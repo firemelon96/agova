@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../../env';
 import { ServiceForm } from '../service-form';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'New service · Kumpas' };
 
@@ -27,7 +28,7 @@ export default async function NewServicePage({ params }: NewServicePageProps) {
   if (current.state === 'not-found') notFound();
 
   return (
-    <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+    <PageMain>
       {current.state === 'unavailable' ? (
         <>
           <h1 className="text-2xl font-semibold tracking-tight">New service</h1>
@@ -59,6 +60,6 @@ export default async function NewServicePage({ params }: NewServicePageProps) {
           </p>
         </>
       )}
-    </main>
+    </PageMain>
   );
 }

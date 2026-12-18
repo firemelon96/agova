@@ -12,6 +12,7 @@ import { WebsiteRequest } from '../website-request';
 import { PublicPageForm } from './public-page-form';
 import { WebsiteEditor } from './website-editor';
 import { WebsiteTabs } from './website-tabs';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Website · Kumpas' };
 
@@ -43,12 +44,12 @@ export default async function WebsitePage({ params, searchParams }: Props) {
 
   if (current.state !== 'ok') {
     return (
-      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+      <PageMain>
         <h1 className="text-2xl font-semibold tracking-tight">Website</h1>
         <Notice tone="error">
           We could not load this organization right now. Please try again shortly.
         </Notice>
-      </main>
+      </PageMain>
     );
   }
 
@@ -59,7 +60,7 @@ export default async function WebsitePage({ params, searchParams }: Props) {
     (website.state === 'ok' && website.plan === 'WEBSITE' ? 'website' : 'details');
 
   return (
-    <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+    <PageMain>
       <PageHeader
         title="Website"
         description="Your website, and the business details guests see on it, your booking pages and their emails."
@@ -120,6 +121,6 @@ export default async function WebsitePage({ params, searchParams }: Props) {
           </>
         }
       />
-    </main>
+    </PageMain>
   );
 }

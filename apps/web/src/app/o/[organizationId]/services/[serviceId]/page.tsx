@@ -33,6 +33,7 @@ import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ServiceFeesForm } from './service-fees-form';
 import { ServicePhotos } from './service-photos';
 import { ServiceStatusActions } from './service-status-actions';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Service · Kumpas' };
 
@@ -62,12 +63,12 @@ export default async function ServicePage({ params }: ServicePageProps) {
 
   if (current.state === 'unavailable' || result.state === 'unavailable') {
     return (
-      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+      <PageMain>
         <h1 className="text-2xl font-semibold tracking-tight">Service</h1>
         <Notice tone="error">
           We could not load this service right now. Please try again shortly.
         </Notice>
-      </main>
+      </PageMain>
     );
   }
 
@@ -127,7 +128,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
   );
 
   return (
-    <main className="mx-auto grid w-full max-w-6xl gap-6 px-4 py-10 sm:px-6">
+    <PageMain>
       <p className="text-sm">
         <TextLink href={`/o/${current.organization.id}/services`}>← Services</TextLink>
       </p>
@@ -238,7 +239,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
       <p className="text-sm">
         <TextLink href={`/o/${current.organization.id}/services`}>Back to services</TextLink>
       </p>
-    </main>
+    </PageMain>
   );
 }
 

@@ -9,6 +9,7 @@ import { getOrganization } from '@/lib/organizations';
 import { getPublicCatalog } from '@/lib/public';
 import { getWebsite } from '@/lib/website';
 import { getServerEnv } from '../../../../../env';
+import { PageMain } from '@/components/page-main';
 
 export const metadata: Metadata = {
   title: 'Website preview · Kumpas',
@@ -38,13 +39,13 @@ export default async function WebsitePreviewPage({ params }: Props) {
 
   const back = `/o/${organizationId}/website`;
   const unavailable = (message: string) => (
-    <main className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-10 sm:px-6">
+    <PageMain className="gap-4">
       <h1 className="text-2xl font-semibold tracking-tight">Website preview</h1>
       <Notice tone="error">{message}</Notice>
       <Link href={back} className="text-sm underline underline-offset-4">
         Back to Website
       </Link>
-    </main>
+    </PageMain>
   );
   if (current.state !== 'ok' || website.state !== 'ok') {
     return unavailable('We could not load your website right now. Please try again shortly.');

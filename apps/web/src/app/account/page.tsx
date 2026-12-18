@@ -12,6 +12,7 @@ import { ChangePasswordForm } from './change-password-form';
 import { ConnectedAccounts } from './connected-accounts';
 import { OrganizationsCard } from './organizations-card';
 import { SignOutButton } from './sign-out-button';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Account · Kumpas' };
 
@@ -47,7 +48,7 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
         : null;
 
   return (
-    <main className="mx-auto grid w-full max-w-2xl gap-6 px-4 py-10 sm:px-6">
+    <PageMain>
       <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
       {current.state !== 'unavailable' && (
         <nav aria-label="Account sections">
@@ -122,6 +123,6 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
           </div>
         </>
       )}
-    </main>
+    </PageMain>
   );
 }

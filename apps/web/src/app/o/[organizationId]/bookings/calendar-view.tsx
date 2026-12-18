@@ -39,6 +39,8 @@ export async function CalendarView({
   latest,
   serviceParam,
   status,
+  heading,
+  requests,
   toolbar,
 }: {
   apiBaseUrl: string;
@@ -53,6 +55,8 @@ export async function CalendarView({
   /** `?service=` as asked; used only when it names one of the organization's services. */
   serviceParam: string | undefined;
   status: StatusFilter;
+  heading: { title: string; description: string };
+  requests: ReactNode;
   toolbar: ReactNode;
 }) {
   const range =
@@ -148,35 +152,41 @@ export async function CalendarView({
       rangeLabel={view === 'month' ? formatMonth(month) : formatWeek(weekStart(date))}
       filtered={serviceId !== null || status !== 'active'}
       clearHref={link(date, false)}
+      heading={heading}
+      requests={requests}
       toolbar={toolbar}
+      navigation={
+        <nav
+          aria-label={view === 'month' ? 'Months' : 'Weeks'}
+          className="flex flex-wrap items-center gap-3"
+        >
+          <div className="flex items-center">
+            <Step href={hasPrev ? link(prev) : null} label={`Previous ${unit}`} side="prev" />
+            <Button
+              asChild={!showsToday}
+              variant="outline"
+              className="-ml-px rounded-none"
+              disabled={showsToday}
+            >
+              {showsToday ? <span>Today</span> : <Link href={link(today)}>Today</Link>}
+            </Button>
+            <Step href={next <= latest ? link(next) : null} label={`Next ${unit}`} side="next" />
+          </div>
+          <h2 className="text-base font-semibold" data-testid="calendar-title">
+            {view === 'month' ? formatMonth(month) : formatWeek(weekStart(date))}
+          </h2>
+        </nav>
+      }
+      filters={
+        <CalendarFilters
+          base={base}
+          params={place(date)}
+          services={serviceList}
+          serviceId={serviceId}
+          status={status}
+        />
+      }
     >
-      <nav
-        aria-label={view === 'month' ? 'Months' : 'Weeks'}
-        className="flex flex-wrap items-center gap-3"
-      >
-        <div className="flex items-center">
-          <Step href={hasPrev ? link(prev) : null} label={`Previous ${unit}`} side="prev" />
-          <Button
-            asChild={!showsToday}
-            variant="outline"
-            className="-ml-px rounded-none"
-            disabled={showsToday}
-          >
-            {showsToday ? <span>Today</span> : <Link href={link(today)}>Today</Link>}
-          </Button>
-          <Step href={next <= latest ? link(next) : null} label={`Next ${unit}`} side="next" />
-        </div>
-        <h2 className="text-base font-semibold" data-testid="calendar-title">
-          {view === 'month' ? formatMonth(month) : formatWeek(weekStart(date))}
-        </h2>
-      </nav>
-      <CalendarFilters
-        base={base}
-        params={place(date)}
-        services={serviceList}
-        serviceId={serviceId}
-        status={status}
-      />
       {bookings.state === 'ok' && bookings.truncated && (
         <Notice tone="info">
           Showing the first {BOOKINGS_LIST_MAX} bookings of these weeks. The list shows them all.

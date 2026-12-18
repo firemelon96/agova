@@ -17,6 +17,7 @@ import { getServices } from '@/lib/services';
 import { getServerEnv } from '../../../../env';
 import { DeparturesList } from './departures-list';
 import { DeparturesToolbar } from './departures-toolbar';
+import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Departures · Kumpas' };
 
@@ -47,12 +48,12 @@ export default async function DeparturesPage({ params, searchParams }: Departure
   if (current.state === 'not-found') notFound();
   if (current.state === 'unavailable') {
     return (
-      <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10 sm:px-6">
+      <PageMain>
         <h1 className="text-2xl font-semibold tracking-tight">Departures</h1>
         <Notice tone="error">
           We could not load this organization right now. Please try again shortly.
         </Notice>
-      </main>
+      </PageMain>
     );
   }
 
@@ -88,7 +89,7 @@ export default async function DeparturesPage({ params, searchParams }: Departure
   const canManage = current.permissions.includes('services:manage');
 
   return (
-    <main className="mx-auto grid w-full max-w-5xl grid-cols-[minmax(0,1fr)] gap-6 px-4 py-10 sm:px-6">
+    <PageMain>
       <PageHeader
         title="Departures"
         description={
@@ -136,6 +137,6 @@ export default async function DeparturesPage({ params, searchParams }: Departure
           />
         </>
       )}
-    </main>
+    </PageMain>
   );
 }
