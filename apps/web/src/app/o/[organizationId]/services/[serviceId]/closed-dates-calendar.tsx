@@ -84,7 +84,7 @@ export function ClosedDatesCalendar({
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="flex flex-wrap items-start gap-6">
       <Calendar
         mode="multiple"
         selected={closedDates.map((c) => toPickerDate(c.date))}
@@ -100,27 +100,33 @@ export function ClosedDatesCalendar({
           { after: toPickerDate(last) },
           (day: Date) => !operatingWeekdays.includes(isoWeekday(day)),
         ]}
-        className="rounded-md border"
+        className="rounded-xl border"
       />
-      <p className="text-xs text-muted-foreground">
-        Pick a date to close it, or a closed date (marked) to open it again. Days the tour does not
-        run are greyed out.
-      </p>
-      {closedDates.length > 0 && (
-        <ul className="grid divide-y rounded-lg border text-sm" data-testid="closed-dates">
-          {closedDates.map((c) => (
-            <li key={c.date} className="flex items-center justify-between gap-3 p-3">
-              <span className="min-w-0 break-words">
-                <span className="font-medium">{formatLocalDate(c.date)}</span>
-                {c.note && <span className="text-muted-foreground"> · {c.note}</span>}
-              </span>
-              <Button type="button" variant="outline" size="sm" onClick={() => pick(c.date)}>
-                Reopen
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* Beside the months (ServiceDetail board), or under them on a narrow screen. */}
+      <div className="grid min-w-0 flex-[1_1_280px] gap-3">
+        <p className="text-xs text-muted-foreground">
+          Pick a date to close it, or a closed date (marked) to open it again. Days the tour does
+          not run are greyed out. A date with bookings cannot be closed until they are cancelled.
+        </p>
+        <h3 className="text-sm font-semibold">Closed dates</h3>
+        {closedDates.length === 0 ? (
+          <p className="text-sm text-muted-foreground">None: open every day it runs.</p>
+        ) : (
+          <ul className="grid divide-y rounded-xl border text-sm" data-testid="closed-dates">
+            {closedDates.map((c) => (
+              <li key={c.date} className="flex items-center justify-between gap-3 p-3">
+                <span className="min-w-0 break-words">
+                  <span className="font-medium">{formatLocalDate(c.date)}</span>
+                  {c.note && <span className="text-muted-foreground"> · {c.note}</span>}
+                </span>
+                <Button type="button" variant="outline" size="sm" onClick={() => pick(c.date)}>
+                  Reopen
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <Dialog open={picked !== null} onOpenChange={(open) => !busy && !open && setPicked(null)}>
         <DialogContent>
           <DialogHeader>

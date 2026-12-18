@@ -125,19 +125,24 @@ const INCLUSION_OPTIONS: { value: InclusionCategory; label: string }[] = [
 
 type FormControl = Control<ServiceFormValues, unknown, ServiceFormOutput>;
 
-/** A set of radio cards bound to one form field. */
+/**
+ * A set of radio cards bound to one form field: side by side, or `stacked` as one-line rows
+ * ("Joiners · Guests share a departure's seats", ServiceDetail board).
+ */
 function ChoiceField({
   control,
   name,
   legend,
   options,
   columns = 2,
+  stacked = false,
 }: {
   control: FormControl;
   name: FieldPath<ServiceFormValues>;
   legend: string;
   options: readonly { value: string; label: string; hint: string }[];
   columns?: 2 | 3;
+  stacked?: boolean;
 }) {
   return (
     <Controller
@@ -147,12 +152,18 @@ function ChoiceField({
         <FieldSet data-invalid={fieldState.invalid}>
           <FieldLegend variant="label">{legend}</FieldLegend>
           <div
-            className={columns === 3 ? 'grid gap-2 sm:grid-cols-3' : 'grid gap-2 sm:grid-cols-2'}
+            className={
+              stacked
+                ? 'grid gap-2'
+                : columns === 3
+                  ? 'grid gap-2 sm:grid-cols-3'
+                  : 'grid gap-2 sm:grid-cols-2'
+            }
           >
             {options.map((option) => (
               <label
                 key={option.value}
-                className="flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm has-checked:border-primary has-checked:bg-accent/40 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+                className="flex cursor-pointer items-start gap-3 rounded-lg border bg-card p-3 text-sm has-checked:border-primary has-checked:bg-primary/5 has-checked:ring-1 has-checked:ring-primary has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
               >
                 <input
                   type="radio"
@@ -163,10 +174,17 @@ function ChoiceField({
                   onBlur={field.onBlur}
                   className="mt-0.5 accent-primary"
                 />
-                <span className="grid gap-0.5">
-                  <span className="font-medium">{option.label}</span>
-                  <span className="text-muted-foreground">{option.hint}</span>
-                </span>
+                {stacked ? (
+                  <span>
+                    <span className="font-medium">{option.label}</span>
+                    <span className="text-muted-foreground"> · {option.hint}</span>
+                  </span>
+                ) : (
+                  <span className="grid gap-0.5">
+                    <span className="font-medium">{option.label}</span>
+                    <span className="text-muted-foreground">{option.hint}</span>
+                  </span>
+                )}
               </label>
             ))}
           </div>
@@ -207,7 +225,7 @@ function WeekdaysField({ control }: { control: FormControl }) {
               {WEEKDAYS.map((day) => (
                 <label
                   key={day.value}
-                  className="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent/40"
+                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 text-sm has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
                 >
                   <Checkbox
                     checked={days.includes(day.value)}
@@ -418,10 +436,10 @@ export function ServiceForm({
         <FormField
           control={form.control}
           name="defaultCapacity"
-          label="Seats per departure"
+          label="Seats"
           inputMode="numeric"
           required
-          hint="Everyone aboard counts, infants too."
+          hint="Per departure, infants too."
         />
       </div>
       <ChoiceField
@@ -429,13 +447,14 @@ export function ServiceForm({
         name="bookingModes"
         legend="Who can book"
         options={BOOKING_MODE_OPTIONS}
-        columns={3}
+        stacked
       />
       <ChoiceField
         control={form.control}
         name="confirmationMode"
         legend="Guest bookings"
         options={CONFIRMATION_OPTIONS}
+        stacked
       />
     </FormSection>
   );
@@ -446,49 +465,53 @@ export function ServiceForm({
       title="Prices"
       description={`In ${currency}, per person unless it says otherwise.`}
     >
-      {bookingModes !== 'PRIVATE' && (
-        <FieldSet>
-          <FieldLegend variant="label">Prices per person</FieldLegend>
-          <div className="grid gap-4 sm:grid-cols-3">
+      {/* One grid of prices (ServiceDetail board): per person, then the private trip's. The
+          drawer has no section titles, so it names them. */}
+      <FieldSet>
+        {layout === 'stack' && <FieldLegend variant="label">Prices, in {currency}</FieldLegend>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {bookingModes !== 'PRIVATE' && (
+            <>
+              <FormField
+                control={form.control}
+                name="adultPrice"
+                label="Adult"
+                inputMode="decimal"
+                required
+                hint={priceHint('Required.')}
+              />
+              <FormField
+                control={form.control}
+                name="childPrice"
+                label="Child"
+                inputMode="decimal"
+                hint={priceHint('Empty: no children.')}
+              />
+              <FormField
+                control={form.control}
+                name="infantPrice"
+                label="Infant"
+                inputMode="decimal"
+                hint={priceHint('Empty: no infants. 0: free.')}
+              />
+            </>
+          )}
+          {bookingModes !== 'JOINERS' && (
             <FormField
               control={form.control}
-              name="adultPrice"
-              label="Adult"
+              name="privatePrice"
+              label="Private trip"
               inputMode="decimal"
               required
-              hint={priceHint('Required.')}
+              hint={priceHint(
+                bookingModes === 'PRIVATE'
+                  ? 'For one group that takes every seat of a departure. Groups of every age.'
+                  : 'For one group that takes every seat of a departure.',
+              )}
             />
-            <FormField
-              control={form.control}
-              name="childPrice"
-              label="Child"
-              inputMode="decimal"
-              hint={priceHint('Empty: no children.')}
-            />
-            <FormField
-              control={form.control}
-              name="infantPrice"
-              label="Infant"
-              inputMode="decimal"
-              hint={priceHint('Empty: no infants. 0: free.')}
-            />
-          </div>
-        </FieldSet>
-      )}
-      {bookingModes !== 'JOINERS' && (
-        <FormField
-          control={form.control}
-          name="privatePrice"
-          label="Private trip price"
-          inputMode="decimal"
-          required
-          hint={priceHint(
-            bookingModes === 'PRIVATE'
-              ? 'For one group that takes every seat of a departure. Groups of every age.'
-              : 'For one group that takes every seat of a departure.',
           )}
-        />
-      )}
+        </div>
+      </FieldSet>
       {isPackage && bookingModes !== 'JOINERS' && (
         <p className="text-xs text-muted-foreground">
           A private package also closes this tour&apos;s other departures during its days.

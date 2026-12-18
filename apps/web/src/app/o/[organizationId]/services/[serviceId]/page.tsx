@@ -144,7 +144,6 @@ export default async function ServicePage({ params }: ServicePageProps) {
             </Badge>
           </span>
         }
-        description="The trip's details, prices, departure periods and closed dates."
         actions={
           <>
             {/* Every member may share the booking page (owner decision, 2026-12-07). */}
