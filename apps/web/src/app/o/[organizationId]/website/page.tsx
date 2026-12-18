@@ -59,68 +59,67 @@ export default async function WebsitePage({ params, searchParams }: Props) {
     parseWebsiteTab((await searchParams).tab) ??
     (website.state === 'ok' && website.plan === 'WEBSITE' ? 'website' : 'details');
 
+  // The Website board narrows the page to 960 px, inside the usual main.
   return (
     <PageMain>
-      <PageHeader
-        title="Website"
-        description="Your website, and the business details guests see on it, your booking pages and their emails."
-      />
-      <WebsiteTabs
-        initial={initial}
-        website={
-          <>
-            <p className="text-sm text-muted-foreground">
-              A website for your business from a ready design: your story, your trips with their
-              booking buttons, guest quotes and answers to common questions.
-            </p>
-            {website.state === 'ok' ? (
-              <WebsiteEditor
-                organizationId={current.organization.id}
-                businessName={current.organization.name}
-                initial={website}
-                canManage={canManage}
-                request={
-                  <WebsiteRequest
-                    contactEmail={env.CONTACT_EMAIL}
-                    business={{ id: current.organization.id, name: current.organization.name }}
-                    canRequest={canManage}
-                  />
-                }
-              />
-            ) : (
-              <Notice tone="error">
-                We could not load your website right now. Please try again shortly.
-              </Notice>
-            )}
-          </>
-        }
-        details={
-          <>
-            <p className="text-sm text-muted-foreground">
-              What guests see about your business on your website, your booking pages and their
-              booking emails. Leave a field empty to leave it out.
-            </p>
-            {current.organization.slug && (
-              <div className="text-sm">
-                <PublicPageLink slug={current.organization.slug} />
-              </div>
-            )}
-            {profile.state === 'ok' ? (
-              <PublicPageForm
-                organizationId={current.organization.id}
-                name={profile.name}
-                profile={profile.profile}
-                canEdit={canManage}
-                canRename={current.role === 'OWNER'}
-              />
-            ) : (
-              <Notice tone="error">
-                We could not load your business details right now. Please try again shortly.
-              </Notice>
-            )}
-          </>
-        }
-      />
+      <div className="mx-auto grid w-full max-w-[960px] gap-6">
+        <PageHeader
+          title="Website"
+          description="Your business’s website, made from a ready design, and the details your booking pages show."
+        />
+        <WebsiteTabs
+          initial={initial}
+          website={
+            <>
+              {website.state === 'ok' ? (
+                <WebsiteEditor
+                  organizationId={current.organization.id}
+                  businessName={current.organization.name}
+                  initial={website}
+                  canManage={canManage}
+                  request={
+                    <WebsiteRequest
+                      contactEmail={env.CONTACT_EMAIL}
+                      business={{ id: current.organization.id, name: current.organization.name }}
+                      canRequest={canManage}
+                    />
+                  }
+                />
+              ) : (
+                <Notice tone="error">
+                  We could not load your website right now. Please try again shortly.
+                </Notice>
+              )}
+            </>
+          }
+          details={
+            <>
+              <p className="text-sm text-muted-foreground">
+                What guests see about your business on your website, your booking pages and their
+                booking emails. Leave a field empty to leave it out.
+              </p>
+              {current.organization.slug && (
+                <div className="text-sm">
+                  <PublicPageLink slug={current.organization.slug} />
+                </div>
+              )}
+              {profile.state === 'ok' ? (
+                <PublicPageForm
+                  organizationId={current.organization.id}
+                  name={profile.name}
+                  profile={profile.profile}
+                  canEdit={canManage}
+                  canRename={current.role === 'OWNER'}
+                />
+              ) : (
+                <Notice tone="error">
+                  We could not load your business details right now. Please try again shortly.
+                </Notice>
+              )}
+            </>
+          }
+        />
+      </div>
     </PageMain>
   );
 }

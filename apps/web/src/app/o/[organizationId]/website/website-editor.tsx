@@ -18,10 +18,10 @@ import {
   type WebsiteResponse,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, Eye, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Controller, useFieldArray, useForm, type Control, type Path } from 'react-hook-form';
 import type { z } from 'zod';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -30,12 +30,10 @@ import { FormTextarea } from '@/components/form-textarea';
 import { Notice } from '@/components/notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { FieldLegend, FieldSet } from '@/components/ui/field';
+import { Switch } from '@/components/ui/switch';
 import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { notify } from '@/lib/notify';
 import { BRAND_COLOURS, FONT_PAIRINGS, websiteStatus } from '@/lib/website';
-import { PublicPageLink } from '../public-page-link';
 import { SiteImagePicker } from './site-image-picker';
 import { TabLink } from './website-tabs';
 
@@ -149,8 +147,10 @@ export function WebsiteEditor({
   }
 
   const control = form.control;
+  const publishLabel =
+    busy === 'publish' ? 'Publishing…' : site.live ? 'Publish changes' : 'Publish website';
   return (
-    <div className="grid gap-8">
+    <div className="grid gap-6">
       {!onPlan && (
         <div className="grid gap-3">
           <Notice tone="info">
@@ -166,61 +166,62 @@ export function WebsiteEditor({
 
       <section
         aria-labelledby="website-status-heading"
-        className="grid gap-4 rounded-lg border p-4"
+        className="grid gap-4 rounded-xl border bg-card p-6"
         data-testid="website-status"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="website-status-heading" className="font-semibold">
-            Status
-          </h3>
-          <Badge variant={status.variant} data-testid="website-status-badge">
-            {status.label}
-          </Badge>
-        </div>
-        {site.live && slug ? (
-          <div className="grid gap-1 text-sm">
-            <p className="text-muted-foreground">Your website is live at:</p>
-            <PublicPageLink slug={slug} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="grid min-w-0 gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="website-status-heading" className="font-semibold">
+                Your website
+              </h2>
+              <Badge variant={status.variant} data-testid="website-status-badge">
+                {status.label}
+              </Badge>
+            </div>
+            {site.live && slug ? (
+              <SiteLink path={`/b/${slug}`} />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {site.link
+                  ? `Once published, your website shows at your booking page address, ${site.link}, in place of the trip list.`
+                  : 'Your business has no public address yet. Ask the Kumpas team to set one before you publish.'}
+              </p>
+            )}
           </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {site.link
-              ? `Once published, your website shows at your booking page address, ${site.link}, in place of the trip list.`
-              : 'Your business has no public address yet. Ask the Kumpas team to set one before you publish.'}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline">
-            <Link href={`/o/${organizationId}/website/preview`} data-testid="website-preview-link">
-              <Eye aria-hidden="true" />
-              Preview draft
-            </Link>
-          </Button>
-          {canEdit && (
-            <Button
-              type="button"
-              onClick={() => void publish()}
-              disabled={busy !== null || !site.link}
-              data-testid="website-publish"
-            >
-              {busy === 'publish'
-                ? 'Publishing…'
-                : site.live
-                  ? 'Publish changes'
-                  : 'Publish website'}
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link
+                href={`/o/${organizationId}/website/preview`}
+                data-testid="website-preview-link"
+              >
+                <Eye aria-hidden="true" />
+                Preview
+              </Link>
             </Button>
-          )}
-          {canManage && site.live && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setConfirmUnpublish(true)}
-              disabled={busy !== null}
-              data-testid="website-unpublish"
-            >
-              Unpublish
-            </Button>
-          )}
+            {canManage && site.live && (
+              <Button
+                type="button"
+                variant="outline"
+                className="border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive"
+                onClick={() => setConfirmUnpublish(true)}
+                disabled={busy !== null}
+                data-testid="website-unpublish"
+              >
+                Unpublish
+              </Button>
+            )}
+            {canEdit && (
+              <Button
+                type="button"
+                onClick={() => void publish()}
+                disabled={busy !== null || !site.link}
+                data-testid="website-publish"
+              >
+                {publishLabel}
+              </Button>
+            )}
+          </div>
         </div>
         {dirty && canEdit && (
           <p className="text-xs text-muted-foreground">
@@ -231,18 +232,12 @@ export function WebsiteEditor({
       </section>
 
       {removable && (
-        <section
-          aria-labelledby="website-pictures-heading"
-          className="grid gap-4 rounded-lg border p-4"
+        <Section
+          id="website-pictures"
+          title="Pictures"
+          description="Your website is not shown on your plan, and its pictures are kept for when you move back. You can remove any of them: a removed picture is deleted."
           data-testid="website-pictures-off-plan"
         >
-          <h3 id="website-pictures-heading" className="font-semibold">
-            Pictures
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            Your website is not shown on your plan, and its pictures are kept for when you move
-            back. You can remove any of them: a removed picture is deleted.
-          </p>
           <div className="grid gap-6 sm:grid-cols-2">
             {(
               [
@@ -266,7 +261,7 @@ export function WebsiteEditor({
                 ),
             )}
           </div>
-        </section>
+        </Section>
       )}
 
       <form
@@ -274,32 +269,17 @@ export function WebsiteEditor({
         noValidate
         onSubmit={(e) => void form.handleSubmit(save)(e)}
         aria-busy={busy !== null}
-        className="grid gap-8"
+        className="grid gap-6"
       >
         {/* A disabled fieldset disables every field in it, for staff and other plans. */}
-        <fieldset disabled={!canEdit} className="grid min-w-0 gap-8">
-          <FieldSet>
-            <FieldLegend>Look</FieldLegend>
-            <ChoiceGroup
-              control={control}
-              name="brandColour"
-              legend="Brand colour"
-              choices={Object.entries(BRAND_COLOURS).map(([value, colour]) => ({
-                value,
-                label: colour.label,
-                swatch: colour.base,
-              }))}
-            />
-            <ChoiceGroup
-              control={control}
-              name="fontPairing"
-              legend="Fonts"
-              choices={Object.entries(FONT_PAIRINGS).map(([value, pairing]) => ({
-                value,
-                label: pairing.label,
-                hint: pairing.description,
-              }))}
-            />
+        <fieldset disabled={!canEdit} className="grid min-w-0 gap-6">
+          <Section
+            id="website-look"
+            title="Look"
+            description="Brand colour, from a palette that keeps text readable."
+          >
+            <ColourChoice control={control} />
+            <FontChoice control={control} />
             <SiteImagePicker
               {...picker}
               slot="logo"
@@ -307,26 +287,27 @@ export function WebsiteEditor({
               image={images.logo}
               hint="Shown beside your business name at the top of every page. A PNG with a clear background looks best."
             />
-          </FieldSet>
+          </Section>
 
-          <FieldSet>
-            <FieldLegend>Cover</FieldLegend>
-            <div className="grid gap-5">
-              <FormField
-                control={control}
-                name="cover.headline"
-                label="Headline"
-                maxLength={WEBSITE_HEADLINE_MAX_LENGTH}
-                required
-                hint="The first thing guests read, in large letters."
-              />
-              <FormField
-                control={control}
-                name="cover.tagline"
-                label="Tagline"
-                maxLength={WEBSITE_TAGLINE_MAX_LENGTH}
-                hint="One line under the headline. Leave it empty to leave it out."
-              />
+          <Section id="website-cover" title="Cover">
+            <div className="grid items-start gap-6 md:grid-cols-2">
+              <div className="grid gap-4">
+                <FormField
+                  control={control}
+                  name="cover.headline"
+                  label="Headline"
+                  maxLength={WEBSITE_HEADLINE_MAX_LENGTH}
+                  required
+                  hint="The first thing guests read, in large letters."
+                />
+                <FormField
+                  control={control}
+                  name="cover.tagline"
+                  label="Tagline"
+                  maxLength={WEBSITE_TAGLINE_MAX_LENGTH}
+                  hint="One line under the headline. Leave it empty to leave it out."
+                />
+              </div>
               <SiteImagePicker
                 {...picker}
                 slot="cover"
@@ -335,67 +316,112 @@ export function WebsiteEditor({
                 hint="Shown behind your headline, darkened so the text stays readable. Use a wide photo, at least 1,600 pixels across."
               />
             </div>
-          </FieldSet>
+          </Section>
 
-          <SectionBlock control={control} name="about.enabled" legend={`About ${businessName}`}>
-            <FormTextarea
-              control={control}
-              name="about.body"
-              label="About text"
-              rows={6}
-              maxLength={WEBSITE_ABOUT_MAX_LENGTH}
-              hint="Who you are and what makes your trips worth booking."
-            />
-            <SiteImagePicker
-              {...picker}
-              slot="about"
-              label="about photo"
-              image={images.about}
-              hint="Shown beside your about text: your team, your boat or your place."
-            />
-            <FormField
-              control={control}
-              name="about.photoAlt"
-              label="What the photo shows"
-              maxLength={WEBSITE_PHOTO_ALT_MAX_LENGTH}
-              hint="Read aloud to guests who use a screen reader, such as “Our crew on the boat at Bacuit Bay”. Saved with your draft."
-            />
-          </SectionBlock>
+          <Section
+            id="website-about"
+            title="About"
+            description="Your story, in your words."
+            toggle={<ShowSwitch control={control} name="about.enabled" section="About" />}
+          >
+            <div className="grid items-start gap-6 md:grid-cols-2">
+              <FormTextarea
+                control={control}
+                name="about.body"
+                label={`About ${businessName}`}
+                rows={8}
+                maxLength={WEBSITE_ABOUT_MAX_LENGTH}
+                hint="Who you are and what makes your trips worth booking."
+              />
+              <div className="grid gap-4">
+                <SiteImagePicker
+                  {...picker}
+                  slot="about"
+                  label="about photo"
+                  image={images.about}
+                  hint="Shown beside your about text: your team, your boat or your place."
+                />
+                <FormField
+                  control={control}
+                  name="about.photoAlt"
+                  label="What the photo shows"
+                  maxLength={WEBSITE_PHOTO_ALT_MAX_LENGTH}
+                  hint="Read aloud to guests who use a screen reader, such as “Our crew on the boat at Bacuit Bay”. Saved with your draft."
+                />
+              </div>
+            </div>
+          </Section>
 
-          <SectionBlock control={control} name="trips.enabled" legend="Trips">
+          <Section
+            id="website-trips"
+            title="Trips"
+            description="Your published trips, read live: nothing to fill in."
+            toggle={<ShowSwitch control={control} name="trips.enabled" section="Trips" />}
+          >
             <p className="text-sm text-muted-foreground">
-              Your published trips show here, with their prices and booking buttons. Change them
-              under{' '}
+              Your published trips show here, each with its photo, price and Book button. Change
+              them under{' '}
               <Link href={`/o/${organizationId}/services`} className="underline underline-offset-4">
                 Services
               </Link>
               .
             </p>
-          </SectionBlock>
+          </Section>
 
           <QuotesBlock control={control} />
           <QuestionsBlock control={control} />
 
-          <SectionBlock control={control} name="policies.enabled" legend="Before you go">
-            <PublicPageNote organizationId={organizationId}>
-              Your cancellation policy and what to bring
-            </PublicPageNote>
-          </SectionBlock>
-
-          <SectionBlock control={control} name="contact.enabled" legend="Contact">
-            <PublicPageNote organizationId={organizationId}>
-              Your phone, email, location with its map link, and social links
-            </PublicPageNote>
-          </SectionBlock>
+          <Section
+            id="website-policies"
+            title="Policies and contact"
+            description="From Business details, so nothing is typed twice. Nothing shows when they are empty."
+          >
+            <div className="grid gap-3">
+              <ShowRow
+                control={control}
+                name="policies.enabled"
+                label="Before you go"
+                hint="Your cancellation policy and what to bring."
+              />
+              <ShowRow
+                control={control}
+                name="contact.enabled"
+                label="Contact"
+                hint="Your phone, email, location with its map link, and social links."
+              />
+            </div>
+            <TabLink
+              href={`/o/${organizationId}/website?tab=details`}
+              tab="details"
+              className="w-fit text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Edit business details
+            </TabLink>
+          </Section>
 
           {canEdit && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={busy !== null || !dirty} data-testid="website-save">
-                {busy === 'save' ? 'Saving…' : 'Save draft'}
-              </Button>
-              <span className="text-xs text-muted-foreground">
+            <div
+              className="sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-3 rounded-xl border bg-card/95 p-3 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-card/80"
+              data-testid="website-actions"
+            >
+              <span aria-live="polite" className="mr-auto text-xs text-muted-foreground">
                 {dirty ? 'You have unsaved changes.' : 'All changes saved.'}
               </span>
+              <Button
+                type="submit"
+                variant="outline"
+                disabled={busy !== null || !dirty}
+                data-testid="website-save"
+              >
+                {busy === 'save' ? 'Saving…' : 'Save draft'}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void publish()}
+                disabled={busy !== null || !site.link}
+              >
+                {publishLabel}
+              </Button>
             </div>
           )}
         </fieldset>
@@ -414,118 +440,190 @@ export function WebsiteEditor({
   );
 }
 
-function PublicPageNote({
-  organizationId,
+type FormControl = Control<Values, unknown, WebsiteContent>;
+type SectionFlag = Path<Values> & `${string}.enabled`;
+
+/** One of the editor's cards: a heading, a line on what it holds, and its Show switch. */
+function Section({
+  id,
+  title,
+  description,
+  toggle,
   children,
+  ...props
 }: {
-  organizationId: string;
+  id: string;
+  title: string;
+  description?: string;
+  toggle?: ReactNode;
   children: ReactNode;
+  'data-testid'?: string;
 }) {
   return (
-    <p className="text-sm text-muted-foreground">
-      {children}, from your{' '}
-      <TabLink
-        href={`/o/${organizationId}/website?tab=details`}
-        tab="details"
-        className="underline underline-offset-4"
-      >
-        Business details
-      </TabLink>
-      . Nothing shows when they are empty.
-    </p>
+    <section
+      aria-labelledby={`${id}-heading`}
+      className="grid min-w-0 gap-4 rounded-xl border bg-card p-6"
+      {...props}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="grid min-w-0 gap-1">
+          <h2 id={`${id}-heading`} className="font-semibold">
+            {title}
+          </h2>
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        </div>
+        {toggle}
+      </div>
+      {children}
+    </section>
   );
 }
 
-/** A section of the preset that can be turned on or off; its content is kept while it is off. */
-function SectionBlock({
+/** A section's Show switch: off keeps its content but leaves it off the website. */
+function ShowSwitch({
   control,
   name,
-  legend,
-  children,
+  section,
 }: {
-  control: Control<Values, unknown, WebsiteContent>;
-  name: Path<Values> & `${string}.enabled`;
-  legend: string;
-  children: ReactNode;
+  control: FormControl;
+  name: SectionFlag;
+  section: string;
 }) {
   const id = name.replace('.', '-');
-  return (
-    <FieldSet>
-      <FieldLegend>{legend}</FieldLegend>
-      <Controller
-        control={control}
-        name={name}
-        render={({ field }) => (
-          <label htmlFor={id} className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-            <Checkbox
-              id={id}
-              checked={field.value === true}
-              onCheckedChange={(checked) => field.onChange(checked === true)}
-              onBlur={field.onBlur}
-            />
-            Show on the website
-          </label>
-        )}
-      />
-      {children}
-    </FieldSet>
-  );
-}
-
-interface Choice {
-  value: string;
-  label: string;
-  swatch?: string;
-  hint?: string;
-}
-
-/** Radio choices drawn as cards; keyboard users move between them with the arrow keys. */
-function ChoiceGroup({
-  control,
-  name,
-  legend,
-  choices,
-}: {
-  control: Control<Values, unknown, WebsiteContent>;
-  name: 'brandColour' | 'fontPairing';
-  legend: string;
-  choices: Choice[];
-}) {
   return (
     <Controller
       control={control}
       name={name}
       render={({ field }) => (
+        <div className="flex items-center gap-2">
+          <Switch
+            id={id}
+            checked={field.value === true}
+            onCheckedChange={(checked) => field.onChange(checked)}
+            onBlur={field.onBlur}
+            aria-label={`Show ${section} on the website`}
+          />
+          <label htmlFor={id} className="cursor-pointer text-sm font-medium" aria-hidden="true">
+            Show
+          </label>
+        </div>
+      )}
+    />
+  );
+}
+
+/** A Show switch with its own label, for a card that holds more than one section. */
+function ShowRow({
+  control,
+  name,
+  label,
+  hint,
+}: {
+  control: FormControl;
+  name: SectionFlag;
+  label: string;
+  hint: string;
+}) {
+  const id = name.replace('.', '-');
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+          <label htmlFor={id} className="grid cursor-pointer gap-0.5 text-sm">
+            <span className="font-medium">Show {label}</span>
+            <span className="text-muted-foreground">{hint}</span>
+          </label>
+          <Switch
+            id={id}
+            checked={field.value === true}
+            onCheckedChange={(checked) => field.onChange(checked)}
+            onBlur={field.onBlur}
+          />
+        </div>
+      )}
+    />
+  );
+}
+
+/** The site's address once live, to open in a new tab or copy. */
+function SiteLink({ path }: { path: string }) {
+  const origin = useSyncExternalStore(
+    noSubscription,
+    () => window.location.origin,
+    () => null,
+  );
+  const [copied, setCopied] = useState<boolean | 'failed'>(false);
+  const url = origin ? `${origin}${path}` : path;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setCopied('failed');
+    }
+  }
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1 text-sm">
+      <a
+        href={path}
+        target="_blank"
+        rel="noopener"
+        className="font-medium break-all text-primary underline-offset-4 hover:underline"
+        data-testid="website-live-link"
+      >
+        {url.replace(/^https?:\/\//, '')}
+      </a>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-8 text-muted-foreground"
+        onClick={() => void copy()}
+        aria-label="Copy link"
+      >
+        {copied === true ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+      </Button>
+      <span aria-live="polite" className="text-xs text-muted-foreground">
+        {copied === true ? 'Copied' : copied === 'failed' ? 'Could not copy: select the link.' : ''}
+      </span>
+    </div>
+  );
+}
+
+const noSubscription = () => () => undefined;
+
+/** The brand colours as swatches; keyboard users move between them with the arrow keys. */
+function ColourChoice({ control }: { control: FormControl }) {
+  return (
+    <Controller
+      control={control}
+      name="brandColour"
+      render={({ field }) => (
         <fieldset className="grid gap-2">
-          <legend className="mb-2 text-sm font-medium">{legend}</legend>
-          <div className="flex flex-wrap gap-2">
-            {choices.map((choice) => (
+          <legend className="mb-2 text-sm font-medium">Brand colour</legend>
+          <div className="flex flex-wrap gap-4">
+            {Object.entries(BRAND_COLOURS).map(([value, colour]) => (
               <label
-                key={choice.value}
-                className="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm has-checked:border-primary has-checked:bg-accent/40 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 has-disabled:cursor-not-allowed has-disabled:opacity-70"
+                key={value}
+                className="flex cursor-pointer flex-col items-center gap-1.5 text-xs font-medium has-disabled:cursor-not-allowed has-disabled:opacity-70"
               >
                 <input
                   type="radio"
-                  name={name}
-                  value={choice.value}
-                  checked={field.value === choice.value}
-                  onChange={() => field.onChange(choice.value)}
+                  name="brandColour"
+                  value={value}
+                  checked={field.value === value}
+                  onChange={() => field.onChange(value)}
                   onBlur={field.onBlur}
-                  className="sr-only"
+                  className="peer sr-only"
                 />
-                {choice.swatch && (
-                  <span
-                    aria-hidden="true"
-                    className="size-5 rounded-full border"
-                    style={{ backgroundColor: choice.swatch }}
-                  />
-                )}
-                <span className="grid">
-                  <span className="font-medium">{choice.label}</span>
-                  {choice.hint && (
-                    <span className="text-xs text-muted-foreground">{choice.hint}</span>
-                  )}
-                </span>
+                <span
+                  aria-hidden="true"
+                  className="size-10 rounded-full peer-checked:outline-2 peer-checked:outline-offset-2 peer-checked:outline-foreground peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50"
+                  style={{ backgroundColor: colour.base }}
+                />
+                {colour.label}
               </label>
             ))}
           </div>
@@ -535,43 +633,83 @@ function ChoiceGroup({
   );
 }
 
-function QuotesBlock({ control }: { control: Control<Values, unknown, WebsiteContent> }) {
+/** The font pairings as cards. */
+function FontChoice({ control }: { control: FormControl }) {
+  return (
+    <Controller
+      control={control}
+      name="fontPairing"
+      render={({ field }) => (
+        <fieldset className="grid gap-2">
+          <legend className="mb-2 text-sm font-medium">Fonts</legend>
+          <div className="flex flex-wrap gap-3">
+            {Object.entries(FONT_PAIRINGS).map(([value, pairing]) => (
+              <label
+                key={value}
+                className="grid cursor-pointer rounded-xl border px-3.5 py-3 text-sm has-checked:border-primary has-checked:bg-primary/5 has-checked:ring-1 has-checked:ring-primary has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50 has-disabled:cursor-not-allowed has-disabled:opacity-70"
+              >
+                <input
+                  type="radio"
+                  name="fontPairing"
+                  value={value}
+                  checked={field.value === value}
+                  onChange={() => field.onChange(value)}
+                  onBlur={field.onBlur}
+                  className="sr-only"
+                />
+                <span className="font-semibold">{pairing.label}</span>
+                <span className="text-xs text-muted-foreground">{pairing.description}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+    />
+  );
+}
+
+function QuotesBlock({ control }: { control: FormControl }) {
   const quotes = useFieldArray({ control, name: 'quotes.items' });
   return (
-    <SectionBlock control={control} name="quotes.enabled" legend="What guests say">
+    <Section
+      id="website-quotes"
+      title="What guests say"
+      description="Quotes you were given, shown as yours."
+      toggle={<ShowSwitch control={control} name="quotes.enabled" section="What guests say" />}
+    >
       <p className="text-sm text-muted-foreground">
-        Quotes from guests, shown as shared by you. Use only words guests agreed you can share, with
-        the name they are happy to show.
+        Use only words guests agreed you can share, with the name they are happy to show.
       </p>
       {quotes.fields.length > 0 && (
         <ol className="grid gap-4">
           {quotes.fields.map((item, index) => (
-            <li key={item.id} className="grid gap-3 rounded-md border p-3">
-              <RowHeader label={`Quote ${index + 1}`} onRemove={() => quotes.remove(index)} />
+            <li
+              key={item.id}
+              className="grid gap-3 border-b pb-4 last:border-b-0 last:pb-0 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-start"
+            >
               <FormTextarea
                 control={control}
                 name={`quotes.items.${index}.quote`}
                 label="Quote"
-                rows={3}
+                rows={2}
                 maxLength={WEBSITE_QUOTE_MAX_LENGTH}
                 required
               />
-              <div className="grid gap-3 sm:grid-cols-2">
-                <FormField
-                  control={control}
-                  name={`quotes.items.${index}.name`}
-                  label="Name"
-                  maxLength={WEBSITE_QUOTE_NAME_MAX_LENGTH}
-                  required
-                />
-                <FormField
-                  control={control}
-                  name={`quotes.items.${index}.detail`}
-                  label="Detail"
-                  maxLength={WEBSITE_QUOTE_DETAIL_MAX_LENGTH}
-                  hint="Optional, such as where they are from or when they came."
-                />
-              </div>
+              <FormField
+                control={control}
+                name={`quotes.items.${index}.name`}
+                label="Name"
+                maxLength={WEBSITE_QUOTE_NAME_MAX_LENGTH}
+                required
+              />
+              <FormField
+                control={control}
+                name={`quotes.items.${index}.detail`}
+                label="Detail"
+                maxLength={WEBSITE_QUOTE_DETAIL_MAX_LENGTH}
+                hint="Optional, such as where they are from."
+              />
+              <RemoveButton label={`quote ${index + 1}`} onRemove={() => quotes.remove(index)} />
             </li>
           ))}
         </ol>
@@ -582,19 +720,26 @@ function QuotesBlock({ control }: { control: Control<Values, unknown, WebsiteCon
         label="Add a quote"
         limit={`Up to ${WEBSITE_MAX_QUOTES} quotes.`}
       />
-    </SectionBlock>
+    </Section>
   );
 }
 
-function QuestionsBlock({ control }: { control: Control<Values, unknown, WebsiteContent> }) {
+function QuestionsBlock({ control }: { control: FormControl }) {
   const questions = useFieldArray({ control, name: 'faq.items' });
   return (
-    <SectionBlock control={control} name="faq.enabled" legend="Questions">
+    <Section
+      id="website-faq"
+      title="FAQ"
+      description="Questions guests ask."
+      toggle={<ShowSwitch control={control} name="faq.enabled" section="FAQ" />}
+    >
       {questions.fields.length > 0 && (
         <ol className="grid gap-4">
           {questions.fields.map((item, index) => (
-            <li key={item.id} className="grid gap-3 rounded-md border p-3">
-              <RowHeader label={`Question ${index + 1}`} onRemove={() => questions.remove(index)} />
+            <li
+              key={item.id}
+              className="grid gap-3 border-b pb-4 last:border-b-0 last:pb-0 sm:grid-cols-[1fr_2fr_auto] sm:items-start"
+            >
               <FormField
                 control={control}
                 name={`faq.items.${index}.question`}
@@ -606,9 +751,13 @@ function QuestionsBlock({ control }: { control: Control<Values, unknown, Website
                 control={control}
                 name={`faq.items.${index}.answer`}
                 label="Answer"
-                rows={3}
+                rows={2}
                 maxLength={WEBSITE_ANSWER_MAX_LENGTH}
                 required
+              />
+              <RemoveButton
+                label={`question ${index + 1}`}
+                onRemove={() => questions.remove(index)}
               />
             </li>
           ))}
@@ -620,24 +769,24 @@ function QuestionsBlock({ control }: { control: Control<Values, unknown, Website
         label="Add a question"
         limit={`Up to ${WEBSITE_MAX_QUESTIONS} questions.`}
       />
-    </SectionBlock>
+    </Section>
   );
 }
 
-function RowHeader({ label, onRemove }: { label: string; onRemove: () => void }) {
+/** Lines up with the row's fields below their labels on wide screens. */
+function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <p className="text-sm font-medium">{label}</p>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        onClick={onRemove}
-        aria-label={`Remove ${label.toLowerCase()}`}
-      >
-        <Trash2 aria-hidden="true" />
-      </Button>
-    </div>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="w-fit text-muted-foreground sm:mt-7"
+      onClick={onRemove}
+      aria-label={`Remove ${label}`}
+    >
+      <Trash2 aria-hidden="true" />
+      Remove
+    </Button>
   );
 }
 
