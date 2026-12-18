@@ -72,7 +72,7 @@ export default async function NewBookingPage({ params, searchParams }: NewBookin
   return (
     <PageMain>
       {header}
-      <div className="rounded-xl border p-4 sm:p-6">
+      <div className="mx-auto w-full max-w-[640px] rounded-xl border bg-card p-6">
         <NewBookingPageFlow
           organizationId={current.organization.id}
           currency={current.organization.currency}

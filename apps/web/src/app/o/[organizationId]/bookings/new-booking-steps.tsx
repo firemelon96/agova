@@ -18,6 +18,7 @@ import {
   type Service,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { CalendarIcon, Check } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -40,7 +41,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { FieldLegend, FieldSet } from '@/components/ui/field';
+import { FieldSet } from '@/components/ui/field';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { apiError, apiRequest } from '@/lib/api-client';
 import {
   BOOKING_STEPS,
@@ -55,7 +57,6 @@ import {
   seatCheck,
   seatsLeftLine,
   stepCounter,
-  stepProgress,
   tripCardLine,
   type BookingStepId,
   type SeatCheck,
@@ -85,7 +86,7 @@ interface FlowProps {
 }
 
 /**
- * "New booking" in steps (owner decision, 2026-12-09; the NewBookingFlow board): the trip, the
+ * "New booking" in steps (owner decision, 2026-12-09; the NewBooking board): the trip, the
  * date and departure, the guests, the seats and price, a review, then done. The API checks the
  * seats and price again when the booking is confirmed.
  */
@@ -101,7 +102,7 @@ export function NewBookingSteps({
   return (
     <Dialog open={date !== null} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[640px]"
         // The step's heading takes the focus instead (Flow).
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
@@ -445,33 +446,67 @@ function Flow({
           <p className="text-sm text-muted-foreground">{subtitle}</p>
         </div>
       )}
-      <div
-        role="progressbar"
-        aria-label="Progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={step === 'done' ? 100 : stepProgress(step)}
-        aria-valuetext={
-          step === 'done' ? 'Done' : `${stepCounter(step)} ${BOOKING_STEPS[index]!.title}`
-        }
-        className="flex gap-1"
-      >
-        {BOOKING_STEPS.map((s, i) => (
+      {step !== 'done' && (
+        <ol
+          aria-label="Steps"
+          className="-mx-6 grid grid-cols-5 gap-1.5 border-b px-6 pb-4"
+          data-testid="steps"
+        >
+          {BOOKING_STEPS.map((s, i) => (
+            <li
+              key={s.id}
+              aria-current={i === index ? 'step' : undefined}
+              className="grid content-start gap-1.5"
+            >
+              <span
+                aria-hidden="true"
+                className={cn('h-1 rounded-full', i <= index ? 'bg-primary' : 'bg-muted')}
+              />
+              <span
+                className={cn(
+                  'text-xs',
+                  i === index ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                )}
+              >
+                <span className="sm:hidden">{i + 1}</span>
+                <span className="hidden sm:inline">
+                  {i + 1}. {s.title}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {step === 'done' ? (
+        <div className="grid justify-items-center gap-3 pt-4 text-center">
           <span
-            key={s.id}
-            className={cn('h-1 flex-1 rounded-full', i <= index ? 'bg-primary' : 'bg-muted')}
-          />
-        ))}
-      </div>
-      <h3
-        ref={heading}
-        id="step-heading"
-        tabIndex={-1}
-        className="text-base font-semibold outline-none"
-        data-testid="step-heading"
-      >
-        {step === 'done' ? 'Booking added' : BOOKING_STEPS[index]!.title}
-      </h3>
+            aria-hidden="true"
+            className="grid size-12 place-items-center rounded-full bg-success-subtle text-success"
+          >
+            <Check className="size-6" />
+          </span>
+          <h3
+            ref={heading}
+            id="step-heading"
+            tabIndex={-1}
+            className="text-lg font-semibold outline-none"
+            data-testid="step-heading"
+          >
+            Booking added
+          </h3>
+        </div>
+      ) : (
+        // Read out on each step; the steps above show it.
+        <h3
+          ref={heading}
+          id="step-heading"
+          tabIndex={-1}
+          className="sr-only"
+          data-testid="step-heading"
+        >
+          {BOOKING_STEPS[index]!.title}
+        </h3>
+      )}
 
       {/* A trip picked already that cannot be booked shows the trips instead. */}
       {(step === 'trip' || (step === 'when' && !service)) && (
@@ -493,6 +528,7 @@ function Flow({
           now={now}
           date={date}
           trip={service && date ? tripDates(service, date) : null}
+          isPackage={service.tourType === 'PACKAGE' && (service.durationDays ?? 1) > 1}
           month={month}
           monthData={monthData}
           onDate={(next) => {
@@ -540,27 +576,28 @@ function Flow({
       )}
       {step === 'done' && done && <DoneStep booking={done.booking} seats={done.seats} />}
 
-      <div className="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
+      <div className="-mx-6 flex flex-wrap items-center gap-2 border-t px-6 pt-4">
         {step === 'done' ? (
           <>
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Close
-            </Button>
             <Button type="button" variant="outline" onClick={onAnother}>
               Add another
             </Button>
-            {done && (
-              <Button asChild>
-                <Link href={`/o/${organizationId}/bookings/${done.booking.id}`}>Open booking</Link>
+            <span className="ml-auto flex gap-2">
+              <Button type="button" variant="outline" onClick={onClose}>
+                Close
               </Button>
-            )}
+              {done && (
+                <Button asChild>
+                  <Link href={`/o/${organizationId}/bookings/${done.booking.id}`}>
+                    Open booking
+                  </Link>
+                </Button>
+              )}
+            </span>
           </>
         ) : (
           <>
-            <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
-              Cancel
-            </Button>
-            {index > 0 && (
+            {index > 0 ? (
               <Button
                 type="button"
                 variant="outline"
@@ -569,14 +606,30 @@ function Flow({
               >
                 Back
               </Button>
+            ) : null}
+            {/* The dialog closes with its ×; the page needs Cancel on every step. */}
+            {(index === 0 || layout === 'page') && (
+              <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+                Cancel
+              </Button>
             )}
+            {/* Keyed apart: if React turned the clicked Continue into this submit button, the same
+                click would confirm the booking and skip Review. */}
             {step === 'review' ? (
-              <Button type="submit" disabled={saving} data-testid="step-confirm">
+              <Button
+                key="confirm"
+                type="submit"
+                className="ml-auto"
+                disabled={saving}
+                data-testid="step-confirm"
+              >
                 {saving ? 'Saving…' : save.state === 'offline' ? 'Try again' : 'Confirm booking'}
               </Button>
             ) : (
               <Button
+                key="continue"
                 type="button"
+                className="ml-auto"
                 onClick={() => void onContinue()}
                 disabled={step === 'price' && (!seats?.ok || !quote?.ok)}
                 data-testid="step-continue"
@@ -619,21 +672,21 @@ function PriceStep({
       ) : failed ? (
         <Retry onRetry={onRetry}>We could not check the seats right now. Please try again.</Retry>
       ) : seats ? (
-        <Notice tone={seats.ok ? 'info' : 'error'}>{seats.message}</Notice>
+        <Notice tone={seats.ok ? 'success' : 'error'}>{seats.message}</Notice>
       ) : null}
 
-      <section aria-labelledby="price-heading" className="grid gap-2 rounded-lg border p-4">
-        <h4 id="price-heading" className="text-sm font-semibold">
-          Price
-        </h4>
-        {quote && !quote.ok ? (
+      {quote && !quote.ok ? (
+        <section aria-labelledby="price-heading" className="grid gap-2">
+          <h4 id="price-heading" className="font-semibold">
+            Price
+          </h4>
           <p className="text-sm text-destructive-text" role="alert">
             {quote.message}
           </p>
-        ) : quote?.ok ? (
-          <PriceLines quote={quote} currency={currency} />
-        ) : null}
-      </section>
+        </section>
+      ) : quote?.ok ? (
+        <PriceLines quote={quote} currency={currency} />
+      ) : null}
 
       <FieldSet>
         <Controller
@@ -686,39 +739,64 @@ function PriceLines({
   quote: Extract<PriceResult, { ok: true }>;
   currency: string;
 }) {
+  const cell = 'border-b px-3 py-2';
   return (
-    <>
-      <ul className="grid gap-1 text-sm" data-testid="price-lines">
-        {quote.price.lines.map((l, i) => (
-          <li key={i} className="flex justify-between gap-3">
-            <span>
-              {l.label}
-              {l.kind !== 'PRIVATE' ? ` × ${l.quantity}` : ''}
-              {l.collection === 'INCLUDED' ? ' (included)' : ''}
-              {l.collection === 'PAY_ON_DAY' ? ' (paid on the day)' : ''}
-            </span>
-            <span className="tabular-nums">{formatMoney(l.amount, currency)}</span>
-          </li>
-        ))}
-      </ul>
-      {quote.price.overrideReason !== null && (
-        <p className="flex justify-between gap-3 text-sm">
-          <span>Price charged instead</span>
-          <span className="tabular-nums">{formatMoney(quote.price.priceAmount, currency)}</span>
-        </p>
-      )}
-      <p className="flex justify-between gap-3 border-t pt-2 font-semibold">
-        <span>Total</span>
-        <span className="tabular-nums" data-testid="total">
-          {formatMoney(quote.price.totalAmount, currency)}
-        </span>
-      </p>
+    <div className="grid gap-1">
+      <table
+        className="w-full border-separate border-spacing-0 overflow-clip rounded-lg border text-sm"
+        data-testid="price-lines"
+      >
+        <caption className="pb-2 text-left font-semibold">Price</caption>
+        <thead>
+          <tr className="text-xs text-muted-foreground">
+            <th scope="col" className={cn(cell, 'w-3/5 text-left font-medium')}>
+              Guests
+            </th>
+            <th scope="col" className={cn(cell, 'text-right font-medium')}>
+              Amount
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {quote.price.lines.map((l, i) => (
+            <tr key={i}>
+              <th scope="row" className={cn(cell, 'text-left font-normal')}>
+                {l.label}
+                {l.kind !== 'PRIVATE' ? ` × ${l.quantity}` : ''}
+                {l.collection === 'INCLUDED' ? ' (included)' : ''}
+                {l.collection === 'PAY_ON_DAY' ? ' (paid on the day)' : ''}
+              </th>
+              <td className={cn(cell, 'text-right tabular-nums')}>
+                {formatMoney(l.amount, currency)}
+              </td>
+            </tr>
+          ))}
+          {quote.price.overrideReason !== null && (
+            <tr>
+              <th scope="row" className={cn(cell, 'text-left font-normal')}>
+                Price charged instead
+              </th>
+              <td className={cn(cell, 'text-right tabular-nums')}>
+                {formatMoney(quote.price.priceAmount, currency)}
+              </td>
+            </tr>
+          )}
+          <tr>
+            <th scope="row" className="px-3 py-2 text-left font-semibold">
+              Total
+            </th>
+            <td className="px-3 py-2 text-right font-semibold tabular-nums" data-testid="total">
+              {formatMoney(quote.price.totalAmount, currency)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
       {quote.price.payOnDayAmount > 0 && (
         <p className="text-xs text-muted-foreground">
           Includes {formatMoney(quote.price.payOnDayAmount, currency)} paid on the day.
         </p>
       )}
-    </>
+    </div>
   );
 }
 
@@ -773,11 +851,21 @@ function ReviewStep({
   ];
   return (
     <div className="grid gap-5">
-      <dl className="grid gap-2 text-sm sm:grid-cols-[8rem_1fr]" data-testid="booking-review">
+      <dl
+        className="grid gap-x-4 gap-y-2.5 rounded-xl border p-4 text-sm sm:grid-cols-[120px_minmax(0,1fr)]"
+        data-testid="booking-review"
+      >
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 break-words">{value}</dd>
+            <dd
+              className={cn(
+                'min-w-0 break-words',
+                label === 'Total' && 'font-semibold tabular-nums',
+              )}
+            >
+              {value}
+            </dd>
           </div>
         ))}
       </dl>
@@ -813,11 +901,14 @@ function ReviewStep({
 
 function DoneStep({ booking, seats }: { booking: BookingDetail; seats: Departure | null }) {
   return (
-    <div className="grid gap-2 text-sm" role="status">
+    <div
+      className="mx-auto grid max-w-md gap-1 pb-2 text-center text-muted-foreground"
+      role="status"
+    >
       <p>
         {booking.guest.name}, {partyLabel(booking)}, on {departureWhen(booking.departure)}.
       </p>
-      {seats && <p className="text-muted-foreground">{seatsLeftLine(seats)}</p>}
+      {seats && <p>{seatsLeftLine(seats)}</p>}
     </div>
   );
 }
@@ -863,18 +954,12 @@ function TripStep({
     );
   }
   return (
-    <fieldset
-      className="grid gap-2"
-      aria-labelledby="step-heading"
-      aria-describedby={error ? 'trip-error' : undefined}
-    >
+    <fieldset className="grid gap-2" aria-describedby={error ? 'trip-error' : undefined}>
+      <legend className="mb-2 font-semibold">Which trip?</legend>
       {services.data.map((s) => (
         <label
           key={s.id}
-          className={cn(
-            'flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
-            selected === s.id && 'border-primary bg-primary/5',
-          )}
+          className={cn(CHOICE, 'cursor-pointer items-start', selected === s.id && CHOSEN)}
         >
           <input
             type="radio"
@@ -891,7 +976,7 @@ function TripStep({
                 <span className="ml-2 text-xs font-normal text-muted-foreground">Draft</span>
               )}
             </span>
-            <span className="text-sm text-muted-foreground">{tripCardLine(s, currency)}</span>
+            <span className="text-xs text-muted-foreground">{tripCardLine(s, currency)}</span>
           </span>
         </label>
       ))}
@@ -916,8 +1001,11 @@ function WhenStep({
   onDate,
   onMonth,
   onRetry,
+  isPackage,
 }: {
   form: UseFormReturn<BookingFormValues, unknown, BookingFormOutput>;
+  /** A package of more than one day (ADR-0014). */
+  isPackage: boolean;
   today: string;
   latest: string;
   now: string;
@@ -930,6 +1018,7 @@ function WhenStep({
   onMonth: (month: string) => void;
   onRetry: () => void;
 }) {
+  const [picking, setPicking] = useState(false);
   const ready = monthData.state === 'ok';
   const open = ready ? openDates(monthData.data.departures, now) : new Set<string>();
   const closed = ready ? monthData.data.closed : [];
@@ -938,105 +1027,153 @@ function WhenStep({
   const closedLine = closedDatesLine(closed);
   const error = form.formState.errors.departure?.message;
   const range = tripRangeModifiers(trip);
+  // A package shows its days as a range on a calendar beside its departures (NewBooking board);
+  // a day tour, a date field above them.
+  const isRange = isPackage;
 
+  const calendar = (
+    <Calendar
+      mode="single"
+      className={isRange ? 'mx-auto rounded-xl border sm:mx-0' : undefined}
+      selected={date ? toPickerDate(date) : undefined}
+      month={toPickerDate(`${month}-01`)}
+      onMonthChange={(value) => onMonth(fromPickerDate(value).slice(0, 7))}
+      startMonth={toPickerDate(today)}
+      endMonth={toPickerDate(latest)}
+      disabled={(day: Date) => !open.has(fromPickerDate(day))}
+      modifiers={{
+        ...range.modifiers,
+        // Closed dates inside the trip are not struck through: only the start must be open.
+        closed: closed
+          .filter((c) => !trip || c.date < trip.start || c.date > trip.end)
+          .map((c) => toPickerDate(c.date)),
+      }}
+      modifiersClassNames={{ closed: 'line-through', ...range.classNames }}
+      onSelect={(day) => {
+        if (day) {
+          onDate(fromPickerDate(day));
+          setPicking(false);
+        }
+      }}
+    />
+  );
+
+  const departures =
+    monthData.state === 'loading' ? (
+      <p className="text-sm text-muted-foreground" role="status">
+        Loading dates…
+      </p>
+    ) : monthData.state === 'error' ? (
+      <Retry onRetry={onRetry}>
+        We could not load this month&apos;s dates right now. Please try again.
+      </Retry>
+    ) : !inMonth ? (
+      <p className="text-sm text-muted-foreground">
+        {open.size > 0
+          ? 'Pick a date to see its departures.'
+          : 'No dates left to book this month. Try the next month.'}
+      </p>
+    ) : (
+      <Controller
+        control={form.control}
+        name="departure"
+        render={({ field }) => (
+          <fieldset
+            className="grid min-w-0 gap-2"
+            aria-describedby={error ? 'departure-error' : undefined}
+          >
+            <legend className="mb-2 font-medium">
+              {isRange && trip
+                ? `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`
+                : 'Departure'}
+            </legend>
+            {choices.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                No departures on this day. Pick another date.
+              </p>
+            )}
+            {choices.map((c) => {
+              const key = departureKey(c.departure);
+              return (
+                <label
+                  key={key}
+                  className={cn(
+                    CHOICE,
+                    'items-center',
+                    c.open ? 'cursor-pointer' : 'bg-muted/50 text-muted-foreground',
+                    field.value === key && CHOSEN,
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name={field.name}
+                    value={key}
+                    checked={field.value === key}
+                    disabled={!c.open}
+                    onChange={() => field.onChange(key)}
+                    onBlur={field.onBlur}
+                    className="size-4 accent-primary"
+                  />
+                  <span className="flex-1 tabular-nums">{departureTimeLabel(c.departure)}</span>
+                  <span
+                    className={cn(
+                      'text-right text-xs',
+                      c.open ? 'text-muted-foreground' : 'font-medium',
+                    )}
+                  >
+                    {c.status}
+                  </span>
+                </label>
+              );
+            })}
+            {error && (
+              <p id="departure-error" className="text-sm text-destructive-text" role="alert">
+                {error}
+              </p>
+            )}
+          </fieldset>
+        )}
+      />
+    );
+
+  if (isRange) {
+    return (
+      <div className="grid gap-4">
+        <div className="grid gap-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
+          {calendar}
+          {departures}
+        </div>
+        {closedLine && <p className="text-xs text-muted-foreground">{closedLine}</p>}
+      </div>
+    );
+  }
   return (
     <div className="grid gap-4">
-      <div className="grid gap-2 sm:grid-cols-[auto_1fr] sm:items-start sm:gap-4">
-        <Calendar
-          mode="single"
-          className="mx-auto rounded-lg border sm:mx-0"
-          selected={date ? toPickerDate(date) : undefined}
-          month={toPickerDate(`${month}-01`)}
-          onMonthChange={(value) => onMonth(fromPickerDate(value).slice(0, 7))}
-          startMonth={toPickerDate(today)}
-          endMonth={toPickerDate(latest)}
-          disabled={(day: Date) => !open.has(fromPickerDate(day))}
-          modifiers={{
-            ...range.modifiers,
-            // Closed dates inside the trip are not struck through: only the start must be open.
-            closed: closed
-              .filter((c) => !trip || c.date < trip.start || c.date > trip.end)
-              .map((c) => toPickerDate(c.date)),
-          }}
-          modifiersClassNames={{ closed: 'line-through', ...range.classNames }}
-          onSelect={(day) => {
-            if (day) onDate(fromPickerDate(day));
-          }}
-        />
-        <div className="grid min-w-0 gap-3">
-          {monthData.state === 'loading' ? (
-            <p className="text-sm text-muted-foreground" role="status">
-              Loading dates…
-            </p>
-          ) : monthData.state === 'error' ? (
-            <Retry onRetry={onRetry}>
-              We could not load this month&apos;s dates right now. Please try again.
-            </Retry>
-          ) : !inMonth ? (
-            <p className="text-sm text-muted-foreground">
-              {open.size > 0
-                ? 'Pick a date to see its departures.'
-                : 'No dates left to book this month. Try the next month.'}
-            </p>
-          ) : (
-            <Controller
-              control={form.control}
-              name="departure"
-              render={({ field }) => (
-                <fieldset
-                  className="grid gap-2"
-                  aria-describedby={error ? 'departure-error' : undefined}
-                >
-                  <legend className="mb-1 text-sm font-medium">
-                    {trip && trip.end !== trip.start
-                      ? `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`
-                      : formatLocalDate(date)}
-                  </legend>
-                  {choices.length === 0 && (
-                    <p className="text-sm text-muted-foreground">
-                      No departures on this day. Pick another date.
-                    </p>
-                  )}
-                  {choices.map((c) => {
-                    const key = departureKey(c.departure);
-                    return (
-                      <label
-                        key={key}
-                        className={cn(
-                          'flex items-center gap-3 rounded-lg border p-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
-                          c.open ? 'cursor-pointer' : 'text-muted-foreground',
-                          field.value === key && 'border-primary bg-primary/5',
-                        )}
-                      >
-                        <input
-                          type="radio"
-                          name={field.name}
-                          value={key}
-                          checked={field.value === key}
-                          disabled={!c.open}
-                          onChange={() => field.onChange(key)}
-                          onBlur={field.onBlur}
-                          className="accent-primary"
-                        />
-                        <span className="font-medium tabular-nums">
-                          {departureTimeLabel(c.departure)}
-                        </span>
-                        <span className="ml-auto text-right">{c.status}</span>
-                      </label>
-                    );
-                  })}
-                  {error && (
-                    <p id="departure-error" className="text-sm text-destructive-text" role="alert">
-                      {error}
-                    </p>
-                  )}
-                </fieldset>
-              )}
-            />
-          )}
+      <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
+        <div className="grid gap-2">
+          <span id="when-date" className="text-sm font-medium">
+            Date
+          </span>
+          <Popover open={picking} onOpenChange={setPicking}>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                aria-labelledby="when-date when-date-value"
+                className="w-full justify-start font-normal"
+              >
+                <CalendarIcon aria-hidden="true" />
+                <span id="when-date-value">{date ? formatLocalDate(date) : 'Pick a date'}</span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+              {calendar}
+            </PopoverContent>
+          </Popover>
         </div>
+        {closedLine && <p className="text-xs text-muted-foreground sm:pb-2.5">{closedLine}</p>}
       </div>
-      {closedLine && <p className="text-xs text-muted-foreground">{closedLine}</p>}
+      {departures}
     </div>
   );
 }
@@ -1055,7 +1192,7 @@ function GuestsStep({
   return (
     <div className="grid gap-5">
       <FieldSet>
-        <FieldLegend variant="label">Party</FieldLegend>
+        <legend className="mb-2 font-semibold">Who&apos;s going?</legend>
         <div className="grid grid-cols-3 gap-3">
           <FormField control={form.control} name="adults" label="Adults" inputMode="numeric" />
           <FormField control={form.control} name="children" label="Children" inputMode="numeric" />
@@ -1087,15 +1224,15 @@ function GuestsStep({
       </FieldSet>
 
       <FieldSet>
-        <FieldLegend variant="label">Guest</FieldLegend>
-        <FormField
-          control={form.control}
-          name="guestName"
-          label="Name"
-          autoComplete="off"
-          required
-        />
+        <legend className="sr-only">Guest</legend>
         <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            control={form.control}
+            name="guestName"
+            label="Name"
+            autoComplete="off"
+            required
+          />
           <FormField
             control={form.control}
             name="guestPhone"
@@ -1134,6 +1271,11 @@ function GuestsStep({
     </div>
   );
 }
+
+/** A choice card: a trip or a departure (NewBooking board). */
+const CHOICE =
+  'flex gap-3 rounded-xl border px-3.5 py-3 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring';
+const CHOSEN = 'border-primary bg-primary/5 ring-1 ring-primary';
 
 function Retry({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
   return (
