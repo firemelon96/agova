@@ -1,11 +1,11 @@
 import { bookingIdSchema, organizationIdSchema, REQUEST_PAY_MIN_MINUTES } from '@agova/validation';
 import { headers } from 'next/headers';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import {
   bookingStatusLabel,
   formatInstant,
@@ -19,7 +19,7 @@ import { getOrganization } from '@/lib/organizations';
 import { tripEnd } from '@/lib/calendar';
 import { formatMoney, getService } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
-import { BookingActions } from './booking-actions';
+import { BookingHeaderActions, CancelBooking } from './booking-actions';
 import { PaymentsPanel } from './payments-panel';
 import { RequestActions } from './request-actions';
 import { PageMain } from '@/components/page-main';
@@ -101,28 +101,75 @@ export default async function BookingPage({ params }: BookingPageProps) {
     b.holdExpiresAt !== null &&
     Date.parse(b.holdExpiresAt) > now;
 
+  const when = `${formatLocalDate(b.departure.localDate)}, ${departureTimeLabel(b.departure)}`;
+  // The Booking card's facts, in the board's order. A package gives its first and last day
+  // (ADR-0014); a day tour its date and time.
+  const rows: [string, ReactNode][] = [];
+  if (tripDays > 1) {
+    rows.push(['Starts', when]);
+    rows.push([
+      'Ends',
+      `${formatLocalDate(tripEnd(b.departure.localDate, tripDays))} · ${tripDays} days`,
+    ]);
+  } else {
+    rows.push(['Departure', when]);
+  }
+  rows.push([
+    'Party',
+    `${partyLabel(b)}${b.isPrivate ? ` · private trip (${b.seatsHeld} seats)` : ''}`,
+  ]);
+  rows.push([
+    'Phone',
+    <a
+      key="phone"
+      href={`tel:${b.guest.phone.replace(/[^\d+]/g, '')}`}
+      className="underline underline-offset-4"
+    >
+      {b.guest.phone}
+    </a>,
+  ]);
+  if (b.guest.email) {
+    rows.push([
+      'Email',
+      <span key="email" className="break-all">
+        {b.guest.email}
+      </span>,
+    ]);
+  }
+  rows.push(['Came from', `${sourceLabel(b.source)}${b.sourceNote ? ` · ${b.sourceNote}` : ''}`]);
+  rows.push([
+    'Booked',
+    `${formatInstant(b.createdAt, timezone)}${b.createdBy ? ` by ${b.createdBy.name}` : ''}`,
+  ]);
+  // How an online booking came in: a request the team answered, or booked at once.
+  if (b.request) {
+    rows.push([
+      'Request',
+      <span key="request" data-testid="request-answer">
+        {b.request.approvedAt
+          ? `Approved ${formatInstant(b.request.approvedAt, timezone)}${b.request.approvedBy ? ` by ${b.request.approvedBy.name}` : ''}`
+          : awaitingAnswer
+            ? 'Waiting for your answer'
+            : 'Not approved'}
+      </span>,
+    ]);
+  } else if (b.source === 'ONLINE') {
+    rows.push(['Request', 'Instant booking']);
+  }
+
   return (
     <PageMain>
-      {header}
-      <div>
-        <Button asChild variant="ghost" size="sm">
-          <Link href={`${base}?${new URLSearchParams({ date: b.departure.localDate })}`}>
-            ← {formatLocalDate(b.departure.localDate)}
-          </Link>
-        </Button>
-      </div>
+      <Link
+        href={`${base}?${new URLSearchParams({ date: b.departure.localDate })}`}
+        className="self-start text-sm font-medium text-primary hover:underline"
+      >
+        ← Bookings
+      </Link>
 
-      <section className="grid gap-4 rounded-lg border p-4" aria-labelledby="booking-heading">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="grid gap-1">
-            <h2 id="booking-heading" className="text-xl font-semibold tracking-tight break-words">
-              {b.guest.name}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Reference <span className="font-mono text-foreground">{b.reference}</span>
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="grid min-w-0 gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight break-words">{b.guest.name}</h1>
             <Badge
               data-testid="booking-status"
               variant={
@@ -141,131 +188,34 @@ export default async function BookingPage({ params }: BookingPageProps) {
               {money.label}
             </Badge>
           </div>
+          <p className="text-sm break-words text-muted-foreground">
+            Reference <span className="font-mono text-foreground">{b.reference}</span> ·{' '}
+            {b.departure.serviceName} · {when}
+          </p>
         </div>
-        {b.status === 'PENDING' &&
-          b.depositAmount !== null &&
-          (b.request === null || b.request.approvedAt !== null) && (
-            <p className="text-sm text-warning-text" data-testid="hold">
-              Waiting for the guest&apos;s online deposit of{' '}
-              {formatMoney(b.depositAmount, b.currency)}.
-              {b.holdExpiresAt
-                ? ` The seats are held until ${formatInstant(b.holdExpiresAt, timezone)}, then released if it is not paid.`
-                : ''}
-            </p>
-          )}
-        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-          {tripDays > 1 ? (
-            <>
-              <div>
-                <dt className="text-muted-foreground">Starts</dt>
-                <dd className="break-words">
-                  {b.departure.serviceName}, {formatLocalDate(b.departure.localDate)} at{' '}
-                  {departureTimeLabel(b.departure)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Ends</dt>
-                <dd>
-                  {formatLocalDate(tripEnd(b.departure.localDate, tripDays))} · {tripDays} days
-                </dd>
-              </div>
-            </>
-          ) : (
-            <div>
-              <dt className="text-muted-foreground">Departure</dt>
-              <dd className="break-words">
-                {b.departure.serviceName}, {formatLocalDate(b.departure.localDate)} at{' '}
-                {departureTimeLabel(b.departure)}
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt className="text-muted-foreground">Party</dt>
-            <dd>
-              {partyLabel(b)}
-              {b.isPrivate ? ` · private trip (${b.seatsHeld} seats)` : ''}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Phone</dt>
-            <dd>
-              <a
-                href={`tel:${b.guest.phone.replace(/[^\d+]/g, '')}`}
-                className="underline underline-offset-4"
-              >
-                {b.guest.phone}
-              </a>
-            </dd>
-          </div>
-          {b.guest.email && (
-            <div>
-              <dt className="text-muted-foreground">Email</dt>
-              <dd className="break-all">{b.guest.email}</dd>
-            </div>
-          )}
-          <div>
-            <dt className="text-muted-foreground">Came from</dt>
-            <dd className="break-words">
-              {sourceLabel(b.source)}
-              {b.sourceNote ? ` · ${b.sourceNote}` : ''}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Booked</dt>
-            <dd>
-              {formatInstant(b.createdAt, timezone)}
-              {b.createdBy ? ` by ${b.createdBy.name}` : ''}
-            </dd>
-          </div>
-          {b.request && (
-            <div>
-              <dt className="text-muted-foreground">Request</dt>
-              <dd data-testid="request-answer">
-                {b.request.approvedAt
-                  ? `Approved ${formatInstant(b.request.approvedAt, timezone)}${b.request.approvedBy ? ` by ${b.request.approvedBy.name}` : ''}`
-                  : awaitingAnswer
-                    ? 'Waiting for your answer'
-                    : 'Not approved'}
-              </dd>
-            </div>
-          )}
-          {b.notes && (
-            <div className="sm:col-span-2">
-              <dt className="text-muted-foreground">Notes</dt>
-              <dd className="break-words whitespace-pre-line">{b.notes}</dd>
-            </div>
-          )}
-        </dl>
-      </section>
+        {!awaitingAnswer && (
+          <BookingHeaderActions
+            organizationId={current.organization.id}
+            booking={b}
+            started={started}
+          />
+        )}
+      </div>
 
-      <section className="grid gap-2 rounded-lg border p-4" aria-labelledby="price-heading">
-        <h3 id="price-heading" className="font-semibold">
-          Price
-        </h3>
-        <ul className="grid gap-1 text-sm">
-          {b.price.lines.map((l, i) => (
-            <li key={i} className="flex justify-between gap-3">
-              <span>
-                {l.label}
-                {l.kind !== 'PRIVATE' ? ` × ${l.quantity}` : ''}
-                {l.collection === 'INCLUDED' ? ' (included)' : ''}
-                {l.collection === 'PAY_ON_DAY' ? ' (paid on the day)' : ''}
-              </span>
-              <span className="tabular-nums">{formatMoney(l.amount, b.currency)}</span>
-            </li>
-          ))}
-        </ul>
-        {b.price.overrideReason !== null && (
-          <p className="flex justify-between gap-3 text-sm">
-            <span className="break-words">Price charged instead ({b.price.overrideReason})</span>
-            <span className="tabular-nums">{formatMoney(b.price.priceAmount, b.currency)}</span>
+      {b.status === 'PENDING' &&
+        b.depositAmount !== null &&
+        (b.request === null || b.request.approvedAt !== null) && (
+          <p
+            className="rounded-lg border border-warning/40 bg-warning-subtle px-4 py-3 text-sm text-warning-text"
+            data-testid="hold"
+          >
+            Waiting for the guest&apos;s online deposit of{' '}
+            {formatMoney(b.depositAmount, b.currency)}.
+            {b.holdExpiresAt
+              ? ` The seats are held until ${formatInstant(b.holdExpiresAt, timezone)}, then released if it is not paid.`
+              : ''}
           </p>
         )}
-        <p className="flex justify-between gap-3 border-t pt-2 font-semibold">
-          <span>Total</span>
-          <span className="tabular-nums">{formatMoney(b.price.totalAmount, b.currency)}</span>
-        </p>
-      </section>
 
       {awaitingAnswer && (
         <RequestActions
@@ -276,33 +226,61 @@ export default async function BookingPage({ params }: BookingPageProps) {
         />
       )}
 
-      <PaymentsPanel
-        organizationId={current.organization.id}
-        booking={b}
-        timezone={timezone}
-        canAdjust={canAdjust}
-      />
+      {/* Booking and History on the left, Payments beside them; on a phone, Payments comes
+          after Booking. */}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+        <section
+          className="flex flex-col gap-4 rounded-xl border bg-card p-6"
+          aria-labelledby="booking-heading"
+        >
+          <h2 id="booking-heading" className="text-base font-semibold">
+            Booking
+          </h2>
+          <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+            {rows.map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+                <dd className="mt-1 break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {b.notes && (
+            <div className="border-t pt-4 text-sm">
+              <h3 className="text-xs font-medium text-muted-foreground">Notes</h3>
+              <p className="mt-1 break-words whitespace-pre-line">{b.notes}</p>
+            </div>
+          )}
+          {/* A waiting request is declined rather than cancelled. */}
+          {!awaitingAnswer && (
+            <CancelBooking organizationId={current.organization.id} booking={b} />
+          )}
+        </section>
 
-      {/* A waiting request is declined rather than cancelled. */}
-      {!awaitingAnswer && (
-        <BookingActions organizationId={current.organization.id} booking={b} started={started} />
-      )}
-
-      <section className="grid gap-2" aria-labelledby="history-heading">
-        <h3 id="history-heading" className="font-semibold">
-          History
-        </h3>
-        <ol className="grid gap-1 text-sm text-muted-foreground">
-          {b.history.map((h, i) => (
-            <li key={i}>
-              {formatInstant(h.at, timezone)}:{' '}
-              {h.fromStatus === null ? 'Booked' : bookingStatusLabel(h.toStatus)}
-              {h.changedBy ? ` by ${h.changedBy.name}` : ''}
-              {h.reason ? ` (${h.reason})` : ''}
-            </li>
-          ))}
-        </ol>
-      </section>
+        <PaymentsPanel
+          organizationId={current.organization.id}
+          booking={b}
+          timezone={timezone}
+          canAdjust={canAdjust}
+        />
+        <section
+          className="flex flex-col gap-3 rounded-xl border bg-card p-6 lg:col-start-1"
+          aria-labelledby="history-heading"
+        >
+          <h2 id="history-heading" className="text-base font-semibold">
+            History
+          </h2>
+          <ol className="grid gap-1 text-sm text-muted-foreground">
+            {b.history.map((h, i) => (
+              <li key={i}>
+                {formatInstant(h.at, timezone)}:{' '}
+                {h.fromStatus === null ? 'Booked' : bookingStatusLabel(h.toStatus)}
+                {h.changedBy ? ` by ${h.changedBy.name}` : ''}
+                {h.reason ? ` (${h.reason})` : ''}
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
     </PageMain>
   );
 }

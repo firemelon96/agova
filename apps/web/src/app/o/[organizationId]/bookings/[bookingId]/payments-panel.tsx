@@ -71,32 +71,59 @@ export function PaymentsPanel({
     router.refresh();
   }
 
+  const row = 'flex justify-between gap-3';
   return (
-    <section className="grid gap-3 rounded-lg border p-4" aria-labelledby="payments-heading">
-      <h3 id="payments-heading" className="font-semibold">
+    <section
+      className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-6 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+      aria-labelledby="payments-heading"
+    >
+      <h2 id="payments-heading" className="text-base font-semibold">
         Payments
-      </h3>
-      <dl
-        className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4"
-        data-testid="payment-summary"
-      >
-        <div>
-          <dt className="text-muted-foreground">Due</dt>
-          <dd className="tabular-nums">{formatMoney(summary.amountDue, currency)}</dd>
+      </h2>
+      <dl className="grid gap-2 text-sm" data-testid="payment-summary">
+        {booking.price.lines.map((l, i) => (
+          <div key={i} className={row}>
+            <dt className="text-muted-foreground">
+              {l.label}
+              {l.kind !== 'PRIVATE' ? ` × ${l.quantity}` : ''}
+              {l.collection === 'INCLUDED' ? ' (included)' : ''}
+              {l.collection === 'PAY_ON_DAY' ? ' (paid on the day)' : ''}
+            </dt>
+            <dd className="tabular-nums">{formatMoney(l.amount, currency)}</dd>
+          </div>
+        ))}
+        {booking.price.overrideReason !== null && (
+          <div className={row}>
+            <dt className="break-words text-muted-foreground">
+              Price charged instead ({booking.price.overrideReason})
+            </dt>
+            <dd className="tabular-nums">{formatMoney(booking.price.priceAmount, currency)}</dd>
+          </div>
+        )}
+        <div className={`${row} border-t pt-2`}>
+          <dt className="text-muted-foreground">Total</dt>
+          <dd className="tabular-nums">{formatMoney(booking.price.totalAmount, currency)}</dd>
         </div>
-        <div>
+        {/* A cancelled or expired booking is charged nothing. */}
+        {summary.amountDue !== booking.price.totalAmount && (
+          <div className={row}>
+            <dt className="text-muted-foreground">Due</dt>
+            <dd className="tabular-nums">{formatMoney(summary.amountDue, currency)}</dd>
+          </div>
+        )}
+        <div className={row}>
           <dt className="text-muted-foreground">Paid</dt>
           <dd className="tabular-nums">{formatMoney(summary.paidAmount, currency)}</dd>
         </div>
-        <div>
-          <dt className="text-muted-foreground">Refunded</dt>
-          <dd className="tabular-nums">{formatMoney(summary.refundedAmount, currency)}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">
-            {summary.balanceAmount < 0 ? 'Owed to guest' : 'Balance'}
-          </dt>
-          <dd className="font-semibold tabular-nums" data-testid="balance">
+        {summary.refundedAmount > 0 && (
+          <div className={row}>
+            <dt className="text-muted-foreground">Refunded</dt>
+            <dd className="tabular-nums">{formatMoney(summary.refundedAmount, currency)}</dd>
+          </div>
+        )}
+        <div className={`${row} border-t pt-2 font-semibold`}>
+          <dt>{summary.balanceAmount < 0 ? 'Owed to guest' : 'Balance'}</dt>
+          <dd className="tabular-nums" data-testid="balance">
             {formatMoney(Math.abs(summary.balanceAmount), currency)}
           </dd>
         </div>
@@ -109,28 +136,27 @@ export function PaymentsPanel({
       )}
 
       {booking.payments.length > 0 && (
-        <ul className="grid divide-y text-sm" data-testid="payments">
+        <ul className="grid gap-2 text-sm" data-testid="payments">
           {booking.payments.map((p) => {
             const online = onlinePaymentStatus(p);
             return (
-              <li key={p.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
+              <li
+                key={p.id}
+                className="flex items-start justify-between gap-2 rounded-lg border px-3 py-2.5"
+              >
                 <div className={p.voided ? 'min-w-0 text-muted-foreground' : 'min-w-0'}>
-                  <p className="font-medium">
-                    <span className={p.voided ? 'line-through' : ''}>
-                      {p.kind === 'REFUND' ? 'Refund' : 'Payment'}{' '}
-                      {formatMoney(p.amount, p.currency)}
-                    </span>{' '}
-                    ·{' '}
+                  <p className="font-medium break-words">
+                    {p.kind === 'REFUND' ? 'Refund' : 'Payment'} ·{' '}
                     {online
                       ? p.method
                         ? `${paymentMethodLabel(p.method)} via PayMongo`
                         : 'PayMongo'
                       : paymentMethodLabel(p.method)}
-                    {p.reference ? ` · ${p.reference}` : ''}
                   </p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs break-words text-muted-foreground">
                     {formatInstant(p.receivedAt ?? p.createdAt, timezone)}
                     {p.recordedBy ? ` · ${p.recordedBy.name}` : ''}
+                    {p.reference ? ` · ${p.reference}` : ''}
                   </p>
                   {p.note && <p className="text-xs break-words whitespace-pre-line">{p.note}</p>}
                   {p.voided && (
@@ -139,29 +165,44 @@ export function PaymentsPanel({
                       {p.voided.by ? ` by ${p.voided.by.name}` : ''}: {p.voided.reason}
                     </p>
                   )}
+                  {online ? (
+                    <Badge
+                      variant={online.tone}
+                      className="mt-1"
+                      data-testid="online-payment-status"
+                    >
+                      {online.label}
+                    </Badge>
+                  ) : (
+                    p.voided && (
+                      <Badge variant="secondary" className="mt-1">
+                        Voided
+                      </Badge>
+                    )
+                  )}
                 </div>
-                {online ? (
-                  <Badge variant={online.tone} data-testid="online-payment-status">
-                    {online.label}
-                  </Badge>
-                ) : p.voided ? (
-                  <Badge variant="secondary">Voided</Badge>
-                ) : (
-                  canAdjust &&
-                  p.provider === 'MANUAL' && (
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <span
+                    className={
+                      p.voided ? 'tabular-nums line-through text-muted-foreground' : 'tabular-nums'
+                    }
+                  >
+                    {p.kind === 'REFUND' ? '−' : ''}
+                    {formatMoney(p.amount, p.currency)}
+                  </span>
+                  {!online && !p.voided && canAdjust && p.provider === 'MANUAL' && (
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => {
-                        setVoiding(p);
-                      }}
+                      className="h-7 px-2 text-muted-foreground"
+                      onClick={() => setVoiding(p)}
                       aria-label={`Void ${p.kind === 'REFUND' ? 'refund' : 'payment'} of ${formatMoney(p.amount, p.currency)}`}
                     >
                       Void
                     </Button>
-                  )
-                )}
+                  )}
+                </div>
               </li>
             );
           })}
@@ -173,37 +214,51 @@ export function PaymentsPanel({
           Approve or decline the request before recording a payment.
         </p>
       )}
-      {mode === null ? (
+      {(takesPayments || (canAdjust && refundable)) && (
         <div className="flex flex-wrap gap-2">
           {takesPayments && (
-            <Button type="button" onClick={() => setMode('PAYMENT')}>
+            <Button type="button" variant="secondary" onClick={() => setMode('PAYMENT')}>
               Record payment
             </Button>
           )}
           {canAdjust && refundable && (
             <Button type="button" variant="outline" onClick={() => setMode('REFUND')}>
-              Record refund
+              Refund
             </Button>
           )}
         </div>
-      ) : (
-        <PaymentForm
-          key={mode}
-          kind={mode}
-          path={`${base}/${mode === 'PAYMENT' ? 'payments' : 'refunds'}`}
-          currency={currency}
-          suggested={
-            mode === 'PAYMENT'
-              ? Math.max(summary.balanceAmount, 0)
-              : Math.min(
-                  summary.paidAmount - summary.refundedAmount,
-                  Math.max(-summary.balanceAmount, 0) || Infinity,
-                )
-          }
-          onCancel={() => setMode(null)}
-          onDone={() => done(mode === 'PAYMENT' ? 'Payment recorded.' : 'Refund recorded.')}
-        />
       )}
+
+      <Dialog open={mode !== null} onOpenChange={(next) => !next && setMode(null)}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{mode === 'REFUND' ? 'Record a refund' : 'Record a payment'}</DialogTitle>
+            <DialogDescription>
+              {mode === 'REFUND'
+                ? 'Money given back to the guest outside Kumpas.'
+                : 'Money the guest paid you outside Kumpas, such as cash or a transfer.'}
+            </DialogDescription>
+          </DialogHeader>
+          {mode !== null && (
+            <PaymentForm
+              key={mode}
+              kind={mode}
+              path={`${base}/${mode === 'PAYMENT' ? 'payments' : 'refunds'}`}
+              currency={currency}
+              suggested={
+                mode === 'PAYMENT'
+                  ? Math.max(summary.balanceAmount, 0)
+                  : Math.min(
+                      summary.paidAmount - summary.refundedAmount,
+                      Math.max(-summary.balanceAmount, 0) || Infinity,
+                    )
+              }
+              onCancel={() => setMode(null)}
+              onDone={() => done(mode === 'PAYMENT' ? 'Payment recorded.' : 'Refund recorded.')}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       {voiding && (
         <VoidDialog
@@ -274,7 +329,7 @@ function PaymentForm({
       onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
       aria-busy={pending}
       aria-label={`Record ${label}`}
-      className="grid gap-4 rounded-md bg-muted/40 p-3"
+      className="grid gap-4"
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField

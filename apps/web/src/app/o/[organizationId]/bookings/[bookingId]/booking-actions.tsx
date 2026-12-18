@@ -1,5 +1,6 @@
 'use client';
 
+import { EDITABLE_STATUSES } from '@agova/booking';
 import {
   cancelBookingFormSchema,
   type BookingDetail,
@@ -22,35 +23,29 @@ import {
 } from '@/components/ui/dialog';
 import { apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { notify } from '@/lib/notify';
+import { EditBookingForm } from '../edit-booking-form';
 
 interface BookingActionsProps {
   organizationId: string;
   booking: BookingDetail;
-  /** Whether the departure has started, when the page was rendered. */
-  started: boolean;
 }
 
-/**
- * Cancelling a booking, and marking it completed or no-show once its departure has started. The
- * API decides; these only offer what can apply.
- */
-export function BookingActions({ organizationId, booking, started }: BookingActionsProps) {
+const EDITABLE: ReadonlySet<string> = new Set(EDITABLE_STATUSES);
+
+/** Sends one status change or cancellation; the API decides whether it still applies. */
+function useBookingRequest() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [cancelOpen, setCancelOpen] = useState(false);
-  const base =
-    `/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings/${booking.id}` as const;
-  const cancellable = booking.status === 'PENDING' || booking.status === 'CONFIRMED';
-  const markable = started && ['CONFIRMED', 'COMPLETED', 'NO_SHOW'].includes(booking.status);
-
-  async function run(request: () => Promise<Response>, done: string): Promise<boolean> {
+  async function run(
+    request: () => Promise<Response>,
+    done: string,
+    onError: (message: string) => void,
+  ): Promise<boolean> {
     setBusy(true);
-    setError(null);
     try {
       const res = await request();
       if (!res.ok) {
-        setError(await apiErrorMessage(res));
+        onError(await apiErrorMessage(res));
         return false;
       }
       notify.success(done);
@@ -63,79 +58,135 @@ export function BookingActions({ organizationId, booking, started }: BookingActi
       setBusy(false);
     }
   }
+  return { busy, run };
+}
 
-  if (!cancellable && !markable) return null;
+function bookingPath(organizationId: string, booking: BookingDetail) {
+  return `/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings/${booking.id}` as const;
+}
+
+/**
+ * The page's own actions, beside the guest's name (Current app board, Booking): marking the
+ * booking completed or no-show once its departure has started, and editing the guest's details.
+ */
+export function BookingHeaderActions({
+  organizationId,
+  booking,
+  started,
+}: BookingActionsProps & {
+  /** Whether the departure has started, when the page was rendered. */
+  started: boolean;
+}) {
+  const router = useRouter();
+  const { busy, run } = useBookingRequest();
+  const [editing, setEditing] = useState(false);
+  const base = bookingPath(organizationId, booking);
+  const markable = started && ['CONFIRMED', 'COMPLETED', 'NO_SHOW'].includes(booking.status);
+  const editable = EDITABLE.has(booking.status);
+  if (!markable && !editable) return null;
+
+  function mark(status: 'COMPLETED' | 'NO_SHOW', done: string) {
+    void run(
+      () => apiRequest(`${base}/status`, 'POST', { status }),
+      done,
+      (message) => notify.error(message),
+    );
+  }
 
   return (
-    <section className="grid gap-3" aria-labelledby="actions-heading">
-      <h3 id="actions-heading" className="font-semibold">
-        Booking
-      </h3>
-      {error && !cancelOpen && <Notice tone="error">{error}</Notice>}
-      <div className="flex flex-wrap gap-2">
-        {markable && booking.status !== 'COMPLETED' && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() =>
-              void run(
-                () => apiRequest(`${base}/status`, 'POST', { status: 'COMPLETED' }),
-                'Marked as completed.',
-              )
-            }
-          >
-            Mark completed
-          </Button>
-        )}
-        {markable && booking.status !== 'NO_SHOW' && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() =>
-              void run(
-                () => apiRequest(`${base}/status`, 'POST', { status: 'NO_SHOW' }),
-                'Marked as no-show.',
-              )
-            }
-          >
-            Mark no-show
-          </Button>
-        )}
-        {cancellable && (
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={busy}
-            onClick={() => {
-              setError(null);
-              setCancelOpen(true);
+    <div className="flex flex-wrap gap-2">
+      {markable && booking.status !== 'NO_SHOW' && (
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={busy}
+          onClick={() => mark('NO_SHOW', 'Marked as no-show.')}
+        >
+          Mark as no-show
+        </Button>
+      )}
+      {markable && booking.status !== 'COMPLETED' && (
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={busy}
+          onClick={() => mark('COMPLETED', 'Marked as completed.')}
+        >
+          Mark as completed
+        </Button>
+      )}
+      {editable && (
+        <Button type="button" size="lg" onClick={() => setEditing(true)} data-testid="booking-edit">
+          Edit booking
+        </Button>
+      )}
+      <Dialog open={editing} onOpenChange={setEditing}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit booking</DialogTitle>
+            <DialogDescription>
+              {booking.departure.serviceName} · Ref. {booking.reference}
+            </DialogDescription>
+          </DialogHeader>
+          <EditBookingForm
+            organizationId={organizationId}
+            booking={booking}
+            onCancel={() => setEditing(false)}
+            onSaved={() => {
+              setEditing(false);
+              router.refresh();
             }}
-          >
-            Cancel booking
-          </Button>
-        )}
-      </div>
-      {cancelOpen && (
+          />
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/** Cancelling a booking that still holds seats, at the foot of its Booking card. */
+export function CancelBooking({ organizationId, booking }: BookingActionsProps) {
+  const { busy, run } = useBookingRequest();
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  if (booking.status !== 'PENDING' && booking.status !== 'CONFIRMED') return null;
+
+  return (
+    <div className="flex justify-end border-t pt-4">
+      <Button
+        type="button"
+        variant="destructive"
+        disabled={busy}
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+      >
+        Cancel booking
+      </Button>
+      {open && (
         <CancelDialog
           busy={busy}
           error={error}
           seats={booking.seatsHeld}
-          onClose={() => setCancelOpen(false)}
+          onClose={() => setOpen(false)}
           onSubmit={async (reason) => {
+            setError(null);
             if (
               await run(
-                () => apiRequest(`${base}/cancel`, 'POST', { reason }),
+                () =>
+                  apiRequest(`${bookingPath(organizationId, booking)}/cancel`, 'POST', { reason }),
                 'Booking cancelled.',
+                setError,
               )
             ) {
-              setCancelOpen(false);
+              setOpen(false);
             }
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 

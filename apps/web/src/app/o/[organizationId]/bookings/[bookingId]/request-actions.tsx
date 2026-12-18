@@ -86,7 +86,7 @@ export function RequestActions({
   return (
     <section
       aria-labelledby="request-heading"
-      className="grid gap-3 rounded-lg border border-warning/40 bg-warning-subtle p-4"
+      className="grid gap-3 rounded-xl border border-warning/40 bg-warning-subtle p-6"
       data-testid="request-actions"
     >
       <h3 id="request-heading" className="font-semibold">
