@@ -11,8 +11,12 @@ How Kumpas looks, and how to build screens that stay consistent. The tokens live
 - **Name:** Kumpas (renamed from AGOVA, 2026-12-09; ADR-0013). **Tagline:** Business in Motion.
 - **Personality:** bold, futuristic, premium, reliable, modern, innovative. Kumpas should read
   as a technology company, not a booking website.
-- **Logo:** for now a text wordmark ([`wordmark.tsx`](../apps/web/src/components/wordmark.tsx)):
-  "Kumpas" in Space Grotesk Bold with a small cyan dot. Replace it when a designed logo exists.
+- **Logo:** the Kumpas logo kit (2026-12-18), as [`KumpasLogo`](../apps/web/src/components/kumpas-logo.tsx):
+  a navy K stem with a cyan and a blue blade, beside "Kumpas" in Space Grotesk Bold as outlines.
+  `variant="mark"` is the K alone. The stem and the word take the text colour (`text-brand` on
+  light, `text-white` with `tone="dark"` on navy); the blades stay brand colours. Size it by
+  height (`h-7 w-auto`). The browser and home-screen icons are `app/icon.svg` and
+  `app/apple-icon.png`. Emails keep a text wordmark: they carry no images.
 - **Positioning copy** describes booking and business management for service businesses.
   The pilot segment is decided (PD-001: Palawan tour and activity operators), so marketing
   pages may say Kumpas is starting with them, but the brand itself stays general: say "starting
@@ -56,7 +60,7 @@ brand then means editing `globals.css` only. Values are OKLCH, with the hex besi
 | `input`                                  | `#8091A8`              | `#5B697C`              | Form field borders                   |
 | `ring`                                   | `#2563EB`              | `#3B82F6`              | Focus ring                           |
 | `brand` / `brand-foreground`             | `#101B2D` / `#F8FAFC`  | same                   | Brand panels                         |
-| `highlight` / `highlight-foreground`     | `#38BDF8` / `#0F172A`  | same                   | Accents (wordmark dot)               |
+| `highlight` / `highlight-foreground`     | `#38BDF8` / `#0F172A`  | same                   | Accents (the logo's upper blade)     |
 
 Status colours come in three tokens each, for success, warning, info and destructive:
 

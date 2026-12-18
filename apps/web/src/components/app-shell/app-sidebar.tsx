@@ -26,7 +26,7 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Wordmark } from '@/components/wordmark';
+import { KumpasLogo } from '@/components/kumpas-logo';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
   DropdownMenu,
@@ -162,7 +162,11 @@ function OrganizationSwitcher({
                   {label}
                 </span>
                 <span className="truncate text-xs text-muted-foreground" data-testid="sidebar-role">
-                  {current ? roleLabel(current.role) : <Wordmark className="text-xs" />}
+                  {current ? (
+                    roleLabel(current.role)
+                  ) : (
+                    <KumpasLogo className="h-3.5 w-auto text-foreground" />
+                  )}
                 </span>
               </div>
               <ChevronsUpDown className="ml-auto" aria-hidden="true" />

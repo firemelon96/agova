@@ -1,7 +1,7 @@
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { SiteNav } from '@/components/site-nav';
-import { Wordmark } from '@/components/wordmark';
+import { KumpasLogo } from '@/components/kumpas-logo';
 import { hasSessionCookie } from '@/lib/session-refresh';
 
 export async function SiteHeader() {
@@ -15,7 +15,7 @@ export async function SiteHeader() {
           aria-label="Kumpas home"
           className="rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
         >
-          <Wordmark />
+          <KumpasLogo title="" className="h-7 w-auto text-brand dark:text-foreground" />
         </Link>
         <SiteNav signedIn={signedIn} />
       </div>

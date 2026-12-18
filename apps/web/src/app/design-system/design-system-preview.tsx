@@ -20,7 +20,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
 import { Notice } from '@/components/notice';
-import { Wordmark } from '@/components/wordmark';
+import { KumpasLogo } from '@/components/kumpas-logo';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -222,10 +222,10 @@ export function DesignSystemPreview() {
       <Section id="brand" title="Brand">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex items-center justify-center rounded-lg border bg-card p-10">
-            <Wordmark className="text-4xl" />
+            <KumpasLogo className="h-12 w-auto text-brand dark:text-foreground" />
           </div>
           <div className="flex flex-col items-center justify-center gap-2 rounded-lg bg-brand p-10 text-brand-foreground">
-            <Wordmark className="text-4xl" />
+            <KumpasLogo tone="dark" className="h-12 w-auto text-white" />
             <p className="text-sm opacity-80">Business in Motion.</p>
           </div>
         </div>
