@@ -50,8 +50,8 @@ Replace `kumpas.example.com` with the pilot's subdomain throughout.
    sudo mkdir -p /opt/kumpas && sudo chown "$USER" /opt/kumpas
    ```
 
-   Give the token an expiry date and renew it. Copy `compose.yml` and `.env.production.example`
-   to `/opt/kumpas`, then:
+   Give the token an expiry date and renew it. Copy `compose.yml`, `deploy.sh` and
+   `.env.production.example` to `/opt/kumpas`, then:
 
    ```bash
    cd /opt/kumpas
@@ -72,7 +72,29 @@ Replace `kumpas.example.com` with the pilot's subdomain throughout.
    Put the 443 block back, then `sudo nginx -t && sudo systemctl reload nginx`. Certbot renews
    on its own; check with `sudo certbot renew --dry-run`.
 
-## Start, and every update
+## Every update: `deploy.sh`
+
+Once a commit's CI run is green (its "Docker images" job published the images), on the server:
+
+```bash
+cd /opt/kumpas
+./deploy.sh 6f8c695          # the commit's short SHA
+```
+
+It pulls the release's images, backs up the database (one copy now, as every hour), applies the
+migrations, starts the release and waits until every service is healthy and
+`/api/v1/health/ready` answers through nginx. Only then does it write `KUMPAS_TAG` in
+`.env.production`. If a step fails before the start, the running version is untouched. If the
+release does not come up healthy, it starts the previous version again and says so; its
+migrations stay applied, which is safe when they only add things (check before going back past
+a migration that removes or renames). Every run is a line in `deploys.log`; it ends with the
+command to go back (`./deploy.sh <previous>`). `--skip-backup` skips the copy (when the backup
+service itself is broken). Two deploys cannot run at once.
+
+When `compose.yml` or `deploy.sh` change in the repository, copy them to the server before the
+next deploy; `.env.production.example` lists any new setting.
+
+## The first start, or by hand
 
 ```bash
 cd /opt/kumpas
