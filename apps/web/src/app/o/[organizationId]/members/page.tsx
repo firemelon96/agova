@@ -42,7 +42,7 @@ export default async function MembersPage({ params }: MembersPageProps) {
         <>
           <PageHeader
             title="Members"
-            description="The people who use Kumpas for your business, and what each one can do."
+            description="Staff manage bookings and customers. Admins also manage services, settings and staff."
           />
           {members.state === 'forbidden' ? (
             <Notice tone="info">

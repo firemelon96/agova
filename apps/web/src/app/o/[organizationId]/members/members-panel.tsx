@@ -8,7 +8,16 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Notice } from '@/components/notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,8 +26,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { notify } from '@/lib/notify';
 import { apiError, apiRequest } from '@/lib/api-client';
+import { initials } from '@/lib/organization-sections';
 import { roleLabel } from '@/lib/organizations';
-import { AddMemberDialog } from './add-member-dialog';
+import { AddMemberForm } from './add-member-form';
 import { TransferOwnershipDialog } from './transfer-ownership-dialog';
 
 interface MembersPanelProps {
@@ -166,140 +176,155 @@ export function MembersPanel({
   }
 
   return (
-    <Card>
-      <CardHeader className="flex flex-wrap items-start justify-between gap-3">
-        <div className="grid gap-1.5">
-          <CardTitle>
-            <h2>Team</h2>
-          </CardTitle>
-          <CardDescription>
-            {members.length === 1 ? '1 person' : `${members.length} people`} in {organizationName}.
-          </CardDescription>
-        </div>
-        {canAddMembers && (
-          <AddMemberDialog
-            organizationId={organizationId}
-            canAddAdmins={canAddAdmins}
-            onAdded={(result) => {
-              setFeedback({ tone: 'success', text: addedMessage(result) });
-              router.refresh();
-            }}
-          />
-        )}
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        {feedback && <Notice tone={feedback.tone}>{feedback.text}</Notice>}
-        {problemNotice(problem)}
-        <ul data-testid="member-list" className="grid divide-y">
-          {members.map((member) => {
-            const otherRole = member.role === 'ADMIN' ? 'STAFF' : 'ADMIN';
-            const hasActions =
-              member.canChangeRole ||
-              member.canResendInvitation ||
-              member.canTransferOwnership ||
-              member.canRemove;
-            return (
-              <li
-                key={member.membershipId}
-                data-testid="member-row"
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0"
-              >
-                <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
-                  <span className="truncate text-sm font-medium">
-                    {member.name}
-                    {member.isYou && <span className="text-muted-foreground"> (you)</span>}
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground">{member.email}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {member.status === 'invited' && (
-                    <Badge variant="warning">Invitation pending</Badge>
-                  )}
-                  <Badge variant={member.role === 'OWNER' ? 'info' : 'outline'}>
-                    {roleLabel(member.role)}
-                  </Badge>
-                  {hasActions ? (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          disabled={busy === member.membershipId}
-                          aria-label={`Actions for ${member.name}`}
-                        >
-                          <MoreHorizontal aria-hidden="true" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {member.canChangeRole && (
-                          <DropdownMenuItem
-                            onSelect={() =>
-                              void run(
-                                member,
-                                () =>
-                                  apiRequest(`${base}/${member.membershipId}`, 'PATCH', {
-                                    role: otherRole,
-                                  }),
-                                `${member.name} is now ${otherRole === 'ADMIN' ? 'an admin' : 'staff'}.`,
-                              )
-                            }
+    <div className="grid gap-6">
+      {feedback && <Notice tone={feedback.tone}>{feedback.text}</Notice>}
+      {problemNotice(problem)}
+      <div className="overflow-hidden rounded-xl border bg-card">
+        <Table data-testid="member-list">
+          <TableCaption className="sr-only">
+            {members.length === 1 ? '1 person' : `${members.length} people`} in {organizationName}
+          </TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="px-4">Member</TableHead>
+              <TableHead>Role</TableHead>
+              <TableHead className="w-14 px-4">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {members.map((member) => {
+              const otherRole = member.role === 'ADMIN' ? 'STAFF' : 'ADMIN';
+              const hasActions =
+                member.canChangeRole ||
+                member.canResendInvitation ||
+                member.canTransferOwnership ||
+                member.canRemove;
+              return (
+                <TableRow key={member.membershipId} data-testid="member-row">
+                  <TableCell className="px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Avatar className="size-8">
+                        <AvatarFallback className="text-xs font-medium">
+                          {initials(member.name)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="grid min-w-0 gap-0.5">
+                        <span className="truncate font-medium">
+                          {member.name}
+                          {member.isYou && (
+                            <span className="font-normal text-muted-foreground"> (you)</span>
+                          )}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {member.email}
+                        </span>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant={member.role === 'OWNER' ? 'info' : 'outline'}>
+                        {roleLabel(member.role)}
+                      </Badge>
+                      {member.status === 'invited' && (
+                        <Badge variant="warning">Invitation pending</Badge>
+                      )}
+                    </div>
+                  </TableCell>
+                  <TableCell className="px-4 text-right">
+                    {hasActions && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            disabled={busy === member.membershipId}
+                            aria-label={`Actions for ${member.name}`}
                           >
-                            {otherRole === 'ADMIN' ? 'Make admin' : 'Make staff'}
-                          </DropdownMenuItem>
-                        )}
-                        {member.canResendInvitation && (
-                          <DropdownMenuItem
-                            onSelect={() =>
-                              void run(
-                                member,
-                                () =>
-                                  apiRequest(
-                                    `${base}/${member.membershipId}/resend-invitation`,
-                                    'POST',
-                                  ),
-                                `We sent ${member.name} a new invitation.`,
-                              )
-                            }
-                          >
-                            Resend invitation
-                          </DropdownMenuItem>
-                        )}
-                        {member.canTransferOwnership && (
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              setFeedback(null);
-                              setProblem(null);
-                              setTransferring(member);
-                            }}
-                          >
-                            Make owner
-                          </DropdownMenuItem>
-                        )}
-                        {member.canRemove && (
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => {
-                              setRemoveError(null);
-                              setProblem(null);
-                              setRemoving(member);
-                            }}
-                          >
-                            {member.isYou ? 'Leave organization' : 'Remove'}
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  ) : (
-                    // Keeps rows aligned when a member has no actions.
-                    <span className="inline-block size-9" aria-hidden="true" />
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </CardContent>
+                            <MoreHorizontal aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {member.canChangeRole && (
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                void run(
+                                  member,
+                                  () =>
+                                    apiRequest(`${base}/${member.membershipId}`, 'PATCH', {
+                                      role: otherRole,
+                                    }),
+                                  `${member.name} is now ${otherRole === 'ADMIN' ? 'an admin' : 'staff'}.`,
+                                )
+                              }
+                            >
+                              {otherRole === 'ADMIN' ? 'Make admin' : 'Make staff'}
+                            </DropdownMenuItem>
+                          )}
+                          {member.canResendInvitation && (
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                void run(
+                                  member,
+                                  () =>
+                                    apiRequest(
+                                      `${base}/${member.membershipId}/resend-invitation`,
+                                      'POST',
+                                    ),
+                                  `We sent ${member.name} a new invitation.`,
+                                )
+                              }
+                            >
+                              Resend invitation
+                            </DropdownMenuItem>
+                          )}
+                          {member.canTransferOwnership && (
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                setFeedback(null);
+                                setProblem(null);
+                                setTransferring(member);
+                              }}
+                            >
+                              Make owner
+                            </DropdownMenuItem>
+                          )}
+                          {member.canRemove && (
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onSelect={() => {
+                                setRemoveError(null);
+                                setProblem(null);
+                                setRemoving(member);
+                              }}
+                            >
+                              {member.isYou ? 'Leave organization' : 'Remove'}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+      {canAddMembers && (
+        <AddMemberForm
+          organizationId={organizationId}
+          canAddAdmins={canAddAdmins}
+          onAdded={(result) => {
+            setFeedback({ tone: 'success', text: addedMessage(result) });
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            router.refresh();
+          }}
+        />
+      )}
       <TransferOwnershipDialog
         organizationId={organizationId}
         organizationName={organizationName}
@@ -334,6 +359,6 @@ export function MembersPanel({
         onConfirm={() => void confirmRemove()}
         error={problemNotice(removeError)}
       />
-    </Card>
+    </div>
   );
 }
