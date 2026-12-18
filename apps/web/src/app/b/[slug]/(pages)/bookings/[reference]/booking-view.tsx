@@ -1,25 +1,54 @@
 import { BOOKING_HOLD_MINUTES, bookingReferenceSchema } from '@agova/validation';
+import { Check, Clock, Send, X } from 'lucide-react';
 import Link from 'next/link';
 import { Notice } from '@/components/notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { bookingStatusLabel, formatInstant, partyLabel } from '@/lib/bookings';
-import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
+import { partyLabel } from '@/lib/bookings';
+import { formatLocalDate } from '@/lib/departures';
+import { guestBookingStatus, guestBookingSteps, type GuestBookingTone } from '@/lib/guest-booking';
 import { requestState } from '@/lib/booking-requests';
 import { depositState } from '@/lib/payments';
 import { getGuestBooking } from '@/lib/public';
 import { formatMoney } from '@/lib/services';
-import { BookingPolicies, BusinessContact } from '../../../business-details';
+import { cn } from '@/lib/utils';
+import { BusinessContact } from '../../../business-details';
 import { isSlugShape, loadCatalog, publicContext } from '../../../data';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
 import { EmbedBookingBridge, OpenedFromWidget } from '@/components/embed-bridge';
+import { BookingSteps } from '../../book/booking-steps';
 import { RefreshWhileConfirming } from './refresh-while-confirming';
+
+const BADGE: Record<GuestBookingTone, 'success' | 'warning' | 'info' | 'danger' | 'secondary'> = {
+  success: 'success',
+  warning: 'warning',
+  info: 'info',
+  danger: 'danger',
+  neutral: 'secondary',
+};
+
+const ICON_TONE: Record<GuestBookingTone, string> = {
+  success: 'border-success/30 bg-success-subtle text-success-text',
+  warning: 'border-warning/40 bg-warning-subtle text-warning-text',
+  info: 'border-info/30 bg-info-subtle text-info-text',
+  danger: 'border-destructive/30 bg-destructive-subtle text-destructive-text',
+  neutral: 'border-border bg-muted text-muted-foreground',
+};
+
+const ICON: Record<GuestBookingTone, typeof Check> = {
+  success: Check,
+  warning: Clock,
+  info: Send,
+  danger: X,
+  neutral: X,
+};
 
 /**
  * The guest's booking, from the link they got when booking (ADR-0004 slice 2). View only. With a
  * deposit (ADR-0005) it shows the hold and PayMongo's page while it lasts, "confirming" while
  * PayMongo's confirmation is on its way (it is also where PayMongo sends the guest back), and
- * what became of the deposit.
+ * what became of the deposit. Laid out as the "Booking confirmed" and "Your booking" designs:
+ * the booking steps, a card with the status and the reference, then the trip beside the payment.
  */
 export async function BookingView({
   slug,
@@ -69,205 +98,160 @@ export async function BookingView({
 
   const { booking } = result;
   const timezone = catalog.organization.timezone;
+  const profile = catalog.organization.profile;
+  const wide = !embed;
   const cancelled = booking.status === 'CANCELLED' || booking.status === 'EXPIRED';
   const deposit = depositState(booking, query['checkout'] === 'done');
   const request = requestState(booking);
+  const status = guestBookingStatus(booking, deposit, request, timezone);
   // A deposit asked for once the request is approved, shown in the price while it waits.
   const laterDeposit = request.kind === 'waiting' ? (booking.deposit?.amount ?? null) : null;
   const depositAhead =
     deposit.kind === 'to-pay' || deposit.kind === 'confirming' ? deposit.amount : laterDeposit;
-  const heading =
-    request.kind === 'waiting'
-      ? 'Your request is waiting for an answer'
-      : request.kind === 'approved'
-        ? 'Request approved: pay your deposit'
-        : request.kind === 'declined'
-          ? 'Request declined'
-          : request.kind === 'unanswered'
-            ? 'Request expired'
-            : booking.status === 'EXPIRED'
-              ? 'Booking expired'
-              : booking.status === 'CANCELLED'
-                ? 'Booking cancelled'
-                : booking.status === 'PENDING'
-                  ? 'Your booking is not confirmed yet'
-                  : 'Your booking';
+  const Icon = ICON[status.tone];
+  const row = 'flex justify-between gap-4 border-b py-3 last:border-b-0';
   return (
-    <div className="grid max-w-3xl gap-6">
+    <div className="grid min-w-0 gap-6">
       {embed && (
         <>
           <EmbedBookingBridge status={booking.status} />
           <OpenedFromWidget businessName={booking.businessName} />
         </>
       )}
-      <section aria-labelledby="booking-heading" className="grid gap-4 rounded-lg border p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="grid gap-1">
-            <h2 id="booking-heading" className="text-xl font-semibold tracking-tight">
-              {heading}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Reference{' '}
-              <span
-                className="font-mono text-base font-semibold text-foreground"
-                data-testid="reference"
-              >
-                {booking.reference}
-              </span>
-            </p>
-          </div>
-          <Badge
-            data-testid="booking-status"
-            variant={
-              cancelled
-                ? 'danger'
-                : booking.status === 'CONFIRMED'
-                  ? 'success'
-                  : booking.status === 'PENDING'
-                    ? 'warning'
-                    : 'secondary'
-            }
-          >
-            {request.kind === 'waiting'
-              ? 'Awaiting reply'
-              : request.kind === 'declined'
-                ? 'Declined'
-                : bookingStatusLabel(booking.status)}
-          </Badge>
-        </div>
-        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-muted-foreground">Trip</dt>
-            <dd className="flex flex-wrap items-center gap-2 break-words">
-              <span className="min-w-0 break-words">{booking.serviceName}</span>
-              {booking.isPrivate && <Badge variant="secondary">Private trip</Badge>}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">When</dt>
-            <dd>
-              {formatLocalDate(booking.localDate)}, {departureTimeLabel(booking)}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Who</dt>
-            <dd>{partyLabel(booking)}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Booked by</dt>
-            <dd className="break-words">
-              {booking.guest.name} · {booking.guest.phone}
-              {booking.guest.email ? ` · ${booking.guest.email}` : ''}
-            </dd>
-          </div>
-        </dl>
-      </section>
+      {status.steps && (
+        <BookingSteps
+          steps={guestBookingSteps(
+            status.steps.kind,
+            `${formatLocalDate(booking.localDate)} · ${booking.localTime}`,
+          )}
+          current={status.steps.current}
+          finished={status.steps.finished}
+          compact={!wide}
+        />
+      )}
 
-      {request.kind === 'waiting' && (
-        <Notice tone="info">
-          <span data-testid="request-waiting">
-            {booking.businessName} answers your request
-            {request.replyBy ? ` by ${formatInstant(request.replyBy, timezone)}` : ' soon'}. Your
-            seats are held until then, and you pay nothing now. We email you their answer.
-            {laterDeposit !== null &&
-              ` If they approve, you pay a deposit of ${formatMoney(laterDeposit, booking.currency)} online to confirm.`}
-          </span>
-        </Notice>
-      )}
-      {request.kind === 'declined' && (
-        <Notice tone="info">
-          <span data-testid="request-declined">
-            {booking.businessName} could not accept this request. Nothing was charged, and the seats
-            were released. Contact them for another date or trip.
-          </span>
-        </Notice>
-      )}
-      {request.kind === 'unanswered' && (
-        <Notice tone="info">
-          <span data-testid="request-unanswered">
-            {booking.businessName} did not answer this request in time, so it expired and the seats
-            were released. Nothing was charged.
-          </span>
-        </Notice>
-      )}
-      {deposit.kind === 'to-pay' && (
-        <section
-          aria-labelledby="deposit-heading"
-          className="grid gap-3 rounded-lg border border-warning/40 bg-warning-subtle p-4"
-          data-testid="deposit-to-pay"
+      <section
+        aria-labelledby="booking-heading"
+        className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-5 text-card-foreground sm:gap-6 sm:p-8"
+        data-state={status.state}
+        data-testid="booking-status-card"
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            'grid size-12 flex-none place-items-center rounded-full border sm:size-16',
+            ICON_TONE[status.tone],
+          )}
         >
-          <h3 id="deposit-heading" className="font-semibold">
-            Pay your deposit of {formatMoney(deposit.amount, booking.currency)}
-          </h3>
-          <p className="text-sm">
-            Your seats are held
-            {deposit.holdExpiresAt
-              ? ` until ${formatInstant(deposit.holdExpiresAt, timezone)}`
-              : ' for a short while'}
-            . Pay on PayMongo&apos;s secure page to confirm your booking; if the deposit is not paid
-            by then, the seats are released.
+          <Icon className="size-6 sm:size-8" strokeWidth={2.5} />
+        </span>
+        <div className="grid min-w-0 flex-[1_1_20rem] gap-1.5">
+          <Badge
+            variant={BADGE[status.tone]}
+            className="justify-self-start"
+            data-testid="booking-status"
+          >
+            {status.badge}
+          </Badge>
+          <h2
+            id="booking-heading"
+            className={cn('text-2xl font-semibold tracking-tight', wide && 'sm:text-3xl')}
+          >
+            {status.heading}
+          </h2>
+          <p className="text-sm text-muted-foreground" data-testid={status.state}>
+            {status.line}
             {embed &&
+              deposit.kind === 'to-pay' &&
               ' PayMongo opens in a new tab. Come back here once you have paid: this page updates by itself.'}
           </p>
-          <div>
-            <Button asChild>
-              <a href={deposit.payUrl} {...newTab}>
-                Pay deposit
-              </a>
-            </Button>
-          </div>
-          {/* In the widget the guest pays in another tab: keep asking until the hold ends, less
-              often than while confirming (public reads are limited per IP, often shared), and at
-              once when the guest comes back to this tab. */}
-          {embed && (
-            <RefreshWhileConfirming forMs={(BOOKING_HOLD_MINUTES + 1) * 60_000} everyMs={30_000} />
-          )}
-        </section>
+        </div>
+        <div className="grid flex-none justify-items-end gap-0.5 rounded-lg border border-primary/25 bg-accent px-4 py-3">
+          <span className="text-xs text-primary">Reference</span>
+          <span
+            className="font-mono text-xl leading-7 font-bold tracking-[0.08em]"
+            data-testid="reference"
+          >
+            {booking.reference}
+          </span>
+        </div>
+        {deposit.kind === 'to-pay' && (
+          <Button asChild size="lg" className="h-11 w-full" data-testid="deposit-to-pay">
+            <a href={deposit.payUrl} {...newTab}>
+              Pay deposit {formatMoney(deposit.amount, booking.currency)}
+            </a>
+          </Button>
+        )}
+        {deposit.kind === 'confirming' && deposit.payUrl && (
+          <p className="w-full text-sm">
+            Did not finish paying?{' '}
+            <a href={deposit.payUrl} {...newTab} className="font-medium underline">
+              Pay the deposit
+            </a>
+          </p>
+        )}
+      </section>
+      {/* In the widget the guest pays in another tab: keep asking until the hold ends, less often
+          than while confirming (public reads are limited per IP, often shared), and at once when
+          the guest comes back to this tab. */}
+      {embed && deposit.kind === 'to-pay' && (
+        <RefreshWhileConfirming forMs={(BOOKING_HOLD_MINUTES + 1) * 60_000} everyMs={30_000} />
       )}
-      {deposit.kind === 'confirming' && (
-        <>
-          <RefreshWhileConfirming />
-          <Notice tone="info">
-            <span data-testid="deposit-confirming">
-              Waiting for PayMongo to confirm your deposit of{' '}
-              {formatMoney(deposit.amount, booking.currency)}. This page updates by itself; it
-              usually takes less than a minute. If you did not pay, the seats are released when the
-              hold ends.
-            </span>
-          </Notice>
-          {deposit.payUrl && (
-            <p className="text-sm">
-              Did not finish paying?{' '}
-              <a href={deposit.payUrl} {...newTab} className="font-medium underline">
-                Pay the deposit
-              </a>
+      {deposit.kind === 'confirming' && <RefreshWhileConfirming />}
+
+      <div
+        className={cn('grid gap-6', wide && 'lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start')}
+      >
+        <section
+          aria-labelledby="trip-heading"
+          className="grid min-w-0 gap-2 rounded-xl border bg-card p-5 text-card-foreground sm:p-6"
+        >
+          <h3 id="trip-heading" className="text-lg font-semibold">
+            Your trip
+          </h3>
+          <dl className="text-sm">
+            <div className={row}>
+              <dt className="text-muted-foreground">Trip</dt>
+              <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 text-right font-medium break-words">
+                <span className="min-w-0 break-words">{booking.serviceName}</span>
+                {booking.isPrivate && <Badge variant="secondary">Private trip</Badge>}
+              </dd>
+            </div>
+            <div className={row}>
+              <dt className="text-muted-foreground">When</dt>
+              <dd className="text-right font-medium">
+                {formatLocalDate(booking.localDate)}, leaves {booking.localTime}
+                {booking.periodName ? ` (${booking.periodName})` : ''}
+              </dd>
+            </div>
+            <div className={row}>
+              <dt className="text-muted-foreground">Guests</dt>
+              <dd className="text-right font-medium">{partyLabel(booking)}</dd>
+            </div>
+            <div className={row}>
+              <dt className="text-muted-foreground">Booked by</dt>
+              <dd className="min-w-0 text-right font-medium break-words">
+                {booking.guest.name} · {booking.guest.phone}
+                {booking.guest.email ? ` · ${booking.guest.email}` : ''}
+              </dd>
+            </div>
+          </dl>
+          {!cancelled && profile.whatToBring && (
+            <p className="text-sm break-words whitespace-pre-line text-muted-foreground">
+              <span className="font-medium text-foreground">What to bring: </span>
+              {profile.whatToBring}
             </p>
           )}
-        </>
-      )}
-      {deposit.kind === 'expired' && (
-        <Notice tone="info">
-          <span data-testid="deposit-expired">
-            The deposit was not paid in time, so the seats were released. You can book again if
-            seats are left.
-          </span>
-        </Notice>
-      )}
-      {deposit.kind === 'refund-due' && (
-        <Notice tone="info">
-          <span data-testid="deposit-refund">
-            Your deposit of {formatMoney(deposit.amount, booking.currency)} was received, but this
-            booking is no longer active. Contact {booking.businessName} about getting it back.
-          </span>
-        </Notice>
-      )}
+        </section>
 
-      <section aria-labelledby="price-heading" className="grid gap-2 rounded-lg border p-4">
-        <h3 id="price-heading" className="font-semibold">
-          Price
-        </h3>
-        {booking.price.lines.length > 0 && (
-          <ul className="grid gap-1 text-sm">
+        <aside
+          aria-labelledby="price-heading"
+          className="grid gap-3 rounded-xl border bg-card p-5 text-card-foreground sm:p-6"
+        >
+          <h3 id="price-heading" className="text-lg font-semibold">
+            Payment
+          </h3>
+          <ul className="grid gap-2 text-sm">
             {booking.price.lines.map((l, i) => (
               <li key={i} className="flex justify-between gap-3">
                 <span>
@@ -279,68 +263,78 @@ export async function BookingView({
                 <span className="tabular-nums">{formatMoney(l.amount, booking.currency)}</span>
               </li>
             ))}
+            <li className="flex justify-between gap-3 border-t pt-2 font-semibold">
+              <span>Total</span>
+              <span className="tabular-nums">
+                {formatMoney(booking.price.totalAmount, booking.currency)}
+              </span>
+            </li>
+            {deposit.kind === 'paid' && (
+              <li
+                className="flex justify-between gap-3 text-success-text"
+                data-testid="deposit-paid"
+              >
+                <span>Deposit paid online</span>
+                <span className="tabular-nums">
+                  −{formatMoney(deposit.amount, booking.currency)}
+                </span>
+              </li>
+            )}
+            {depositAhead !== null && (
+              <li className="flex justify-between gap-3">
+                <span>
+                  {laterDeposit !== null
+                    ? 'Deposit, paid online once approved'
+                    : 'Deposit, paid online'}
+                </span>
+                <span className="tabular-nums">{formatMoney(depositAhead, booking.currency)}</span>
+              </li>
+            )}
+            {!cancelled && (
+              <li
+                className="flex justify-between gap-3 border-t pt-2.5 text-base font-bold"
+                data-testid="to-pay"
+              >
+                <span>To pay on the day</span>
+                <span className="tabular-nums">
+                  {formatMoney(
+                    depositAhead !== null
+                      ? Math.max(0, booking.toPayAmount - depositAhead)
+                      : booking.toPayAmount,
+                    booking.currency,
+                  )}
+                </span>
+              </li>
+            )}
           </ul>
-        )}
-        <p className="flex justify-between gap-3 border-t pt-2 font-semibold">
-          <span>Total</span>
-          <span className="tabular-nums">
-            {formatMoney(booking.price.totalAmount, booking.currency)}
-          </span>
-        </p>
-        {deposit.kind === 'paid' && (
-          <p className="flex justify-between gap-3 text-sm" data-testid="deposit-paid">
-            <span>Deposit paid online</span>
-            <span className="tabular-nums">{formatMoney(deposit.amount, booking.currency)}</span>
-          </p>
-        )}
-        {depositAhead !== null && (
-          <p className="flex justify-between gap-3 text-sm">
-            <span>
-              {laterDeposit !== null
-                ? 'Deposit, paid online once approved'
-                : 'Deposit, paid online'}
-            </span>
-            <span className="tabular-nums">{formatMoney(depositAhead, booking.currency)}</span>
-          </p>
-        )}
-        {!cancelled && (
-          <p className="flex justify-between gap-3 text-sm" data-testid="to-pay">
-            <span>To pay on the day</span>
-            <span className="tabular-nums">
-              {formatMoney(
-                depositAhead !== null
-                  ? Math.max(0, booking.toPayAmount - depositAhead)
-                  : booking.toPayAmount,
-                booking.currency,
-              )}
-            </span>
-          </p>
-        )}
-      </section>
+          {!cancelled && profile.cancellationPolicy && (
+            <p className="text-xs break-words whitespace-pre-line text-muted-foreground">
+              {profile.cancellationPolicy}
+            </p>
+          )}
+        </aside>
+      </div>
 
       {embed ? (
-        <Notice tone="info">
-          <span>
-            Keep your reference, {booking.reference}. With it and the phone number or email you
-            booked with, you can{' '}
-            <a href={findPath} {...newTab} className="font-medium underline">
-              find this booking again
-            </a>
-            . To change or cancel, contact {booking.businessName}.
-          </span>
-        </Notice>
+        <p className="text-xs text-muted-foreground">
+          Keep your reference, {booking.reference}. With it and the phone number or email you booked
+          with, you can{' '}
+          <a href={findPath} {...newTab} className="font-medium text-primary underline">
+            find this booking again
+          </a>
+          . To change or cancel, contact {booking.businessName}.
+        </p>
       ) : (
-        <Notice tone="info">
-          Keep this page&apos;s link: it shows your booking at any time. You can also find it with
-          your reference and the phone number or email you booked with. To change or cancel, contact{' '}
-          {booking.businessName}.
-        </Notice>
+        <p className="text-xs text-muted-foreground">
+          Keep this page&apos;s link: it is your booking. You can also find it again with{' '}
+          <Link href={findPath} className="font-medium text-primary underline">
+            Find my booking
+          </Link>
+          , using your reference and the phone number or email you booked with. To change or cancel,
+          contact {booking.businessName}.
+        </p>
       )}
-      {!cancelled && <BookingPolicies profile={catalog.organization.profile} />}
-      <BusinessContact
-        businessName={catalog.organization.name}
-        profile={catalog.organization.profile}
-      />
+      <BusinessContact businessName={catalog.organization.name} profile={profile} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   GUEST_FORM_STEP,
   guestBookingKind,
+  guestBookingStatus,
   guestBookingSteps,
   guestBookingSubtitle,
   partyLimit,
@@ -9,6 +10,9 @@ import {
   payOnDayFees,
   seatsLine,
 } from '../src/lib/guest-booking';
+import type { GuestBooking } from '@agova/validation';
+import { requestState } from '../src/lib/booking-requests';
+import { depositState } from '../src/lib/payments';
 
 const shared = {
   joinerEnabled: true,
@@ -143,5 +147,140 @@ describe('payOnDayFees', () => {
         'PHP',
       ),
     ).toEqual(['Eco-tourism fee: ₱400.00 per adult and child, paid on the day.']);
+  });
+});
+
+describe('guestBookingStatus', () => {
+  const base: GuestBooking = {
+    reference: '3SGSYFPQ',
+    status: 'CONFIRMED',
+    businessName: 'El Nido Tours',
+    serviceName: 'Tour A',
+    startsAt: '2026-12-19T00:00:00.000Z',
+    localDate: '2026-12-19',
+    localTime: '08:00',
+    periodName: null,
+    adults: 2,
+    children: 0,
+    infants: 0,
+    isPrivate: false,
+    guest: { name: 'Ana Reyes', phone: '•••• 4567', email: 'a•••@example.ph' },
+    currency: 'PHP',
+    price: { lines: [], payOnDayAmount: 0, totalAmount: 360000 },
+    request: null,
+    toPayAmount: 252000,
+    deposit: { amount: 108000, paid: true, payUrl: null, holdExpiresAt: null },
+  };
+  const status = (b: GuestBooking, returned = false) =>
+    guestBookingStatus(b, depositState(b, returned), requestState(b), 'Asia/Manila');
+
+  it('confirmed: every step ticked, greets the guest by first name', () => {
+    const s = status(base);
+    expect(s).toMatchObject({
+      state: 'confirmed',
+      tone: 'success',
+      badge: 'Confirmed',
+      heading: 'You’re booked, Ana',
+      steps: { kind: 'deposit', current: 3, finished: true },
+    });
+    expect(s.line).toContain('We sent the details to a•••@example.ph.');
+  });
+
+  it('confirmed without a deposit ends on "Booked", and says nothing of an email it lacks', () => {
+    const s = status({
+      ...base,
+      deposit: null,
+      guest: { ...base.guest, email: null },
+    });
+    expect(s.steps).toEqual({ kind: 'pay-on-day', current: 2, finished: true });
+    expect(s.line).not.toContain('sent the details');
+  });
+
+  it('a deposit to pay is on "Pay deposit", with the hold’s end in the business’s time', () => {
+    const s = status({
+      ...base,
+      status: 'PENDING',
+      deposit: {
+        amount: 108000,
+        paid: false,
+        payUrl: 'https://checkout.paymongo.com/x',
+        holdExpiresAt: '2026-12-15T01:30:00.000Z',
+      },
+    });
+    expect(s).toMatchObject({
+      state: 'deposit-to-pay',
+      tone: 'warning',
+      badge: 'Waiting for your deposit',
+      steps: { kind: 'deposit', current: 2, finished: false },
+    });
+    expect(s.line).toContain('by 15 Dec 2026, 09:30');
+  });
+
+  it('back from PayMongo before the webhook: confirming, still on "Pay deposit"', () => {
+    const s = status(
+      {
+        ...base,
+        status: 'PENDING',
+        deposit: {
+          amount: 108000,
+          paid: false,
+          payUrl: 'https://p.example/x',
+          holdExpiresAt: null,
+        },
+      },
+      true,
+    );
+    expect(s.state).toBe('deposit-confirming');
+    expect(s.steps?.current).toBe(2);
+  });
+
+  it('a request waiting is on "Request sent", and names the later deposit', () => {
+    const s = status({
+      ...base,
+      status: 'PENDING',
+      request: { approved: false, replyBy: '2026-12-16T01:00:00.000Z' },
+      deposit: { amount: 108000, paid: false, payUrl: null, holdExpiresAt: null },
+    });
+    expect(s).toMatchObject({
+      state: 'request-waiting',
+      tone: 'info',
+      badge: 'Request sent',
+      steps: { kind: 'request', current: 2, finished: true },
+    });
+    expect(s.line).toContain('El Nido Tours will answer by 16 Dec 2026, 09:00.');
+    expect(s.line).toContain('a deposit of ₱1,080.00');
+  });
+
+  it('an approved request with its deposit to pay says so', () => {
+    const s = status({
+      ...base,
+      status: 'PENDING',
+      request: { approved: true, replyBy: null },
+      deposit: { amount: 108000, paid: false, payUrl: 'https://p.example/x', holdExpiresAt: null },
+    });
+    expect(s.heading).toBe('Request approved: pay your deposit');
+    expect(s.line).toMatch(/^El Nido Tours said yes\./);
+  });
+
+  it('ended bookings have no steps', () => {
+    expect(status({ ...base, status: 'CANCELLED', deposit: null })).toMatchObject({
+      state: 'cancelled',
+      tone: 'danger',
+      steps: null,
+    });
+    expect(status({ ...base, status: 'CANCELLED' }).state).toBe('deposit-refund');
+    expect(
+      status({
+        ...base,
+        status: 'EXPIRED',
+        deposit: { amount: 1, paid: false, payUrl: null, holdExpiresAt: null },
+      }).state,
+    ).toBe('deposit-expired');
+    expect(
+      status({ ...base, status: 'CANCELLED', request: { approved: false, replyBy: null } }).state,
+    ).toBe('request-declined');
+    expect(
+      status({ ...base, status: 'EXPIRED', request: { approved: false, replyBy: null } }).state,
+    ).toBe('request-unanswered');
   });
 });

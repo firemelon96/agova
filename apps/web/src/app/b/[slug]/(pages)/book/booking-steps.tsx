@@ -14,12 +14,15 @@ export function BookingSteps({
   current,
   backHref,
   compact,
+  finished = false,
 }: {
   steps: GuestBookingStep[];
   current: number;
-  /** Where the first step leads: the trip's dates. */
-  backHref: string;
+  /** Where the first step leads: the trip's dates. Without it, the step is plain text. */
+  backHref?: string;
   compact: boolean;
+  /** The current step is done too (a confirmed booking): it has a tick. */
+  finished?: boolean;
 }) {
   return (
     <nav
@@ -29,12 +32,12 @@ export function BookingSteps({
     >
       <ol className="flex items-center">
         {steps.map((step, i) => {
-          const done = i < current;
           const here = i === current;
+          const done = i < current || (finished && here);
           const last = i === steps.length - 1;
-          const state = done ? 'completed' : here ? 'current step' : 'not started';
+          const state = here ? 'current step' : done ? 'completed' : 'not started';
           const label =
-            done && i === 0 ? (
+            done && i === 0 && backHref ? (
               <Link href={backHref} className="underline-offset-4 hover:underline">
                 {step.label}
               </Link>
@@ -62,7 +65,7 @@ export function BookingSteps({
                   className={cn(
                     'grid size-6 flex-none place-items-center rounded-full text-xs font-semibold @2xl:size-8 @2xl:text-sm',
                     done && 'bg-primary text-primary-foreground',
-                    here && 'border-2 border-primary bg-accent text-foreground',
+                    here && !done && 'border-2 border-primary bg-accent text-foreground',
                     !done && !here && 'border bg-background text-muted-foreground',
                   )}
                 >

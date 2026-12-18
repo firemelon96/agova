@@ -1,4 +1,7 @@
-import type { PublicDeparture, PublicService } from '@agova/validation';
+import type { GuestBooking, PublicDeparture, PublicService } from '@agova/validation';
+import type { RequestState } from './booking-requests';
+import { formatInstant } from './bookings';
+import type { DepositState } from './payments';
 import { formatMoney } from './services';
 
 /** How a guest's booking ends: paid deposit, a request the business answers, or paid on the day. */
@@ -142,4 +145,181 @@ export function payOnDayFees(service: Pick<PublicService, 'fees'>, currency: str
       (fee) =>
         `${fee.name}: ${formatMoney(fee.amount, currency)} per adult and child, paid on the day.`,
     );
+}
+
+export type GuestBookingTone = 'success' | 'warning' | 'info' | 'danger' | 'neutral';
+
+/** What the top of the guest's booking page says, as the "Your booking" designs show it. */
+export interface GuestBookingStatus {
+  /** A name for the state, for tests and the page's `data-state`. */
+  state: string;
+  tone: GuestBookingTone;
+  badge: string;
+  heading: string;
+  line: string;
+  /** Where the booking steps stand; null once the booking has ended. */
+  steps: { kind: GuestBookingKind; current: number; finished: boolean } | null;
+}
+
+/**
+ * The booking page's status, from what the API says (display only: the API decides every
+ * state). Confirmed has every step ticked, a deposit to pay is on "Pay deposit", and a request
+ * waiting for an answer is on "Request sent".
+ */
+export function guestBookingStatus(
+  booking: GuestBooking,
+  deposit: DepositState,
+  request: RequestState,
+  timezone: string,
+): GuestBookingStatus {
+  const biz = booking.businessName;
+  const money = (amount: number) => formatMoney(amount, booking.currency);
+  const first = booking.guest.name.trim().split(/\s+/)[0] ?? '';
+  const ended = (
+    state: string,
+    tone: GuestBookingTone,
+    badge: string,
+    heading: string,
+    line: string,
+  ) => ({
+    state,
+    tone,
+    badge,
+    heading,
+    line,
+    steps: null,
+  });
+
+  if (request.kind === 'waiting') {
+    const by = request.replyBy ? ` by ${formatInstant(request.replyBy, timezone)}` : ' soon';
+    const later = booking.deposit
+      ? ` If they say yes, you pay a deposit of ${money(booking.deposit.amount)} online to confirm.`
+      : '';
+    return {
+      state: 'request-waiting',
+      tone: 'info',
+      badge: 'Request sent',
+      heading: 'Request sent',
+      line: `${biz} will answer${by}. Your seats are held until then, and you pay nothing now. We email you their answer.${later}`,
+      steps: { kind: 'request', current: 2, finished: true },
+    };
+  }
+  if (request.kind === 'declined') {
+    return ended(
+      'request-declined',
+      'danger',
+      'Declined',
+      'Request declined',
+      `${biz} could not accept this request. Nothing was charged, and the seats were released. Contact them for another date or trip.`,
+    );
+  }
+  if (request.kind === 'unanswered') {
+    return ended(
+      'request-unanswered',
+      'neutral',
+      'Expired',
+      'Request expired',
+      `${biz} did not answer this request in time, so it expired and the seats were released. Nothing was charged.`,
+    );
+  }
+  if (deposit.kind === 'to-pay') {
+    const by = deposit.holdExpiresAt
+      ? `by ${formatInstant(deposit.holdExpiresAt, timezone)}`
+      : 'soon';
+    return {
+      state: 'deposit-to-pay',
+      tone: 'warning',
+      badge: 'Waiting for your deposit',
+      heading:
+        request.kind === 'approved'
+          ? 'Request approved: pay your deposit'
+          : 'Pay your deposit to confirm',
+      line: `${request.kind === 'approved' ? `${biz} said yes. ` : ''}Pay the deposit of ${money(deposit.amount)} ${by} to keep your seats. If it is not paid by then, the seats are released.`,
+      steps: { kind: 'deposit', current: 2, finished: false },
+    };
+  }
+  if (deposit.kind === 'confirming') {
+    return {
+      state: 'deposit-confirming',
+      tone: 'warning',
+      badge: 'Confirming your deposit',
+      heading: 'Confirming your deposit',
+      line: `Waiting for PayMongo to confirm your deposit of ${money(deposit.amount)}. This page updates by itself; it usually takes less than a minute. If you did not pay, the seats are released when the hold ends.`,
+      steps: { kind: 'deposit', current: 2, finished: false },
+    };
+  }
+  if (deposit.kind === 'expired') {
+    return ended(
+      'deposit-expired',
+      'neutral',
+      'Expired',
+      'Booking expired',
+      'The deposit was not paid in time, so the seats were released. You can book again if seats are left.',
+    );
+  }
+  if (deposit.kind === 'refund-due') {
+    const cancelled = booking.status === 'CANCELLED';
+    return ended(
+      'deposit-refund',
+      cancelled ? 'danger' : 'neutral',
+      cancelled ? 'Cancelled' : 'Expired',
+      cancelled ? 'Booking cancelled' : 'Booking expired',
+      `Your deposit of ${money(deposit.amount)} was received, but this booking is no longer active. Contact ${biz} about getting it back.`,
+    );
+  }
+  switch (booking.status) {
+    case 'CONFIRMED': {
+      const kind = booking.deposit ? 'deposit' : 'pay-on-day';
+      const sent = booking.guest.email ? ` We sent the details to ${booking.guest.email}.` : '';
+      return {
+        state: 'confirmed',
+        tone: 'success',
+        badge: 'Confirmed',
+        heading: first ? `You’re booked, ${first}` : 'You’re booked',
+        line: `Your seats are booked. Show this page or your reference at the meeting point.${sent}`,
+        steps: { kind, current: kind === 'deposit' ? 3 : 2, finished: true },
+      };
+    }
+    case 'CANCELLED':
+      return ended(
+        'cancelled',
+        'danger',
+        'Cancelled',
+        'Booking cancelled',
+        `This booking was cancelled. Contact ${biz} with any questions.`,
+      );
+    case 'EXPIRED':
+      return ended(
+        'expired',
+        'neutral',
+        'Expired',
+        'Booking expired',
+        'This booking expired, so the seats were released. You can book again if seats are left.',
+      );
+    case 'COMPLETED':
+      return ended(
+        'completed',
+        'success',
+        'Completed',
+        'Trip completed',
+        `This trip has taken place. Thank you for booking with ${biz}.`,
+      );
+    case 'NO_SHOW':
+      return ended(
+        'no-show',
+        'neutral',
+        'No-show',
+        'Marked as a no-show',
+        `${biz} marked this booking as a no-show. Contact them with any questions.`,
+      );
+    case 'PENDING':
+      return {
+        state: 'pending',
+        tone: 'warning',
+        badge: 'Not confirmed yet',
+        heading: 'Your booking is not confirmed yet',
+        line: `${biz} has not confirmed this booking yet.`,
+        steps: null,
+      };
+  }
 }
