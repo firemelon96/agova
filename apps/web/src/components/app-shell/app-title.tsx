@@ -1,10 +1,14 @@
 'use client';
 
 import type { OrganizationAction, OrganizationPlan } from '@agova/validation';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { activeSection, organizationSections } from '@/lib/organization-sections';
+import { breadcrumb, organizationSections } from '@/lib/organization-sections';
 
-/** The top bar's breadcrumb: the organization and the section the page is in; else the title. */
+/**
+ * The top bar's breadcrumb (Current app board, TopBar): the organization, the section the page is
+ * in, and the page below it, the section then a link back; else the title.
+ */
 export function AppTitle({
   current,
   fallback,
@@ -24,22 +28,40 @@ export function AppTitle({
     current.permissions,
     current.organization.plan,
   );
-  const key = activeSection(pathname, sections);
-  const section = sections.find((s) => s.key === key && s.key !== 'overview');
+  const crumb = breadcrumb(pathname, current.organization.id, sections);
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">
       <ol className="flex min-w-0 items-center gap-1.5 text-sm">
-        <li className={section ? 'truncate text-muted-foreground' : 'truncate font-medium'}>
+        <li className={crumb ? 'truncate text-muted-foreground' : 'truncate font-medium'}>
           {current.organization.name}
         </li>
-        {section && (
+        {crumb && (
           <>
             <li aria-hidden="true" className="text-muted-foreground">
               /
             </li>
-            <li className="shrink-0 font-medium" aria-current="page">
-              {section.label}
-            </li>
+            {crumb.page ? (
+              <>
+                <li className="shrink-0">
+                  <Link
+                    href={crumb.section.href}
+                    className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                  >
+                    {crumb.section.label}
+                  </Link>
+                </li>
+                <li aria-hidden="true" className="text-muted-foreground">
+                  /
+                </li>
+                <li className="truncate font-medium" aria-current="page">
+                  {crumb.page}
+                </li>
+              </>
+            ) : (
+              <li className="shrink-0 font-medium" aria-current="page">
+                {crumb.section.label}
+              </li>
+            )}
           </>
         )}
       </ol>

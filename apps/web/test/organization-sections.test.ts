@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isAppPath } from '../src/components/site-chrome';
 import {
   activeSection,
+  breadcrumb,
   initials,
   organizationSections,
   requestBadge,
@@ -115,5 +116,44 @@ describe('requestBadge', () => {
     expect(requestBadge(1)).toBe('1');
     expect(requestBadge(99)).toBe('99');
     expect(requestBadge(100)).toBe('99+');
+  });
+});
+
+describe('breadcrumb', () => {
+  const all = (plan: 'WEBSITE' | 'BOOKING_PAGE') =>
+    organizationSections(ORG, ['organization:view', 'bookings:manage'], plan);
+  const at = (path: string, plan: 'WEBSITE' | 'BOOKING_PAGE' = 'WEBSITE') => {
+    const crumb = breadcrumb(`/o/${ORG}${path}`, ORG, all(plan));
+    return crumb && { section: crumb.section.label, href: crumb.section.href, page: crumb.page };
+  };
+
+  it('is empty on the Overview', () => {
+    expect(at('')).toBeNull();
+  });
+
+  it('names the section, and the page below it with the section as a link', () => {
+    expect(at('/bookings')).toEqual({
+      section: 'Bookings',
+      href: `/o/${ORG}/bookings`,
+      page: null,
+    });
+    expect(at('/bookings/new')?.page).toBe('New booking');
+    expect(at('/bookings/019a0000-0000-7000-8000-00000000000b')?.page).toBe('Booking');
+    expect(at('/services/new')?.page).toBe('New service');
+    expect(at('/services/019a0000-0000-7000-8000-00000000000c')?.page).toBe('Service');
+    expect(at('/website/preview')?.page).toBe('Preview');
+  });
+
+  it('puts the website under Business details on the Booking page plan', () => {
+    expect(at('/website')).toEqual({ section: 'Website', href: `/o/${ORG}/website`, page: null });
+    expect(at('/website', 'BOOKING_PAGE')).toEqual({
+      section: 'Business details',
+      href: `/o/${ORG}/public-page`,
+      page: 'Website',
+    });
+  });
+
+  it('leaves unknown deeper pages to the section alone', () => {
+    expect(at('/bookings/a/b')?.page).toBeNull();
   });
 });

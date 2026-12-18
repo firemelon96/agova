@@ -1,9 +1,13 @@
 'use client';
 
-import type { OrganizationAction, OrganizationPlan, OrganizationSummary } from '@agova/validation';
+import type {
+  OrganizationAction,
+  OrganizationPlan,
+  OrganizationRole,
+  OrganizationSummary,
+} from '@agova/validation';
 import {
   Activity,
-  Building2,
   CalendarCheck,
   CalendarClock,
   Check,
@@ -53,6 +57,7 @@ import {
   type OrganizationSectionKey,
   requestBadge,
 } from '@/lib/organization-sections';
+import { roleLabel } from '@/lib/organizations';
 
 const SECTION_ICONS: Record<OrganizationSectionKey, LucideIcon> = {
   overview: LayoutDashboard,
@@ -71,10 +76,13 @@ export interface AppSidebarProps {
   /** The organization shown (viewed, or last opened on /account); null when there is none. */
   current: {
     organization: { id: string; name: string; plan: OrganizationPlan };
+    role: OrganizationRole;
     permissions: OrganizationAction[];
   } | null;
   /** Guests' requests waiting for an answer, shown on Bookings; null when not known. */
   waitingRequests?: number | null;
+  /** The public booking page: its slug, and whether it takes bookings (null: not known). */
+  publicPage?: { slug: string; live: boolean | null } | null;
 }
 
 /**
@@ -93,7 +101,7 @@ export function AppSidebar({
       <SidebarHeader>
         <OrganizationSwitcher
           organizations={organizations}
-          current={current?.organization ?? null}
+          current={current ? { ...current.organization, role: current.role } : null}
         />
       </SidebarHeader>
       <SidebarContent>
@@ -127,7 +135,7 @@ function OrganizationSwitcher({
   current,
 }: {
   organizations: OrganizationSummary[];
-  current: { id: string; name: string } | null;
+  current: { id: string; name: string; role: OrganizationRole } | null;
 }) {
   const close = useCloseOnNavigate();
   const label =
@@ -143,15 +151,18 @@ function OrganizationSwitcher({
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
               data-testid="organization-switcher"
             >
-              <div className="flex aspect-square size-8 items-center justify-center rounded-md bg-brand text-brand-foreground">
-                <Building2 className="size-4" aria-hidden="true" />
+              <div
+                aria-hidden="true"
+                className="flex aspect-square size-8 items-center justify-center rounded-md bg-brand text-xs font-semibold text-brand-foreground"
+              >
+                {current ? initials(current.name) : null}
               </div>
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium" data-testid="sidebar-organization">
+                <span className="truncate font-semibold" data-testid="sidebar-organization">
                   {label}
                 </span>
-                <span className="truncate text-xs text-muted-foreground">
-                  <Wordmark className="text-xs" />
+                <span className="truncate text-xs text-muted-foreground" data-testid="sidebar-role">
+                  {current ? roleLabel(current.role) : <Wordmark className="text-xs" />}
                 </span>
               </div>
               <ChevronsUpDown className="ml-auto" aria-hidden="true" />
@@ -246,7 +257,7 @@ function OrganizationNav({
                 {badge && (
                   <SidebarMenuBadge
                     aria-hidden="true"
-                    className="bg-warning-subtle text-warning-text"
+                    className="rounded-full bg-primary px-1.5 text-primary-foreground peer-hover/menu-button:text-primary-foreground peer-data-[active=true]/menu-button:text-primary-foreground"
                     data-testid="requests-badge"
                   >
                     {badge}
@@ -283,14 +294,16 @@ function UserMenu({ user }: { user: { name: string; email: string } }) {
     router.push('/account');
   }
 
-  const who = (
+  const who = (detail: string) => (
     <>
-      <Avatar className="size-8 rounded-md">
-        <AvatarFallback className="rounded-md">{initials(user.name)}</AvatarFallback>
+      <Avatar className="size-8">
+        <AvatarFallback className="bg-muted text-xs font-semibold">
+          {initials(user.name)}
+        </AvatarFallback>
       </Avatar>
       <div className="grid flex-1 text-left text-sm leading-tight">
         <span className="truncate font-medium">{user.name}</span>
-        <span className="truncate text-xs text-muted-foreground">{user.email}</span>
+        <span className="truncate text-xs text-muted-foreground">{detail}</span>
       </div>
     </>
   );
@@ -305,7 +318,7 @@ function UserMenu({ user }: { user: { name: string; email: string } }) {
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
               data-testid="user-menu"
             >
-              {who}
+              {who('Account · Sign out')}
               <ChevronsUpDown className="ml-auto size-4" aria-hidden="true" />
               <span className="sr-only">Account menu</span>
             </SidebarMenuButton>
@@ -316,7 +329,7 @@ function UserMenu({ user }: { user: { name: string; email: string } }) {
             className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
           >
             <DropdownMenuLabel className="p-0 font-normal">
-              <div className="flex items-center gap-2 px-1 py-1.5">{who}</div>
+              <div className="flex items-center gap-2 px-1 py-1.5">{who(user.email)}</div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>

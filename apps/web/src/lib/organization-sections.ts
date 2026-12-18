@@ -85,6 +85,36 @@ export function activeSection(
   return best?.key ?? null;
 }
 
+// Pages below a section, for the breadcrumb's last part (Current app board, TopBar).
+const SUB_PAGES: { section: OrganizationSectionKey[]; path: RegExp; label: string }[] = [
+  { section: ['bookings'], path: /^\/bookings\/new$/, label: 'New booking' },
+  { section: ['bookings'], path: /^\/bookings\/[^/]+$/, label: 'Booking' },
+  { section: ['services'], path: /^\/services\/new$/, label: 'New service' },
+  { section: ['services'], path: /^\/services\/[^/]+$/, label: 'Service' },
+  { section: ['website', 'business-details'], path: /^\/website\/preview$/, label: 'Preview' },
+  { section: ['business-details'], path: /^\/website$/, label: 'Website' },
+];
+
+export interface Breadcrumb {
+  section: OrganizationSection;
+  /** The page below the section, when the path is one; the section is then a link. */
+  page: string | null;
+}
+
+/** The breadcrumb after the organization's name; null on the Overview or outside a section. */
+export function breadcrumb(
+  pathname: string,
+  organizationId: string,
+  sections: readonly OrganizationSection[],
+): Breadcrumb | null {
+  const key = activeSection(pathname, sections);
+  const section = sections.find((s) => s.key === key);
+  if (!section || section.key === 'overview') return null;
+  const rest = pathname.slice(`/o/${organizationId}`.length);
+  const sub = SUB_PAGES.find((p) => p.section.includes(section.key) && p.path.test(rest));
+  return { section, page: sub?.label ?? null };
+}
+
 /** Up to two initials for an avatar: "Ana Reyes" → "AR", "ana@x.test" → "A". */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

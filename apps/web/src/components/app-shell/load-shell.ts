@@ -5,6 +5,9 @@ import { getRequests } from '@/lib/bookings';
 import { getCurrentUser } from '@/lib/current-user';
 import { LAST_ORGANIZATION_COOKIE, rememberedOrganization } from '@/lib/last-organization';
 import { getOrganization, getOrganizations } from '@/lib/organizations';
+import { publicPageLive } from '@/lib/public-page-status';
+import { getServices } from '@/lib/services';
+import { getWebsite } from '@/lib/website';
 import type { AppSidebarProps } from './app-sidebar';
 
 /**
@@ -42,19 +45,37 @@ export async function loadShell(
             name: current.organization.name,
             plan: current.organization.plan,
           },
+          role: current.role,
           permissions: current.permissions,
         }
       : null;
-  // Guests' requests waiting for an answer, for the badge on Bookings (staff who answer them).
-  const requests =
-    viewed && viewed.permissions.includes('bookings:manage')
-      ? await getRequests(apiBaseUrl, cookieHeader, viewed.organization.id)
-      : null;
+  const slug = current?.state === 'ok' ? current.organization.slug : null;
+  // Guests' requests waiting for an answer, for the badge on Bookings and the top bar's bell
+  // (staff who answer them). The website and services, which every member may read, say whether
+  // the public page takes bookings yet.
+  const [requests, website, services] = viewed
+    ? await Promise.all([
+        viewed.permissions.includes('bookings:manage')
+          ? getRequests(apiBaseUrl, cookieHeader, viewed.organization.id)
+          : null,
+        slug ? getWebsite(apiBaseUrl, cookieHeader, viewed.organization.id) : null,
+        slug ? getServices(apiBaseUrl, cookieHeader, viewed.organization.id) : null,
+      ])
+    : [null, null, null];
   return {
     user: me.state === 'signed-in' ? me.user : { name: 'Your account', email: '' },
     organizations,
     current: viewed,
     waitingRequests: requests?.state === 'ok' ? requests.bookings.length : null,
+    publicPage: slug
+      ? {
+          slug,
+          live: publicPageLive(
+            website?.state === 'ok' ? website.live : null,
+            services?.state === 'ok' ? services.services.map((s) => s.status) : null,
+          ),
+        }
+      : null,
     title: page === 'account' ? 'Account' : (viewed?.organization.name ?? 'Organization'),
   };
 }
