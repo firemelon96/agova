@@ -97,6 +97,35 @@ docker compose --env-file .env.production exec api node dist/create-user.js --em
 docker compose --env-file .env.production exec api node dist/org-set-plan.js --help
 ```
 
+## Moving to another domain
+
+How Kumpas moved from `kumpas.palawanwebsolutions.com` to `getkumpas.com` (2026-12-18). The
+address is a setting, so no code changes.
+
+1. DNS: an `A` record for the new name (and a `CNAME` for `www`) to the server, DNS only.
+2. Certificate: a port-80 `server` block for the new names, `sudo nginx -t`, reload, then
+   `sudo certbot certonly --webroot -w /var/www/certbot -d <new> -d www.<new>`.
+3. nginx: the app's 443 block takes the new name and certificate; `www` and the old name get
+   443 blocks that `return 301 https://<new>$request_uri` (the old name on its own
+   certificate, which certbot keeps renewing). Check with `sudo nginx -t`, but reload together
+   with the next step.
+4. `.env.production`: `PUBLIC_ORIGIN=https://<new>`, `WEBHOOK_BASE_URL` empty or the same; then
+   `sudo systemctl reload nginx` and `docker compose --env-file .env.production up -d`
+   (`restart` does not read changed settings).
+5. Email: add `mail.<new>` in Resend, add its records (and `_dmarc.mail`, `v=DMARC1; p=none;`),
+   verify, then set `EMAIL_FROM` and `up -d`. A Resend API key limited to the old domain is
+   refused with HTTP 400: create one for the new domain first. Test with
+   `docker compose --env-file .env.production exec api node dist/email-test.js --to <you>`.
+
+What a move breaks, on purpose or not:
+
+- Everyone signs in again: cookies belong to the old name.
+- Booking links in older emails keep working through the redirect.
+- A widget pasted from the old name stops working: `embed.js` only listens to its own origin,
+  and the redirect moves the widget's window to the new one. Operators copy the code again.
+- PayMongo webhooks registered on the old name do not follow redirects: each business that
+  connected PayMongo disconnects and connects it again.
+
 ## Backups and restore
 
 The `backup` service stores a backup every hour (`hourly/`, kept 48 hours), a daily copy at

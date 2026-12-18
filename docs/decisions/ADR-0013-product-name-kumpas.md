@@ -56,6 +56,7 @@ conductor's beat; tempo).
    owner owns and already sends email from (likely `app.palawanwebsolutions.com`; set during
    deployment, PD-007). Kumpas's own domain (kumpas.ph or similar) comes later; when the app
    moves, the old addresses keep redirecting, since booking links in emails carry the host.
+   **Moved 2026-12-18 (owner):** Kumpas runs on `getkumpas.com` (kumpas.com is a premium domain at about US$20,000). `www.getkumpas.com` and `kumpas.palawanwebsolutions.com` redirect to it (301); the old subdomain keeps its own certificate for the redirect. Email sends from `mail.getkumpas.com` (ADR-0010).
 7. ADRs written before this date keep the name AGOVA; they are records and are not rewritten.
 
 ## Consequences

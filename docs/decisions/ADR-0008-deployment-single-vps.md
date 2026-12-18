@@ -32,6 +32,7 @@ Owner decisions, 2026-12-13:
    one Docker Compose project (`deploy/compose.yml`).
 2. **A subdomain for now** (on palawanwebsolutions.com, ADR-0009); Kumpas's own domain later
    (PILOT_READINESS D4). Changing it means changing `PUBLIC_ORIGIN`, DNS and the certificate.
+   **Moved 2026-12-18 (owner):** Kumpas runs on `getkumpas.com` (kumpas.com is a premium domain at about US$20,000). `www.getkumpas.com` and `kumpas.palawanwebsolutions.com` redirect to it (301); the old subdomain keeps its own certificate for the redirect.
 3. **The existing nginx**, installed on the host (not in a container; confirmed by the owner
    2026-12-13), proxies to the web app on `127.0.0.1:3100` (`KUMPAS_WEB_PORT`), clear
    of the ports in use. The API publishes no port: the web app reaches it on the Compose network

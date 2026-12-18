@@ -62,11 +62,12 @@ data region chosen; and a line in the privacy policy listing it as a processor.
 
 ### D4. Domain and email
 
-**Decided for now, 2026-12-13:** the pilot runs on a subdomain of palawanwebsolutions.com
-(ADR-0008 decision 2), and email keeps sending from `mail.palawanwebsolutions.com`. Still open:
-buy Kumpas's domain, move the site and email sending to it, and publish the homepage, privacy
-policy and terms there. Google sign-in needs those before production (ADR-0011), so it stays off
-in production until then.
+**Done 2026-12-18 (owner):** Kumpas runs on `getkumpas.com` (kumpas.com is a premium domain at
+about US$20,000), and email sends from `mail.getkumpas.com`. `www.getkumpas.com` and the old
+`kumpas.palawanwebsolutions.com` redirect to it. Still open: the homepage, privacy policy and terms
+reviewed and published there, then Google sign-in in production (ADR-0011); an address that
+receives mail on the domain (for `CONTACT_EMAIL` and `SUPPORT_CONTACT_EMAIL`); and kumpas.ph,
+if it can be had.
 
 ### D5. Support
 

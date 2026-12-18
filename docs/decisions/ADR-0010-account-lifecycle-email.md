@@ -92,6 +92,7 @@ Resend was chosen: lowest setup for the pilot, a free tier that covers account e
 
 - Resend as the provider.
 - `mail.palawanwebsolutions.com` as the temporary sending subdomain (configured by the owner).
+  Replaced on 2026-12-18 by `mail.getkumpas.com`, Kumpas's own domain (owner).
 - Invitations by email (option B).
 - Invite-only sign-up for the pilot (option A).
 
@@ -99,7 +100,7 @@ The rest of this section is the accepted design.
 
 ### Sending
 
-- **Domain (owner decision, temporary):** a dedicated subdomain, `mail.palawanwebsolutions.com`, so AGOVA's sending reputation and DNS stay separate from any mail the root domain already handles. When AGOVA's own domain is bought, sending moves to `mail.<agova-domain>` with the same setup. The code reads the sender only from `EMAIL_FROM`, so the move is a DNS and configuration change, not a code change.
+- **Domain (owner decision, temporary):** a dedicated subdomain, `mail.palawanwebsolutions.com`, so AGOVA's sending reputation and DNS stay separate from any mail the root domain already handles. When AGOVA's own domain is bought, sending moves to `mail.<agova-domain>` with the same setup. The code reads the sender only from `EMAIL_FROM`, so the move is a DNS and configuration change, not a code change. **Moved 2026-12-18:** `Kumpas <no-reply@mail.getkumpas.com>`, verified in Resend with SPF, DKIM and DMARC (`p=none`). The move needed a new Resend API key: the old one had sending access for the old domain only, and Resend answered HTTP 400 until it was replaced.
 - **DNS:** SPF and DKIM records as Resend provides them. DMARC on the subdomain, starting at `p=none` with reports, then moving to `quarantine` after delivery is verified.
 - **Region and sender:** sending region Tokyo (`ap-northeast-1`), if the plan allows it; otherwise the default region. Sender `AGOVA <no-reply@mail.palawanwebsolutions.com>`.
 - **Configuration:** new API environment variables `RESEND_API_KEY` (a secret; a key restricted to sending access) and `EMAIL_FROM`. Both are validated at startup like the existing variables. `.env.example` gets placeholders only.
@@ -191,8 +192,9 @@ The rest of this section is the accepted design.
 - [x] Owner: confirm the sending subdomain, invitation option B, and invite-only sign-up (option A). Confirmed 2026-12-06.
 - [x] Owner: accept or revise this ADR. Accepted 2026-12-06.
 - [x] Configure `mail.palawanwebsolutions.com` in Resend with its DNS records (owner, 2026-12-06).
-- [ ] Buy AGOVA's own domain; set up `mail.<agova-domain>` in Resend (SPF, DKIM, DMARC); switch `EMAIL_FROM`; send test emails to Gmail and Outlook; then remove the temporary domain from Resend.
-- [ ] Create a Resend API key with sending access only and store it outside the repository.
+- [x] Buy Kumpas's own domain; set up `mail.<domain>` in Resend (SPF, DKIM, DMARC); switch `EMAIL_FROM`; send a test email (owner, 2026-12-18: `getkumpas.com`, test email delivered).
+- [ ] Send test emails to Gmail and Outlook and check SPF, DKIM and DMARC pass; then, after about a week, remove `mail.palawanwebsolutions.com` from Resend and delete the old API key.
+- [x] Create a Resend API key with sending access only and store it outside the repository (owner, 2026-12-18, for `mail.getkumpas.com`).
 - [ ] Review the Philippine Data Privacy Act obligations for Resend as a processor: Resend's data processing agreement and AGOVA's privacy notice.
 - [x] Implement in slices (all done 2026-12-06):
   1. `packages/notifications` and the log redaction (L4).
