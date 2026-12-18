@@ -144,12 +144,16 @@ describe('departureState', () => {
   const base = departure('2027-03-01', '08:00');
 
   it('names the most important state first', () => {
-    expect(departureState(base)).toMatchObject({ label: 'Open', variant: 'success' });
+    expect(departureState({ ...base, seatsTaken: 4, seatsLeft: 16 })).toMatchObject({
+      label: 'Booked',
+      variant: 'success',
+    });
+    expect(departureState(base)).toMatchObject({ label: 'No bookings yet', variant: 'outline' });
     expect(departureState({ ...base, seatsLeft: 0 }).label).toBe('Full');
     expect(departureState({ ...base, id: null }).label).toBe('No bookings yet');
     expect(departureState({ ...base, dateClosed: true, seatsLeft: 0 }).label).toBe('Date closed');
     expect(departureState({ ...base, closedByPackage: true, dateClosed: true }).label).toBe(
-      'Private package',
+      'Closed: private package',
     );
     expect(departureState({ ...base, isPrivate: true, closedByPackage: true }).label).toBe(
       'Private',

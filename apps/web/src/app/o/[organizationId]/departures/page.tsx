@@ -94,8 +94,8 @@ export default async function DeparturesPage({ params, searchParams }: Departure
         title="Departures"
         description={
           <>
-            Every trip&apos;s departures by date, with seats booked and left. Times are in{' '}
-            {current.organization.timezone}.
+            Every trip on the days it runs, with its seats. Change a date&apos;s seats here; close
+            dates on a trip&apos;s page. Times are in {current.organization.timezone}.
           </>
         }
       />

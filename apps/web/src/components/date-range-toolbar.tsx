@@ -42,6 +42,8 @@ export interface DateRangeToolbarProps {
   end?: ReactNode;
   /** With `card`: a second row, such as a search. */
   below?: ReactNode;
+  /** The card's name for screen readers. */
+  label?: string;
 }
 
 /**
@@ -63,6 +65,7 @@ export function DateRangeToolbar({
   variant = 'stacked',
   end,
   below,
+  label = 'Booking controls',
 }: DateRangeToolbarProps) {
   const card = variant === 'card';
   const router = useRouter();
@@ -211,11 +214,20 @@ export function DateRangeToolbar({
 
   if (card) {
     // The first row as the bookings calendar's (dates, filters, the view toggle); the date picker
-    // and `below` (the search) share the second.
+    // and `below` (the search) share the second, or the picker ends the first when there is no
+    // `below`.
+    const datesField = (
+      <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
+        <Label htmlFor={`${name}-dates`} className="text-[13px] font-normal text-muted-foreground">
+          Dates
+        </Label>
+        {picker}
+      </div>
+    );
     return (
       <div
         role="group"
-        aria-label="Booking controls"
+        aria-label={label}
         className="grid gap-2.5 rounded-xl border bg-card px-3 py-2.5 shadow-xs"
         data-testid={`${name}-toolbar`}
       >
@@ -223,20 +235,15 @@ export function DateRangeToolbar({
           {dates}
           <span className="hidden flex-1 lg:block" />
           {children}
+          {!below && datesField}
           {end}
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-t pt-2.5">
-          {below && <div className="min-w-0 flex-[1_1_320px]">{below}</div>}
-          <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
-            <Label
-              htmlFor={`${name}-dates`}
-              className="text-[13px] font-normal text-muted-foreground"
-            >
-              Dates
-            </Label>
-            {picker}
+        {below && (
+          <div className="flex flex-wrap items-center gap-2 border-t pt-2.5">
+            <div className="min-w-0 flex-[1_1_320px]">{below}</div>
+            {datesField}
           </div>
-        </div>
+        )}
       </div>
     );
   }

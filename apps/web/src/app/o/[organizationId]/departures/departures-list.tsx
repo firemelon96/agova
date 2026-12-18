@@ -101,14 +101,14 @@ export function DeparturesList({
   const columns = canManage ? 5 : 4;
   return (
     <div className="grid gap-6">
-      <div className="overflow-hidden rounded-lg border bg-card">
+      <div className="overflow-hidden rounded-xl border bg-card">
         <Table data-testid="departures-table">
           <TableHeader>
             <TableRow>
               <TableHead className="w-20 sm:w-28">Time</TableHead>
               <TableHead>Trip</TableHead>
-              <TableHead className="hidden w-36 sm:table-cell">Status</TableHead>
-              <TableHead className="hidden w-48 sm:table-cell">Seats</TableHead>
+              <TableHead className="hidden w-48 sm:table-cell">Status</TableHead>
+              <TableHead className="hidden w-52 sm:table-cell">Seats</TableHead>
               {canManage && (
                 <TableHead className="w-12">
                   <span className="sr-only">Actions</span>
@@ -344,20 +344,21 @@ function Seats({ departure: d }: { departure: Departure }) {
   if (d.closedByPackage) return <span className="text-sm text-muted-foreground">None on sale</span>;
   const taken = Math.min(d.seatsTaken, d.capacity);
   const percent = d.capacity > 0 ? Math.round((taken / d.capacity) * 100) : 0;
+  // The bar, then "14 of 20" (Departures board); seats left are read out and shown on hover.
   return (
-    <span className="grid gap-1.5 text-sm">
-      <span className="tabular-nums">
-        {d.seatsTaken} of {d.capacity} booked
-        <span className="text-muted-foreground"> · {d.seatsLeft} left</span>
-      </span>
-      <span
-        aria-hidden="true"
-        className="block h-1.5 w-full max-w-40 overflow-hidden rounded-full bg-muted"
-      >
+    <span
+      className="flex w-full max-w-52 items-center gap-2.5 text-sm"
+      title={`${d.seatsLeft} left`}
+    >
+      <span aria-hidden="true" className="block h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
         <span
           className={`block h-full rounded-full ${d.seatsLeft === 0 ? 'bg-warning' : 'bg-primary'}`}
           style={{ width: `${percent}%` }}
         />
+      </span>
+      <span className="min-w-16 text-right whitespace-nowrap tabular-nums">
+        {d.seatsTaken} of {d.capacity}
+        <span className="sr-only"> booked, {d.seatsLeft} left</span>
       </span>
     </span>
   );

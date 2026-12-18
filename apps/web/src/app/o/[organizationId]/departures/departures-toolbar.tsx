@@ -33,10 +33,22 @@ export interface DeparturesToolbarProps {
 export function DeparturesToolbar({ services, serviceId, ...range }: DeparturesToolbarProps) {
   const router = useRouter();
   const { base, from, to } = range;
+  const selected = services.find((s) => s.id === serviceId)?.name ?? 'All services';
   return (
-    <DateRangeToolbar {...range} params={serviceId ? { serviceId } : {}} name="departures">
-      <div className="grid w-full gap-1.5 sm:w-auto">
-        <Label htmlFor="departures-service">Service</Label>
+    <DateRangeToolbar
+      {...range}
+      params={serviceId ? { serviceId } : {}}
+      name="departures"
+      variant="card"
+      label="Departure controls"
+    >
+      <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto">
+        <Label
+          htmlFor="departures-service"
+          className="text-[13px] font-normal text-muted-foreground"
+        >
+          Service
+        </Label>
         <Select
           value={serviceId ?? ALL_SERVICES}
           onValueChange={(value) => {
@@ -45,8 +57,12 @@ export function DeparturesToolbar({ services, serviceId, ...range }: DeparturesT
             router.push(`${base}?${query}`, { scroll: false });
           }}
         >
-          <SelectTrigger id="departures-service" className="w-full sm:w-56">
-            <SelectValue />
+          <SelectTrigger
+            id="departures-service"
+            className="w-full bg-card font-medium sm:w-auto sm:min-w-36"
+          >
+            {/* Named here too, so the trigger shows it before the list has opened. */}
+            <SelectValue>{selected}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL_SERVICES}>All services</SelectItem>

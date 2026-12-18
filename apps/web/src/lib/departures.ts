@@ -118,7 +118,7 @@ export function departureState(d: Departure): DepartureState {
   if (d.isPrivate) return { label: 'Private', variant: 'info', title: 'Booked as a private trip' };
   if (d.closedByPackage) {
     return {
-      label: 'Private package',
+      label: 'Closed: private package',
       variant: 'info',
       title: 'A private package of this tour holds these days',
     };
@@ -131,12 +131,16 @@ export function departureState(d: Departure): DepartureState {
     };
   }
   if (d.seatsLeft === 0) return { label: 'Full', variant: 'warning' };
-  if (d.id === null) {
+  // Open for booking either way (Departures board): with bookings, or not yet.
+  if (d.seatsTaken === 0) {
     return {
       label: 'No bookings yet',
       variant: 'outline',
-      title: 'Open for booking. The departure is created by its first booking',
+      title:
+        d.id === null
+          ? 'Open for booking. The departure is created by its first booking'
+          : 'Open for booking',
     };
   }
-  return { label: 'Open', variant: 'success' };
+  return { label: 'Booked', variant: 'success', title: 'Open for booking' };
 }
