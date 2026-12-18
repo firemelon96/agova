@@ -21,18 +21,18 @@ Do not assume all three models are in the MVP. The first booking model and initi
 
 The approved direction is a modular monolith in a pnpm + Turborepo monorepo.
 
-Proposed stack:
+Stack:
 - TypeScript, strict mode.
 - Next.js App Router for dashboard and hosted public booking pages.
 - Express REST API as the authoritative business-logic and data-access boundary.
 - Shared Zod schemas in `packages/validation` as the API contract; OpenAPI and Orval are deferred (SAD v1.1).
 - The embeddable widget is an iframe of the web app's `/embed/*` pages, opened by a plain-JS loader (`apps/web/public/embed.js`), on the same public booking API (ADR-0006). There is no separate widget app.
 - PostgreSQL as the source of truth; Prisma for ORM and migrations.
-- Better Auth as the authentication candidate, with an explicit API session-verification design.
+- Better Auth, with an explicit API session-verification boundary (ADR-0007, ADR-0009).
 - Zod for input validation.
 - Tailwind CSS + shadcn/ui.
 - Vitest, Supertest, and Playwright.
-- Docker-based deployment; VPS is a proposed baseline, not a confirmed hosting decision.
+- Docker-based deployment on one VPS behind the server's nginx, at getkumpas.com (ADR-0008).
 
 Optional/later:
 - Redis + BullMQ when asynchronous jobs are needed.

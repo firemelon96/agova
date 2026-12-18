@@ -1,6 +1,0 @@
-# Add these entries to your repository .gitignore if not already present
-.env
-.env.*
-!.env.example
-.claude/settings.local.json
-.DS_Store

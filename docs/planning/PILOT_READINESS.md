@@ -13,13 +13,13 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 
 | Area | Already in the code | Missing |
 | --- | --- | --- |
-| Containers | Dockerfiles for `web` and `api`; `docker compose --profile app` runs both with the database, `restart: unless-stopped`, web on `127.0.0.1` only | A production setup: domain, TLS, reverse proxy, deploy step |
+| Containers | Dockerfiles for `web` and `api`; CI publishes the images; production runs them with Docker Compose behind the server's nginx with TLS, at getkumpas.com (ADR-0008, `deploy/`) | A deploy job: releases are pulled on the server by hand |
 | Health | `GET /api/v1/health` checks the database; a System status page | An outside check that calls it and alerts someone |
 | Background work | Hold expiry and the email outbox run inside the API and are safe with two API instances (row locks, claim leases) | Nothing for the pilot; no worker is needed |
-| Email | Resend, with a retrying database outbox | Sending from Kumpas's own domain (ADR-0010 follow-up) |
+| Email | Resend, with a retrying database outbox, sending from `mail.getkumpas.com` (2026-12-18) | An address on the domain that receives mail, for `CONTACT_EMAIL` and `SUPPORT_CONTACT_EMAIL` |
 | Logs | Structured JSON logs (pino), tokens and guest details kept out | Where logs go, how long they are kept |
 | Errors | Logged only | Error tracking with alerts (SAD §6; CLAUDE.md asks for Sentry before the pilot) |
-| Backups | None | Automated off-server backups and a rehearsed restore (SAD §16, Appendix B) |
+| Backups | Hourly copies to a private R2 bucket with bucket lock, kept hourly 2 days, daily 14, weekly 56 (`deploy/backup`, since 2026-12-15) | A restore rehearsed and timed (SAD §16, Appendix B) |
 | Staging | None | A copy to try releases on before production (SAD §15) |
 | Secrets | Read from the environment and documented in `.env.example`; PayMongo keys encrypted with `PAYMENT_KEYS_SECRET` | Where production keeps them; a rotation procedure |
 | Privacy | Draft privacy policy and terms pages | A review, and rules for keeping and deleting guests' details |
@@ -91,6 +91,10 @@ What must survive:
    copy does not expose the keys.
 3. **`BETTER_AUTH_SECRET`** and the other settings: kept the same way. Losing the auth secret
    signs everyone out; it does not lose data.
+
+Built instead (option A, ADR-0008): hourly copies to a private R2 bucket, as in the table
+above and `deploy/README.md`. The routine below was proposed for option B and is kept for
+reference; its restore drill still applies.
 
 Proposed routine (with option B):
 
