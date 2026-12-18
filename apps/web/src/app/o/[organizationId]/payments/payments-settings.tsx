@@ -165,27 +165,43 @@ export function PaymentsSettings({
     <div className="grid gap-6">
       {ownerNotice && <Notice tone="info">{ownerNotice}</Notice>}
 
-      {gateway && (
-        <section
-          aria-labelledby="account-heading"
-          className="grid gap-3 rounded-lg border p-4"
-          data-testid="gateway-connected"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="account-heading" className="font-semibold">
-              PayMongo account
-            </h2>
-            <Badge variant={gateway.mode === 'LIVE' ? 'success' : 'warning'}>
-              {gateway.mode === 'LIVE' ? 'Live' : 'Test mode'}
-            </Badge>
+      <section
+        aria-labelledby="paymongo-heading"
+        className="grid max-w-[640px] gap-4 rounded-xl border bg-card p-6"
+        data-testid={gateway ? 'gateway-connected' : 'gateway-not-connected'}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="paymongo-heading" className="font-semibold">
+            PayMongo
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {gateway ? (
+              <>
+                <Badge variant={gateway.mode === 'LIVE' ? 'success' : 'warning'}>
+                  {gateway.mode === 'LIVE' ? 'Live' : 'Test mode'}
+                </Badge>
+                <Badge variant="success">Connected</Badge>
+              </>
+            ) : (
+              <Badge variant="outline">Not connected</Badge>
+            )}
           </div>
-          {gateway.mode === 'TEST' && (
-            <p className="text-sm text-warning-text">
-              {testKeysAllowed
-                ? 'Test mode: guests can go through checkout, but no real money is taken. Do not share your booking page with real guests until you connect live keys.'
-                : 'Test mode is not accepted on this server: guests cannot pay deposits online until you replace these with live keys.'}
-            </p>
-          )}
+        </div>
+
+        <Notice tone="info">
+          A booking counts as paid only when PayMongo tells us, not when the guest returns from the
+          payment page.
+        </Notice>
+
+        {gateway?.mode === 'TEST' && (
+          <p className="text-sm text-warning-text">
+            {testKeysAllowed
+              ? 'Test mode: guests can go through checkout, but no real money is taken. Do not share your booking page with real guests until you connect live keys.'
+              : 'Test mode is not accepted on this server: guests cannot pay deposits online until you replace these with live keys.'}
+          </p>
+        )}
+
+        {gateway && (
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-muted-foreground">Public key</dt>
@@ -195,7 +211,7 @@ export function PaymentsSettings({
               <dt className="text-muted-foreground">Secret key</dt>
               <dd className="font-mono">•••• {gateway.secretKeyLast4}</dd>
             </div>
-            <div>
+            <div className="sm:col-span-2">
               <dt className="text-muted-foreground">Connected</dt>
               <dd>
                 {formatInstant(gateway.connectedAt, timezone)}
@@ -203,49 +219,48 @@ export function PaymentsSettings({
               </dd>
             </div>
           </dl>
-          {!editing && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => (setProblem(null), setEditing(true))}
-              >
-                Replace keys
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => (setProblem(null), setConfirming(true))}
-              >
-                Disconnect
-              </Button>
-            </div>
-          )}
-        </section>
-      )}
+        )}
 
-      {editing && (
-        <section aria-labelledby="connect-heading" className="grid gap-4 rounded-lg border p-4">
-          <div className="grid gap-1">
-            <h2 id="connect-heading" className="font-semibold">
-              {gateway ? 'Replace your PayMongo keys' : 'Connect your PayMongo account'}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Guests pay deposits into your own PayMongo account. In your PayMongo dashboard, open
-              Developers, then API keys, and copy both keys.{' '}
-              {testKeysAllowed
-                ? 'Start with test keys (pk_test_ and sk_test_) to try a booking without real money.'
-                : 'Use your live keys (pk_live_ and sk_live_): test keys are not accepted here.'}
-            </p>
+        {gateway && !editing && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => (setProblem(null), setEditing(true))}
+            >
+              Replace keys
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="border-destructive/30 text-destructive hover:bg-destructive/5 hover:text-destructive"
+              onClick={() => (setProblem(null), setConfirming(true))}
+            >
+              Disconnect
+            </Button>
           </div>
+        )}
+
+        {editing && (
           <form
             method="post"
             noValidate
             onSubmit={(e) => void form.handleSubmit(connect)(e)}
             aria-busy={submitting}
-            aria-label="PayMongo keys"
-            className="grid gap-4"
+            aria-labelledby="connect-heading"
+            className={gateway ? 'grid gap-4 border-t pt-4' : 'grid gap-4'}
           >
+            <div className="grid gap-1">
+              <h3 id="connect-heading" className="font-semibold">
+                {gateway ? 'Replace your PayMongo keys' : 'Connect your PayMongo account'}
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                In your PayMongo dashboard, open Developers, then API keys, and copy both keys.{' '}
+                {testKeysAllowed
+                  ? 'Start with test keys (pk_test_ and sk_test_) to try a booking without real money.'
+                  : 'Use your live keys (pk_live_ and sk_live_): test keys are not accepted here.'}
+              </p>
+            </div>
             <FormField
               control={form.control}
               name="publicKey"
@@ -267,7 +282,10 @@ export function PaymentsSettings({
               hint="Stored encrypted and never shown again. Only you, the owner, can change it."
             />
             {!confirming && problemNotice}
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={submitting || !ready}>
+                {submitting ? 'Checking with PayMongo…' : 'Connect PayMongo'}
+              </Button>
               {gateway && (
                 <Button
                   type="button"
@@ -282,15 +300,12 @@ export function PaymentsSettings({
                   Cancel
                 </Button>
               )}
-              <Button type="submit" disabled={submitting || !ready}>
-                {submitting ? 'Checking with PayMongo…' : 'Connect PayMongo'}
-              </Button>
             </div>
           </form>
-        </section>
-      )}
+        )}
 
-      {!editing && !confirming && problemNotice}
+        {!editing && !confirming && problemNotice}
+      </section>
 
       <ConfirmDialog
         open={confirming}

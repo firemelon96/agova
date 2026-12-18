@@ -43,7 +43,7 @@ export default async function PaymentsPage({ params }: PaymentsPageProps) {
         <>
           <PageHeader
             title="Payments"
-            description="Take deposits online, paid straight to your own PayMongo account."
+            description="Guests pay deposits into your own PayMongo account. Kumpas never holds the money."
           />
           {gateway.state === 'forbidden' ? (
             <Notice tone="info">
