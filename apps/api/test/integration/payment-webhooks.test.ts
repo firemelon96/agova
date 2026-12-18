@@ -369,6 +369,31 @@ describe('what is refused or ignored', () => {
     expect((await deliver('not-a-uuid', body, sign(orgA.secret, body))).status).toBe(404);
   });
 
+  it("takes a connection's webhook only at its own address, with its token (security review, 2026-12-18)", async () => {
+    const o = await org('tok');
+    const token = 'T0k3n_-abcdefghijklmnopqrstuvwxy';
+    await db.organizationGateway.update({
+      where: { organizationId: o.id },
+      data: { webhookToken: token },
+    });
+    const b = await pendingBooking(o);
+    const body = paidEvent(b.checkoutId);
+    const signature = sign(o.secret, body);
+    // Without the token, or with an earlier connection's: answered like a bad signature.
+    for (const address of [o.id, `${o.id}/${'x'.repeat(32)}`]) {
+      const res = await deliver(address, body, signature);
+      expect(res.status).toBe(401);
+      expect(errorResponseSchema.parse(res.body).error.message).toBe('Invalid signature');
+    }
+    // Not a token at all: not an address.
+    for (const bad of ['short', `${token}x`, `${token.slice(1)}!`]) {
+      expect((await deliver(`${o.id}/${bad}`, body, signature)).status).toBe(404);
+    }
+    expect((await state(b.id)).status).toBe('PENDING');
+    expect((await deliver(`${o.id}/${token}`, body, signature)).status).toBe(200);
+    expect((await state(b.id)).status).toBe('CONFIRMED');
+  });
+
   it('handles the same event id at two organizations sharing one PayMongo account', async () => {
     const b = await pendingBooking(orgA);
     const body = paidEvent(b.checkoutId);

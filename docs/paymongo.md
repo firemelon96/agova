@@ -20,7 +20,9 @@ Set these in `.env` (see [README](../README.md#environment-variables)):
 
 Without `PAYMENT_KEYS_SECRET`, payments are off: the Payments page says so and the API answers 503.
 
-Webhooks reach the web app at `<WEBHOOK_BASE_URL>/api/v1/webhooks/paymongo/<organizationId>`. The web app's `/api` proxy passes them on to the API unchanged.
+Webhooks reach the web app at `<WEBHOOK_BASE_URL>/api/v1/webhooks/paymongo/<organizationId>/<token>`. The token is random and new at each connect, so each connection has its own webhook and signing secret (PayMongo keeps one webhook per address and cannot delete it; ADR-0005 decision 3). A connection made before 2026-12-18 keeps the address without a token until it reconnects. The web app's `/api` proxy passes them on to the API unchanged.
+
+The address is fixed when the business connects. If `WEBHOOK_BASE_URL` changes (a new tunnel address, a new domain), PayMongo keeps sending to the old one: disconnect and connect again.
 
 ## 2. Local development
 

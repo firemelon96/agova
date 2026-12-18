@@ -107,7 +107,7 @@ export interface PaymentGatewayClient {
     url: string,
     events: readonly string[],
   ): Promise<RegisteredWebhook>;
-  /** Ids of the enabled webhooks registered at exactly `url`. */
+  /** Ids of the enabled webhooks registered at `url` or at an address under it (`url/...`). */
   listWebhooks(secretKey: string, url: string): Promise<string[]>;
   /** Stops a webhook. An unknown or already disabled one is not an error. */
   disableWebhook(secretKey: string, webhookId: string): Promise<void>;

@@ -628,6 +628,11 @@ model OrganizationGateway {
   /// The webhook AGOVA registered on the account, and its signing secret.
   webhookId               String
   webhookSecretCiphertext String
+  /// The random last part of this connection's webhook address
+  /// (/api/v1/webhooks/paymongo/<organizationId>/<token>): each connection registers a new
+  /// webhook, so a new signing secret, since PayMongo keeps one per address and cannot delete
+  /// it. Null for a connection made before it existed, on the address without it.
+  webhookToken            String?
   connectedById           String?
   connectedBy             User?           @relation(fields: [connectedById], references: [id], onDelete: SetNull)
   createdAt               DateTime        @default(now()) @db.Timestamptz(3)

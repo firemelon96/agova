@@ -138,13 +138,10 @@ export function createPayMongoClient({
     },
 
     async listWebhooks(secretKey, url): Promise<string[]> {
-      const { json } = await call(
-        secretKey,
-        'GET',
-        `/v1/webhooks?${new URLSearchParams({ url, limit: '100' }).toString()}`,
-      );
+      const { json } = await call(secretKey, 'GET', '/v1/webhooks?limit=100');
+      const under = (address: string) => address === url || address.startsWith(`${url}/`);
       return parse(webhookListSchema, json)
-        .data.filter((w) => w.attributes.url === url && w.attributes.status === 'enabled')
+        .data.filter((w) => under(w.attributes.url) && w.attributes.status === 'enabled')
         .map((w) => w.id);
     },
 

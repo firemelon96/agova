@@ -165,7 +165,7 @@ describe('webhooks', () => {
     ).toBe('UNAVAILABLE');
   });
 
-  it('lists only enabled webhooks at exactly the URL', async () => {
+  it('lists only enabled webhooks at the URL or under it', async () => {
     const hook = (id: string, url: string, status: string) => ({
       id,
       attributes: { secret_key: 'whsk', url, status },
@@ -177,13 +177,14 @@ describe('webhooks', () => {
           hook('a', 'https://x.test/h', 'enabled'),
           hook('b', 'https://x.test/h', 'disabled'),
           hook('c', 'https://x.test/other', 'enabled'),
+          hook('d', 'https://x.test/h/token', 'enabled'),
+          hook('e', 'https://x.test/h/token', 'disabled'),
+          hook('f', 'https://x.test/hx', 'enabled'),
         ],
       },
     }));
-    expect(await gateway.listWebhooks(sk, 'https://x.test/h')).toEqual(['a']);
-    expect(calls[0]!.url).toBe(
-      'https://pm.test/v1/webhooks?url=https%3A%2F%2Fx.test%2Fh&limit=100',
-    );
+    expect(await gateway.listWebhooks(sk, 'https://x.test/h')).toEqual(['a', 'd']);
+    expect(calls[0]!.url).toBe('https://pm.test/v1/webhooks?limit=100');
   });
 
   it('disables a webhook; one already gone is fine, an outage is not', async () => {

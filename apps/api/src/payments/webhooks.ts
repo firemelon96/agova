@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import type { PrismaClient } from '@agova/db';
 import {
   GatewayError,
@@ -23,12 +24,26 @@ import {
   type SettleOutcome,
 } from './settle';
 
-// PayMongo webhooks (ADR-0005 part 5), at /api/v1/webhooks/paymongo/:organizationId. Only the
-// verified webhook confirms a payment; a guest returning from the checkout proves nothing.
+// PayMongo webhooks (ADR-0005 part 5), at /api/v1/webhooks/paymongo/:organizationId/:token (the
+// connection's own address, `webhookToken`), or without the token for a connection made before
+// tokens. Only the verified webhook confirms a payment; a guest returning from the checkout
+// proves nothing.
 //
-// Trust: the organization comes from the path and is proven by its own webhook secret. The
+// Trust: the organization comes from the path and is proven by its own webhook secret; the token
+// only has to name the current connection, so a webhook left from an earlier one is refused. The
 // payment is found by the checkout id within that organization. The event's metadata is never
 // read: a business controls its own PayMongo account and could name another's booking there.
+
+/** A connection's webhook token, as `newWebhookToken` makes it. */
+const WEBHOOK_TOKEN = /^[A-Za-z0-9_-]{32}$/;
+
+/** The address names the current connection: both without a token, or the same token. */
+function sameToken(sent: string | null, stored: string | null): boolean {
+  if (sent === null || stored === null) return sent === stored;
+  const a = Buffer.from(sent);
+  const b = Buffer.from(stored);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 /** Webhook bodies are small; PayMongo sends one event per request. */
 const MAX_BODY = '256kb';
@@ -189,11 +204,13 @@ export function webhooksRouter({
   const router = Router();
 
   router.post(
-    '/paymongo/:organizationId',
+    ['/paymongo/:organizationId', '/paymongo/:organizationId/:token'],
     express.raw({ type: () => true, limit: MAX_BODY }),
     async (req, res) => {
       const organizationId = organizationIdSchema.safeParse(req.params['organizationId']);
-      if (!organizationId.success) {
+      const sentToken: unknown = req.params['token'];
+      const token = typeof sentToken === 'string' ? sentToken : null;
+      if (!organizationId.success || (token !== null && !WEBHOOK_TOKEN.test(token))) {
         sendError(res, 404, 'NOT_FOUND', 'Not found');
         return;
       }
@@ -206,13 +223,15 @@ export function webhooksRouter({
         where: { organizationId: orgId },
         select: {
           mode: true,
+          webhookToken: true,
           webhookSecretCiphertext: true,
           secretKeyCiphertext: true,
           organization: { select: { id: true, name: true, timezone: true, currency: true } },
         },
       });
-      if (!gateway) {
-        // Answered like a bad signature: the address does not say whether the organization exists.
+      if (!gateway || !sameToken(token, gateway.webhookToken)) {
+        // Answered like a bad signature: the address does not say whether the organization exists,
+        // or which connection is current.
         sendError(res, 401, 'UNAUTHENTICATED', 'Invalid signature');
         return;
       }

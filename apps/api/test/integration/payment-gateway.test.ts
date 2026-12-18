@@ -193,8 +193,12 @@ describe('connecting', () => {
 
     const hooks = gateway.webhooks.filter((w) => w.secretKey === k.secretKey);
     expect(hooks).toHaveLength(1);
-    expect(hooks[0]!.url).toBe(webhookUrl(WEBHOOK_BASE, org.id));
-    expect(hooks[0]!.url).toBe(`https://hooks.agova.test/api/v1/webhooks/paymongo/${org.id}`);
+    // The connection's own address: the organization, then a random token.
+    expect(hooks[0]!.url).toMatch(
+      new RegExp(
+        `^https://hooks\\.agova\\.test/api/v1/webhooks/paymongo/${org.id}/[A-Za-z0-9_-]{32}$`,
+      ),
+    );
 
     const row = await db.organizationGateway.findUniqueOrThrow({
       where: { organizationId: org.id },
@@ -208,6 +212,7 @@ describe('connecting', () => {
       hooks[0]!.secret,
     );
     expect(row.webhookId).toBe(hooks[0]!.id);
+    expect(hooks[0]!.url).toBe(webhookUrl(WEBHOOK_BASE, org.id, row.webhookToken));
     // Sealed for this organization: it does not open as another's.
     expect(() =>
       openSecret(keysKey, row.secretKeyCiphertext, secretKeyContext(other.id)),
@@ -229,14 +234,14 @@ describe('connecting', () => {
     expect(gatewayResponseSchema.parse(res.body).gateway?.mode).toBe('LIVE');
     const enabledAtUrl = gateway
       .enabled()
-      .filter((w) => w.url === webhookUrl(WEBHOOK_BASE, org.id));
+      .filter((w) => w.url.startsWith(webhookUrl(WEBHOOK_BASE, org.id)));
     expect(enabledAtUrl.map((w) => w.secretKey)).toEqual([second.secretKey]);
     expect(await db.organizationGateway.count({ where: { organizationId: org.id } })).toBe(1);
   });
 
   it('disables leftover webhooks of ours on the same account', async () => {
     const k = keys();
-    // A webhook from an earlier attempt that was never saved.
+    // A webhook from before tokens (or an attempt never saved), at the address without one.
     await gateway.client.registerWebhook(k.secretKey, webhookUrl(WEBHOOK_BASE, org.id), ['x']);
     expect((await put(org.owner, org.id, k)).status).toBe(200);
     const row = await db.organizationGateway.findUniqueOrThrow({
@@ -367,6 +372,63 @@ describe('disconnecting', () => {
     expect(gateway.enabled().filter((w) => w.secretKey === k.secretKey)).toHaveLength(0);
     expect((await del(fresh.owner, fresh.id)).status).toBe(204);
     expect(gatewayResponseSchema.parse((await get(fresh.owner, fresh.id)).body).gateway).toBeNull();
+  });
+
+  it('connects again after a disconnect, on a new address with a new webhook and secret', async () => {
+    const fresh = await newOrg();
+    const k = keys();
+    expect((await put(fresh.owner, fresh.id, k)).status).toBe(200);
+    const first = await db.organizationGateway.findUniqueOrThrow({
+      where: { organizationId: fresh.id },
+    });
+    expect((await del(fresh.owner, fresh.id)).status).toBe(204);
+
+    // PayMongo keeps the disabled webhook at the first address; the second does not clash with it.
+    expect((await put(fresh.owner, fresh.id, k)).status).toBe(200);
+    const row = await db.organizationGateway.findUniqueOrThrow({
+      where: { organizationId: fresh.id },
+    });
+    expect(row.webhookToken).not.toBe(first.webhookToken);
+    expect(row.webhookId).not.toBe(first.webhookId);
+    const ours = gateway.webhooks.filter((w) => w.secretKey === k.secretKey);
+    expect(ours.map((w) => [w.id, w.enabled])).toEqual([
+      [first.webhookId, false],
+      [row.webhookId, true],
+    ]);
+    expect(new Set(ours.map((w) => w.secret)).size).toBe(2);
+  });
+
+  it('gives the same keys entered again a new webhook and secret, and switches the old one off', async () => {
+    const fresh = await newOrg();
+    const k = keys();
+    expect((await put(fresh.owner, fresh.id, k)).status).toBe(200);
+    const first = await db.organizationGateway.findUniqueOrThrow({
+      where: { organizationId: fresh.id },
+    });
+    expect((await put(fresh.owner, fresh.id, k)).status).toBe(200);
+    const row = await db.organizationGateway.findUniqueOrThrow({
+      where: { organizationId: fresh.id },
+    });
+    expect(row.webhookId).not.toBe(first.webhookId);
+    expect(
+      gateway.webhooks.filter((w) => w.secretKey === k.secretKey && w.enabled).map((w) => w.id),
+    ).toEqual([row.webhookId]);
+  });
+
+  it('takes two connects at once one after the other: only the saved webhook stays on', async () => {
+    const fresh = await newOrg();
+    const k = keys();
+    const results = await Promise.all([
+      put(fresh.owner, fresh.id, k),
+      put(fresh.owner, fresh.id, k),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const row = await db.organizationGateway.findUniqueOrThrow({
+      where: { organizationId: fresh.id },
+    });
+    expect(
+      gateway.webhooks.filter((w) => w.secretKey === k.secretKey && w.enabled).map((w) => w.id),
+    ).toEqual([row.webhookId]);
   });
 
   it('still disconnects when the keys were revoked at PayMongo', async () => {
@@ -536,6 +598,30 @@ describe('a record and an email for each change (owner decision, 2026-12-07)', (
       .set('origin', WEB_ORIGIN);
     expect(del500.status).toBe(500);
     expect(await db.organizationGateway.count({ where: { organizationId: o.id } })).toBe(1);
+  });
+
+  it('leaves the standing connection and its webhook as they were when saving the same keys again fails', async () => {
+    const noRecords = db.$extends({
+      query: {
+        gatewayChange: {
+          create() {
+            return Promise.reject(new Error('record refused'));
+          },
+        },
+      },
+    }) as unknown as typeof db;
+    const broken = buildTestApp({ db: noRecords, gateway });
+    const o = await newOrg();
+    const k = keys();
+    expect((await put(o.owner, o.id, k)).status).toBe(200);
+    const row = await db.organizationGateway.findUniqueOrThrow({ where: { organizationId: o.id } });
+
+    expect((await put(o.owner, o.id, k, broken.app)).status).toBe(500);
+    expect(gateway.webhooks.find((w) => w.id === row.webhookId)?.enabled).toBe(true);
+    expect(
+      (await db.organizationGateway.findUniqueOrThrow({ where: { organizationId: o.id } }))
+        .webhookId,
+    ).toBe(row.webhookId);
   });
 
   it('keeps the change and its record when the email cannot be sent', async () => {

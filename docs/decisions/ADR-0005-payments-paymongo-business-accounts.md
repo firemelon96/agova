@@ -76,6 +76,17 @@ Trade-offs:
    - **Mode:** test or live comes from the key's prefix.
 3. **Webhook:** AGOVA registers it through PayMongo's API at
    `/api/v1/webhooks/paymongo/<organizationId>`.
+   - **One address per connection (2026-12-18, security review):** since then the address ends in
+     a random token, `/api/v1/webhooks/paymongo/<organizationId>/<token>` (`webhookToken`, 24
+     random bytes), new at each connect. PayMongo keeps one webhook per address, disabled ones
+     included, and cannot delete one, so reusing the address made reconnecting fail
+     (`resource_exists`), and taking the old webhook over would have kept its signing secret
+     forever: replacing the keys would no longer lock out someone who had read it. Only the
+     current connection's address is accepted; a connection made before keeps the address
+     without a token until it reconnects. Changes of one organization's account run one at a time
+     in the API process (one process in the pilot, ADR-0008). Every connect leaves a disabled
+     webhook on the account; whether PayMongo caps them, and how its list pages past 100, is not
+     confirmed.
    - **Signature:** each organization's own secret checks the signature, against the raw body and
      in constant time. Old timestamps are not refused (changed in part 5, see below): the event
      id stored once is the replay guard.
@@ -156,7 +167,8 @@ Data (migration `20261207150000_paymongo_gateway`):
       organization and column as context), and `GET`, `PUT`, `DELETE
       /api/v1/organizations/:id/payment-gateway` for the owner only (`gateway:manage`). Connecting
       needs a sign-in within 15 minutes, is limited to 10 per owner per hour, checks the keys with
-      PayMongo, registers the webhook at `<WEBHOOK_BASE_URL>/api/v1/webhooks/paymongo/<id>`, and
+      PayMongo, registers the webhook at `<WEBHOOK_BASE_URL>/api/v1/webhooks/paymongo/<id>`
+      (with the connection's token since 2026-12-18, decision 3), and
       disables the previous account's webhook and leftovers. Without `PAYMENT_KEYS_SECRET`
       payments are off (503). Disconnecting deletes the keys and disables the webhook when it
       can. PayMongo's POSTs carry no `Origin` or cookie, so the API's trusted-origin check lets

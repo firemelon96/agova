@@ -69,6 +69,10 @@ export function fakeGatewayClient() {
     async registerWebhook(secretKey, url) {
       check('registerWebhook', secretKey);
       await Promise.resolve();
+      // As PayMongo: one webhook per URL on an account, disabled ones included.
+      if (webhooks.some((w) => w.secretKey === secretKey && w.url === url)) {
+        throw new GatewayError('REJECTED', 'fake resource_exists', 400, 'resource_exists');
+      }
       next += 1;
       const hook = {
         id: `hook_${next}`,
@@ -84,7 +88,12 @@ export function fakeGatewayClient() {
       check('listWebhooks', secretKey);
       await Promise.resolve();
       return webhooks
-        .filter((w) => w.secretKey === secretKey && w.url === url && w.enabled)
+        .filter(
+          (w) =>
+            w.secretKey === secretKey &&
+            (w.url === url || w.url.startsWith(`${url}/`)) &&
+            w.enabled,
+        )
         .map((w) => w.id);
     },
     async disableWebhook(secretKey, webhookId) {

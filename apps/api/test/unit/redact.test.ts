@@ -19,6 +19,14 @@ describe('redactUrl', () => {
       `http://localhost:3000/reset-password?token=${TOKEN}`,
       `http://localhost:3000/reset-password?token=${REDACTED}`,
     ],
+    [
+      `/api/v1/webhooks/paymongo/0194a2b3-0000-7000-8000-000000000001/${TOKEN}`,
+      `/api/v1/webhooks/paymongo/0194a2b3-0000-7000-8000-000000000001/${REDACTED}`,
+    ],
+    [
+      '/api/v1/webhooks/paymongo/0194a2b3-0000-7000-8000-000000000001',
+      '/api/v1/webhooks/paymongo/0194a2b3-0000-7000-8000-000000000001',
+    ],
     [`/page#${TOKEN}`, `/page#${REDACTED}`],
     ['/reset-password', '/reset-password'],
     ['/x?', '/x?'],

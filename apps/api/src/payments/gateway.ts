@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '@agova/db';
 import {
   GatewayError,
@@ -75,8 +76,16 @@ const changeSelect = {
 /** The name as recorded: on one line, within the database's limit. */
 const recordedName = (name: string) => name.replace(/\s+/g, ' ').trim().slice(0, 100) || 'Unknown';
 
-export const webhookUrl = (base: string, organizationId: string): string =>
-  `${base}/api/v1/webhooks/paymongo/${organizationId}`;
+/**
+ * The organization's webhook address. Each connection adds its own random token (see
+ * `webhookToken`); without one, the address of connections made before tokens existed. Every
+ * address of the organization starts with the tokenless one.
+ */
+export const webhookUrl = (base: string, organizationId: string, token?: string | null): string =>
+  `${base}/api/v1/webhooks/paymongo/${organizationId}${token ? `/${token}` : ''}`;
+
+/** A new connection's webhook token: 24 random bytes, 32 URL-safe characters. */
+export const newWebhookToken = (): string => randomBytes(24).toString('base64url');
 
 /** Encryption contexts: a value sealed for one organization or column opens nowhere else. */
 export const secretKeyContext = (organizationId: string) => `${organizationId}:secret-key`;
@@ -155,14 +164,48 @@ export async function getGateway(
 }
 
 /**
+ * Changes of one organization's account, one at a time in this process: a connect lists and
+ * disables the organization's other webhooks after saving, so a second connect running alongside
+ * (a double submit, two tabs) could switch off the webhook the second one saves (security review,
+ * 2026-12-18). The pilot runs one API process (ADR-0008); more would need a lease in the database.
+ */
+const changing = new Map<string, Promise<unknown>>();
+
+async function oneAtATime<T>(organizationId: string, change: () => Promise<T>): Promise<T> {
+  const run = (changing.get(organizationId) ?? Promise.resolve()).then(change, change);
+  const settled = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  changing.set(organizationId, settled);
+  try {
+    return await run;
+  } finally {
+    if (changing.get(organizationId) === settled) changing.delete(organizationId);
+  }
+}
+
+/**
  * Connects the account, or replaces the connected one. Needs a recent sign-in (`signedInAt`, see
- * requireRecentSignIn).
+ * requireRecentSignIn). One change of the organization's account at a time (oneAtATime).
  *
  * Order: check the keys, register the webhook, save; then disable webhooks that no longer apply
  * (the previous account's, and older ones of ours at the same address). If saving fails, the new
  * webhook is disabled again, so a failure leaves the account as it was.
  */
-export async function connectGateway(
+export function connectGateway(
+  deps: GatewayDeps,
+  organizationId: string,
+  actor: GatewayActor,
+  input: { publicKey: string; secretKey: string },
+  signedInAt: Date,
+): ReturnType<typeof connectGatewayNow> {
+  return oneAtATime(organizationId, () =>
+    connectGatewayNow(deps, organizationId, actor, input, signedInAt),
+  );
+}
+
+async function connectGatewayNow(
   deps: GatewayDeps,
   organizationId: string,
   actor: GatewayActor,
@@ -194,7 +237,10 @@ export async function connectGateway(
     refusal(err, 'keys');
   }
 
-  const url = webhookUrl(webhookBaseUrl, organizationId);
+  // A new address for each connection: PayMongo keeps one webhook per address and cannot delete
+  // it, so reusing one would keep its signing secret forever (security review, 2026-12-18).
+  const webhookToken = newWebhookToken();
+  const url = webhookUrl(webhookBaseUrl, organizationId, webhookToken);
   let hook: RegisteredWebhook;
   try {
     hook = await client.registerWebhook(secretKey, url, GATEWAY_WEBHOOK_EVENTS);
@@ -210,6 +256,7 @@ export async function connectGateway(
     secretKeyLast4: secretKey.slice(-4),
     webhookId: hook.id,
     webhookSecretCiphertext: sealSecret(keysKey, hook.secret, webhookSecretContext(organizationId)),
+    webhookToken,
     connectedById: actor.id,
   };
   let row: GatewayRow;
@@ -279,13 +326,17 @@ export async function connectGateway(
     }
   }
   try {
-    // Ours from earlier attempts on this account (for example a save that failed after the
-    // webhook was registered), and anything else pointed at this organization's address.
+    // Ours from earlier connections and attempts on this account (a save that failed after the
+    // webhook was registered, the address without a token), at any of this organization's
+    // addresses.
     const current = await db.organizationGateway.findUnique({
       where: { organizationId },
       select: { webhookId: true },
     });
-    for (const id of await client.listWebhooks(secretKey, url)) {
+    for (const id of await client.listWebhooks(
+      secretKey,
+      webhookUrl(webhookBaseUrl, organizationId),
+    )) {
       if (id !== current?.webhookId) await client.disableWebhook(secretKey, id);
     }
   } catch (err) {
@@ -322,9 +373,20 @@ function requireRecentSignIn(signedInAt: Date, action: 'connect' | 'disconnect')
 /**
  * Disconnects the account: the stored keys are deleted, and the webhook is disabled when it can
  * be (best effort: the keys may be revoked already). Online payments stop at once. Needs a recent
- * sign-in, checked before anything changes.
+ * sign-in, checked before anything changes. One change of the account at a time (oneAtATime).
  */
-export async function disconnectGateway(
+export function disconnectGateway(
+  deps: GatewayDeps,
+  organizationId: string,
+  actor: GatewayActor,
+  signedInAt: Date,
+): ReturnType<typeof disconnectGatewayNow> {
+  return oneAtATime(organizationId, () =>
+    disconnectGatewayNow(deps, organizationId, actor, signedInAt),
+  );
+}
+
+async function disconnectGatewayNow(
   { db, client, keysKey, webOrigin, support, onCleanupError }: GatewayDeps,
   organizationId: string,
   actor: GatewayActor,

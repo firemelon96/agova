@@ -5,7 +5,8 @@
 
 export const REDACTED = '[REDACTED]';
 
-const TOKEN_PATH_SEGMENT = /(\/reset-password\/)[^/?#]+/g;
+// The password-reset token, and a PayMongo connection's webhook token (its address's last part).
+const TOKEN_PATH_SEGMENT = /(\/reset-password\/|\/webhooks\/paymongo\/[^/?#]+\/)[^/?#]+/g;
 
 function redactQuery(query: string): string {
   if (query === '') return '';
@@ -21,7 +22,7 @@ function redactQuery(query: string): string {
 
 /**
  * Redacts a relative or absolute URL: every query value, any fragment, and the token segment of
- * reset-password paths. Scheme, host, path, and parameter names are kept for debugging.
+ * reset-password and PayMongo webhook paths. Scheme, host, path, and parameter names are kept for debugging.
  */
 export function redactUrl(url: string): string {
   const hashAt = url.indexOf('#');
