@@ -71,6 +71,8 @@ jobs:
 
   docker:
     name: Docker images
+    # Only a commit that passed every check gets images the server can run.
+    needs: [checks, database]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Pushes to main publish the images the server runs (ADR-0008); pull requests only build.

@@ -129,7 +129,8 @@ Small steps, in order. "Owner" steps are decisions or accounts only the owner ca
 2. Done (2026-12-13): ADR-0008 from D1 and D2.
 3. Done (2026-12-13): the deployment guide, `deploy/README.md`.
 4. Done in part (2026-12-13): nginx with TLS, migrations as a one-off `migrate` container, and CI
-   publishing the images. Not built: a deploy job in GitHub Actions; releases are pulled on the
+   publishing the images, only for commits that pass the checks and database tests (2026-12-19).
+   Not built: a deploy job in GitHub Actions; releases are pulled on the
    server by hand (`deploy/README.md`).
 5. Done in part: hourly backups to R2 are built, and the first deployment is up (2026-12-15).
    To do: the first restore drill, timed, and the checks after the first deployment (ADR-0008).
