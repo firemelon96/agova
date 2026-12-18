@@ -19,14 +19,13 @@ import {
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { FormField } from '@/components/form-field';
 import { FormTextarea } from '@/components/form-textarea';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
-import { FieldLegend, FieldSet } from '@/components/ui/field';
 import { notify } from '@/lib/notify';
 import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 
@@ -100,51 +99,47 @@ export function PublicPageForm({
       noValidate
       onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
       aria-busy={pending}
-      className="grid gap-8"
+      className="grid gap-6"
     >
       {!canEdit && (
         <Notice tone="info">Only the owner and admins can change the business details.</Notice>
       )}
       {/* A disabled fieldset disables every field in it, for staff. */}
-      <fieldset disabled={!canEdit} className="grid min-w-0 gap-8">
-        <FieldSet>
-          <FieldLegend>About the business</FieldLegend>
-          <div className="grid gap-5">
-            <FormField
-              control={control}
-              name="name"
-              label="Business name"
-              maxLength={200}
-              required
-              readOnly={!canRename}
-              className={canRename ? undefined : 'bg-muted text-muted-foreground'}
-              hint={
-                canRename
-                  ? 'Your booking page address stays the same when you rename the business.'
-                  : 'Only the owner can change the business name.'
-              }
-            />
-            <FormField
-              control={control}
-              name="slogan"
-              label="Slogan"
-              maxLength={PROFILE_SLOGAN_MAX_LENGTH}
-              hint="One short line under your name."
-            />
-            <FormTextarea
-              control={control}
-              name="description"
-              label="Description"
-              rows={5}
-              maxLength={PROFILE_DESCRIPTION_MAX_LENGTH}
-              hint="Who you are and what makes your trips worth booking."
-            />
-          </div>
-        </FieldSet>
+      <fieldset disabled={!canEdit} className="grid min-w-0 gap-6">
+        <Card title="About the business">
+          <FormField
+            control={control}
+            name="name"
+            label="Business name"
+            maxLength={200}
+            required
+            readOnly={!canRename}
+            className={canRename ? undefined : 'bg-muted text-muted-foreground'}
+            hint={
+              canRename
+                ? 'Your booking page address stays the same when you rename the business.'
+                : 'Only the owner can change the business name.'
+            }
+          />
+          <FormField
+            control={control}
+            name="slogan"
+            label="Slogan"
+            maxLength={PROFILE_SLOGAN_MAX_LENGTH}
+            hint="One short line under your name."
+          />
+          <FormTextarea
+            control={control}
+            name="description"
+            label="Description"
+            rows={5}
+            maxLength={PROFILE_DESCRIPTION_MAX_LENGTH}
+            hint="Who you are and what makes your trips worth booking."
+          />
+        </Card>
 
-        <FieldSet>
-          <FieldLegend>Contact</FieldLegend>
-          <div className="grid gap-5 sm:grid-cols-2">
+        <Card title="Contact">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
             <FormField
               control={control}
               name="contactPhone"
@@ -176,34 +171,28 @@ export function PublicPageForm({
               maxLength={PROFILE_PHONE_MAX_LENGTH}
             />
           </div>
-        </FieldSet>
 
-        <FieldSet>
-          <FieldLegend>Location</FieldLegend>
-          <div className="grid gap-5">
-            <FormField
-              control={control}
-              name="address"
-              label="Address"
-              maxLength={PROFILE_ADDRESS_MAX_LENGTH}
-              hint="Where guests meet you or find your office."
-            />
-            <FormField
-              control={control}
-              name="mapsUrl"
-              label="Google Maps link"
-              type="url"
-              inputMode="url"
-              maxLength={PROFILE_URL_MAX_LENGTH}
-              placeholder="https://maps.app.goo.gl/…"
-              hint="In Google Maps, choose Share, then Copy link."
-            />
-          </div>
-        </FieldSet>
+          <FormField
+            control={control}
+            name="address"
+            label="Address"
+            maxLength={PROFILE_ADDRESS_MAX_LENGTH}
+            hint="Where guests meet you or find your office."
+          />
+          <FormField
+            control={control}
+            name="mapsUrl"
+            label="Google Maps link"
+            type="url"
+            inputMode="url"
+            maxLength={PROFILE_URL_MAX_LENGTH}
+            placeholder="https://maps.app.goo.gl/…"
+            hint="In Google Maps, choose Share, then Copy link."
+          />
+        </Card>
 
-        <FieldSet>
-          <FieldLegend>Website and social media</FieldLegend>
-          <div className="grid gap-5">
+        <Card title="Links">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
             <FormField
               control={control}
               name="websiteUrl"
@@ -232,38 +221,48 @@ export function PublicPageForm({
               placeholder="https://www.instagram.com/…"
             />
           </div>
-        </FieldSet>
+        </Card>
 
-        <FieldSet>
-          <FieldLegend>Booking policies</FieldLegend>
-          <div className="grid gap-5">
-            <FormTextarea
-              control={control}
-              name="cancellationPolicy"
-              label="Cancellation policy"
-              rows={4}
-              maxLength={PROFILE_POLICY_MAX_LENGTH}
-              hint="Shown to guests before they book."
-            />
-            <FormTextarea
-              control={control}
-              name="whatToBring"
-              label="What to bring"
-              rows={3}
-              maxLength={PROFILE_WHAT_TO_BRING_MAX_LENGTH}
-            />
-          </div>
-        </FieldSet>
+        <Card title="Policies">
+          <FormTextarea
+            control={control}
+            name="cancellationPolicy"
+            label="Cancellation policy"
+            rows={4}
+            maxLength={PROFILE_POLICY_MAX_LENGTH}
+            hint="Shown to guests before they book."
+          />
+          <FormTextarea
+            control={control}
+            name="whatToBring"
+            label="What to bring"
+            rows={3}
+            maxLength={PROFILE_WHAT_TO_BRING_MAX_LENGTH}
+          />
+        </Card>
       </fieldset>
 
       {error && <Notice tone="error">{error}</Notice>}
       {canEdit && (
         <div className="flex justify-end">
           <Button type="submit" disabled={pending}>
-            {pending ? 'Please wait…' : 'Save changes'}
+            {pending ? 'Saving…' : 'Save details'}
           </Button>
         </div>
       )}
     </form>
+  );
+}
+
+/** One of the form's cards, as on the Business details board. */
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  const id = `details-${title.toLowerCase().replace(/\W+/g, '-')}`;
+  return (
+    <section aria-labelledby={id} className="grid min-w-0 gap-4 rounded-xl border bg-card p-6">
+      <h2 id={id} className="font-semibold">
+        {title}
+      </h2>
+      {children}
+    </section>
   );
 }

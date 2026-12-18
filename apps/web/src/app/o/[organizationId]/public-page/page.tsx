@@ -53,33 +53,36 @@ export default async function BusinessDetailsPage({ params }: Props) {
 
   const { organization } = current;
   const canManage = current.permissions.includes('settings:manage');
+  // The Business details board narrows the page to 960 px, inside the usual main.
   return (
     <PageMain>
-      <PageHeader
-        title="Business details"
-        description="What guests see about your business on your booking page and in their booking emails. Leave a field empty to leave it out."
-      />
-
-      {profile.state === 'ok' ? (
-        <PublicPageForm
-          organizationId={organization.id}
-          name={profile.name}
-          profile={profile.profile}
-          canEdit={canManage}
-          canRename={current.role === 'OWNER'}
+      <div className="mx-auto grid w-full max-w-[960px] gap-6">
+        <PageHeader
+          title="Business details"
+          description="What guests see about your business on your booking page and in their booking emails. Leave a field empty to leave it out."
         />
-      ) : (
-        <Notice tone="error">
-          We could not load your business details right now. Please try again shortly.
-        </Notice>
-      )}
 
-      <WebsitePlanCard
-        organizationId={organization.id}
-        contactEmail={env.CONTACT_EMAIL}
-        business={{ id: organization.id, name: organization.name }}
-        canRequest={canManage}
-      />
+        {profile.state === 'ok' ? (
+          <PublicPageForm
+            organizationId={organization.id}
+            name={profile.name}
+            profile={profile.profile}
+            canEdit={canManage}
+            canRename={current.role === 'OWNER'}
+          />
+        ) : (
+          <Notice tone="error">
+            We could not load your business details right now. Please try again shortly.
+          </Notice>
+        )}
+
+        <WebsitePlanCard
+          organizationId={organization.id}
+          contactEmail={env.CONTACT_EMAIL}
+          business={{ id: organization.id, name: organization.name }}
+          canRequest={canManage}
+        />
+      </div>
     </PageMain>
   );
 }

@@ -7,7 +7,6 @@ import { getOrganization } from '@/lib/organizations';
 import { getOrganizationProfile } from '@/lib/profile';
 import { getWebsite, parseWebsiteTab } from '@/lib/website';
 import { getServerEnv } from '../../../../env';
-import { PublicPageLink } from '../public-page-link';
 import { WebsiteRequest } from '../website-request';
 import { PublicPageForm } from './public-page-form';
 import { WebsiteEditor } from './website-editor';
@@ -95,14 +94,9 @@ export default async function WebsitePage({ params, searchParams }: Props) {
           details={
             <>
               <p className="text-sm text-muted-foreground">
-                What guests see about your business on your website, your booking pages and their
-                booking emails. Leave a field empty to leave it out.
+                Shown on your booking page, your website and guests’ booking emails. Leave a field
+                empty to leave it out.
               </p>
-              {current.organization.slug && (
-                <div className="text-sm">
-                  <PublicPageLink slug={current.organization.slug} />
-                </div>
-              )}
               {profile.state === 'ok' ? (
                 <PublicPageForm
                   organizationId={current.organization.id}

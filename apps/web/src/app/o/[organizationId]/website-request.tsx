@@ -54,10 +54,10 @@ export function WebsitePlanCard({
   return (
     <section
       aria-labelledby="website-plan-heading"
-      className="grid gap-3 rounded-lg border p-4"
+      className="grid gap-4 rounded-xl border bg-card p-6"
       data-testid="website-plan-card"
     >
-      <h2 id="website-plan-heading" className="text-base font-semibold">
+      <h2 id="website-plan-heading" className="font-semibold">
         Want a website?
       </h2>
       <p className="text-sm text-muted-foreground">
