@@ -118,12 +118,14 @@ function toResponse(
   storage: ImageStorage | null,
 ): WebsiteResponse {
   const published = row?.published == null ? null : readContent(row.published);
+  const live = organization.plan === 'WEBSITE' && row?.live === true && published !== null;
   return {
     plan: organization.plan,
     link: organization.slug === null ? null : `/b/${organization.slug}`,
     draft,
     draftImages: imagesOf(images, 'DRAFT', storage),
-    live: organization.plan === 'WEBSITE' && row?.live === true && published !== null,
+    live,
+    liveLogo: live ? imagesOf(images, 'PUBLISHED', storage).logo : null,
     publishedAt: row?.publishedAt?.toISOString() ?? null,
     unpublishedChanges:
       published === null || !isDeepStrictEqual(published, draft) || !samePictures(images),

@@ -82,6 +82,10 @@ Trade-offs: backups to build, no CDN, and the photos tied to one server before h
    plan. Off it, uploads and reordering are refused and no public page shows them; saved photos
    are kept and can be removed. A photo's address, once shared, keeps working: objects are
    public by key.
+   *Amended 2026-12-19 (owner request):* the published website's logo is also the browser tab's
+   icon on the business's public pages and in the signed-in app while that business is viewed,
+   and stands in for its initials in the sidebar. It follows what guests see: only while the
+   website is live (the website response's `liveLogo`); otherwise Kumpas's icon and the initials.
 
 ## Consequences
 

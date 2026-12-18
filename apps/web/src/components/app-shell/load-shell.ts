@@ -7,6 +7,7 @@ import { LAST_ORGANIZATION_COOKIE, rememberedOrganization } from '@/lib/last-org
 import { getOrganization, getOrganizations } from '@/lib/organizations';
 import { publicPageLive } from '@/lib/public-page-status';
 import { getServices } from '@/lib/services';
+import { isResizable } from '@/lib/photos';
 import { getWebsite } from '@/lib/website';
 import type { AppSidebarProps } from './app-sidebar';
 
@@ -76,6 +77,13 @@ export async function loadShell(
           ),
         }
       : null,
+    logo:
+      website?.state === 'ok' && website.liveLogo
+        ? {
+            ...website.liveLogo,
+            resizable: isResizable(website.liveLogo.url, getServerEnv().MEDIA_PUBLIC_URL),
+          }
+        : null,
     title: page === 'account' ? 'Account' : (viewed?.organization.name ?? 'Organization'),
   };
 }

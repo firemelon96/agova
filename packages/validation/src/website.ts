@@ -183,6 +183,11 @@ export const websiteResponseSchema = z.object({
   draftImages: websiteImagesSchema,
   /** Whether the published copy is showing now (also false on the "Booking page" plan). */
   live: z.boolean(),
+  /**
+   * The logo guests see now: the published copy's, while the site is live; else null. The
+   * signed-in app shows it as the business's mark and tab icon.
+   */
+  liveLogo: imageSchema.nullable(),
   /** When the draft was last published; null if never. */
   publishedAt: z.iso.datetime().nullable(),
   /** Whether the draft, its text or its pictures, differs from the published copy. */

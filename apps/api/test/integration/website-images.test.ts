@@ -200,10 +200,12 @@ describe('draft and published pictures', () => {
     expect(site.draftImages.logo?.url).toMatch(new RegExp(`^${MEDIA_ORIGIN}/i/`));
     expect(site.draftImages.cover).toBeNull();
     expect(site.unpublishedChanges).toBe(true);
+    expect(site.liveLogo).toBeNull();
     expect((await publicImages())?.logo).toBeNull();
 
     const published = websiteResponseSchema.parse((await post(owner, 'publish')).body);
     expect(published.unpublishedChanges).toBe(false);
+    expect(published.liveLogo?.id).toBe(id);
     expect((await publicImages())?.logo?.id).toBe(id);
   });
 
@@ -280,6 +282,22 @@ describe('plans', () => {
     await setOrganizationPlan(db, orgA, 'WEBSITE');
     expect((await post(owner, 'publish')).status).toBe(200);
     expect((await publicImages())?.cover?.id).toBe(cover);
+  });
+
+  it('shows the live logo to members only while the site is live', async () => {
+    const logo = await upload('logo');
+    await post(owner, 'publish');
+    const read = async () =>
+      websiteResponseSchema.parse(
+        (await request(app).get(path(orgA)).set('cookie', staff.cookie)).body,
+      ).liveLogo?.id ?? null;
+    expect(await read()).toBe(logo);
+    await post(owner, 'unpublish');
+    expect(await read()).toBeNull();
+    await post(owner, 'publish');
+    await setOrganizationPlan(db, orgA, 'BOOKING_PAGE');
+    expect(await read()).toBeNull();
+    await setOrganizationPlan(db, orgA, 'WEBSITE');
   });
 
   it('lets a business off the Website plan take a picture away from both copies', async () => {

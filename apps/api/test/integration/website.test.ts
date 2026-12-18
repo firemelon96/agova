@@ -133,6 +133,7 @@ describe('reading the website', () => {
         draft: defaultWebsiteContent(nameA, 'Small groups, local guides.'),
         draftImages: NO_WEBSITE_IMAGES,
         live: false,
+        liveLogo: null,
         publishedAt: null,
         unpublishedChanges: true,
       });

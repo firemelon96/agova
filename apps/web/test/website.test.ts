@@ -35,6 +35,7 @@ describe('getWebsite', () => {
     draft: content,
     draftImages: NO_WEBSITE_IMAGES,
     live: false,
+    liveLogo: null,
     publishedAt: null,
     unpublishedChanges: true,
   };

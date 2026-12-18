@@ -5,6 +5,7 @@ import {
   type WebsiteFontPairing,
   type WebsiteResponse,
 } from '@agova/validation';
+import { cache } from 'react';
 import { getJson } from './organizations';
 
 // A business's website in the web app (ADR-0017). The API decides who may read and change it;
@@ -16,8 +17,11 @@ export type WebsiteResult =
   | { state: 'signed-out' }
   | { state: 'unavailable' };
 
-/** The organization's website draft and publishing state, for any member. */
-export async function getWebsite(
+/**
+ * The organization's website draft and publishing state, for any member. Cached per request: the
+ * signed-in app's frame, its tab icon and the website pages all read it.
+ */
+export const getWebsite = cache(async function getWebsite(
   apiBaseUrl: string,
   cookieHeader: string | null,
   organizationId: string,
@@ -34,7 +38,7 @@ export async function getWebsite(
   if (result.status === 404) return { state: 'not-found' };
   const parsed = websiteResponseSchema.safeParse(result.body);
   return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
-}
+});
 
 export interface BrandColour {
   label: string;

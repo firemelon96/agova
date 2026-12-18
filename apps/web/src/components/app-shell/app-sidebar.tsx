@@ -5,6 +5,7 @@ import type {
   OrganizationPlan,
   OrganizationRole,
   OrganizationSummary,
+  StoredImage,
 } from '@agova/validation';
 import {
   Activity,
@@ -23,6 +24,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -83,6 +85,11 @@ export interface AppSidebarProps {
   waitingRequests?: number | null;
   /** The public booking page: its slug, and whether it takes bookings (null: not known). */
   publicPage?: { slug: string; live: boolean | null } | null;
+  /**
+   * The viewed business's logo, as its published website shows it; null: its initials. `resizable`
+   * says whether Next.js may resize it (a picture on Kumpas's media host).
+   */
+  logo?: (StoredImage & { resizable: boolean }) | null;
 }
 
 /**
@@ -95,6 +102,7 @@ export function AppSidebar({
   organizations,
   current,
   waitingRequests = null,
+  logo = null,
 }: AppSidebarProps) {
   return (
     <Sidebar collapsible="icon">
@@ -102,6 +110,7 @@ export function AppSidebar({
         <OrganizationSwitcher
           organizations={organizations}
           current={current ? { ...current.organization, role: current.role } : null}
+          logo={current ? logo : null}
         />
       </SidebarHeader>
       <SidebarContent>
@@ -133,9 +142,11 @@ function useCloseOnNavigate() {
 function OrganizationSwitcher({
   organizations,
   current,
+  logo,
 }: {
   organizations: OrganizationSummary[];
   current: { id: string; name: string; role: OrganizationRole } | null;
+  logo: (StoredImage & { resizable: boolean }) | null;
 }) {
   const close = useCloseOnNavigate();
   const label =
@@ -151,12 +162,31 @@ function OrganizationSwitcher({
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
               data-testid="organization-switcher"
             >
-              <div
-                aria-hidden="true"
-                className="flex aspect-square size-8 items-center justify-center rounded-md bg-brand text-xs font-semibold text-brand-foreground"
-              >
-                {current ? initials(current.name) : null}
-              </div>
+              {logo ? (
+                // The business's logo (owner request, 2026-12-19); its name stands beside it.
+                <div
+                  aria-hidden="true"
+                  className="flex aspect-square size-8 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-white"
+                  data-testid="sidebar-logo"
+                >
+                  <Image
+                    src={logo.url}
+                    alt=""
+                    width={logo.width}
+                    height={logo.height}
+                    sizes="32px"
+                    unoptimized={!logo.resizable}
+                    className="size-full object-contain"
+                  />
+                </div>
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="flex aspect-square size-8 items-center justify-center rounded-md bg-brand text-xs font-semibold text-brand-foreground"
+                >
+                  {current ? initials(current.name) : null}
+                </div>
+              )}
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold" data-testid="sidebar-organization">
                   {label}
