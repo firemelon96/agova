@@ -1,14 +1,18 @@
-import { organizationIdSchema, type ReportPeriod } from '@agova/validation';
-import { Clock, Plus } from 'lucide-react';
+import {
+  organizationIdSchema,
+  SCHEDULE_AHEAD_MAX_DAYS,
+  type ReportPeriod,
+} from '@agova/validation';
+import { Clock } from 'lucide-react';
 import { headers } from 'next/headers';
 import Link from 'next/link';
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { PageHeader } from '@/components/page-header';
 import { TextLink } from '@/components/text-link';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { addDays, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import { gatewayOwnerNotice, getGateway } from '@/lib/payments';
 import { getOverviewReport, PERIOD_LABELS, periodFromQuery } from '@/lib/reports';
@@ -21,7 +25,9 @@ import {
   RecentBookings,
   StatusBreakdown,
 } from './overview-sections';
+import { NewBookingButton } from './bookings/new-booking-button';
 import { PeriodSelect } from './period-select';
+import { NewServiceDrawer } from './services/new-service-drawer';
 import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Organization · Kumpas' };
@@ -56,6 +62,18 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
       ? await getGateway(apiBaseUrl, cookieHeader, organizationId)
       : null;
   const ownerNotice = gateway?.state === 'ok' ? gatewayOwnerNotice(gateway) : null;
+  // The New booking dialog, as on Bookings, starting today (staff who can book only).
+  const today = current.state === 'ok' ? todayIn(current.organization.timezone) : null;
+  const newBooking =
+    current.state === 'ok' && today && current.permissions.includes('bookings:manage')
+      ? {
+          organizationId: current.organization.id,
+          currency: current.organization.currency,
+          today,
+          latest: addDays(today, SCHEDULE_AHEAD_MAX_DAYS),
+          date: today,
+        }
+      : null;
 
   return (
     <PageMain>
@@ -75,17 +93,16 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
               <>
                 <PeriodSelect organizationId={current.organization.id} period={period} />
                 {current.permissions.includes('services:manage') && (
-                  <Button asChild variant="outline" size="lg">
-                    <Link href={`/o/${current.organization.id}/services/new`}>
-                      <Plus aria-hidden /> Add service
-                    </Link>
-                  </Button>
+                  <NewServiceDrawer
+                    organizationId={current.organization.id}
+                    currency={current.organization.currency}
+                    plan={current.organization.plan}
+                    label="Add service"
+                    variant="outline"
+                    size="lg"
+                  />
                 )}
-                <Button asChild size="lg">
-                  <Link href={`/o/${current.organization.id}/bookings/new`}>
-                    <Plus aria-hidden /> New booking
-                  </Link>
-                </Button>
+                {newBooking && <NewBookingButton {...newBooking} />}
               </>
             }
           />
@@ -101,6 +118,7 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
               cookieHeader={cookieHeader}
               organizationId={current.organization.id}
               period={period}
+              newBooking={newBooking && <NewBookingButton {...newBooking} size="sm" />}
             />
           </Suspense>
           {current.role !== 'OWNER' && (
@@ -122,11 +140,13 @@ async function OverviewFigures({
   cookieHeader,
   organizationId,
   period,
+  newBooking,
 }: {
   apiBaseUrl: string;
   cookieHeader: string | null;
   organizationId: string;
   period: ReportPeriod;
+  newBooking: ReactNode;
 }) {
   const overview = await getOverviewReport(apiBaseUrl, cookieHeader, organizationId, period);
   return overview.state === 'ok' ? (
@@ -159,7 +179,11 @@ async function OverviewFigures({
       </div>
       <div className="flex flex-wrap items-start gap-4">
         <NextDepartures organizationId={organizationId} report={overview.report} />
-        <RecentBookings organizationId={organizationId} report={overview.report} />
+        <RecentBookings
+          organizationId={organizationId}
+          report={overview.report}
+          newBooking={newBooking}
+        />
       </div>
     </>
   ) : (

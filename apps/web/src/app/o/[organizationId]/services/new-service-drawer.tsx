@@ -16,22 +16,29 @@ import { ServiceForm } from './service-form';
 
 /**
  * "New service" opens the create form in a drawer over the list (owner decision, 2026-12-13);
- * saving it goes on to the new service's page. `/services/new` stays for links from elsewhere.
+ * saving it goes on to the new service's page. The Overview opens it too, as "Add service".
+ * `/services/new` stays for links from elsewhere.
  */
 export function NewServiceDrawer({
   organizationId,
   currency,
   plan,
+  label = 'New service',
+  variant = 'default',
+  size = 'default',
 }: {
   organizationId: string;
   currency: string;
   plan: OrganizationPlan;
+  label?: string;
+  variant?: 'default' | 'outline';
+  size?: 'default' | 'lg';
 }) {
   return (
     <Drawer>
       <DrawerTrigger asChild>
-        <Button data-testid="new-service">
-          <Plus aria-hidden /> New service
+        <Button data-testid="new-service" variant={variant} size={size}>
+          <Plus aria-hidden /> {label}
         </Button>
       </DrawerTrigger>
       <DrawerContent>

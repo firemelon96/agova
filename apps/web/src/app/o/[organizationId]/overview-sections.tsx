@@ -4,7 +4,6 @@ import {
   CalendarDays,
   Clock,
   PhilippinePeso,
-  Plus,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -12,7 +11,6 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import {
   Table,
   TableBody,
@@ -315,9 +313,12 @@ export function NextDepartures({
 export function RecentBookings({
   organizationId,
   report,
+  newBooking,
 }: {
   organizationId: string;
   report: OverviewReport;
+  /** The New booking dialog's button, for staff who can book. */
+  newBooking?: ReactNode;
 }) {
   const now = new Date();
   return (
@@ -332,12 +333,7 @@ export function RecentBookings({
         <div className="px-5 pt-4 pb-8 text-center text-sm text-muted-foreground">
           <p className="font-semibold text-foreground">No bookings yet</p>
           <p>Share your public page or add a booking yourself.</p>
-          <Button asChild size="sm" className="mt-3">
-            <Link href={`/o/${organizationId}/bookings/new`}>
-              <Plus aria-hidden="true" />
-              New booking
-            </Link>
-          </Button>
+          {newBooking && <div className="mt-3">{newBooking}</div>}
         </div>
       ) : (
         <Table className="min-w-[620px]">
