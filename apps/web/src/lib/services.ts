@@ -16,7 +16,7 @@ import {
 import { getJson } from './organizations';
 
 export type ServicesResult =
-  | { state: 'ok'; services: Service[] }
+  | { state: 'ok'; services: Service[]; serviceLimit: number }
   | { state: 'not-found' }
   | { state: 'signed-out' }
   | { state: 'unavailable' };
@@ -46,8 +46,25 @@ export async function getServices(
   if (result.status === 404) return { state: 'not-found' };
   const parsed = servicesResponseSchema.safeParse(result.body);
   return parsed.success
-    ? { state: 'ok', services: parsed.data.services }
+    ? { state: 'ok', services: parsed.data.services, serviceLimit: parsed.data.serviceLimit }
     : { state: 'unavailable' };
+}
+
+/**
+ * How many of the business's services count toward its limit: drafts and published ones, not
+ * archived ones (owner decision 2026-12-19). The API enforces it; this only shows it.
+ */
+export function serviceRoom(
+  services: readonly Pick<Service, 'status'>[],
+  limit: number,
+): { used: number; limit: number; full: boolean } {
+  const used = services.filter((service) => service.status !== 'ARCHIVED').length;
+  return { used, limit, full: used >= limit };
+}
+
+/** "3 of 5 services", for the Services page. */
+export function serviceRoomLabel({ used, limit }: { used: number; limit: number }): string {
+  return `${used} of ${limit} ${limit === 1 ? 'service' : 'services'}`;
 }
 
 /** One service. Another organization's service, or none: not-found. */

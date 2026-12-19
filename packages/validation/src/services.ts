@@ -70,6 +70,8 @@ export const SERVICE_FEES_MAX = 10;
 export const FEE_NAME_MAX_LENGTH = 100;
 /** Services one organization may have, archived ones included. Also bounds the list response. */
 export const SERVICES_PER_ORGANIZATION_MAX = 200;
+/** The services, drafts and published, a new business may have (owner decision 2026-12-19). */
+export const SERVICE_LIMIT_DEFAULT = 5;
 
 // Control characters other than line breaks and tabs, line and paragraph separators, and every
 // invisible formatting character (direction marks and overrides, zero-width spaces, the tag
@@ -534,7 +536,14 @@ export const serviceSchema = z.object({
 export type Service = z.infer<typeof serviceSchema>;
 
 /** GET .../services: every service of the organization, archived ones included, by name. */
-export const servicesResponseSchema = z.object({ services: z.array(serviceSchema) });
+export const servicesResponseSchema = z.object({
+  services: z.array(serviceSchema),
+  /**
+   * How many drafts and published services the business may have; archived ones do not count.
+   * Set per business by the Kumpas team (org:set-service-limit).
+   */
+  serviceLimit: z.int().min(0).max(SERVICES_PER_ORGANIZATION_MAX),
+});
 export type ServicesResponse = z.infer<typeof servicesResponseSchema>;
 
 /** GET, POST (201), PATCH .../services/:serviceId, publish, archive, PUT .../fees. */

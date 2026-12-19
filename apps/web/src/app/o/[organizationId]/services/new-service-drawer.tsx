@@ -26,6 +26,7 @@ export function NewServiceDrawer({
   label = 'New service',
   variant = 'default',
   size = 'default',
+  full = false,
 }: {
   organizationId: string;
   currency: string;
@@ -33,7 +34,22 @@ export function NewServiceDrawer({
   label?: string;
   variant?: 'default' | 'outline';
   size?: 'default' | 'lg';
+  /** At the service limit: the button is shown disabled, and the page says why. */
+  full?: boolean;
 }) {
+  if (full) {
+    return (
+      <Button
+        data-testid="new-service"
+        variant={variant}
+        size={size}
+        disabled
+        aria-describedby="service-limit"
+      >
+        <Plus aria-hidden /> {label}
+      </Button>
+    );
+  }
   return (
     <Drawer>
       <DrawerTrigger asChild>

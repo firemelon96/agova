@@ -12,6 +12,7 @@ export default defineConfig({
     'org-create': 'src/cli/org-create.ts',
     'org-set-slug': 'src/cli/org-set-slug.ts',
     'org-set-plan': 'src/cli/org-set-plan.ts',
+    'org-set-service-limit': 'src/cli/org-set-service-limit.ts',
   },
   format: ['esm'],
   platform: 'node',

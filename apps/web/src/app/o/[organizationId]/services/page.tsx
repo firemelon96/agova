@@ -37,6 +37,8 @@ import {
   confirmationModeLabel,
   formatTourDuration,
   getServices,
+  serviceRoom,
+  serviceRoomLabel,
   serviceStatusLabel,
   tourTypeLabel,
 } from '@/lib/services';
@@ -100,6 +102,7 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
   if (page > count) redirect(serviceListHref(base, filters, count));
   const rows = shown.slice((page - 1) * SERVICES_PAGE_SIZE, page * SERVICES_PAGE_SIZE);
   const filtered = isFiltered(filters);
+  const room = services.state === 'ok' ? serviceRoom(all, services.serviceLimit) : null;
 
   return (
     <PageMain>
@@ -112,10 +115,24 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
               organizationId={current.organization.id}
               currency={currency}
               plan={current.organization.plan}
+              full={room?.full ?? false}
             />
           )
         }
       />
+      {room && canManage && (
+        <p className="text-sm text-muted-foreground" data-testid="service-room">
+          {serviceRoomLabel(room)} (drafts and published; archived ones do not count)
+        </p>
+      )}
+      {room?.full && canManage && (
+        <div id="service-limit">
+          <Notice tone="info">
+            You have reached your limit of {room.limit} {room.limit === 1 ? 'service' : 'services'}.
+            Archive one to add another, or ask the Kumpas team for more.
+          </Notice>
+        </div>
+      )}
       {services.state === 'unavailable' ? (
         <Notice tone="error">
           We could not load the services right now. Please try again shortly.

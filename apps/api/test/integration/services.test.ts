@@ -4,6 +4,7 @@ import {
   closedDateResponseSchema,
   closedDatesResponseSchema,
   errorResponseSchema,
+  SERVICE_LIMIT_DEFAULT,
   SERVICES_PER_ORGANIZATION_MAX,
   organizationResponseSchema,
   serviceResponseSchema,
@@ -13,9 +14,13 @@ import {
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DATE_HAS_BOOKINGS } from '../../src/catalog/closed-dates';
-import { NEEDS_WEBSITE_PLAN_FOR_DETAILS, TOUR_SHAPE_LOCKED } from '../../src/catalog/services';
+import {
+  NEEDS_WEBSITE_PLAN_FOR_DETAILS,
+  serviceLimitReached,
+  TOUR_SHAPE_LOCKED,
+} from '../../src/catalog/services';
 import { fromLocal, toLocal } from '../../src/departures/local-time';
-import { createOrganization } from '../../src/organizations/service';
+import { createOrganization, setOrganizationServiceLimit } from '../../src/organizations/service';
 import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
 
@@ -79,10 +84,11 @@ beforeAll(async () => {
   ).id;
   orgIds.push(orgA, orgB);
   // Trip descriptions, photos and package details need the Website plan (ADR-0017, amended
-  // 2026-12-15); these tests are about everything else, and the plan has its own tests.
+  // 2026-12-15); these tests are about everything else, and the plan has its own tests. They
+  // create many services, so the pilot's service limit is raised; it has its own tests too.
   await db.organization.updateMany({
     where: { id: { in: [orgA, orgB] } },
-    data: { plan: 'WEBSITE' },
+    data: { plan: 'WEBSITE', serviceLimit: SERVICES_PER_ORGANIZATION_MAX },
   });
 
   await db.membership.createMany({
@@ -216,10 +222,12 @@ describe('creating services', () => {
     orgIds.push(orgC);
     await db.organization.updateMany({ where: { id: { in: [orgC] } }, data: { plan: 'WEBSITE' } });
 
+    // Archived, so the business's own limit (5) leaves room: the ceiling counts them all.
     await db.service.createMany({
       data: Array.from({ length: SERVICES_PER_ORGANIZATION_MAX - 1 }, (_, i) => ({
         ...islandTour,
         name: `Filler ${i}`,
+        status: 'ARCHIVED' as const,
         organizationId: orgC,
       })),
     });
@@ -256,6 +264,101 @@ describe('creating services', () => {
     await db.service.create({
       data: { ...islandTour, organizationId: orgA, description: 'a\r\n\tb 👨\u200D👩\u200D👧' },
     });
+  });
+});
+
+describe('the service limit (owner decision 2026-12-19)', () => {
+  // A new business is on the Booking page plan, which takes no description.
+  const { description: _description, ...trip } = islandTour;
+
+  async function freshBusiness(): Promise<string> {
+    const id = (
+      await createOrganization(db, {
+        name: `Limit ${randomUUID()}`,
+        timezone: 'Asia/Manila',
+        ownerUserId: outsider.id,
+      })
+    ).id;
+    orgIds.push(id);
+    return id;
+  }
+
+  it('starts at 5 drafts and published services, shown on the list, even under simultaneous requests', async () => {
+    const org = await freshBusiness();
+    const list = servicesResponseSchema.parse((await get(outsider, '', org)).body);
+    expect(list.serviceLimit).toBe(SERVICE_LIMIT_DEFAULT);
+
+    const four = await Promise.all([1, 2, 3, 4].map(() => create(outsider, trip, org)));
+    await write('post', outsider, `/${four[0]!.id}/publish`, {}, org);
+    const results = await Promise.all([1, 2, 3].map(() => write('post', outsider, '', trip, org)));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    expect(errorOf(results.find((r) => r.status === 409)!)).toMatchObject({
+      code: 'CONFLICT',
+      message: serviceLimitReached(5),
+    });
+    expect(await db.service.count({ where: { organizationId: org } })).toBe(5);
+  });
+
+  it('frees a place when a service is archived, and counts it again when it is published again', async () => {
+    const org = await freshBusiness();
+    const services = await Promise.all([1, 2, 3, 4, 5].map(() => create(outsider, trip, org)));
+    const archived = services[0]!;
+
+    expect((await write('post', outsider, `/${archived.id}/archive`, {}, org)).status).toBe(200);
+    const sixth = await create(outsider, trip, org);
+
+    const again = await write('post', outsider, `/${archived.id}/publish`, {}, org);
+    expect(again.status).toBe(409);
+    expect(errorOf(again).message).toBe(serviceLimitReached(5));
+    expect((await db.service.findUniqueOrThrow({ where: { id: archived.id } })).status).toBe(
+      'ARCHIVED',
+    );
+
+    // Publishing a draft takes no new place, and archiving another lets the first come back.
+    expect((await write('post', outsider, `/${sixth.id}/publish`, {}, org)).status).toBe(200);
+    expect((await write('post', outsider, `/${services[1]!.id}/archive`, {}, org)).status).toBe(
+      200,
+    );
+    expect((await write('post', outsider, `/${archived.id}/publish`, {}, org)).status).toBe(200);
+  });
+
+  it('follows each business own limit: raised, lowered below what it has, and not shared', async () => {
+    const org = await freshBusiness();
+    const other = await freshBusiness();
+    await Promise.all([1, 2, 3, 4, 5].map(() => create(outsider, trip, other)));
+
+    expect(await setOrganizationServiceLimit(db, org, 7)).toMatchObject({
+      serviceLimit: 7,
+      activeServices: 0,
+    });
+    await Promise.all([1, 2, 3, 4, 5, 6, 7].map(() => create(outsider, trip, org)));
+    expect((await write('post', outsider, '', trip, org)).status).toBe(409);
+    expect(servicesResponseSchema.parse((await get(outsider, '', org)).body).serviceLimit).toBe(7);
+
+    // Lowered below what it has: everything stays, nothing new until it is under the limit.
+    expect(await setOrganizationServiceLimit(db, org, 3)).toMatchObject({
+      serviceLimit: 3,
+      activeServices: 7,
+    });
+    expect(await db.service.count({ where: { organizationId: org } })).toBe(7);
+    const refused = await write('post', outsider, '', trip, org);
+    expect(errorOf(refused).message).toBe(serviceLimitReached(3));
+
+    // The other business kept its own limit and services.
+    expect(servicesResponseSchema.parse((await get(outsider, '', other)).body).serviceLimit).toBe(
+      5,
+    );
+    expect(await setOrganizationServiceLimit(db, randomUUID(), 5)).toBeNull();
+  });
+
+  it('is backed by a database check', async () => {
+    const org = await freshBusiness();
+    await expect(
+      db.organization.update({ where: { id: org }, data: { serviceLimit: 201 } }),
+    ).rejects.toThrow();
+    await expect(
+      db.organization.update({ where: { id: org }, data: { serviceLimit: -1 } }),
+    ).rejects.toThrow();
   });
 });
 

@@ -431,6 +431,13 @@ Order of work:
       a search by guest name, phone, email or reference, 25 a page. The list API takes `page`,
       `pageSize` (up to 100, with `total` in the answer), `q`, and several statuses
       comma-separated; without `page` it answers as before.
+- [x] Service limit per business (2026-12-19, owner decision for the pilot): each business may
+      have `organization.serviceLimit` drafts and published services, 5 by default; archived
+      ones do not count. Creating a service and publishing an archived one again are refused
+      at the limit (409), under the same per-organization lock as the 200 ceiling, which stays
+      and still counts archived services. Only the operator command `org:set-service-limit`
+      changes it (0 to 200; lowering it removes nothing). The services list returns
+      `serviceLimit`.
 - [ ] Second slice: shared resources (boats, vans, guides).
 - [ ] Run 5–8 pilot interviews and revise these defaults where the answers differ.
 

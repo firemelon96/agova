@@ -131,6 +131,10 @@ model Organization {
   slug           String?              @unique
   /// "Booking page and widget" or "Website" (ADR-0017); only the operator command changes it.
   plan           OrganizationPlan     @default(BOOKING_PAGE)
+  /// Services the business may have, drafts and published (archived ones do not count); owner
+  /// decision 2026-12-19 for the pilot. Only the operator command changes it
+  /// (org:set-service-limit). 0 to 200 (database check).
+  serviceLimit   Int                  @default(5)
   createdAt      DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime             @updatedAt @db.Timestamptz(3)
   memberships    Membership[]

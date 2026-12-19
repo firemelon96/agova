@@ -61,6 +61,8 @@ docker compose --env-file .env.production exec api node dist/org-create.js \
 - The command prints the organization id: note it with the business's details.
 - Every new business starts on the **Booking page and widget** plan. To give it a website, switch
   it to **Website** now (section 8).
+- Every new business may have **5 services** (drafts and published; archived ones do not count).
+  To give one more or fewer, see section 9.
 
 To change the address later (old links stop working):
 
@@ -197,3 +199,24 @@ When you get one:
 - Bookings, services, departures, members and payments do not change either way.
 
 Tell the owner before you move them back: guests lose the website immediately.
+
+## 9. How many services a business may have
+
+For the pilot, each business may have **5 services** (owner decision, 2026-12-19). Drafts and
+published services count; archived ones do not, so archiving a trip frees a place. At the limit,
+**New service** is greyed out on the Services page with an explanation, and the API refuses a
+new service or publishing an archived one again. The Services page shows, for example,
+"3 of 5 services".
+
+To give one business more (or fewer), with the organization id:
+
+```sh
+# Locally
+pnpm --filter @agova/api org:set-service-limit --organization <organization id> --limit 10
+# In production
+docker compose --env-file .env.production exec api node dist/org-set-service-limit.js --organization <organization id> --limit 10
+```
+
+It prints, for example, `"El Nido Island Tours" may now have 10 services (drafts and published);
+it has 4.` The limit is 0 to 200. Lowering it below what a business has removes nothing: its
+services stay, and it adds none until it is under the limit again.

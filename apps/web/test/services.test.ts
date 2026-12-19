@@ -14,6 +14,8 @@ import {
   getService,
   getServicePhotos,
   getServices,
+  serviceRoom,
+  serviceRoomLabel,
 } from '../src/lib/services';
 
 const BASE = 'http://api.test';
@@ -102,8 +104,19 @@ describe('getServices', () => {
 
   it('returns the services', async () => {
     expect(
+      await getServices(
+        BASE,
+        COOKIE,
+        ORG_ID,
+        respondWith(url, 200, { services: [service], serviceLimit: 5 }),
+      ),
+    ).toEqual({ state: 'ok', services: [service], serviceLimit: 5 });
+  });
+
+  it('is unavailable when the answer has no service limit', async () => {
+    expect(
       await getServices(BASE, COOKIE, ORG_ID, respondWith(url, 200, { services: [service] })),
-    ).toEqual({ state: 'ok', services: [service] });
+    ).toEqual({ state: 'unavailable' });
   });
 
   it.each([
@@ -271,5 +284,25 @@ describe('tripCardPrice', () => {
         'PHP',
       ),
     ).toBeNull();
+  });
+});
+
+describe('serviceRoom', () => {
+  const of = (...statuses: Service['status'][]) => statuses.map((status) => ({ status }));
+
+  it('counts drafts and published services, not archived ones', () => {
+    expect(serviceRoom(of('DRAFT', 'PUBLISHED', 'ARCHIVED', 'ARCHIVED'), 5)).toEqual({
+      used: 2,
+      limit: 5,
+      full: false,
+    });
+    expect(serviceRoomLabel(serviceRoom(of('DRAFT', 'PUBLISHED'), 5))).toBe('2 of 5 services');
+  });
+
+  it('is full at the limit, and above it after the limit was lowered', () => {
+    expect(serviceRoom(of('DRAFT', 'PUBLISHED', 'PUBLISHED'), 3).full).toBe(true);
+    expect(serviceRoom(of('DRAFT', 'PUBLISHED', 'PUBLISHED', 'DRAFT'), 3).full).toBe(true);
+    expect(serviceRoomLabel(serviceRoom([], 1))).toBe('0 of 1 service');
+    expect(serviceRoom([], 0).full).toBe(true);
   });
 });

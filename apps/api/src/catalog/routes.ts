@@ -23,6 +23,7 @@ import {
   requireWebsitePlanForDetails,
   getService,
   listServices,
+  serviceLimitOf,
   replaceServiceFees,
   setServiceStatus,
   updateService,
@@ -56,7 +57,11 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
     '/',
     requirePermission('organization:view'),
     handle(async (_req, res) => {
-      const body: ServicesResponse = { services: await listServices(db, orgId(res)) };
+      const [services, serviceLimit] = await Promise.all([
+        listServices(db, orgId(res)),
+        serviceLimitOf(db, orgId(res)),
+      ]);
+      const body: ServicesResponse = { services, serviceLimit };
       res.json(body);
     }),
   );

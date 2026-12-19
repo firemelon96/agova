@@ -187,3 +187,28 @@ export async function findMembership(
     },
   });
 }
+
+/**
+ * Sets how many drafts and published services the business may have (owner decision 2026-12-19;
+ * operator command only). Services it already has above a lower limit stay; it adds none until it
+ * is under the limit again. Null when no organization has this id.
+ */
+export async function setOrganizationServiceLimit(
+  db: PrismaClient,
+  organizationId: string,
+  serviceLimit: number,
+): Promise<{ name: string; serviceLimit: number; activeServices: number } | null> {
+  const updated = await db.organization.updateMany({
+    where: { id: organizationId },
+    data: { serviceLimit },
+  });
+  if (updated.count === 0) return null;
+  const [organization, activeServices] = await Promise.all([
+    db.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { name: true, serviceLimit: true },
+    }),
+    db.service.count({ where: { organizationId, status: { not: 'ARCHIVED' } } }),
+  ]);
+  return { ...organization, activeServices };
+}

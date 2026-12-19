@@ -108,9 +108,48 @@ export async function getService(
   return toService(row);
 }
 
+type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
+
+/** Serialises the service limit checks of one organization (create, publish again). */
+async function lockServices(tx: Tx, organizationId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`service:${organizationId}`}, 0))`;
+}
+
+export function serviceLimitReached(limit: number): string {
+  return `You can have up to ${limit} ${limit === 1 ? 'service' : 'services'} (drafts and published). Archive one to add another, or ask the Kumpas team for more.`;
+}
+
 /**
- * New services start as drafts. An organization has at most SERVICES_PER_ORGANIZATION_MAX; the
- * count and the insert run under a per-organization lock, so simultaneous requests cannot pass it.
+ * Refuses one more draft or published service once the business has its limit of them
+ * (organization.serviceLimit, owner decision 2026-12-19); archived ones do not count. Run under
+ * lockServices.
+ */
+async function requireRoomForService(tx: Tx, organizationId: string): Promise<void> {
+  const organization = await tx.organization.findUniqueOrThrow({
+    where: { id: organizationId },
+    select: { serviceLimit: true },
+  });
+  const active = await tx.service.count({
+    where: { organizationId, status: { not: 'ARCHIVED' } },
+  });
+  if (active >= organization.serviceLimit) {
+    throw new DomainError('CONFLICT', serviceLimitReached(organization.serviceLimit));
+  }
+}
+
+/** The business's service limit, for the Services page. */
+export async function serviceLimitOf(db: PrismaClient, organizationId: string): Promise<number> {
+  const organization = await db.organization.findUniqueOrThrow({
+    where: { id: organizationId },
+    select: { serviceLimit: true },
+  });
+  return organization.serviceLimit;
+}
+
+/**
+ * New services start as drafts. The business's own limit (requireRoomForService) applies, and
+ * every organization has at most SERVICES_PER_ORGANIZATION_MAX, archived ones included. The counts
+ * and the insert run under a per-organization lock, so simultaneous requests cannot pass them.
  */
 export async function createService(
   db: PrismaClient,
@@ -118,7 +157,8 @@ export async function createService(
   input: z.output<typeof createServiceRequestSchema>,
 ): Promise<Service> {
   const id = await db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`service:${organizationId}`}, 0))`;
+    await lockServices(tx, organizationId);
+    await requireRoomForService(tx, organizationId);
     const count = await tx.service.count({ where: { organizationId } });
     if (count >= SERVICES_PER_ORGANIZATION_MAX) {
       throw new DomainError(
@@ -235,7 +275,7 @@ export async function updateService(
 /**
  * PUBLISHED: offered for booking (on the public page once it exists). ARCHIVED: no new bookings;
  * existing ones stay. Setting the status a service already has changes nothing. An archived
- * service can be published again.
+ * service can be published again while the business is under its service limit.
  */
 export async function setServiceStatus(
   db: PrismaClient,
@@ -243,11 +283,23 @@ export async function setServiceStatus(
   serviceId: string,
   status: Exclude<ServiceStatus, 'DRAFT'>,
 ): Promise<Service> {
-  const { count } = await db.service.updateMany({
-    where: { id: serviceId, organizationId },
-    data: { status },
+  await db.$transaction(async (tx) => {
+    if (status === 'PUBLISHED') {
+      // Publishing an archived service again takes a place under the limit; a draft has one.
+      await lockServices(tx, organizationId);
+      const current = await tx.service.findFirst({
+        where: { id: serviceId, organizationId },
+        select: { status: true },
+      });
+      if (!current) throw new DomainError('NOT_FOUND', NOT_FOUND);
+      if (current.status === 'ARCHIVED') await requireRoomForService(tx, organizationId);
+    }
+    const { count } = await tx.service.updateMany({
+      where: { id: serviceId, organizationId },
+      data: { status },
+    });
+    if (count === 0) throw new DomainError('NOT_FOUND', NOT_FOUND);
   });
-  if (count === 0) throw new DomainError('NOT_FOUND', NOT_FOUND);
   return getService(db, organizationId, serviceId);
 }
 
