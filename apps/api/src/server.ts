@@ -1,12 +1,13 @@
 import { createAuth } from '@agova/auth';
 import { createDbClient } from '@agova/db';
+import { createErrorReporter } from '@agova/error-reporting';
 import { createPayMongoClient, paymentKeysKey } from '@agova/payments';
 import { createApp } from './app';
 import { createEmailSender } from './email';
 import { startImageSweeper } from './media/photos';
 import { createImageStorage } from './media/storage';
 import { EnvError, parseEnv, type Env } from './env';
-import { createLogger } from './logger';
+import { createLogger, REPORTED } from './logger';
 import { startEmailOutbox } from './outbox/outbox';
 import { startHoldSweeper } from './payments/holds';
 import { createBookingNotifier } from './public/notify';
@@ -21,7 +22,26 @@ try {
   process.exit(1);
 }
 
-const logger = createLogger(env);
+// Unexpected errors and error-level log lines go to Sentry when SENTRY_DSN is set (D3).
+const errorReporter = createErrorReporter({
+  dsn: env.SENTRY_DSN,
+  service: 'api',
+  environment: env.SENTRY_ENVIRONMENT ?? env.NODE_ENV,
+  release: env.SENTRY_RELEASE,
+});
+const logger = createLogger(env, undefined, ({ err, event, message }) => {
+  if (err) errorReporter.capture(err, { event, log: message });
+  else errorReporter.message(message, { event });
+});
+
+// A crash is reported before the process ends, as Node would end it without these handlers.
+for (const kind of ['uncaughtException', 'unhandledRejection'] as const) {
+  process.on(kind, (err: unknown) => {
+    logger.fatal({ err, kind, [REPORTED]: true }, 'Process crashed');
+    errorReporter.capture(err, { event: kind });
+    void errorReporter.flush(2000).finally(() => process.exit(1));
+  });
+}
 const db = createDbClient(env.DATABASE_URL);
 const emailSender = createEmailSender(env);
 // Trip photos (ADR-0018): R2, memory outside production, or null when uploads are off.
@@ -75,6 +95,7 @@ const app = createApp({
   payments,
   notifier,
   imageStorage,
+  errorReporter,
   ...(env.support ? { support: env.support } : {}),
   checkDatabase: async () => {
     await db.$queryRaw`SELECT 1`;
@@ -103,9 +124,10 @@ function shutdown(signal: string): void {
     imageSweeper?.stop(),
   ]);
   server.close(() => {
-    sweeperStopped
+    void sweeperStopped
       .then(() => db.$disconnect())
       .catch((err: unknown) => logger.error({ err }, 'Error during shutdown'))
+      .then(() => errorReporter.flush(2000))
       .finally(() => process.exit(0));
   });
 }

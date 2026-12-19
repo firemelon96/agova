@@ -1,5 +1,8 @@
 import type { ErrorCode, ErrorResponse } from '@agova/validation';
+import type { ErrorReporter } from '@agova/error-reporting';
 import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
+import { REPORTED } from './logger';
+import { redactUrl } from './redact';
 
 export function sendError(res: Response, status: number, code: ErrorCode, message: string): void {
   const requestId = res.getHeader('x-request-id');
@@ -71,7 +74,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   const status = httpStatusOf(err) ?? 500;
 
   if (status >= 500) {
-    req.log.error({ err: loggableError(err) }, 'Unhandled error');
+    req.log.error({ err: loggableError(err), [REPORTED]: true }, 'Unhandled error');
     sendError(res, 500, 'INTERNAL_ERROR', 'An unexpected error occurred');
     return;
   }
@@ -83,3 +86,19 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   }
   sendError(res, 400, 'BAD_REQUEST', 'The request could not be processed');
 };
+
+/** errorHandler, also reporting each 500 to Sentry with its request's id, method and path. */
+export function createErrorHandler(reporter: ErrorReporter): ErrorRequestHandler {
+  return (err, req, res, next) => {
+    if ((httpStatusOf(err) ?? 500) >= 500) {
+      // The path as the request log shows it, token segments hidden, without the query string.
+      // The reporter also turns ids into :id.
+      reporter.capture(err, {
+        requestId: typeof req.id === 'string' ? req.id : undefined,
+        method: req.method,
+        path: redactUrl(req.originalUrl).split('?')[0],
+      });
+    }
+    errorHandler(err, req, res, next);
+  };
+}

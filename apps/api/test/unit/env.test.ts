@@ -398,4 +398,24 @@ describe('parseEnv', () => {
       expect(problems.join(' ')).not.toContain(CLIENT_SECRET);
     });
   });
+
+  describe('Sentry', () => {
+    it('is off by default and takes a DSN, environment and release', () => {
+      expect(parseEnv({ ...valid, SENTRY_DSN: '' }).SENTRY_DSN).toBeUndefined();
+      const env = parseEnv({
+        ...valid,
+        SENTRY_DSN: 'https://abc123@o42.ingest.de.sentry.io/7',
+        SENTRY_ENVIRONMENT: 'staging',
+        SENTRY_RELEASE: '6d67e10',
+      });
+      expect(env.SENTRY_DSN).toBe('https://abc123@o42.ingest.de.sentry.io/7');
+      expect(env.SENTRY_ENVIRONMENT).toBe('staging');
+      expect(env.SENTRY_RELEASE).toBe('6d67e10');
+    });
+
+    it('refuses something that is not a DSN, without echoing it', () => {
+      const problems = problemsFor({ ...valid, SENTRY_DSN: 'http://abc123@sentry.io/7' });
+      expect(problems).toEqual(['SENTRY_DSN: Must be a Sentry DSN (https://key@host/project)']);
+    });
+  });
 });

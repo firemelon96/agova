@@ -135,6 +135,20 @@ const baseSchema = z.object({
   ),
   // The bucket's public origin, such as https://media.example.com: photos load from it.
   MEDIA_PUBLIC_URL: z.preprocess(emptyAsUnset, origin.optional()),
+  // Error reporting to Sentry (PILOT_READINESS D3): off when unset. The DSN only lets a server
+  // send events to the project; it reads nothing.
+  SENTRY_DSN: z.preprocess(
+    emptyAsUnset,
+    z
+      .string()
+      .trim()
+      .regex(/^https:\/\/[^\s@/]+@[^\s/]+\/\d+$/, 'Must be a Sentry DSN (https://key@host/project)')
+      .optional(),
+  ),
+  // Defaults to NODE_ENV. Staging, when there is one, sets "staging".
+  SENTRY_ENVIRONMENT: z.preprocess(emptyAsUnset, z.string().trim().max(64).optional()),
+  // The deployed commit: compose passes KUMPAS_TAG.
+  SENTRY_RELEASE: z.preprocess(emptyAsUnset, z.string().trim().max(64).optional()),
   // Clears a removed photo from Cloudflare's cache (ADR-0018): the zone of MEDIA_PUBLIC_URL's
   // domain, and an API token that may only purge that zone's cache.
   CLOUDFLARE_ZONE_ID: z.preprocess(

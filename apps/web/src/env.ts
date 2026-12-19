@@ -28,6 +28,24 @@ const serverEnvSchema = z.object({
       )
       .optional(),
   ),
+  // Error reporting to Sentry (PILOT_READINESS D3), from the server only: off when unset. The
+  // same project and settings as the API's.
+  SENTRY_DSN: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .string()
+      .trim()
+      .regex(/^https:\/\/[^\s@/]+@[^\s/]+\/\d+$/, 'Must be a Sentry DSN (https://key@host/project)')
+      .optional(),
+  ),
+  SENTRY_ENVIRONMENT: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().trim().max(64).optional(),
+  ),
+  SENTRY_RELEASE: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().trim().max(64).optional(),
+  ),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

@@ -1,3 +1,4 @@
+import { createErrorReporter, type ErrorReporter } from '@agova/error-reporting';
 import { randomUUID } from 'node:crypto';
 import type { Auth } from '@agova/auth';
 import type { PrismaClient } from '@agova/db';
@@ -10,7 +11,7 @@ import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import { MEMORY_MEDIA_PATH, type Env } from './env';
-import { errorHandler, notFoundHandler } from './errors';
+import { createErrorHandler, notFoundHandler } from './errors';
 import { memoryMediaRouter } from './media/memory-media';
 import { isMemoryImageStorage, type ImageStorage } from './media/storage';
 import { organizationsRouter } from './organizations/routes';
@@ -57,6 +58,8 @@ export interface AppDependencies {
   support?: SupportContact;
   /** Where trip photos are kept (ADR-0018); null when uploads are off. */
   imageStorage: ImageStorage | null;
+  /** Reports unexpected errors to Sentry (PILOT_READINESS D3); off when not given. */
+  errorReporter?: ErrorReporter;
 }
 
 // Accept a caller-supplied request ID only if it is short and safe to echo and log.
@@ -72,6 +75,7 @@ export function createApp({
   payments,
   support,
   imageStorage,
+  errorReporter = createErrorReporter({ dsn: undefined, service: 'api', environment: 'test' }),
   notifier = createBookingNotifier({
     db,
     sender: emailSender,
@@ -171,7 +175,7 @@ export function createApp({
   }
 
   app.use(notFoundHandler);
-  app.use(errorHandler);
+  app.use(createErrorHandler(errorReporter));
 
   return app;
 }

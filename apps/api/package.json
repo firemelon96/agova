@@ -36,6 +36,7 @@
     "@agova/booking": "workspace:*",
     "@agova/config": "workspace:*",
     "@agova/db": "workspace:*",
+    "@agova/error-reporting": "workspace:*",
     "@agova/notifications": "workspace:*",
     "@agova/payments": "workspace:*",
     "@agova/validation": "workspace:*",

@@ -45,13 +45,17 @@ const nextConfig: NextConfig = {
     rules: { '*.css': { loaders: ['@tailwindcss/turbopack'] } },
   },
   experimental: {
+    // Source maps for server code, so errors reported to Sentry (and logged) name the source
+    // file and line rather than minified chunks. The image runs Node with --enable-source-maps;
+    // the maps stay on the server, never served.
+    serverSourceMaps: true,
     // The proxy (proxy.ts) passes /api/* bodies on to the API and cuts any longer than this. A
     // photo upload is at most 10 MB plus the form's own lines (ADR-0018); the API sets the exact
     // limit and refuses a larger one, so here it only needs to let a whole one through.
     proxyClientMaxBodySize: 10 * 1024 * 1024 + 64 * 1024,
   },
   // Workspace packages ship TypeScript source.
-  transpilePackages: ['@agova/validation', '@agova/booking'],
+  transpilePackages: ['@agova/validation', '@agova/booking', '@agova/error-reporting'],
   // `next dev` prints each request URL. Skip the ones that can carry a single-use token: reset
   // links (page and proxied API path), any `token` query parameter (ADR-0010), the OAuth
   // callback, whose query carries Google's authorization code and the state (ADR-0011), and

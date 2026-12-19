@@ -5,6 +5,8 @@ FROM node:22-alpine AS base
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 ENV NEXT_TELEMETRY_DISABLED=1
+# Server stack traces through the build's source maps (next.config.ts serverSourceMaps), as the API.
+ENV NODE_OPTIONS=--enable-source-maps
 RUN corepack enable
 WORKDIR /repo
 

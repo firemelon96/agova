@@ -187,6 +187,26 @@ The backups hold guests' names, emails and phones, password hashes, and the busi
 keys encrypted with `PAYMENT_KEYS_SECRET` (kept apart from the backups). They are not encrypted
 by Kumpas itself: keep the bucket private and its token limited to it.
 
+## Error reporting (Sentry)
+
+The API and the web server report unexpected errors to Sentry when `SENTRY_DSN` is set
+(PILOT_READINESS D3): every 500, every error-level log line (such as a failed hold sweep or a
+given-up email) and a crash. Errors only: no tracing, no session replay, nothing from the
+browser. Before an event leaves the server it is rebuilt from an allowlist: the error's type,
+its message with emails, phone numbers, tokens and queries masked, the stack, and tags (`service`,
+`event`, the request's method and path or route pattern, its request id). No request body,
+header, cookie, user, IP address or log field is sent. The request id matches the API's log line
+(`docker compose logs api | grep <id>`) and the error page's code.
+
+1. Create a Sentry account in the **EU** region (sentry.io, data stored in Germany) and one
+   project, platform **Node.js**. Under the project's settings, turn on **Data Scrubbing** and
+   **Prevent Storing of IP Addresses** as a second safeguard.
+2. Copy the project's DSN (Settings → Client Keys) into `SENTRY_DSN` in `.env.production`. It
+   only lets a server send events, but keep it out of the repository like the rest.
+3. Copy `compose.yml` to `/opt/kumpas` if it changed, and run `./deploy.sh`. Events name the
+   deployed commit as their release.
+4. Set an alert (Alerts → Create Alert → Issues) to email you on a new issue.
+
 ## Looking at the database
 
 The database listens on the server's `127.0.0.1:5433` only (`KUMPAS_DB_PORT`), never on a
@@ -213,5 +233,5 @@ API accepts one address in `X-Forwarded-For`, and if the web app's proxy adds it
 visitor shares one limit (ADR-0009). If nginx on this server has no default server of its own,
 add one that answers unknown names with `return 444;`, so this site only answers its own name. Still to do
 by hand: Resend click and open tracking off; the support contact; the privacy policy and terms;
-an outside uptime check on `/api/v1/health`; the WordPress test site moved off the domain
+an outside uptime check on `/api/v1/health`; `SENTRY_DSN` (above); the WordPress test site moved off the domain
 (ADR-0009).

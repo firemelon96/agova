@@ -1,7 +1,7 @@
 # Pilot readiness plan (roadmap phase 7)
 
-- Status: In progress. Proposed 2026-12-12; D1 and D2 decided 2026-12-13 (ADR-0008); D3 to D6 still
-  need the owner. The first deployment started 2026-12-14.
+- Status: In progress. Proposed 2026-12-12; D1 and D2 decided 2026-12-13 (ADR-0008); D3 decided
+  2026-12-19 (Sentry); D5 and D6 still need the owner. The first deployment started 2026-12-14.
 - Leads to: ADR-0008 (deployment), accepted 2026-12-13 (D1, D2 decided).
 - Sources: SAD §6, §15, §16, §17.1 and Appendix B; ADR-0005, ADR-0010, ADR-0011.
 
@@ -18,7 +18,7 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 | Background work | Hold expiry and the email outbox run inside the API and are safe with two API instances (row locks, claim leases) | Nothing for the pilot; no worker is needed |
 | Email | Resend, with a retrying database outbox, sending from `mail.getkumpas.com` (2026-12-18) | An address on the domain that receives mail, for `CONTACT_EMAIL` and `SUPPORT_CONTACT_EMAIL` |
 | Logs | Structured JSON logs (pino), tokens and guest details kept out | Where logs go, how long they are kept |
-| Errors | Logged only | Error tracking with alerts (SAD §6; CLAUDE.md asks for Sentry before the pilot) |
+| Errors | Sentry from the API and the web server, when `SENTRY_DSN` is set (D3, 2026-12-19) | The owner's Sentry project (EU), its DSN on the server, an alert on new issues |
 | Backups | Hourly copies to a private R2 bucket with bucket lock, kept hourly 2 days, daily 14, weekly 56 (`deploy/backup`, since 2026-12-15) | A restore rehearsed and timed (SAD §16, Appendix B) |
 | Staging | None | A copy to try releases on before production (SAD §15) |
 | Secrets | Read from the environment and documented in `.env.example`; PayMongo keys encrypted with `PAYMENT_KEYS_SECRET` | Where production keeps them; a rotation procedure |
@@ -56,9 +56,16 @@ monitoring and support exist (SAD §6).
 
 ### D3. Error tracking
 
-Sentry, as CLAUDE.md suggests, or another service. Either is a new dependency and a new place
-that receives data, so it needs: guest names, phones, emails and tokens scrubbed before sending; a
-data region chosen; and a line in the privacy policy listing it as a processor.
+**Decided 2026-12-19 (owner: "do sentry"):** Sentry, EU region, errors only (no tracing, no
+session replay), from the API and the Next.js server only, never the browser. Built on
+`@sentry/core` alone in `packages/error-reporting` (@sentry/node and @sentry/nextjs bring
+OpenTelemetry and import hooks the API's bundle cannot carry). Each event is rebuilt from an
+allowlist before sending: error type, message with emails, phone numbers, tokens and queries
+masked, stack frames, and tags; no request body, header, cookie, user, IP address or log field.
+Reported: every API 500 (with request id, method and redacted path), every error-level log line
+(its `event` name and message), a crash, and every Next.js request error (route pattern and
+digest). Sentry is listed as a processor in the privacy policy. Setup: `deploy/README.md`, "Error
+reporting (Sentry)".
 
 ### D4. Domain and email
 
@@ -135,7 +142,8 @@ Small steps, in order. "Owner" steps are decisions or accounts only the owner ca
    built: deploying from GitHub (it would need a server key in GitHub's secrets).
 5. Done in part: hourly backups to R2 are built, and the first deployment is up (2026-12-15).
    To do: the first restore drill, timed, and the checks after the first deployment (ADR-0008).
-6. Engineering: error tracking (after D3). Uptime checks done (owner, 2026-12-19: UptimeRobot on
+6. Engineering: error tracking built (D3, 2026-12-19); the owner creates the Sentry project and
+   sets `SENTRY_DSN`. Uptime checks done (owner, 2026-12-19: UptimeRobot on
    `/api/v1/health/ready` and the homepage).
 7. Engineering: staging (on hold, owner decision 2026-12-19), and a release checklist.
 8. Owner: privacy review (D6); engineering then builds what it asks for, such as deleting a

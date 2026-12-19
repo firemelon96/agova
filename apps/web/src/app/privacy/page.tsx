@@ -121,6 +121,10 @@ export default function PrivacyPage() {
             <strong>Resend</strong> delivers our emails.
           </li>
           <li>
+            <strong>Sentry</strong> receives reports of errors in Kumpas, in the European Union. We
+            remove contact details, account details and addresses from them before they are sent.
+          </li>
+          <li>
             <strong>Google</strong>, only if you choose to sign in with Google.
           </li>
           <li>

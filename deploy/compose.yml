@@ -103,6 +103,10 @@ services:
       MEDIA_PUBLIC_URL: ${MEDIA_PUBLIC_URL:-}
       CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
       CLOUDFLARE_PURGE_TOKEN: ${CLOUDFLARE_PURGE_TOKEN:-}
+      # Error reporting (PILOT_READINESS D3): off when SENTRY_DSN is empty. Events name the commit.
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
+      SENTRY_RELEASE: ${KUMPAS_TAG}
     networks: [data, front]
     mem_limit: 512m
 
@@ -118,6 +122,9 @@ services:
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       # Must match the value the image was built with (a CI variable): next.config reads it then.
       MEDIA_PUBLIC_URL: ${MEDIA_PUBLIC_URL:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
+      SENTRY_RELEASE: ${KUMPAS_TAG}
     ports:
       # The server's nginx proxies to this port; 3000 to 3004 are taken by other sites.
       - '127.0.0.1:${KUMPAS_WEB_PORT:-3100}:3000'
