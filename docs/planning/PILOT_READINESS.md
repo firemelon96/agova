@@ -88,6 +88,15 @@ details are taken, including whether registration with the National Privacy Comm
 Then decide how long guests' details are kept after a trip, and how a business or guest asks for
 them to be removed (SAD §16). This plan is an engineering checklist, not legal advice.
 
+**Started 2026-12-19 (owner decisions):** Kumpas is operated by the owner as an individual doing
+business as Kumpas; privacy contact and data protection officer `privacy@getkumpas.com`; hosting
+by Hostinger. Retention: accounts and businesses while in use; bookings as each business decides
+while it uses Kumpas; a business's data, guests' details included, deleted within 30 days of it
+leaving or asking (by hand for the pilot); backups expire within 8 weeks; server logs a few days;
+Sentry 30 days. The privacy policy says so, with the operator's name and address and the server's
+location (Kuala Lumpur, Malaysia). Still open: the legal review, whether NPC registration applies,
+and the terms' placeholders.
+
 ## Backups and restore
 
 What must survive:

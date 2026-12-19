@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
-import { LegalPage, TBC } from '@/components/marketing/legal-page';
+import { LegalPage } from '@/components/marketing/legal-page';
+
+/** Privacy questions and data requests (owner decision, 2026-12-19). */
+const PRIVACY_EMAIL = 'privacy@getkumpas.com';
 
 export const metadata: Metadata = {
   title: 'Privacy policy · Kumpas',
@@ -21,8 +24,12 @@ export default function PrivacyPage() {
         <h2>1. Who we are</h2>
         <p>
           Kumpas is booking and business management software for service businesses. It is operated
-          by {TBC} (registered business name), {TBC} (address). For privacy questions or requests,
-          contact our data protection officer at {TBC}.
+          by Almujahid I. Jamion, an individual doing business as Kumpas, of Sta. Monica Puerto
+          Princesa City. For privacy questions or requests, contact our data protection officer at{' '}
+          <a href={`mailto:${PRIVACY_EMAIL}`} className="font-medium underline underline-offset-4">
+            {PRIVACY_EMAIL}
+          </a>
+          .
         </p>
       </section>
 
@@ -53,8 +60,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Businesses:</strong> the business&apos;s name, contact details, description,
-            location, links, booking policies, trips, prices, departures, and who is a member with
-            which role.
+            location, links, booking policies, trips, prices, departures, the photos and logo it
+            uploads, and who is a member with which role.
           </li>
           <li>
             <strong>Bookings:</strong> the guest&apos;s name, phone number and email address (when
@@ -128,7 +135,12 @@ export default function PrivacyPage() {
             <strong>Google</strong>, only if you choose to sign in with Google.
           </li>
           <li>
-            <strong>Our hosting provider</strong>, {TBC}, stores Kumpas&apos;s data.
+            <strong>Hostinger</strong> runs the server that stores Kumpas&apos;s data, in Malaysia -
+            Kuala Lumpur.
+          </li>
+          <li>
+            <strong>Cloudflare</strong> stores the photos and logos businesses upload, and the
+            backup copies of our database in a separate private storage area.
           </li>
           <li>Authorities, when the law requires it.</li>
         </ul>
@@ -140,11 +152,31 @@ export default function PrivacyPage() {
 
       <section>
         <h2>7. How long we keep it</h2>
-        <p>
-          We keep account and business information while the account or business uses Kumpas, and
-          booking records for as long as the business needs them and the law requires. Retention
-          periods, and what happens to data when a business leaves, are {TBC}.
-        </p>
+        <ul>
+          <li>
+            <strong>Accounts and businesses:</strong> while the account or business uses Kumpas.
+          </li>
+          <li>
+            <strong>Bookings and guests&apos; details:</strong> while the business uses Kumpas, for
+            as long as the business decides; the business is responsible for keeping or deleting its
+            own records as the law requires.
+          </li>
+          <li>
+            <strong>When a business leaves, or asks us to:</strong> we delete its information,
+            including its guests&apos; details, within 30 days. A guest who asks us directly is
+            referred to the business, and we help it answer.
+          </li>
+          <li>
+            <strong>Backups:</strong> copies of our database expire within 8 weeks, so deleted
+            information is gone from them by then.
+          </li>
+          <li>
+            <strong>Server logs:</strong> a few days, overwritten as new requests arrive.
+          </li>
+          <li>
+            <strong>Error reports in Sentry:</strong> 30 days.
+          </li>
+        </ul>
       </section>
 
       <section>
@@ -171,8 +203,11 @@ export default function PrivacyPage() {
           <li>file a complaint with the National Privacy Commission.</li>
         </ul>
         <p>
-          To use these rights, contact us at {TBC}. Guests may also contact the business they booked
-          with.
+          To use these rights, contact us at{' '}
+          <a href={`mailto:${PRIVACY_EMAIL}`} className="font-medium underline underline-offset-4">
+            {PRIVACY_EMAIL}
+          </a>
+          . Guests may also contact the business they booked with.
         </p>
       </section>
 
