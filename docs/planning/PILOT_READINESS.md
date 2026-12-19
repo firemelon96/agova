@@ -18,7 +18,7 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 | Background work | Hold expiry and the email outbox run inside the API and are safe with two API instances (row locks, claim leases) | Nothing for the pilot; no worker is needed |
 | Email | Resend, with a retrying database outbox, sending from `mail.getkumpas.com` (2026-12-18) | An address on the domain that receives mail, for `CONTACT_EMAIL` and `SUPPORT_CONTACT_EMAIL` |
 | Logs | Structured JSON logs (pino), tokens and guest details kept out | Where logs go, how long they are kept |
-| Errors | Sentry from the API and the web server, when `SENTRY_DSN` is set (D3, 2026-12-19) | The owner's Sentry project (EU), its DSN on the server, an alert on new issues |
+| Errors | Sentry from the API and the web server, when `SENTRY_DSN` is set (D3, 2026-12-19) | Live in production 2026-12-19 (EU project, DSN set, alert on new issues emails the owner) |
 | Backups | Hourly copies to a private R2 bucket with bucket lock, kept hourly 2 days, daily 14, weekly 56 (`deploy/backup`, since 2026-12-15) | Restore rehearsed and timed 2026-12-19 (about 6 s from R2); repeat monthly (SAD §16, Appendix B) |
 | Staging | None | A copy to try releases on before production (SAD §15) |
 | Secrets | Read from the environment and documented in `.env.example`; PayMongo keys encrypted with `PAYMENT_KEYS_SECRET` | Where production keeps them; a rotation procedure |
@@ -143,9 +143,9 @@ Small steps, in order. "Owner" steps are decisions or accounts only the owner ca
 5. Done in part: hourly backups to R2 are built, and the first deployment is up (2026-12-15).
    First restore drill done 2026-12-19 (progress entry 72); repeat monthly. To do: the checks
    after the first deployment (ADR-0008).
-6. Engineering: error tracking built (D3, 2026-12-19); the owner creates the Sentry project and
-   sets `SENTRY_DSN`. Uptime checks done (owner, 2026-12-19: UptimeRobot on
-   `/api/v1/health/ready` and the homepage).
+6. Error tracking done (D3, 2026-12-19): live in production, alerting the owner on new issues.
+   Uptime checks done (owner, 2026-12-19: UptimeRobot on `/api/v1/health/ready` and the
+   homepage).
 7. Engineering: staging (on hold, owner decision 2026-12-19), and a release checklist.
 8. Owner: privacy review (D6); engineering then builds what it asks for, such as deleting a
    guest's details.
@@ -161,7 +161,7 @@ From the SAD (§17.1 and Appendix B):
       deploy job). DNS only at Cloudflare, so nginx sees visitors' addresses (2026-12-19).
 - [x] Backups are automated and off-server, and a restore has been rehearsed and timed
       (2026-12-19: about 6 s, progress entry 72).
-- [ ] Error tracking and uptime checks alert the owner.
+- [x] Error tracking and uptime checks alert the owner (Sentry and UptimeRobot, 2026-12-19).
 - [ ] A staging copy exists and the main booking paths pass there before each release.
 - [ ] The privacy policy and terms are reviewed and published.
 - [ ] Support contact and incident steps exist.
