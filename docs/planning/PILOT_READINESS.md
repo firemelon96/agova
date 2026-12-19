@@ -19,7 +19,7 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 | Email | Resend, with a retrying database outbox, sending from `mail.getkumpas.com` (2026-12-18) | An address on the domain that receives mail, for `CONTACT_EMAIL` and `SUPPORT_CONTACT_EMAIL` |
 | Logs | Structured JSON logs (pino), tokens and guest details kept out | Where logs go, how long they are kept |
 | Errors | Sentry from the API and the web server, when `SENTRY_DSN` is set (D3, 2026-12-19) | The owner's Sentry project (EU), its DSN on the server, an alert on new issues |
-| Backups | Hourly copies to a private R2 bucket with bucket lock, kept hourly 2 days, daily 14, weekly 56 (`deploy/backup`, since 2026-12-15) | A restore rehearsed and timed (SAD §16, Appendix B) |
+| Backups | Hourly copies to a private R2 bucket with bucket lock, kept hourly 2 days, daily 14, weekly 56 (`deploy/backup`, since 2026-12-15) | Restore rehearsed and timed 2026-12-19 (about 6 s from R2); repeat monthly (SAD §16, Appendix B) |
 | Staging | None | A copy to try releases on before production (SAD §15) |
 | Secrets | Read from the environment and documented in `.env.example`; PayMongo keys encrypted with `PAYMENT_KEYS_SECRET` | Where production keeps them; a rotation procedure |
 | Privacy | Draft privacy policy and terms pages | A review, and rules for keeping and deleting guests' details |
@@ -141,7 +141,8 @@ Small steps, in order. "Owner" steps are decisions or accounts only the owner ca
    backup, migrations, start, health check, and the previous version again if it fails. Not
    built: deploying from GitHub (it would need a server key in GitHub's secrets).
 5. Done in part: hourly backups to R2 are built, and the first deployment is up (2026-12-15).
-   To do: the first restore drill, timed, and the checks after the first deployment (ADR-0008).
+   First restore drill done 2026-12-19 (progress entry 72); repeat monthly. To do: the checks
+   after the first deployment (ADR-0008).
 6. Engineering: error tracking built (D3, 2026-12-19); the owner creates the Sentry project and
    sets `SENTRY_DSN`. Uptime checks done (owner, 2026-12-19: UptimeRobot on
    `/api/v1/health/ready` and the homepage).
@@ -158,7 +159,8 @@ From the SAD (§17.1 and Appendix B):
 - [x] Production runs on Kumpas's domain over HTTPS, deployed after CI: images only for green
       commits, then `./deploy.sh <tag>` on the server (owner decision 2026-12-19, in place of a
       deploy job). DNS only at Cloudflare, so nginx sees visitors' addresses (2026-12-19).
-- [ ] Backups are automated and off-server, and a restore has been rehearsed and timed.
+- [x] Backups are automated and off-server, and a restore has been rehearsed and timed
+      (2026-12-19: about 6 s, progress entry 72).
 - [ ] Error tracking and uptime checks alert the owner.
 - [ ] A staging copy exists and the main booking paths pass there before each release.
 - [ ] The privacy policy and terms are reviewed and published.
