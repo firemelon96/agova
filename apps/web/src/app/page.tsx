@@ -15,7 +15,9 @@ import { Faq, type FaqItem } from '@/components/marketing/faq';
 import { RequestAccess } from '@/components/marketing/request-access';
 import { buttonVariants } from '@/components/ui/button';
 import { hasSessionCookie } from '@/lib/session-refresh';
+import bookingCalendarDark from '@/assets/marketing/booking-calendar-dark.png';
 import bookingCalendar from '@/assets/marketing/booking-calendar.png';
+import howGuestsBookDark from '@/assets/marketing/how-guests-book-dark.png';
 import howGuestsBook from '@/assets/marketing/how-guests-book.png';
 
 export const metadata: Metadata = {
@@ -95,6 +97,11 @@ const faq: FaqItem[] = [
   },
 ];
 
+const CALENDAR_ALT =
+  'The Kumpas bookings calendar: a month of departures with their guests, two closed days, and a guest request waiting for an answer.';
+const STEPS_ALT =
+  'How guests book a trip in four steps: pick a date and time, say who is coming, pay the deposit, and get confirmed with a booking reference.';
+
 export default async function HomePage() {
   const signedIn = hasSessionCookie((await headers()).get('cookie'));
   const primary = signedIn ? (
@@ -126,13 +133,23 @@ export default async function HomePage() {
             </Link>
           </div>
         </div>
-        <Image
-          src={bookingCalendar}
-          alt="The Kumpas bookings calendar: a month of departures with their guests, two closed days, and a guest request waiting for an answer."
-          priority
-          sizes="(min-width: 1024px) 600px, 100vw"
-          className="h-auto w-full rounded-xl border bg-card shadow-lg"
-        />
+        {/* One picture per theme. The dark one is lazy, so light pages never fetch it;
+            the light hero is preloaded, so dark pages fetch it as well. */}
+        <div>
+          <Image
+            src={bookingCalendar}
+            alt={CALENDAR_ALT}
+            priority
+            sizes="(min-width: 1024px) 600px, 100vw"
+            className="h-auto w-full rounded-xl border bg-card shadow-lg dark:hidden"
+          />
+          <Image
+            src={bookingCalendarDark}
+            alt={CALENDAR_ALT}
+            sizes="(min-width: 1024px) 600px, 100vw"
+            className="hidden h-auto w-full rounded-xl border bg-card shadow-lg dark:block"
+          />
+        </div>
       </section>
 
       <section aria-labelledby="features-heading" className="grid gap-8">
@@ -159,12 +176,20 @@ export default async function HomePage() {
         aria-labelledby="steps-heading"
         className="grid items-center gap-12 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
       >
-        <Image
-          src={howGuestsBook}
-          alt="How guests book a trip in four steps: pick a date and time, say who is coming, pay the deposit, and get confirmed with a booking reference."
-          sizes="(min-width: 1024px) 600px, 100vw"
-          className="h-auto w-full rounded-xl border"
-        />
+        <div>
+          <Image
+            src={howGuestsBook}
+            alt={STEPS_ALT}
+            sizes="(min-width: 1024px) 600px, 100vw"
+            className="h-auto w-full rounded-xl border dark:hidden"
+          />
+          <Image
+            src={howGuestsBookDark}
+            alt={STEPS_ALT}
+            sizes="(min-width: 1024px) 600px, 100vw"
+            className="hidden h-auto w-full rounded-xl border dark:block"
+          />
+        </div>
         <div className="grid gap-8">
           <h2
             id="steps-heading"
@@ -216,7 +241,8 @@ export default async function HomePage() {
               variant: 'outline',
               size: 'lg',
               className:
-                'border-transparent bg-white text-brand hover:bg-slate-100 hover:text-brand',
+                // The outline variant's dark: styles would win over these on the navy panel.
+                'border-transparent bg-white text-brand hover:bg-slate-100 hover:text-brand dark:border-transparent dark:bg-white dark:hover:bg-slate-100',
             })}
           >
             See pricing

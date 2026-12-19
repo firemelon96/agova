@@ -60,6 +60,7 @@ import {
   requestBadge,
 } from '@/lib/organization-sections';
 import { roleLabel } from '@/lib/organizations';
+import { ThemeMenuItems } from '@/components/theme-menu';
 
 const SECTION_ICONS: Record<OrganizationSectionKey, LucideIcon> = {
   overview: LayoutDashboard,
@@ -378,6 +379,8 @@ function UserMenu({ user }: { user: { name: string; email: string } }) {
                 System status
               </Link>
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <ThemeMenuItems />
             <DropdownMenuSeparator />
             <DropdownMenuItem disabled={signingOut} onSelect={() => void signOut()}>
               <LogOut aria-hidden="true" />

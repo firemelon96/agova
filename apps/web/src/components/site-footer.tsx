@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getServerEnv } from '@/env';
 import { contactHref, CONTACT_SUBJECT } from '@/lib/contact';
+import { ThemeMenu } from './theme-menu';
 
 const linkClass = 'underline-offset-4 hover:text-foreground hover:underline';
 
@@ -9,7 +10,10 @@ export function SiteFooter() {
   return (
     <footer className="border-t" data-site-chrome="">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <p>Kumpas · Business in Motion.</p>
+        <div className="flex items-center justify-between gap-3">
+          <p>Kumpas · Business in Motion.</p>
+          <ThemeMenu />
+        </div>
         <nav aria-label="Footer">
           <ul className="flex flex-wrap gap-x-4 gap-y-2">
             <li>

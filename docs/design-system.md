@@ -220,13 +220,22 @@ Sign-in checks only that a password is present, so the page never reveals the le
 
 ## Themes
 
-- Light is the default. Dark tokens are defined under `.dark` and apply only inside an
-  element with that class: the operating-system setting is ignored for now.
+- Light and dark (owner decision, 2026-12-20). Each person picks **Light**, **Dark** or
+  **System** in the account menu (signed in) or the footer's theme menu (marketing and sign-in
+  pages). System, the default, follows the device. The choice is kept in this browser only, in
+  the `kumpas-theme` cookie; no account setting and no extra dependency (`src/lib/theme.ts`).
+- The theme is the `dark` class on `<html>`, so dialogs and menus, which render at the end of
+  `<body>`, follow it. A small script in `<head>`, with the page's CSP nonce, sets it before the
+  first paint, so a dark page never flashes light; `ThemeProvider` keeps it right when the page,
+  the choice or the device's setting changes. `color-scheme` follows, for the browser's own
+  controls and scrollbars.
+- A business's own pages always stay light, whatever the person chose: its booking page and
+  website (`/b/...`), the booking widget (`/embed/...`) and the owner's website preview. Guests
+  see the business's design. So does the design-system page, which shows both themes.
 - `.light` restores light tokens inside a dark area.
-- No theme switcher yet (owner decision, 2026-12-06). When user settings exist, add one,
-  most likely `next-themes`, and check every screen in dark mode first.
-- Dialogs and menus render at the end of `<body>`, so a dark theme must be set on `<html>`,
-  not on a wrapper, for them to follow it.
+- Every screen is checked in both themes. A component that sets its own colours over a variant
+  (such as a white button on the navy brand panel) must repeat them with `dark:`, as the
+  variant's `dark:` styles would win.
 
 ## Accessibility
 

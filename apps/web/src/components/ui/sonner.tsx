@@ -6,7 +6,7 @@ import { Toaster as Sonner, type ToasterProps } from 'sonner';
 import { useIsMobile } from '@/hooks/use-mobile';
 
 /**
- * shadcn's Sonner, styled with the design tokens (the app has no theme switcher, so no
+ * shadcn's Sonner, styled with the design tokens (they follow the theme on <html>, so no
  * next-themes). Bottom right on desktop, top on phones; each toast has a close button, its own
  * icon and a title, and sonner reads it out through a live region.
  */
