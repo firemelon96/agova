@@ -21,13 +21,30 @@ Collect from the business:
 
 Check on your side:
 
-- You can run commands against the production API (or the pilot server) with its `.env`.
-- `pnpm --filter @agova/api email:test --to <your address>` delivers, so the invitation will arrive.
+- You can run the commands below. Each is shown twice: **locally** with `pnpm` from the
+  repository (against the database in your `.env`), and **in production** on the server, from
+  `/opt/kumpas`, inside the running API container (`deploy/README.md`). Every command takes
+  `--help`.
+- The test email delivers, so the invitation will arrive:
+
+  ```sh
+  # Locally
+  pnpm --filter @agova/api email:test --to <your address>
+  # In production
+  docker compose --env-file .env.production exec api node dist/email-test.js --to <your address>
+  ```
 
 ## 2. Create the business and invite the owner
 
 ```sh
+# Locally
 pnpm --filter @agova/api org:create \
+  --name "El Nido Island Tours" \
+  --owner-email owner@example.com \
+  --owner-name "Ana Reyes"
+
+# In production
+docker compose --env-file .env.production exec api node dist/org-create.js \
   --name "El Nido Island Tours" \
   --owner-email owner@example.com \
   --owner-name "Ana Reyes"
@@ -48,7 +65,10 @@ pnpm --filter @agova/api org:create \
 To change the address later (old links stop working):
 
 ```sh
+# Locally
 pnpm --filter @agova/api org:set-slug --organization <organization id> --slug <new-address>
+# In production
+docker compose --env-file .env.production exec api node dist/org-set-slug.js --organization <organization id> --slug <new-address>
 ```
 
 ## 3. The owner signs in
@@ -57,7 +77,10 @@ pnpm --filter @agova/api org:set-slug --organization <organization id> --slug <n
   link expires after 72 hours; to send a new one:
 
   ```sh
+  # Locally
   pnpm --filter @agova/api user:create --resend --email owner@example.com
+  # In production
+  docker compose --env-file .env.production exec api node dist/create-user.js --resend --email owner@example.com
   ```
 
 - Not in their inbox: check spam, then that the address was typed right.
@@ -134,17 +157,13 @@ A new business starts on **Booking page and widget**.
 Use the organization id that `org:create` printed:
 
 ```sh
-# To the Website plan
+# Locally: to the Website plan, then back to Booking page and widget
 pnpm --filter @agova/api org:set-plan --organization <organization id> --plan website
-
-# Back to Booking page and widget
 pnpm --filter @agova/api org:set-plan --organization <organization id> --plan booking-page
-```
 
-On the production server, run it in the API container instead:
-
-```sh
-docker compose exec api node dist/org-set-plan.js --organization <organization id> --plan website
+# In production
+docker compose --env-file .env.production exec api node dist/org-set-plan.js --organization <organization id> --plan website
+docker compose --env-file .env.production exec api node dist/org-set-plan.js --organization <organization id> --plan booking-page
 ```
 
 It prints, for example, `"El Nido Island Tours" is now on the Website plan.` The owner sees the
