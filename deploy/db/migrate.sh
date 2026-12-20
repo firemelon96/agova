@@ -7,6 +7,8 @@
 # Safe to run again: roles are created once, and their passwords and grants set on every run, so
 # tables added by a migration (or a restored database) are covered. Passwords are never printed.
 set -eu
+# Prisma is called from node_modules, not through pnpm: corepack cached pnpm for root at build
+# time, and this runs as node, so `pnpm exec` would download pnpm from npm on every deploy.
 
 app_password="${KUMPAS_APP_DB_PASSWORD:?Set KUMPAS_APP_DB_PASSWORD}"
 backup_password="${KUMPAS_BACKUP_DB_PASSWORD:?Set KUMPAS_BACKUP_DB_PASSWORD}"
@@ -18,9 +20,9 @@ for password in "$app_password" "$backup_password"; do
   fi
 done
 
-pnpm exec prisma migrate deploy
+./node_modules/.bin/prisma migrate deploy
 
-pnpm exec prisma db execute --stdin <<SQL
+./node_modules/.bin/prisma db execute --stdin <<SQL
 DO \$\$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'kumpas_app') THEN
