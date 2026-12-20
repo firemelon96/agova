@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { DateRangeToolbar } from '@/components/date-range-toolbar';
+import { DownloadButton } from '@/components/download-button';
 import { Notice } from '@/components/notice';
 import { Pager } from '@/components/pager';
 import { Badge } from '@/components/ui/badge';
@@ -24,6 +25,7 @@ import {
 } from '@/components/ui/table';
 import {
   bookingStatusLabel,
+  bookingsExportPath,
   getBookings,
   partyLabel,
   paymentLabel,
@@ -61,6 +63,7 @@ export async function ListView({
   status,
   q,
   page,
+  canExport,
   toolbar,
 }: {
   apiBaseUrl: string;
@@ -76,6 +79,8 @@ export async function ListView({
   status: StatusFilter;
   q: string;
   page: number;
+  /** Owners and admins download the list as CSV (`bookings:export`). */
+  canExport: boolean;
   /** The view toggle, at the end of the controls' first row. */
   toolbar: ReactNode;
 }) {
@@ -87,12 +92,15 @@ export async function ListView({
   const serviceId = serviceList.some((s) => s.id === serviceParam) ? serviceParam! : null;
   const statuses = statusesOf(status);
   const size = BOOKINGS_PAGE_SIZE_DEFAULT;
-  const result = await getBookings(apiBaseUrl, cookieHeader, organization.id, {
+  const filter = {
     from,
     to,
     ...(serviceId ? { serviceId } : {}),
     ...(statuses ? { status: statuses } : {}),
     ...(q ? { q } : {}),
+  };
+  const result = await getBookings(apiBaseUrl, cookieHeader, organization.id, {
+    ...filter,
     page,
     pageSize: size,
   });
@@ -205,6 +213,17 @@ export async function ListView({
                 <X aria-hidden="true" className="size-3.5" />
                 Clear search “{q}”
               </Link>
+            )}
+            {canExport && (
+              <span className="ml-auto">
+                {/* Every booking that matches, not only this page. */}
+                <DownloadButton
+                  path={bookingsExportPath(organization.id, filter)}
+                  filename={`bookings-${from}-to-${to}.csv`}
+                >
+                  Download CSV
+                </DownloadButton>
+              </span>
             )}
           </div>
           <div className="overflow-hidden rounded-xl border bg-card shadow-xs">

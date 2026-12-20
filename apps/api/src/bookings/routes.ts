@@ -2,6 +2,7 @@ import type { PrismaClient } from '@agova/db';
 import type { PaymentGatewayClient } from '@agova/payments';
 import {
   approveRequestSchema,
+  BOOKINGS_LIST_MAX,
   bookingIdSchema,
   cancelBookingRequestSchema,
   createBookingRequestSchema,
@@ -32,6 +33,7 @@ import {
   updateBooking,
   type BookingOrganization,
 } from './bookings';
+import { bookingsCsv, sendCsv } from './export';
 import { recordPayment, voidPayment } from './payments';
 import { notifyRequestAnswered, type BookingNotifier } from '../public/notify';
 import { approveRequest, declineRequest } from './requests';
@@ -114,6 +116,45 @@ export function bookingsRouter({
         'Booking created',
       );
       res.status(201).json(body);
+    }),
+  );
+
+  // The list's bookings as CSV, with the same filters (owner decision, 2026-12-20). Every
+  // booking that matches, never a partial file: past BOOKINGS_LIST_MAX the range is too wide.
+  router.get(
+    '/export',
+    requirePermission('bookings:export'),
+    handle(async (req, res) => {
+      const query = listBookingsQuerySchema.safeParse(req.query);
+      if (!query.success) {
+        sendError(res, 400, 'BAD_REQUEST', query.error.issues[0]?.message ?? 'Invalid query');
+        return;
+      }
+      const { page: _page, pageSize: _size, ...filters } = query.data;
+      const { bookings, truncated } = await listBookings(db, org(res), filters);
+      if (truncated) {
+        sendError(
+          res,
+          400,
+          'BAD_REQUEST',
+          `More than ${BOOKINGS_LIST_MAX} bookings match. Choose fewer dates and download again.`,
+        );
+        return;
+      }
+      req.log.info(
+        {
+          event: 'bookings.exported',
+          organizationId: org(res).id,
+          userId: actor(res),
+          bookings: bookings.length,
+        },
+        'Bookings exported',
+      );
+      sendCsv(
+        res,
+        `bookings-${filters.from}-to-${filters.to}.csv`,
+        bookingsCsv(bookings, org(res).timezone),
+      );
     }),
   );
 

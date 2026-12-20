@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@agova/db';
 import {
+  BOOKINGS_LIST_MAX,
   createDeparturesRequestSchema,
   departureIdSchema,
   listDeparturesQuerySchema,
@@ -10,8 +11,12 @@ import {
   type DeparturesResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
+import { guestListCsv, GUEST_LIST_STATUSES, sendCsv } from '../bookings/export';
+import { listBookings } from '../bookings/bookings';
+import { getSession } from '../auth/session';
+import { toLocal } from './local-time';
 import { sendError } from '../errors';
-import { handle, parseBody, pathId } from '../http';
+import { DomainError, handle, parseBody, pathId } from '../http';
 import { getMembership, requirePermission } from '../organizations/membership';
 import {
   cancelDeparture,
@@ -70,6 +75,50 @@ export function departuresRouter({ db }: { db: PrismaClient }): Router {
         'Departures created',
       );
       res.status(201).json(body);
+    }),
+  );
+
+  // One departure's guest list as CSV, for checking guests in (owner decision, 2026-12-20).
+  router.get(
+    '/:departureId/guests',
+    requirePermission('bookings:export'),
+    handle(async (req, res) => {
+      const departureId = departureIdOf(req, res);
+      if (!departureId) return;
+      const { id, timezone, currency } = getMembership(res).organization;
+      const departure = await db.departure.findFirst({
+        where: { id: departureId, organizationId: id },
+        select: { startsAt: true },
+      });
+      if (!departure) throw new DomainError('NOT_FOUND', 'Departure not found');
+      const { date, time } = toLocal(departure.startsAt, timezone);
+      const { bookings, truncated } = await listBookings(
+        db,
+        { id, timezone, currency },
+        { from: date, to: date, departureId, status: GUEST_LIST_STATUSES },
+      );
+      // Refused rather than cut short, as the bookings export is (no departure has that many
+      // bookings today: seats stop at CAPACITY_MAX).
+      if (truncated) {
+        sendError(
+          res,
+          400,
+          'BAD_REQUEST',
+          `This departure has more than ${BOOKINGS_LIST_MAX} bookings, too many for one file.`,
+        );
+        return;
+      }
+      req.log.info(
+        {
+          event: 'departure.guests_exported',
+          organizationId: id,
+          departureId,
+          userId: getSession(res).user.id,
+          bookings: bookings.length,
+        },
+        'Guest list exported',
+      );
+      sendCsv(res, `guests-${date}-${time.replace(':', '')}.csv`, guestListCsv(bookings));
     }),
   );
 

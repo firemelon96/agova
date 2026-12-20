@@ -40,6 +40,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { guestListPath } from '@/lib/bookings';
+import { downloadFile } from '@/lib/download';
 import { notify } from '@/lib/notify';
 import { departureState, departureTimeLabel, formatLocalDate, groupByDate } from '@/lib/departures';
 
@@ -48,6 +50,8 @@ interface DeparturesListProps {
   departures: Departure[];
   /** Owners and admins change, cancel and delete departures (ADR-0004). */
   canManage: boolean;
+  /** Owners and admins download a departure's guest list as CSV (`bookings:export`). */
+  canExport: boolean;
   /** When the page was rendered, ISO: departures that started by then have no actions. */
   now: string;
 }
@@ -66,6 +70,7 @@ export function DeparturesList({
   organizationId,
   departures,
   canManage,
+  canExport,
   now,
 }: DeparturesListProps) {
   const router = useRouter();
@@ -98,7 +103,16 @@ export function DeparturesList({
     }
   }
 
-  const columns = canManage ? 5 : 4;
+  async function downloadGuests(d: Departure & { id: string }) {
+    const error = await downloadFile(
+      guestListPath(organizationId, d.id),
+      `guests-${d.localDate}-${d.localTime.replace(':', '')}.csv`,
+    );
+    if (error) notify.error(error);
+  }
+
+  const hasActions = canManage || canExport;
+  const columns = hasActions ? 5 : 4;
   return (
     <div className="grid gap-6">
       <div className="overflow-hidden rounded-xl border bg-card">
@@ -109,7 +123,7 @@ export function DeparturesList({
               <TableHead>Trip</TableHead>
               <TableHead className="hidden w-48 sm:table-cell">Status</TableHead>
               <TableHead className="hidden w-52 sm:table-cell">Seats</TableHead>
-              {canManage && (
+              {hasActions && (
                 <TableHead className="w-12">
                   <span className="sr-only">Actions</span>
                 </TableHead>
@@ -138,6 +152,8 @@ export function DeparturesList({
                 const isOpen = d.id === null;
                 const actionable = canManage && upcoming && d.status === 'SCHEDULED';
                 const state = departureState(d);
+                // A departure with bookings on it: its guest list, before or after the day.
+                const guests = canExport && d.id !== null && d.seatsTaken > 0;
                 return (
                   <TableRow key={d.id ?? `${d.serviceId}@${d.startsAt}`} data-testid="departure">
                     <TableCell className="align-top tabular-nums">
@@ -169,9 +185,9 @@ export function DeparturesList({
                     <TableCell className="hidden align-top sm:table-cell">
                       <Seats departure={d} />
                     </TableCell>
-                    {canManage && (
+                    {hasActions && (
                       <TableCell className="align-top">
-                        {actionable && (
+                        {(actionable || guests) && (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button
@@ -185,12 +201,19 @@ export function DeparturesList({
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              {!d.isPrivate && (
+                              {guests && (
+                                <DropdownMenuItem
+                                  onSelect={() => void downloadGuests({ ...d, id: d.id! })}
+                                >
+                                  Download guest list
+                                </DropdownMenuItem>
+                              )}
+                              {actionable && !d.isPrivate && (
                                 <DropdownMenuItem onSelect={() => open('seats', d)}>
                                   Change seats
                                 </DropdownMenuItem>
                               )}
-                              {!isOpen && (
+                              {actionable && !isOpen && (
                                 <>
                                   <DropdownMenuItem onSelect={() => open('cancel', d)}>
                                     Cancel departure

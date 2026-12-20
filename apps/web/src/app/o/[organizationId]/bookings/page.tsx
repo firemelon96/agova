@@ -136,6 +136,7 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
           status={status}
           q={q}
           page={page}
+          canExport={current.permissions.includes('bookings:export')}
           toolbar={<ViewToggle current="list" {...hrefs(focus, { from, to })} />}
         />
       </PageMain>

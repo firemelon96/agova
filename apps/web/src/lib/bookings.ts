@@ -26,6 +26,37 @@ export type BookingResult =
   | { state: 'signed-out' }
   | { state: 'unavailable' };
 
+export interface BookingsFilter {
+  from: string;
+  to: string;
+  serviceId?: string;
+  /** Any of these statuses; every status when left out. */
+  status?: readonly BookingStatus[];
+  /** A guest's name, phone or email, or a reference. */
+  q?: string;
+}
+
+function bookingsParams(query: BookingsFilter): URLSearchParams {
+  const params = new URLSearchParams({ from: query.from, to: query.to });
+  if (query.serviceId) params.set('serviceId', query.serviceId);
+  if (query.status?.length) params.set('status', query.status.join(','));
+  if (query.q) params.set('q', query.q);
+  return params;
+}
+
+/** The bookings list as CSV, with the list's filters (owners and admins: `bookings:export`). */
+export function bookingsExportPath(
+  organizationId: string,
+  query: BookingsFilter,
+): `/api/v1/${string}` {
+  return `/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings/export?${bookingsParams(query)}`;
+}
+
+/** One departure's guest list as CSV (owners and admins: `bookings:export`). */
+export function guestListPath(organizationId: string, departureId: string): `/api/v1/${string}` {
+  return `/api/v1/organizations/${encodeURIComponent(organizationId)}/departures/${encodeURIComponent(departureId)}/guests`;
+}
+
 /** Bookings whose departure starts on the local dates `from` to `to` (ADR-0004). */
 export async function getBookings(
   apiBaseUrl: string,
@@ -46,10 +77,7 @@ export async function getBookings(
   fetchImpl: typeof fetch = fetch,
 ): Promise<BookingsResult> {
   if (!cookieHeader) return { state: 'signed-out' };
-  const params = new URLSearchParams({ from: query.from, to: query.to });
-  if (query.serviceId) params.set('serviceId', query.serviceId);
-  if (query.status?.length) params.set('status', query.status.join(','));
-  if (query.q) params.set('q', query.q);
+  const params = bookingsParams(query);
   if (query.page !== undefined) params.set('page', String(query.page));
   if (query.pageSize !== undefined) params.set('pageSize', String(query.pageSize));
   const result = await getJson(

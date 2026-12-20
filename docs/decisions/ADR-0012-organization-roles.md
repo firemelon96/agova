@@ -78,6 +78,22 @@ Staff record payments (`bookings:manage`). Voiding a recorded payment and record
 need `payments:adjust`, given to owners and admins: whoever takes the money cannot also erase it
 (ADR-0004, booking slice 1, part 6).
 
+### Exports (owner decision, 2026-12-20)
+
+Downloading bookings as CSV needs `bookings:export`, given to owners and admins. A file holds
+every guest's name, phone and email in it and leaves Kumpas, so it is for whoever manages the
+business; staff keep seeing bookings on screen (`bookings:manage`). Two files:
+
+- `GET .../bookings/export`: the bookings list with its filters (dates up to 92 days, trip,
+  status, search), with money (total, deposit, paid, refunded, balance). More than 1,000
+  matching bookings is refused, never cut short.
+- `GET .../departures/:departureId/guests`: one departure's guest list, without cancelled or
+  expired bookings, with what is left to collect.
+
+Both answer `no-store`, quote fields per RFC 4180, and turn text a spreadsheet would run as a
+formula into text. Each download is logged with the user and the number of bookings, never
+guest details.
+
 ### Managing members (owner decisions, 2026-12-06)
 
 1. **Existing accounts are added at once.** When an owner or admin adds someone who already has

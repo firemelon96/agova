@@ -294,6 +294,8 @@ export type OrganizationsResponse = z.infer<typeof organizationsResponseSchema>;
 export const organizationActionSchema = z.enum([
   'organization:view',
   'bookings:manage',
+  /** Download bookings and guest lists as CSV: guests' details in bulk (owner decision, 2026-12-20). */
+  'bookings:export',
   /** Void payments and record refunds (owner decision, 2026-12-06). */
   'payments:adjust',
   'customers:manage',

@@ -23,6 +23,9 @@ const ADMIN: readonly OrganizationAction[] = [
   'staff:manage',
   // Revenue totals are for whoever manages the money (ADR-0016 decision 3).
   'revenue:view',
+  // A CSV holds every guest's contact details in it, so taking one out of Kumpas is for whoever
+  // manages the business; staff see bookings on screen (owner decision, 2026-12-20).
+  'bookings:export',
 ];
 
 const OWNER: readonly OrganizationAction[] = [

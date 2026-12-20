@@ -133,6 +133,7 @@ export default async function DeparturesPage({ params, searchParams }: Departure
             organizationId={current.organization.id}
             departures={departures.departures}
             canManage={canManage}
+            canExport={current.permissions.includes('bookings:export')}
             now={new Date().toISOString()}
           />
         </>
