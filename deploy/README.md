@@ -10,6 +10,7 @@ to a private Cloudflare R2 bucket. CI builds the images; the server only pulls a
 | [.env.production.example](.env.production.example) | Every setting, with placeholders. The filled-in copy lives only on the server. |
 | [nginx/kumpas.conf](nginx/kumpas.conf) | The nginx site: HTTPS, the forwarding headers the apps rely on, logs without query strings |
 | [backup/](backup/) | The backup image: `backup.sh` (hourly) and `restore.sh` |
+| [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | What to check before, during and after every release |
 
 Images, published by CI on every push to `main`, tagged with the commit's short SHA and `main`:
 `ghcr.io/firemelon96/agova-{api,web,migrate,backup}`.
@@ -74,7 +75,7 @@ Replace `kumpas.example.com` with the pilot's subdomain throughout.
 
 ## Every update: `deploy.sh`
 
-Once a commit's CI run is green (its "Docker images" job published the images), on the server:
+Follow [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for each release. Once a commit's CI run is green (its "Docker images" job published the images), on the server:
 
 ```bash
 cd /opt/kumpas

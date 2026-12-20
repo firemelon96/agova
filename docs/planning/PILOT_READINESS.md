@@ -155,7 +155,8 @@ Small steps, in order. "Owner" steps are decisions or accounts only the owner ca
 6. Error tracking done (D3, 2026-12-19): live in production, alerting the owner on new issues.
    Uptime checks done (owner, 2026-12-19: UptimeRobot on `/api/v1/health/ready` and the
    homepage).
-7. Engineering: staging (on hold, owner decision 2026-12-19), and a release checklist.
+7. Engineering: staging (on hold, owner decision 2026-12-19). Release checklist done (2026-12-20):
+   [deploy/RELEASE_CHECKLIST.md](../../deploy/RELEASE_CHECKLIST.md).
 8. Owner: privacy review (D6); engineering then builds what it asks for, such as deleting a
    guest's details.
 9. Owner and engineering: support and incident runbook: how a problem is reported, who looks, how
