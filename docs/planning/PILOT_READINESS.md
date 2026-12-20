@@ -132,7 +132,9 @@ Proposed routine (with option B):
   page, alerting the owner by email or phone.
 - **Errors**: D3's error tracking, alerting on new errors.
 - **Worth an alert as well**: payment webhooks refused or failing, emails given up after their
-  retries, the database health check failing.
+  retries, the database health check failing. Emails given up and failed booking emails are
+  logged as errors, so they reach Sentry; deploy/README.md (Sentry, step 5) has the alert rules
+  that keep repeats alerting (2026-12-20).
 - **Logs**: JSON logs kept by the host with rotation, at least 14 days.
 - **Disk and memory** of the VPS, alerting before the disk fills.
 

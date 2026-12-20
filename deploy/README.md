@@ -208,6 +208,16 @@ header, cookie, user, IP address or log field is sent. The request id matches th
 3. Copy `compose.yml` to `/opt/kumpas` if it changed, and run `./deploy.sh`. Events name the
    deployed commit as their release.
 4. Set an alert (Alerts → Create Alert → Issues) to email you on a new issue.
+5. Sentry groups repeats of one error into one issue, and step 4's alert fires only when an issue
+   is new, so a second outage of the same kind would be silent. Two more conditions (Sentry's
+   wording may differ slightly):
+   - In step 4's alert, also fire when **the issue changes state from resolved to unresolved**,
+     so an error that comes back after you resolved it alerts again. Resolve an issue once it is
+     fixed, rather than leaving it open.
+   - A second alert: **the issue is seen more than 5 times in one hour**, filtered to events whose
+     **message contains `Email given up`**, so emails failing for a while keep alerting. Booking
+     emails that fail are worth the same rule: `Could not email the guest` and
+     `Online booking email failed to send`.
 
 ## Looking at the database
 
