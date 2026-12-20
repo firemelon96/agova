@@ -296,7 +296,11 @@ describe('bookings CSV', () => {
   });
 
   it('finds nothing for another organization’s trip or departure', async () => {
-    for (const query of [{ serviceId: serviceB }, { departureId: departureB }]) {
+    const queries: Record<string, string>[] = [
+      { serviceId: serviceB },
+      { departureId: departureB },
+    ];
+    for (const query of queries) {
       const res = await exportBookings(owner, orgA, query);
       expect(res.status).toBe(200);
       expect(records(res.text)).toEqual([]);
