@@ -9,13 +9,14 @@
 # Never publish a port without 127.0.0.1: Docker opens published ports past ufw.
 name: kumpas
 
-# Every service: logs capped at 30 MB, and no process may gain privileges it did not start with.
+# Every service: logs go to the server's systemd journal, which deletes them after 14 days
+# (owner decision 2026-12-20; deploy/README.md, one-time setup), and no process may gain
+# privileges it did not start with. `docker compose logs` reads them from the journal.
 x-defaults: &defaults
   logging:
-    driver: json-file
+    driver: journald
     options:
-      max-size: 10m
-      max-file: '3'
+      tag: '{{.Name}}'
   security_opt:
     - no-new-privileges:true
 

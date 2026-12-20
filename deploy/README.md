@@ -74,6 +74,23 @@ Replace `kumpas.example.com` with the pilot's subdomain throughout.
    Put the 443 block back, then `sudo nginx -t && sudo systemctl reload nginx`. Certbot renews
    on its own; check with `sudo certbot renew --dry-run`.
 
+6. **Logs: 14 days, then deleted** (owner decision 2026-12-20; the privacy policy says so). The
+   containers log to the server's systemd journal (`compose.yml`), which deletes old entries:
+
+   ```bash
+   sudo mkdir -p /etc/systemd/journald.conf.d
+   printf '[Journal]\nStorage=persistent\nMaxRetentionSec=14day\nMaxFileSec=1day\nSystemMaxUse=1G\n' \
+     | sudo tee /etc/systemd/journald.conf.d/kumpas.conf
+   sudo systemctl restart systemd-journald
+   ```
+
+   This applies to the whole server's journal, its own system logs included. `MaxFileSec` starts a
+   new journal file every day, so whole days expire on time. Then nginx's files: in
+   `/etc/logrotate.d/nginx`, the block for `/var/log/nginx/*.log` should say `daily` and
+   `rotate 14` (Ubuntu's default); check with `grep -A10 nginx /etc/logrotate.d/nginx`.
+   `docker compose logs` keeps working; `journalctl CONTAINER_NAME=kumpas-api-1 --since today`
+   reads the same lines.
+
 ## Every update: `deploy.sh`
 
 Follow [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for each release. Once a commit's CI run is green (its "Docker images" job published the images), on the server:

@@ -171,7 +171,7 @@ export default function PrivacyPage() {
             information is gone from them by then.
           </li>
           <li>
-            <strong>Server logs:</strong> a few days, overwritten as new requests arrive.
+            <strong>Server logs:</strong> up to 14 days, then deleted.
           </li>
           <li>
             <strong>Error reports in Sentry:</strong> 30 days.

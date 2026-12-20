@@ -17,7 +17,7 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 | Health | `GET /api/v1/health/ready` checks the database; a System status page; UptimeRobot checks it and the homepage every 5 minutes and alerts the owner (2026-12-19) | Nothing for the pilot |
 | Background work | Hold expiry and the email outbox run inside the API and are safe with two API instances (row locks, claim leases) | Nothing for the pilot; no worker is needed |
 | Email | Resend, with a retrying database outbox, sending from `mail.getkumpas.com` (2026-12-18) | Mail to the domain is routed by Cloudflare Email Routing (MX records seen 2026-12-20); `privacy@getkumpas.com` delivers (owner, 2026-12-20); still to confirm the contact and support addresses, and that sent mail passes DMARC (`p=reject`, strict alignment) |
-| Logs | Structured JSON logs (pino), tokens and guest details kept out | Where logs go, how long they are kept |
+| Logs | Structured JSON logs (pino), tokens and guest details kept out | Nothing for the pilot: 14 days, then deleted (2026-12-20); containers log to the server's journal, nginx's files rotate daily |
 | Errors | Sentry from the API and the web server (`packages/error-reporting`), live in production since 2026-12-19: EU project, alert on new issues emails the owner (D3) | Nothing for the pilot |
 | Backups | Hourly copies to a private R2 bucket with bucket lock, kept hourly 2 days, daily 14, weekly 56 (`deploy/backup`, since 2026-12-15) | Restore rehearsed and timed 2026-12-19 (about 6 s from R2); repeat monthly (SAD §16, Appendix B) |
 | Staging | None | A copy to try releases on before production (SAD §15) |
@@ -97,7 +97,7 @@ them to be removed (SAD §16). This plan is an engineering checklist, not legal 
 business as Kumpas; privacy contact and data protection officer `privacy@getkumpas.com`; hosting
 by Hostinger. Retention: accounts and businesses while in use; bookings as each business decides
 while it uses Kumpas; a business's data, guests' details included, deleted within 30 days of it
-leaving or asking (by hand for the pilot); backups expire within 8 weeks; server logs a few days;
+leaving or asking (by hand for the pilot); backups expire within 8 weeks; server logs up to 14 days;
 Sentry 30 days. The privacy policy says so, with the operator's name and address and the server's
 location (Kuala Lumpur, Malaysia). Still open: the legal review, whether NPC registration applies,
 and the terms' placeholders.
@@ -135,7 +135,8 @@ Proposed routine (with option B):
   retries, the database health check failing. Emails given up and failed booking emails are
   logged as errors, so they reach Sentry; deploy/README.md (Sentry, step 5) has the alert rules
   that keep repeats alerting (2026-12-20).
-- **Logs**: JSON logs kept by the host with rotation, at least 14 days.
+- **Logs**: kept 14 days, then deleted (owner decision 2026-12-20): the containers' logs in the
+  server's systemd journal, nginx's access logs by logrotate (deploy/README.md, one-time setup).
 - **Disk and memory** of the VPS, alerting before the disk fills.
 
 ## Staging
