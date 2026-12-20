@@ -13,6 +13,8 @@ On your own machine, in the repository, on an up-to-date `main`:
 
 - [ ] **CI is green for `<tag>`**: all jobs, including "Docker images", which publishes the images
       `deploy.sh` pulls. A red or still-running commit has no images.
+      Commits that change only documentation (`docs/`, `*.md`) skip CI and have no images either:
+      `<tag>` is then the latest commit before them that changed code. Documentation needs no deploy.
 - [ ] **Know what goes out**: `git log --oneline <live>..<tag>`.
 - [ ] **Migrations**: `git diff --stat <live>..<tag> -- packages/db/prisma/migrations`.
   - None: going back is a plain `./deploy.sh <live>`.

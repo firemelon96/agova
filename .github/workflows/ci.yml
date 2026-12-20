@@ -1,9 +1,13 @@
 name: CI
 
+# Not for changes to documentation alone: nothing builds or checks Markdown (Prettier skips it),
+# and it saves Actions minutes. Such a commit has no images; deploy the latest commit that has.
 on:
   pull_request:
+    paths-ignore: ['**/*.md', 'docs/**']
   push:
     branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
 
 permissions:
   contents: read
