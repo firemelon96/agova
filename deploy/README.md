@@ -11,6 +11,7 @@ to a private Cloudflare R2 bucket. CI builds the images; the server only pulls a
 | [nginx/kumpas.conf](nginx/kumpas.conf) | The nginx site: HTTPS, the forwarding headers the apps rely on, logs without query strings |
 | [backup/](backup/) | The backup image: `backup.sh` (hourly) and `restore.sh` |
 | [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | What to check before, during and after every release |
+| [SECRETS.md](SECRETS.md) | Where each production secret lives, and how to change it |
 
 Images, published by CI on every push to `main`, tagged with the commit's short SHA and `main`:
 `ghcr.io/firemelon96/agova-{api,web,migrate,backup}`.

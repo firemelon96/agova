@@ -93,7 +93,7 @@ A breach is guest or business data seen, copied, changed or lost by someone who 
 a bug showing one business another's data, a leaked password or key, a lost or exposed backup.
 
 1. **Contain.** Close the hole: roll back or take the affected page down, change the leaked
-   secret, end sessions. Don't delete logs or data: they are the evidence.
+   secret ([deploy/SECRETS.md](../deploy/SECRETS.md)), end sessions. Don't delete logs or data: they are the evidence.
 2. **Record.** The time it was discovered, what data, which businesses and roughly how many
    people, what was done and when. Keep it in a private note, not in the repository.
 3. **Tell the businesses affected, without delay.** For guests' details, each business is the
@@ -108,8 +108,6 @@ a bug showing one business another's data, a leaked password or key, a lost or e
 
 ## Still open
 
-- Confirm that the support address and `privacy@getkumpas.com` deliver (PILOT_READINESS, Email).
+- Confirm that the support address delivers (`privacy@getkumpas.com` does, 2026-12-20).
 - A backup person with server, Sentry and UptimeRobot access, for when the owner can't answer.
-- A procedure for changing each production secret (PILOT_READINESS, Secrets); step 1 of a breach
-  depends on it.
 - The D6 review of the breach steps.
