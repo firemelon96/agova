@@ -263,7 +263,7 @@ describe('bookings CSV', () => {
       Trip: `Island tour ${tag}`,
       Date: DATE,
       Time: '08:00',
-      Phone: '+63 917 123 4567',
+      Phone: '="+63 917 123 4567"',
       Email: '',
       Adults: '2',
       Children: '1',

@@ -20,9 +20,11 @@ describe('csvField', () => {
     expect(csvField('Ana Reyes')).toBe('Ana Reyes');
   });
 
-  it('leaves amounts and phone numbers in their exact shapes as they are', () => {
-    expect(csvField({ phone: '+63 917 123 4567' })).toBe('+63 917 123 4567');
-    expect(csvField({ phone: '(02) 8123-4567' })).toBe('(02) 8123-4567');
+  it('leaves amounts as they are and writes phone numbers so spreadsheets keep them as text', () => {
+    expect(csvField({ phone: '+63 917 123 4567' })).toBe(String.raw`"=""+63 917 123 4567"""`);
+    expect(csvField({ phone: '+639171234567' })).toBe(String.raw`"=""+639171234567"""`);
+    expect(csvField({ phone: '09171234567' })).toBe(String.raw`"=""09171234567"""`);
+    expect(csvField({ phone: '(02) 8123-4567' })).toBe(String.raw`"=""(02) 8123-4567"""`);
     expect(csvField({ amount: '-200.00' })).toBe('-200.00');
     expect(csvField(3)).toBe('3');
     expect(csvField(null)).toBe('');

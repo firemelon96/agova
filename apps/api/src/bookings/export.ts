@@ -60,9 +60,11 @@ const FORMULA_START = /^[\s\u200B-\u200D\u2060\uFEFF]*[=+\-@\uFF1D\uFF0B\uFF0D\u
 
 /**
  * One field. Text can start with `=`, `+`, `-` or `@`, which a spreadsheet would run as a
- * formula (CSV injection): such text gets a leading apostrophe. Only amounts and phone numbers in
- * their exact shapes are left as they are. Fields with a comma, a quote or a line break are
- * quoted.
+ * formula (CSV injection): such text gets a leading apostrophe. Amounts in their exact shape are
+ * left as they are. A phone number in its exact shape is written as `="<number>"`, which Excel and
+ * Google Sheets show as the text typed: as a bare value Excel turns `+639171234567` into
+ * 6.39E+11 and drops the 0 of `09171234567`. Its shape allows no quote or letter, so nothing else
+ * can ride in that formula. Fields with a comma, a quote or a line break are quoted.
  */
 export function csvField(value: Cell): string {
   if (value === null) return '';
@@ -71,7 +73,8 @@ export function csvField(value: Cell): string {
   else if (typeof value === 'object') {
     const exact = 'amount' in value ? AMOUNT.test(value.amount) : PHONE.test(value.phone);
     text = 'amount' in value ? value.amount : value.phone;
-    if (!exact && FORMULA_START.test(text)) text = `'${text}`;
+    if (exact && 'phone' in value) text = `="${text}"`;
+    else if (!exact && FORMULA_START.test(text)) text = `'${text}`;
   } else {
     text = value;
     if (FORMULA_START.test(text)) text = `'${text}`;
