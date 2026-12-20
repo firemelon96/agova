@@ -16,9 +16,9 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 | Containers | Dockerfiles for `web` and `api`; CI publishes the images; production runs them with Docker Compose behind the server's nginx with TLS, at getkumpas.com (ADR-0008, `deploy/`) | Staging (on hold, owner 2026-12-19); releases are deployed with one command on the server (`deploy/deploy.sh`), not from GitHub |
 | Health | `GET /api/v1/health/ready` checks the database; a System status page; UptimeRobot checks it and the homepage every 5 minutes and alerts the owner (2026-12-19) | Nothing for the pilot |
 | Background work | Hold expiry and the email outbox run inside the API and are safe with two API instances (row locks, claim leases) | Nothing for the pilot; no worker is needed |
-| Email | Resend, with a retrying database outbox, sending from `mail.getkumpas.com` (2026-12-18) | An address on the domain that receives mail, for `CONTACT_EMAIL` and `SUPPORT_CONTACT_EMAIL` |
+| Email | Resend, with a retrying database outbox, sending from `mail.getkumpas.com` (2026-12-18) | Mail to the domain is routed by Cloudflare Email Routing (MX records seen 2026-12-20); still to confirm that `privacy@getkumpas.com` and the contact addresses deliver, and that sent mail passes DMARC (`p=reject`, strict alignment) |
 | Logs | Structured JSON logs (pino), tokens and guest details kept out | Where logs go, how long they are kept |
-| Errors | Sentry from the API and the web server, when `SENTRY_DSN` is set (D3, 2026-12-19) | Live in production 2026-12-19 (EU project, DSN set, alert on new issues emails the owner) |
+| Errors | Sentry from the API and the web server (`packages/error-reporting`), live in production since 2026-12-19: EU project, alert on new issues emails the owner (D3) | Nothing for the pilot |
 | Backups | Hourly copies to a private R2 bucket with bucket lock, kept hourly 2 days, daily 14, weekly 56 (`deploy/backup`, since 2026-12-15) | Restore rehearsed and timed 2026-12-19 (about 6 s from R2); repeat monthly (SAD §16, Appendix B) |
 | Staging | None | A copy to try releases on before production (SAD §15) |
 | Secrets | Read from the environment and documented in `.env.example`; PayMongo keys encrypted with `PAYMENT_KEYS_SECRET` | Where production keeps them; a rotation procedure |

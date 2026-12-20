@@ -86,7 +86,7 @@ Optional/later:
 
 ## Monorepo conventions
 
-The layout (2026-12-12):
+The layout (2026-12-20):
 
 ```text
 apps/
@@ -99,6 +99,7 @@ packages/
   payments/            # Provider-neutral payment contracts, the PayMongo adapter
   notifications/       # Email templates and dispatch (Resend, outbox, memory)
   validation/          # Shared Zod schemas: the API contract
+  error-reporting/     # Server-side errors to Sentry, personal data scrubbed (PILOT_READINESS D3)
   config/              # Shared tooling configuration
 docs/
 ```
