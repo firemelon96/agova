@@ -81,6 +81,11 @@ if it can be had.
 Who answers pilot businesses, through which channel, and in what hours. The support contact
 shown in emails is already a setting (`SUPPORT_CONTACT_NAME`, `SUPPORT_CONTACT_EMAIL`).
 
+**Decided 2026-12-20 (owner):** the owner answers, every day 8:00 to 20:00 Philippine time, by
+email and Messenger or Viber; urgent problems get a first answer within 2 hours in those hours;
+during an incident each pilot business's owner is messaged directly. Written up in
+[docs/support-and-incidents.md](../support-and-incidents.md).
+
 ### D6. Privacy review
 
 Have the privacy policy and terms reviewed for the Philippine Data Privacy Act before real guests'
@@ -160,7 +165,9 @@ Small steps, in order. "Owner" steps are decisions or accounts only the owner ca
 8. Owner: privacy review (D6); engineering then builds what it asks for, such as deleting a
    guest's details.
 9. Owner and engineering: support and incident runbook: how a problem is reported, who looks, how
-   businesses are told.
+   businesses are told. Drafted 2026-12-20 ([docs/support-and-incidents.md](../support-and-incidents.md));
+   still open: the support address confirmed delivering, a backup person, and the breach steps
+   reviewed in D6.
 
 ## Exit criteria
 
