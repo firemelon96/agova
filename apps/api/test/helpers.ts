@@ -200,6 +200,8 @@ interface BuildAppOptions {
   support?: SupportContact;
   /** Where trip photos go: memory by default, returned as `images`; null turns uploads off. */
   imageStorage?: ImageStorage | null;
+  /** Platform operators' emails, lower case (ADR-0019); nobody by default. */
+  operatorEmails?: string[];
 }
 
 /** Builds the app with captured log output, mirroring server.ts wiring. */
@@ -213,6 +215,7 @@ export function buildTestApp({
   liveKeysOnly = false,
   support,
   imageStorage = createMemoryImageStorage(MEDIA_ORIGIN),
+  operatorEmails = [],
 }: BuildAppOptions = {}) {
   const lines: string[] = [];
   const destination = new Writable({
@@ -239,6 +242,7 @@ export function buildTestApp({
       BETTER_AUTH_URL: WEB_ORIGIN,
       BETTER_AUTH_SECRET: TEST_SECRET,
       WEBHOOK_BASE_URL: WEBHOOK_BASE,
+      operatorEmails,
     },
     logger: createLogger({ LOG_LEVEL: 'info' }, destination),
     auth,

@@ -19,6 +19,7 @@ import { requireTrustedOrigin } from './origin-check';
 import type { SupportContact } from './organizations/emails';
 import { createBookingNotifier, type BookingNotifier } from './public/notify';
 import { bookingLinkKey } from './public/bookings';
+import { platformRouter } from './platform/routes';
 import { publicRouter } from './public/routes';
 import { webhooksRouter } from './payments/webhooks';
 import { requestLogSerializers } from './redact';
@@ -30,7 +31,11 @@ import { sessionRouter } from './routes/session';
 export interface AppDependencies {
   env: Pick<
     Env,
-    'CORS_ALLOWED_ORIGINS' | 'BETTER_AUTH_URL' | 'BETTER_AUTH_SECRET' | 'WEBHOOK_BASE_URL'
+    | 'CORS_ALLOWED_ORIGINS'
+    | 'BETTER_AUTH_URL'
+    | 'BETTER_AUTH_SECRET'
+    | 'WEBHOOK_BASE_URL'
+    | 'operatorEmails'
   >;
   logger: Logger;
   checkDatabase: DatabaseCheck;
@@ -169,6 +174,9 @@ export function createApp({
       imageStorage,
     }),
   );
+
+  // The Kumpas dashboard (ADR-0019): platform operators only, across every business.
+  app.use('/api/v1/platform', platformRouter({ auth, db, operatorEmails: env.operatorEmails }));
 
   if (imageStorage && isMemoryImageStorage(imageStorage)) {
     app.use(MEMORY_MEDIA_PATH, memoryMediaRouter(imageStorage));
