@@ -22,7 +22,7 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 | Backups | Hourly copies to a private R2 bucket with bucket lock, kept hourly 2 days, daily 14, weekly 56 (`deploy/backup`, since 2026-12-15) | Restore rehearsed and timed 2026-12-19 (about 6 s from R2); repeat monthly (SAD §16, Appendix B) |
 | Staging | None | A copy to try releases on before production (SAD §15) |
 | Secrets | Read from the environment and documented in `.env.example`; PayMongo keys encrypted with `PAYMENT_KEYS_SECRET` | Nothing for the pilot: kept in `.env.production` on the server and the owner's password manager; changing each one is in [deploy/SECRETS.md](../../deploy/SECRETS.md) (2026-12-20). `PAYMENT_KEYS_SECRET` has no re-encryption tool |
-| Privacy | Draft privacy policy and terms pages | A review, and rules for keeping and deleting guests' details |
+| Privacy | Privacy policy with the operator, privacy contact, processors and how long data is kept (D6, 2026-12-19); draft terms | The legal review (D6), whether NPC registration applies, and the terms' placeholders (operator name and address, data on leaving, liability cap, contact). Deleting a business's data is done by hand for the pilot |
 | Payments | PayMongo verified with test keys | PayMongo's answer on a platform using a merchant's keys (ADR-0005) before live keys |
 
 ## Decisions needed
@@ -71,10 +71,11 @@ reporting (Sentry)".
 
 **Done 2026-12-18 (owner):** Kumpas runs on `getkumpas.com` (kumpas.com is a premium domain at
 about US$20,000), and email sends from `mail.getkumpas.com`. `www.getkumpas.com` and the old
-`kumpas.palawanwebsolutions.com` redirect to it. Still open: the homepage, privacy policy and terms
-reviewed and published there, then Google sign-in in production (ADR-0011); an address that
-receives mail on the domain (for `CONTACT_EMAIL` and `SUPPORT_CONTACT_EMAIL`); and kumpas.ph,
-if it can be had.
+`kumpas.palawanwebsolutions.com` redirect to it. The homepage, privacy policy and draft terms are
+published there. Mail to the domain is routed by Cloudflare Email Routing; `privacy@getkumpas.com`
+delivers (owner, 2026-12-20). Still open: the legal review (D6), then Google sign-in in production
+(ADR-0011); confirming the addresses for `CONTACT_EMAIL` and `SUPPORT_CONTACT_EMAIL` receive mail;
+and kumpas.ph, if it can be had.
 
 ### D5. Support
 

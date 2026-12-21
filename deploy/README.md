@@ -12,6 +12,7 @@ to a private Cloudflare R2 bucket. CI builds the images; the server only pulls a
 | [backup/](backup/) | The backup image: `backup.sh` (hourly) and `restore.sh` |
 | [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | What to check before, during and after every release |
 | [SECRETS.md](SECRETS.md) | Where each production secret lives, and how to change it |
+| [SERVER_LOST.md](SERVER_LOST.md) | What to keep ready, and how to bring Kumpas back on a new server |
 
 Images, published by CI on every push to `main`, tagged with the commit's short SHA and `main`:
 `ghcr.io/firemelon96/agova-{api,web,migrate,backup}`.
@@ -186,7 +187,8 @@ docker compose --env-file .env.production run --rm backup restore.sh list
 docker compose --env-file .env.production run --rm backup restore.sh rehearse latest
 ```
 
-Write down how long it took. **If the server is lost:** set up a new one as above with the same
+Write down how long it took. **If the server is lost** (the whole checklist is
+[SERVER_LOST.md](SERVER_LOST.md)): set up a new one as above with the same
 `.env.production` (from the password manager, above all `PAYMENT_KEYS_SECRET` and
 `BETTER_AUTH_SECRET`) and start `db` only (`up -d db`). Restore into a new database as the
 owner, pasting `POSTGRES_PASSWORD` at the prompt:

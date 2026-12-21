@@ -3,6 +3,8 @@
 Every production secret is in `/opt/kumpas/.env.production` on the server (mode 600), with a copy
 of each in the owner's password manager. Nowhere else: not in the repository, chat, email or
 screenshots. GitHub holds none of them; CI publishes images with its own short-lived token.
+Keep the whole file as one note in the password manager and update it with every change: a new
+server is built from it ([SERVER_LOST.md](SERVER_LOST.md)).
 
 Change a secret when it may have leaked (the breach steps in
 [docs/support-and-incidents.md](../docs/support-and-incidents.md) start here), when someone who
