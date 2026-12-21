@@ -30,12 +30,10 @@ export default async function PlatformPage({ searchParams }: PlatformPageProps) 
   const period = periodFromQuery((await searchParams).period);
   const me = await getCurrentUser(apiBaseUrl, cookieHeader);
   if (me.state === 'signed-out') redirect(SIGN_IN_TO_PLATFORM);
-  if (me.state === 'signed-in' && !me.isOperator) notFound();
+  // Only a known operator sees anything here, even the title; /me failing counts as not one.
+  if (me.state !== 'signed-in' || !me.isOperator) notFound();
 
-  const result =
-    me.state === 'signed-in'
-      ? await getPlatformOverview(apiBaseUrl, cookieHeader, period)
-      : ({ state: 'unavailable' } as const);
+  const result = await getPlatformOverview(apiBaseUrl, cookieHeader, period);
   if (result.state === 'signed-out') redirect(SIGN_IN_TO_PLATFORM);
   if (result.state === 'not-found') notFound();
   if (result.state === 'reauth') return <SignInAgain />;

@@ -96,6 +96,8 @@ services:
       WEBHOOK_BASE_URL: ${WEBHOOK_BASE_URL:-}
       SUPPORT_CONTACT_NAME: ${SUPPORT_CONTACT_NAME:-}
       SUPPORT_CONTACT_EMAIL: ${SUPPORT_CONTACT_EMAIL:-}
+      # The Kumpas dashboard (ADR-0019): empty means nobody can open it.
+      OPERATOR_EMAILS: ${OPERATOR_EMAILS:-}
       IMAGE_STORAGE: ${IMAGE_STORAGE:-}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}

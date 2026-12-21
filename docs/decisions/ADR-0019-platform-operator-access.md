@@ -106,11 +106,11 @@ Option A on all three (owner, 2026-12-21):
 
 ## Follow-up actions
 
-- [ ] Contract, `OPERATOR_EMAILS` and the operator check, with tests
-- [ ] Overview queries and `GET /api/v1/platform/overview`, with integration tests
-- [ ] `isOperator` on `/api/v1/me`
-- [ ] The `/platform` page and the account menu item, toward the canvas board
-- [ ] Settings in `.env.example`, `deploy/.env.production.example` and `deploy/compose.yml`;
+- [x] Contract, `OPERATOR_EMAILS` and the operator check, with tests
+- [x] Overview queries and `GET /api/v1/platform/overview`, with integration tests
+- [x] `isOperator` on `/api/v1/me`
+- [x] The `/platform` page and the account menu item, toward the canvas board
+- [x] Settings in `.env.example`, `deploy/.env.production.example` and `deploy/compose.yml`;
       security review
 - [ ] Later, if needed: actions that replace the server commands (a new decision), two-factor
       sign-in for operators

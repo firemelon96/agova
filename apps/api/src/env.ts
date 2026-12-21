@@ -135,8 +135,6 @@ const baseSchema = z.object({
   ),
   // The bucket's public origin, such as https://media.example.com: photos load from it.
   MEDIA_PUBLIC_URL: z.preprocess(emptyAsUnset, origin.optional()),
-  // Error reporting to Sentry (PILOT_READINESS D3): off when unset. The DSN only lets a server
-  // send events to the project; it reads nothing.
   // Platform operators (ADR-0019): the accounts that may open the Kumpas dashboard, as a
   // comma-separated list of emails. Empty or unset: nobody.
   OPERATOR_EMAILS: z.preprocess(
@@ -152,6 +150,8 @@ const baseSchema = z.object({
       .pipe(z.array(z.email('Must be a comma-separated list of email addresses')))
       .optional(),
   ),
+  // Error reporting to Sentry (PILOT_READINESS D3): off when unset. The DSN only lets a server
+  // send events to the project; it reads nothing.
   SENTRY_DSN: z.preprocess(
     emptyAsUnset,
     z

@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+# The production settings template: placeholders only, never real values.
+!deploy/.env.production.example
 .claude/settings.local.json
 .DS_Store
 ~$*
