@@ -38,8 +38,33 @@ describe('parseEnv', () => {
       EMAIL_TRANSPORT: 'outbox',
       EMAIL_FROM: DEFAULT_OUTBOX_FROM,
       WEBHOOK_BASE_URL: 'http://localhost:3000',
+      operatorEmails: [],
       images: { storage: 'memory', publicUrl: 'http://localhost:3000/api/media' },
     });
+  });
+
+  describe('platform operators (ADR-0019)', () => {
+    it('reads a comma-separated list, trimmed and lower-cased', () => {
+      const env = parseEnv({
+        ...valid,
+        OPERATOR_EMAILS: ' Owner@Kumpas.Example, ops@kumpas.example ,',
+      });
+      expect(env.operatorEmails).toEqual(['owner@kumpas.example', 'ops@kumpas.example']);
+    });
+
+    it.each(['', ' , '])('means nobody when empty (%j)', (value) => {
+      expect(parseEnv({ ...valid, OPERATOR_EMAILS: value }).operatorEmails).toEqual([]);
+    });
+
+    it.each(['owner', 'owner@kumpas.example; ops@kumpas.example', '*'])(
+      'refuses %j without echoing it',
+      (value) => {
+        const problems = problemsFor({ ...valid, OPERATOR_EMAILS: value });
+        expect(problems).toEqual([
+          'OPERATOR_EMAILS: Must be a comma-separated list of email addresses',
+        ]);
+      },
+    );
   });
 
   describe('images (ADR-0018)', () => {

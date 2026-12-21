@@ -137,6 +137,21 @@ const baseSchema = z.object({
   MEDIA_PUBLIC_URL: z.preprocess(emptyAsUnset, origin.optional()),
   // Error reporting to Sentry (PILOT_READINESS D3): off when unset. The DSN only lets a server
   // send events to the project; it reads nothing.
+  // Platform operators (ADR-0019): the accounts that may open the Kumpas dashboard, as a
+  // comma-separated list of emails. Empty or unset: nobody.
+  OPERATOR_EMAILS: z.preprocess(
+    emptyAsUnset,
+    z
+      .string()
+      .transform((value) =>
+        value
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter((entry) => entry !== ''),
+      )
+      .pipe(z.array(z.email('Must be a comma-separated list of email addresses')))
+      .optional(),
+  ),
   SENTRY_DSN: z.preprocess(
     emptyAsUnset,
     z
@@ -337,6 +352,7 @@ const envSchema = baseSchema
     EMAIL_TRANSPORT: env.EMAIL_TRANSPORT ?? ('outbox' as const),
     EMAIL_FROM: env.EMAIL_FROM ?? DEFAULT_OUTBOX_FROM,
     WEBHOOK_BASE_URL: env.WEBHOOK_BASE_URL ?? env.BETTER_AUTH_URL,
+    operatorEmails: (env.OPERATOR_EMAILS ?? []).map((email) => email.toLowerCase()),
     images: imageSettings(env),
     google:
       env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
