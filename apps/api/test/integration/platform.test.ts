@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createCredentialUser } from '@agova/auth';
-import { errorResponseSchema, platformOverviewSchema } from '@agova/validation';
+import { errorResponseSchema, meResponseSchema, platformOverviewSchema } from '@agova/validation';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fromLocal } from '../../src/departures/local-time';
@@ -374,5 +374,23 @@ describe('GET /api/v1/platform/overview (ADR-0019)', () => {
       .set('cookie', signIn.cookie);
     expect(res.status).toBe(403);
     expect(errorResponseSchema.parse(res.body).error.code).toBe('REAUTH_REQUIRED');
+  });
+});
+
+describe('GET /api/v1/me isOperator (ADR-0019)', () => {
+  const isOperatorFor = async (cookie: string, on = app) => {
+    const res = await request(on).get('/api/v1/me').set('cookie', cookie);
+    expect(res.status).toBe(200);
+    return meResponseSchema.parse(res.body).isOperator;
+  };
+
+  it('is true for a verified operator only', async () => {
+    expect(await isOperatorFor(operator.cookie)).toBe(true);
+    expect(await isOperatorFor(ownerA.cookie)).toBe(false);
+    expect(await isOperatorFor(unverified.cookie)).toBe(false);
+  });
+
+  it('is false for everyone when no operator is set', async () => {
+    expect(await isOperatorFor(operator.cookie, buildTestApp({ db }).app)).toBe(false);
   });
 });

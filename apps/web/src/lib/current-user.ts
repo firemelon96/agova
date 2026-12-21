@@ -2,7 +2,12 @@ import { meResponseSchema, type MeResponse } from '@agova/validation';
 import { cache } from 'react';
 
 export type CurrentUser =
-  | { state: 'signed-in'; user: MeResponse['user']; signInMethods: MeResponse['signInMethods'] }
+  | {
+      state: 'signed-in';
+      user: MeResponse['user'];
+      signInMethods: MeResponse['signInMethods'];
+      isOperator: boolean;
+    }
   | { state: 'signed-out' }
   | { state: 'unavailable' };
 
@@ -43,7 +48,12 @@ export const getCurrentUser = cache(async function getCurrentUser(
   try {
     const parsed = meResponseSchema.safeParse(await response.json());
     return parsed.success
-      ? { state: 'signed-in', user: parsed.data.user, signInMethods: parsed.data.signInMethods }
+      ? {
+          state: 'signed-in',
+          user: parsed.data.user,
+          signInMethods: parsed.data.signInMethods,
+          isOperator: parsed.data.isOperator,
+        }
       : { state: 'unavailable' };
   } catch {
     return { state: 'unavailable' };

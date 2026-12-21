@@ -18,6 +18,11 @@ export const meResponseSchema = z.object({
     name: z.string(),
   }),
   signInMethods: z.array(signInMethodSchema),
+  /**
+   * Whether this account may open the Kumpas dashboard (ADR-0019). Only decides whether the web
+   * app shows the link: the dashboard's API checks on its own.
+   */
+  isOperator: z.boolean(),
 });
 export type MeResponse = z.infer<typeof meResponseSchema>;
 

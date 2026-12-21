@@ -24,10 +24,21 @@ describe('getCurrentUser', () => {
       { id: 'acc-g', provider: 'google' },
       { id: 'acc-p', provider: 'password' },
     ];
-    expect(await getCurrentUser(BASE, COOKIE, respondWith(200, { user, signInMethods }))).toEqual({
+    expect(
+      await getCurrentUser(
+        BASE,
+        COOKIE,
+        respondWith(200, { user, signInMethods, isOperator: false }),
+      ),
+    ).toEqual({ state: 'signed-in', user, signInMethods, isOperator: false });
+  });
+
+  it('says whether the user is a platform operator (ADR-0019)', async () => {
+    const user = { id: 'u1', email: 'a@example.test', name: 'A' };
+    const body = { user, signInMethods: [], isOperator: true };
+    expect(await getCurrentUser(BASE, COOKIE, respondWith(200, body))).toMatchObject({
       state: 'signed-in',
-      user,
-      signInMethods,
+      isOperator: true,
     });
   });
 
@@ -44,7 +55,11 @@ describe('getCurrentUser', () => {
       'unavailable',
     );
     const user = { id: 'u1', email: 'a@example.test', name: 'A' };
-    const unknownMethod = { user, signInMethods: [{ id: 'x', provider: 'facebook' }] };
+    const unknownMethod = {
+      user,
+      signInMethods: [{ id: 'x', provider: 'facebook' }],
+      isOperator: false,
+    };
     expect((await getCurrentUser(BASE, COOKIE, respondWith(200, unknownMethod))).state).toBe(
       'unavailable',
     );

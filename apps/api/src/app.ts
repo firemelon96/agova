@@ -145,7 +145,7 @@ export function createApp({
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api/v1/health', healthRouter(checkDatabase));
-  app.use('/api/v1/me', meRouter(auth));
+  app.use('/api/v1/me', meRouter(auth, env.operatorEmails));
   app.use('/api/v1/session', sessionRouter(auth));
   app.use('/api/v1/auth/providers', authProvidersRouter(auth));
   // The public booking page (ADR-0004 slice 2): no session, rate-limited per client IP.
