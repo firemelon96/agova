@@ -7,6 +7,9 @@
 # kumpas_backup login, which can read everything and change nothing).
 # Destination: BACKUP_R2_* (an R2 token for the backup bucket only), or BACKUP_REMOTE to test
 # with any rclone destination (a local folder, for example). Secrets are never printed.
+# With SENTRY_DSN set, each backup's result is a check-in to the Sentry cron monitor
+# `kumpas-backup`, created by the first one: Sentry opens an issue when two hourly backups in a
+# row fail or don't arrive (deploy/README.md, "Error reporting").
 set -eu
 
 if [ -z "${BACKUP_REMOTE:-}" ]; then
@@ -73,14 +76,43 @@ once() {
   log "stored ${name} (${size} bytes)"
 }
 
+# Tells Sentry's cron monitor the result, $1 = ok or error. Best effort: a backup never fails
+# because Sentry could not be reached. The DSN (scheme://key@host/project) gives the address;
+# neither is printed.
+checkin() {
+  [ -n "${SENTRY_DSN:-}" ] || return 0
+  scheme=${SENTRY_DSN%%://*}
+  rest=${SENTRY_DSN#*://}
+  key=${rest%%@*}
+  rest=${rest#*@}
+  host=${rest%%/*}
+  project=${rest##*/}
+  # Hourly on the hour (UTC); an issue after 2 failed or missed hours, closed by the next success.
+  body=$(printf '{"status":"%s","environment":"%s","monitor_config":{"schedule":{"type":"crontab","value":"0 * * * *"},"timezone":"UTC","checkin_margin":30,"max_runtime":30,"failure_issue_threshold":2,"recovery_threshold":1}}' \
+    "$1" "${SENTRY_ENVIRONMENT:-production}")
+  curl -fsS --max-time 10 -o /dev/null -H 'Content-Type: application/json' --data "$body" \
+    "${scheme}://${host}/api/${project}/cron/kumpas-backup/${key}/" 2>/dev/null ||
+    log "could not tell Sentry the result ($1)"
+}
+
+# One backup, its result told to Sentry.
+run_once() {
+  if once; then
+    checkin ok
+  else
+    checkin error
+    return 1
+  fi
+}
+
 case "${1:-loop}" in
   once)
-    once
+    run_once
     ;;
   loop)
     while true; do
       # A failure is logged and tried again next hour; the health check turns unhealthy after two.
-      once || log "FAILED: see the lines above"
+      run_once || log "FAILED: see the lines above"
       now=$(date -u +%s)
       sleep $((3600 - now % 3600))
     done

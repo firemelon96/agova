@@ -150,6 +150,9 @@ services:
       BACKUP_R2_BUCKET: ${BACKUP_R2_BUCKET:?Set BACKUP_R2_BUCKET}
       BACKUP_R2_ACCESS_KEY_ID: ${BACKUP_R2_ACCESS_KEY_ID:?Set BACKUP_R2_ACCESS_KEY_ID}
       BACKUP_R2_SECRET_ACCESS_KEY: ${BACKUP_R2_SECRET_ACCESS_KEY:?Set BACKUP_R2_SECRET_ACCESS_KEY}
+      # Each backup's result goes to Sentry's cron monitor `kumpas-backup` (off when empty).
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
     networks: [data]
     mem_limit: 256m
 

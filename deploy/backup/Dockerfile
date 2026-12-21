@@ -2,9 +2,9 @@
 # Hourly PostgreSQL backups to a private Cloudflare R2 bucket (ADR-0008).
 # Build from the repository root: docker build -f deploy/backup/Dockerfile .
 # pg_dump comes from the same PostgreSQL major version as the database; rclone (an Alpine
-# package) uploads to R2 through its S3 API.
+# package) uploads to R2 through its S3 API; curl tells Sentry's cron monitor each backup's result.
 FROM postgres:18-alpine
-RUN apk add --no-cache rclone
+RUN apk add --no-cache rclone curl
 COPY --chmod=755 deploy/backup/backup.sh deploy/backup/restore.sh /usr/local/bin/
 USER postgres
 WORKDIR /tmp

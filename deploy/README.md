@@ -172,7 +172,8 @@ What a move breaks, on purpose or not:
 
 The `backup` service stores a backup every hour (`hourly/`, kept 48 hours), a daily copy at
 midnight Manila time (`daily/`, 14 days) and a weekly one (`weekly/`, 8 weeks). It turns
-unhealthy in `docker compose ps` if two hours pass without a backup. Its log:
+unhealthy in `docker compose ps` if two hours pass without a backup, and Sentry emails the owner
+(step 6 of "Error reporting"). Its log:
 
 ```bash
 docker compose --env-file .env.production logs --tail 20 backup
@@ -237,6 +238,12 @@ header, cookie, user, IP address or log field is sent. The request id matches th
      **message contains `Email given up`**, so emails failing for a while keep alerting. Booking
      emails that fail are worth the same rule: `Could not email the guest` and
      `Online booking email failed to send`.
+6. **Backups that stop.** With `SENTRY_DSN` set, the backup service sends each hourly backup's
+   result to a Sentry cron monitor, `kumpas-backup`, which Sentry creates from the first one
+   (Crons in the sidebar; the free plan includes one monitor). Sentry opens an issue when two
+   backups in a row fail or don't arrive, and closes it at the next good one. After the first
+   deploy with it, open the monitor, check that it shows a recent "OK", and make sure its issues
+   email you (the monitor's alert settings, or step 4's alert if it covers cron issues).
 
 ## Looking at the database
 
