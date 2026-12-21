@@ -10,6 +10,7 @@ import {
   GOOGLE_FAILED,
   postAuth,
 } from '@/lib/auth-errors';
+import { googleSignInReturn } from '@/lib/platform';
 
 /** Google's "G" mark, as its sign-in branding guidelines require. */
 function GoogleMark() {
@@ -87,12 +88,15 @@ function GoogleRedirectButton({ path, body, label, failedMessage }: GoogleRedire
   );
 }
 
-/** Signs in an existing user, or accepts an invitation, with Google. */
-export function GoogleSignInButton() {
+/**
+ * Signs in an existing user, or accepts an invitation, with Google. `next`: where to go once
+ * signed in, from afterSignIn (only known pages).
+ */
+export function GoogleSignInButton({ next = '/start' }: { next?: string }) {
   return (
     <GoogleRedirectButton
       path="sign-in/social"
-      body={{ callbackURL: '/start', errorCallbackURL: '/sign-in' }}
+      body={googleSignInReturn(next)}
       label="Continue with Google"
       failedMessage={GOOGLE_FAILED}
     />

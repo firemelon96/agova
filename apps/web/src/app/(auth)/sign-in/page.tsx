@@ -64,7 +64,7 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
       )}
       {providers.google && (
         <>
-          <GoogleSignInButton />
+          <GoogleSignInButton next={next} />
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <span className="h-px flex-1 bg-border" />
             or sign in with email

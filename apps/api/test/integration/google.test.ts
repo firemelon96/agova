@@ -270,6 +270,21 @@ describe('starting Google sign-in', () => {
       expect(res.status).toBe(403);
     }
   });
+
+  // The web app's sign-in returns an operator to the Kumpas dashboard (ADR-0019).
+  it('accepts the dashboard as a return address, with next kept on failure', async () => {
+    const res = await request(app)
+      .post('/api/auth/sign-in/social')
+      .set('origin', WEB_ORIGIN)
+      .set('x-forwarded-for', nextClientIp())
+      .send({
+        provider: 'google',
+        callbackURL: '/platform',
+        errorCallbackURL: '/sign-in?next=%2Fplatform',
+      });
+    expect(res.status).toBe(200);
+    expect(new URL((res.body as { url: string }).url).hostname).toBe('accounts.google.com');
+  });
 });
 
 describe('Google callback', () => {

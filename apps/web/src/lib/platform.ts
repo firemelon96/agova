@@ -136,3 +136,19 @@ export function shortDate(iso: string, withYear = true): string {
 export function afterSignIn(next: string | string[] | undefined): string {
   return next === PLATFORM_PATH ? PLATFORM_PATH : '/start';
 }
+
+/**
+ * Where Google sends someone back to (ADR-0011), for a `next` from afterSignIn: there once signed
+ * in, and to sign-in with the same `next` if it fails, so trying again still returns there.
+ */
+export function googleSignInReturn(next: string): {
+  callbackURL: string;
+  errorCallbackURL: string;
+} {
+  const destination = afterSignIn(next);
+  return {
+    callbackURL: destination,
+    errorCallbackURL:
+      destination === '/start' ? '/sign-in' : `/sign-in?next=${encodeURIComponent(destination)}`,
+  };
+}

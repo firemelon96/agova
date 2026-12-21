@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   afterSignIn,
   attentionList,
+  googleSignInReturn,
   getPlatformOverview,
   lastBookingLabel,
   shortDate,
@@ -145,6 +146,24 @@ describe('afterSignIn', () => {
       ['/platform'],
     ]) {
       expect(afterSignIn(next)).toBe('/start');
+    }
+  });
+});
+
+describe('googleSignInReturn', () => {
+  it('returns to the dashboard, and keeps it when Google fails', () => {
+    expect(googleSignInReturn('/platform')).toEqual({
+      callbackURL: '/platform',
+      errorCallbackURL: '/sign-in?next=%2Fplatform',
+    });
+  });
+
+  it('keeps the usual start for anything else', () => {
+    for (const next of ['/start', 'https://evil.example', '//evil.example', '']) {
+      expect(googleSignInReturn(next)).toEqual({
+        callbackURL: '/start',
+        errorCallbackURL: '/sign-in',
+      });
     }
   });
 });
