@@ -155,7 +155,7 @@ AGOVA is a multi-tenant SaaS. Each business operates within an organization/work
 | Business owner | Set up business, manage services, bookings, payments, staff | Organization owner/admin permissions |
 | Staff member | Handle assigned operational tasks and customer bookings | Role- and permission-limited workspace access |
 | Customer / guest | Find a service, view availability, book, pay if required, receive updates | Access only own booking through secure reference/token or authenticated account |
-| AGOVA operator | Support tenants, manage platform configuration, monitor system health | Separate platform-operator access; not a normal tenant role |
+| AGOVA operator | Support tenants, manage platform configuration, monitor system health | Separate platform-operator access; not a normal tenant role. Decided in [ADR-0019](../decisions/ADR-0019-platform-operator-access.md): emails in `OPERATOR_EMAILS`, recent sign-in, a read-only dashboard of counts and totals |
 
 ### 4.1 Business onboarding workflow
 
@@ -483,6 +483,7 @@ Guest customers should receive a secure booking reference/access mechanism. Avoi
 | Payments | /api/v1/payments/* |
 | Webhooks | /api/v1/webhooks/:provider |
 | Reports | /api/v1/organizations/:orgId/reports/* (built: `reports/overview`, ADR-0016) |
+| Platform (operator only) | /api/v1/platform/overview (ADR-0019, not built yet) |
 | Website | /api/v1/organizations/:orgId/website (read; `draft`, `publish`, `unpublish`) and /api/v1/public/organizations/:slug/website (built, ADR-0017) |
 
 ## 15. Infrastructure and deployment
