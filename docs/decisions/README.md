@@ -32,5 +32,6 @@ Do not mark an ADR Accepted unless the product owner has approved it.
 | [ADR-0016](ADR-0016-dashboard-reporting-basic.md) | Basic dashboard reporting, with revenue for owners and admins | Accepted | 2026-12-12 |
 | [ADR-0017](ADR-0017-websites-and-domains.md) | Business websites from a preset, with plans and domains | Accepted (business-site domains built later) | 2026-12-12 |
 | [ADR-0018](ADR-0018-images-on-r2.md) | Images stored on Cloudflare R2, trip photos first | Accepted | 2026-12-13 |
+| [ADR-0020](ADR-0020-transfers.md) | Transfers: one-way rides on scheduled trips | Accepted | 2026-12-22 |
 
 ADRs written before 2026-12-09 call the product AGOVA; it is now Kumpas (ADR-0013), and they are not rewritten.
