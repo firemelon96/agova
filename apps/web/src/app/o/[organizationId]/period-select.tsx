@@ -15,16 +15,11 @@ import { PERIOD_LABELS } from '@/lib/reports';
 const PERIODS: ReportPeriod[] = ['7d', '30d', '90d'];
 
 /**
- * The Overview's reporting period (Current app board, Main): the presets only (ADR-0016), in the
- * shadcn Select; choosing one reloads the page with `?period=`.
+ * A reporting period (Current app board, Main): the presets only (ADR-0016), in the shadcn
+ * Select; choosing one reloads `basePath` with `?period=`. Used by the Overview and the Kumpas
+ * dashboard (ADR-0019).
  */
-export function PeriodSelect({
-  organizationId,
-  period,
-}: {
-  organizationId: string;
-  period: ReportPeriod;
-}) {
+export function PeriodSelect({ basePath, period }: { basePath: string; period: ReportPeriod }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
@@ -32,7 +27,7 @@ export function PeriodSelect({
       value={period}
       disabled={pending}
       onValueChange={(next) =>
-        startTransition(() => router.push(`/o/${organizationId}?period=${next}`, { scroll: false }))
+        startTransition(() => router.push(`${basePath}?period=${next}`, { scroll: false }))
       }
     >
       <SelectTrigger

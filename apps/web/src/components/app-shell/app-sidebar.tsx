@@ -21,8 +21,8 @@ import {
   Map,
   Plus,
   Store,
-  Users,
   type LucideIcon,
+  Users,
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -61,6 +61,7 @@ import {
 } from '@/lib/organization-sections';
 import { roleLabel } from '@/lib/organizations';
 import { ThemeMenuItems } from '@/components/theme-menu';
+import { PLATFORM_PATH } from '@/lib/platform';
 
 const SECTION_ICONS: Record<OrganizationSectionKey, LucideIcon> = {
   overview: LayoutDashboard,
@@ -74,7 +75,8 @@ const SECTION_ICONS: Record<OrganizationSectionKey, LucideIcon> = {
 };
 
 export interface AppSidebarProps {
-  user: { name: string; email: string };
+  /** `isOperator`: show the Kumpas dashboard in the account menu (ADR-0019; display only). */
+  user: { name: string; email: string; isOperator?: boolean };
   organizations: OrganizationSummary[];
   /** The organization shown (viewed, or last opened on /account); null when there is none. */
   current: {
@@ -307,7 +309,7 @@ function OrganizationNav({
   );
 }
 
-function UserMenu({ user }: { user: { name: string; email: string } }) {
+function UserMenu({ user }: { user: { name: string; email: string; isOperator?: boolean } }) {
   const router = useRouter();
   const close = useCloseOnNavigate();
   const [signingOut, setSigningOut] = useState(false);
@@ -373,6 +375,14 @@ function UserMenu({ user }: { user: { name: string; email: string } }) {
                 Account
               </Link>
             </DropdownMenuItem>
+            {user.isOperator && (
+              <DropdownMenuItem asChild>
+                <Link href={PLATFORM_PATH} onClick={close} data-testid="platform-link">
+                  <LayoutDashboard aria-hidden="true" />
+                  Kumpas dashboard
+                </Link>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem asChild>
               <Link href="/status" onClick={close}>
                 <Activity aria-hidden="true" />

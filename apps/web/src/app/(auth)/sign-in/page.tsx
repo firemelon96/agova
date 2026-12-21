@@ -6,6 +6,7 @@ import { Notice } from '@/components/notice';
 import { oauthErrorMessage } from '@/lib/auth-errors';
 import { getAuthProviders } from '@/lib/auth-providers';
 import { getCurrentUser } from '@/lib/current-user';
+import { afterSignIn, PLATFORM_PATH } from '@/lib/platform';
 import { signedInRedirect } from '@/lib/signed-in-redirect';
 import { getServerEnv } from '../../../env';
 import { SignInForm } from './sign-in-form';
@@ -19,6 +20,8 @@ interface SignInPageProps {
 export default async function SignInPage({ searchParams }: SignInPageProps) {
   const params = await searchParams;
   const { reset, invite, verified, reauth, error } = params;
+  // Back to the Kumpas dashboard when it sent the person here (ADR-0019); else the usual start.
+  const next = afterSignIn(params['next']);
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const [me, providers] = await Promise.all([
     getCurrentUser(apiBaseUrl, (await headers()).get('cookie')),
@@ -50,7 +53,9 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
       {/* Sent here by an action that needs a recent sign-in, such as transferring ownership. */}
       {reauth === '1' && (
         <Notice tone="info">
-          For your security, sign in again. Then go back to the organization to continue.
+          {next === PLATFORM_PATH
+            ? 'For your security, sign in again. You will go back to the Kumpas dashboard.'
+            : 'For your security, sign in again. Then go back to the organization to continue.'}
         </Notice>
       )}
       {/* A failed Google sign-in returns here with ?error=<code> (ADR-0011). */}
@@ -67,7 +72,7 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
           </div>
         </>
       )}
-      <SignInForm />
+      <SignInForm next={next} />
     </AuthCard>
   );
 }

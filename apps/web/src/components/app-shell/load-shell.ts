@@ -64,7 +64,10 @@ export async function loadShell(
       ])
     : [null, null, null];
   return {
-    user: me.state === 'signed-in' ? me.user : { name: 'Your account', email: '' },
+    user:
+      me.state === 'signed-in'
+        ? { ...me.user, isOperator: me.isOperator }
+        : { name: 'Your account', email: '' },
     organizations,
     current: viewed,
     waitingRequests: requests?.state === 'ok' ? requests.bookings.length : null,

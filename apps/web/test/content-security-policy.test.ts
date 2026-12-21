@@ -85,6 +85,8 @@ describe('isSignedInPage', () => {
     expect(isSignedInPage('/starting')).toBe(false);
     expect(isSignedInPage('/o/019a0000-0000-7000-8000-000000000001/members')).toBe(true);
     expect(isSignedInPage('/accounts')).toBe(false);
+    expect(isSignedInPage('/platform')).toBe(true);
+    expect(isSignedInPage('/platformer')).toBe(false);
     expect(isSignedInPage('/sign-in')).toBe(false);
     expect(isSignedInPage('/')).toBe(false);
     expect(isSignedInPage('/org')).toBe(false);

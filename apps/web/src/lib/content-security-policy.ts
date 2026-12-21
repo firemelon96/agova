@@ -59,6 +59,8 @@ export function isSignedInPage(pathname: string): boolean {
     pathname === '/account' ||
     pathname.startsWith('/account/') ||
     pathname === '/start' ||
-    pathname.startsWith('/o/')
+    pathname.startsWith('/o/') ||
+    pathname === '/platform' ||
+    pathname.startsWith('/platform/')
   );
 }

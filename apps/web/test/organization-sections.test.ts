@@ -91,7 +91,7 @@ describe('initials', () => {
 
 describe('isAppPath', () => {
   it('frames only the signed-in app', () => {
-    for (const p of ['/account', `/o/${ORG}`, `/o/${ORG}/bookings`])
+    for (const p of ['/account', `/o/${ORG}`, `/o/${ORG}/bookings`, '/platform'])
       expect(isAppPath(p), p).toBe(true);
     for (const p of [
       '/',
@@ -100,6 +100,7 @@ describe('isAppPath', () => {
       '/status',
       '/accounts',
       '/organizations',
+      '/platforms',
     ]) {
       expect(isAppPath(p), p).toBe(false);
     }

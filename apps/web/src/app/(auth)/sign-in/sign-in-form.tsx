@@ -11,7 +11,8 @@ import { SubmitButton } from '@/components/submit-button';
 import { TextLink } from '@/components/text-link';
 import { authErrorMessage, postAuth } from '@/lib/auth-errors';
 
-export function SignInForm() {
+/** `next`: where to go once signed in, from afterSignIn (only known pages). */
+export function SignInForm({ next = '/start' }: { next?: string }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const form = useForm<SignInValues>({
@@ -32,7 +33,7 @@ export function SignInForm() {
         setError(await authErrorMessage(res));
         return;
       }
-      router.push('/start');
+      router.push(next);
       router.refresh();
     } catch {
       setError('Network error. Please try again.');

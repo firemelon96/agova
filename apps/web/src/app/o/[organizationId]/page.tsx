@@ -91,7 +91,7 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
             description={`The ${PERIOD_LABELS[period].toLowerCase()} at ${current.organization.name}. Times in ${current.organization.timezone}; amounts in ${current.organization.currency}.`}
             actions={
               <>
-                <PeriodSelect organizationId={current.organization.id} period={period} />
+                <PeriodSelect basePath={`/o/${current.organization.id}`} period={period} />
                 {current.permissions.includes('services:manage') && (
                   <NewServiceDrawer
                     organizationId={current.organization.id}
