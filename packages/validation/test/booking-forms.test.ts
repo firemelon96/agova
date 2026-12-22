@@ -196,6 +196,41 @@ describe('guestBookingFormSchema', () => {
     expect(guestBookingFormSchema.parse(guest({ isPrivate: true })).isPrivate).toBe(true);
   });
 
+  it("sends a transfer's pick-up and drop-off, and asks for the pick-up (ADR-0020)", () => {
+    const transfer = (extra: Record<string, unknown> = {}) => guest({ transfer: true, ...extra });
+    expect(emptyGuestBookingForm(KEY, DEPARTURE, false, true).transfer).toBe(true);
+    expect(
+      guestBookingFormSchema.parse(
+        transfer({ pickupPlace: ' Hotel Covelandia ', dropoffPlace: ' Lio Beach ' }),
+      ),
+    ).toMatchObject({ pickupPlace: 'Hotel Covelandia', dropoffPlace: 'Lio Beach' });
+    // An empty drop-off is left out.
+    expect(
+      guestBookingFormSchema.parse(transfer({ pickupPlace: 'Hotel Covelandia' })),
+    ).not.toHaveProperty('dropoffPlace');
+    expect(errors(guestBookingFormSchema.safeParse(transfer({ pickupPlace: '  ' })))).toEqual({
+      pickupPlace: 'Enter where to pick you up.',
+    });
+    expect(
+      errors(guestRequestFormSchema.safeParse(transfer({ guestEmail: 'juan@example.test' }))),
+    ).toEqual({ pickupPlace: 'Enter where to pick you up.' });
+    expect(
+      errors(
+        guestBookingFormSchema.safeParse(
+          transfer({ pickupPlace: 'x'.repeat(201), dropoffPlace: 'y'.repeat(201) }),
+        ),
+      ),
+    ).toHaveProperty('dropoffPlace');
+  });
+
+  it('sends no places for a tour, whatever the fields hold', () => {
+    const request = guestBookingFormSchema.parse(
+      guest({ pickupPlace: 'Hotel', dropoffPlace: 'X' }),
+    );
+    expect(request).not.toHaveProperty('pickupPlace');
+    expect(request).not.toHaveProperty('dropoffPlace');
+  });
+
   it('puts each error on its field, in words for the guest', () => {
     const result = guestBookingFormSchema.safeParse(
       guest({ adults: '0', guestName: ' ', guestPhone: 'call me', guestEmail: 'nope' }),
@@ -221,6 +256,9 @@ describe('guestRequestFormSchema (ADR-0004 decision 3)', () => {
     guestPhone: '0917 123 4567',
     guestEmail: '',
     notes: '',
+    transfer: false,
+    pickupPlace: '',
+    dropoffPlace: '',
   };
   it('needs an email, since the business answers by email', () => {
     const result = guestRequestFormSchema.safeParse(base);

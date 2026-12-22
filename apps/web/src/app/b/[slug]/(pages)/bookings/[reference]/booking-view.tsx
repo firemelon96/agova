@@ -6,7 +6,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { partyLabel } from '@/lib/bookings';
 import { formatLocalDate } from '@/lib/departures';
-import { guestBookingStatus, guestBookingSteps, type GuestBookingTone } from '@/lib/guest-booking';
+import {
+  guestBookingStatus,
+  guestBookingSteps,
+  priceLineLabel,
+  type GuestBookingTone,
+} from '@/lib/guest-booking';
 import { requestState } from '@/lib/booking-requests';
 import { depositState } from '@/lib/payments';
 import { getGuestBooking } from '@/lib/public';
@@ -110,6 +115,8 @@ export async function BookingView({
     deposit.kind === 'to-pay' || deposit.kind === 'confirming' ? deposit.amount : laterDeposit;
   const Icon = ICON[status.tone];
   const row = 'flex justify-between gap-4 border-b py-3 last:border-b-0';
+  // A transfer's booking carries its route (ADR-0020).
+  const transfer = booking.routeFrom !== null;
   return (
     <div className="grid min-w-0 gap-6">
       {embed && (
@@ -207,16 +214,26 @@ export async function BookingView({
           className="grid min-w-0 gap-2 rounded-xl border bg-card p-5 text-card-foreground sm:p-6"
         >
           <h3 id="trip-heading" className="text-lg font-semibold">
-            Your trip
+            {transfer ? 'Your transfer' : 'Your trip'}
           </h3>
           <dl className="text-sm">
             <div className={row}>
-              <dt className="text-muted-foreground">Trip</dt>
+              <dt className="text-muted-foreground">{transfer ? 'Transfer' : 'Trip'}</dt>
               <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 text-right font-medium break-words">
                 <span className="min-w-0 break-words">{booking.serviceName}</span>
-                {booking.isPrivate && <Badge variant="secondary">Private trip</Badge>}
+                {booking.isPrivate && (
+                  <Badge variant="secondary">{transfer ? 'Whole vehicle' : 'Private trip'}</Badge>
+                )}
               </dd>
             </div>
+            {transfer && (
+              <div className={row}>
+                <dt className="text-muted-foreground">Route</dt>
+                <dd className="min-w-0 text-right font-medium break-words" data-testid="route">
+                  {booking.routeFrom} to {booking.routeTo}
+                </dd>
+              </div>
+            )}
             <div className={row}>
               <dt className="text-muted-foreground">When</dt>
               <dd className="text-right font-medium">
@@ -224,6 +241,23 @@ export async function BookingView({
                 {booking.periodName ? ` (${booking.periodName})` : ''}
               </dd>
             </div>
+            {/* Shown as text; one that reads like a web address comes hidden (ADR-0020). */}
+            {transfer && booking.pickupPlace && (
+              <div className={row}>
+                <dt className="text-muted-foreground">Pick-up</dt>
+                <dd className="min-w-0 text-right font-medium break-words" data-testid="pickup">
+                  {booking.pickupPlace}
+                </dd>
+              </div>
+            )}
+            {transfer && booking.dropoffPlace && (
+              <div className={row}>
+                <dt className="text-muted-foreground">Drop-off</dt>
+                <dd className="min-w-0 text-right font-medium break-words" data-testid="dropoff">
+                  {booking.dropoffPlace}
+                </dd>
+              </div>
+            )}
             <div className={row}>
               <dt className="text-muted-foreground">Guests</dt>
               <dd className="text-right font-medium">{partyLabel(booking)}</dd>
@@ -255,7 +289,7 @@ export async function BookingView({
             {booking.price.lines.map((l, i) => (
               <li key={i} className="flex justify-between gap-3">
                 <span>
-                  {l.label}
+                  {priceLineLabel(l.label, transfer)}
                   {l.kind !== 'PRIVATE' ? ` × ${l.quantity}` : ''}
                   {l.collection === 'INCLUDED' ? ' (included)' : ''}
                   {l.collection === 'PAY_ON_DAY' ? ' (paid on the day)' : ''}

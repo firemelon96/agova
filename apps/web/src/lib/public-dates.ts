@@ -50,7 +50,7 @@ export function daySummaries(
   from: string,
   to: string,
   departures: readonly PublicDeparture[],
-  service: Pick<PublicService, 'joinerEnabled'>,
+  service: Pick<PublicService, 'joinerEnabled'> & Partial<Pick<PublicService, 'kind'>>,
 ): DaySummary[] {
   const days: DaySummary[] = [];
   for (let date = from; date <= to; date = addDays(date, 1)) {

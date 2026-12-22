@@ -6,8 +6,8 @@ import { formatMoney, privateTierLabel } from '@/lib/services';
  * Why guests cannot book this service on the page; the API decides `bookableOnline`. Only a
  * deposit the business cannot take online stops it: on-request services are requested online.
  */
-export function notBookableMessage(_service: PublicService, businessName: string): string {
-  return `This trip needs a deposit paid online, which ${businessName} has not set up. Contact them to book it.`;
+export function notBookableMessage(service: PublicService, businessName: string): string {
+  return `This ${service.kind === 'TRANSFER' ? 'transfer' : 'trip'} needs a deposit paid online, which ${businessName} has not set up. Contact them to book it.`;
 }
 
 /** What a guest does to book: book at once, or send a request (ADR-0004 decision 3). */
@@ -35,22 +35,29 @@ export function privateBookedOnline(
 
 export function PriceList({ service, currency }: { service: PublicService; currency: string }) {
   const money = (minor: number) => (minor === 0 ? 'Free' : formatMoney(minor, currency));
+  // A transfer sells shared seats and the whole vehicle (ADR-0020).
+  const transfer = service.kind === 'TRANSFER';
+  const seat = transfer ? ' seat' : '';
+  const groupWord = transfer ? 'Whole vehicle for your group' : 'Private trip for your group';
+  const onlyWord = transfer
+    ? 'Whole vehicle only, for your group'
+    : 'Private trips only, for your group';
   return (
     <div className="grid gap-2 text-sm">
       <ul className="grid gap-1">
         {service.adultPrice !== null && (
           <li>
-            <span className="font-semibold">{money(service.adultPrice)}</span> per adult
+            <span className="font-semibold">{money(service.adultPrice)}</span> per adult{seat}
           </li>
         )}
         {service.childPrice !== null && (
           <li>
-            <span className="font-semibold">{money(service.childPrice)}</span> per child
+            <span className="font-semibold">{money(service.childPrice)}</span> per child{seat}
           </li>
         )}
         {service.infantPrice !== null && (
           <li>
-            <span className="font-semibold">{money(service.infantPrice)}</span> per infant
+            <span className="font-semibold">{money(service.infantPrice)}</span> per infant{seat}
           </li>
         )}
       </ul>
@@ -80,7 +87,9 @@ export function PriceList({ service, currency }: { service: PublicService; curre
         </p>
       )}
       {service.joinerEnabled && service.childPrice === null && (
-        <p className="text-muted-foreground">This trip does not take children.</p>
+        <p className="text-muted-foreground">
+          This {transfer ? 'transfer' : 'trip'} does not take children.
+        </p>
       )}
       {service.privateTiers.length > 0 && (
         <div
@@ -88,10 +97,8 @@ export function PriceList({ service, currency }: { service: PublicService; curre
           className={service.joinerEnabled ? 'grid gap-1 text-muted-foreground' : 'grid gap-1'}
         >
           <p>
-            {service.joinerEnabled
-              ? 'Private trip for your group'
-              : 'Private trips only, for your group'}
-            , priced by group size (adults and children; infants are not counted):
+            {service.joinerEnabled ? groupWord : onlyWord}, priced by group size (adults and
+            children; infants are not counted):
           </p>
           <ul className="grid gap-1">
             {service.privateTiers.map((tier) => (
@@ -104,17 +111,15 @@ export function PriceList({ service, currency }: { service: PublicService; curre
           </ul>
           <p>
             {privateBookedOnline(service)
-              ? 'Choose a private trip when you book. For a larger group, contact the business.'
+              ? `Choose ${transfer ? 'the whole vehicle' : 'a private trip'} when you book. For a larger group, contact the business.`
               : 'Contact the business to book one.'}
           </p>
         </div>
       )}
       {service.privatePrice !== null && (
         <p className={service.joinerEnabled ? 'text-muted-foreground' : undefined}>
-          {service.joinerEnabled
-            ? 'Private trip for your group'
-            : 'Private trips only, for your group'}
-          : <span className="font-semibold">{formatMoney(service.privatePrice, currency)}</span>
+          {service.joinerEnabled ? groupWord : onlyWord}:{' '}
+          <span className="font-semibold">{formatMoney(service.privatePrice, currency)}</span>
           {!service.joinerEnabled && ', guests of every age'}.{' '}
           {privateBookedOnline(service)
             ? 'Choose it when you book.'

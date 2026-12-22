@@ -296,7 +296,10 @@ const guestFormFields = z.object({
       'Enter a valid email address.',
     ),
   notes: bookingNotesSchema,
+  ...placeFields,
 });
+
+const GUEST_PICKUP_MESSAGE = 'Enter where to pick you up.';
 
 function toGuestRequest(values: z.output<typeof guestFormFields>): GuestBookingRequest {
   const email = values.guestEmail.toLowerCase();
@@ -313,10 +316,20 @@ function toGuestRequest(values: z.output<typeof guestFormFields>): GuestBookingR
       ...(email === '' ? {} : { email }),
     },
     notes: values.notes,
+    // A tour booking sends no places; a transfer's empty drop-off is left out (ADR-0020).
+    ...(values.transfer
+      ? {
+          pickupPlace: values.pickupPlace.trim(),
+          ...(values.dropoffPlace.trim() === ''
+            ? {}
+            : { dropoffPlace: values.dropoffPlace.trim() }),
+        }
+      : {}),
   };
 }
 
 export const guestBookingFormSchema = guestFormFields
+  .superRefine((values, ctx) => checkPlaces(values, ctx, GUEST_PICKUP_MESSAGE))
   .transform(toGuestRequest)
   .pipe(guestBookingRequestSchema);
 
@@ -332,6 +345,7 @@ export const guestRequestFormSchema = guestFormFields
       .min(1, 'Enter your email: the business answers your request by email.')
       .refine((value) => guestEmailSchema.safeParse(value).success, 'Enter a valid email address.'),
   })
+  .superRefine((values, ctx) => checkPlaces(values, ctx, GUEST_PICKUP_MESSAGE))
   .transform(toGuestRequest)
   .pipe(guestBookingRequestSchema);
 export type GuestBookingFormValues = z.input<typeof guestBookingFormSchema>;
@@ -341,6 +355,7 @@ export function emptyGuestBookingForm(
   idempotencyKey: string,
   departure: string,
   isPrivate = false,
+  transfer = false,
 ): GuestBookingFormValues {
   return {
     idempotencyKey,
@@ -353,6 +368,9 @@ export function emptyGuestBookingForm(
     guestPhone: '',
     guestEmail: '',
     notes: '',
+    transfer,
+    pickupPlace: '',
+    dropoffPlace: '',
   };
 }
 

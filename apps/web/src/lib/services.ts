@@ -271,6 +271,31 @@ export function serviceTypeLabel(service: Pick<Service, 'kind' | 'tourType'>): s
   return service.kind === 'TRANSFER' ? 'Transfer' : tourTypeLabel(service.tourType);
 }
 
+/**
+ * The line under a service's name on the public pages: "Day tour · 8 h", or for a transfer its
+ * route and about how long it takes, "Transfer · Puerto Princesa to El Nido · about 5 h 30 min"
+ * (ADR-0020).
+ */
+export function publicServiceLine(
+  service: Pick<
+    Service,
+    | 'kind'
+    | 'tourType'
+    | 'routeFrom'
+    | 'routeTo'
+    | 'durationMinutes'
+    | 'durationDays'
+    | 'durationNights'
+  >,
+): string {
+  if (service.kind === 'TRANSFER') {
+    const route =
+      service.routeFrom && service.routeTo ? ` · ${service.routeFrom} to ${service.routeTo}` : '';
+    return `Transfer${route} · about ${formatDuration(service.durationMinutes)}`;
+  }
+  return `${tourTypeLabel(service.tourType)} · ${formatTourDuration(service)}`;
+}
+
 /** "Day tour" or "Package tour". */
 export function tourTypeLabel(tourType: 'DAY' | 'PACKAGE'): string {
   return tourType === 'PACKAGE' ? 'Package tour' : 'Day tour';

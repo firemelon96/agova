@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { isResizable } from '@/lib/photos';
-import { formatTourDuration, tourTypeLabel, tripCardPrice } from '@/lib/services';
+import { publicServiceLine, tripCardPrice } from '@/lib/services';
 import { notBookableMessage } from './price-list';
 
 /**
@@ -59,9 +59,7 @@ export function ServiceCard({
           {service.name}
           {onRequest && <Badge variant="secondary">On request</Badge>}
         </h3>
-        <p className="text-xs text-muted-foreground">
-          {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
-        </p>
+        <p className="text-xs text-muted-foreground">{publicServiceLine(service)}</p>
         {service.description && (
           <p className="line-clamp-3 text-sm break-words text-muted-foreground">
             {service.description}

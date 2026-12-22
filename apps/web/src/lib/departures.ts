@@ -144,3 +144,15 @@ export function departureState(d: Departure): DepartureState {
   }
   return { label: 'Booked', variant: 'success', title: 'Open for booking' };
 }
+
+/**
+ * "12:30": the local time a trip leaving at `localTime` arrives, `minutes` later, on the clock of
+ * the day it leaves (ADR-0020: a transfer's guest page shows about when it arrives). Past midnight
+ * it wraps to the next day's time.
+ */
+export function arrivalTime(localTime: string, minutes: number): string {
+  const [h, m] = localTime.split(':').map(Number) as [number, number];
+  const total = (((h * 60 + m + minutes) % 1440) + 1440) % 1440;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}

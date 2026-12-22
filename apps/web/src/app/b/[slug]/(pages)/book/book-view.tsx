@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { departureKey, departureKeySchema, localDateSchema } from '@agova/validation';
 import { Notice } from '@/components/notice';
-import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
+import { arrivalTime, departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { getServerEnv } from '@/env';
 import {
   GUEST_FORM_STEP,
@@ -15,7 +15,7 @@ import { isResizable } from '@/lib/photos';
 import { tripDates } from '@/lib/public-dates';
 import { getPublicDepartures } from '@/lib/public';
 import { departureOffer } from '@/lib/public-availability';
-import { formatTourDuration, tourTypeLabel } from '@/lib/services';
+import { publicServiceLine } from '@/lib/services';
 import { loadCatalog, publicContext } from '../../data';
 import { notBookableMessage } from '../../price-list';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
@@ -70,13 +70,14 @@ export async function BookView({
     return unavailable(notBookableMessage(service, catalog.organization.name));
   }
   const offer = departureOffer(service, departure);
+  const transfer = service.kind === 'TRANSFER';
   // A package's other days follow from its start date (ADR-0015 decision 5).
   const trip = tripDates(service, departure.localDate);
   if (!offer.shared && !offer.private) {
     if (!service.joinerEnabled || departure.seatsLeft === 0) {
       return unavailable(
         departure.privateAvailable
-          ? `A private trip on this departure is booked with ${catalog.organization.name}. Please contact them or pick another time.`
+          ? `${transfer ? 'The whole vehicle' : 'A private trip'} on this departure is booked with ${catalog.organization.name}. Please contact them or pick another time.`
           : service.joinerEnabled
             ? 'This departure is full. Please pick another time.'
             : 'This departure is not available. Please pick another time.',
@@ -118,9 +119,7 @@ export async function BookView({
       )}
       <div className="grid gap-1">
         <h3 className="text-lg font-semibold tracking-tight break-words">{service.name}</h3>
-        <p className="text-sm text-muted-foreground">
-          {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
-        </p>
+        <p className="text-sm text-muted-foreground">{publicServiceLine(service)}</p>
       </div>
       <div className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3 gap-y-2 rounded-lg bg-muted/60 p-3 text-sm">
         <dl className="contents">
@@ -128,10 +127,21 @@ export async function BookView({
           <dd className="font-medium">{when}</dd>
           <dt className="col-start-1 text-muted-foreground">Leaves</dt>
           <dd className="font-medium">{departureTimeLabel(departure)}</dd>
+          {transfer && (
+            <>
+              <dt className="col-start-1 text-muted-foreground">Arrives</dt>
+              <dd className="font-medium">
+                about {arrivalTime(departure.localTime, service.durationMinutes)}
+              </dd>
+            </>
+          )}
         </dl>
         <Link
           href={datesHref}
-          className="col-start-3 row-span-2 row-start-1 self-center font-medium text-primary underline-offset-4 hover:underline"
+          className={cn(
+            'col-start-3 row-start-1 self-center font-medium text-primary underline-offset-4 hover:underline',
+            transfer ? 'row-span-3' : 'row-span-2',
+          )}
         >
           Change<span className="sr-only"> the date or time</span>
         </Link>
@@ -183,10 +193,10 @@ export async function BookView({
           id="book-heading"
           className={cn('text-xl font-semibold tracking-tight', wide && 'lg:text-3xl')}
         >
-          Book your trip
+          {transfer ? 'Book your transfer' : 'Book your trip'}
         </h2>
         <p className="text-sm text-muted-foreground">
-          {guestBookingSubtitle(kind, catalog.organization.name)}
+          {guestBookingSubtitle(kind, catalog.organization.name, transfer)}
         </p>
       </section>
       <GuestBookingForm

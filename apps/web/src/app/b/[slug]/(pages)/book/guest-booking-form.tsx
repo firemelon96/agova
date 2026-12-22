@@ -37,7 +37,13 @@ import { bookingLinkPath } from '@/lib/booking-link';
 import type { PublicChannel } from '@/lib/public-paths';
 import { safePayUrl } from '@/lib/payments';
 import { formatMoney, privateTierLabel } from '@/lib/services';
-import { partyLimit, partyRows, seatsLine, type PartyRow } from '@/lib/guest-booking';
+import {
+  partyLimit,
+  partyRows,
+  priceLineLabel,
+  seatsLine,
+  type PartyRow,
+} from '@/lib/guest-booking';
 import { groupTooLarge, partyTooLarge, type DepartureOffer } from '@/lib/public-availability';
 
 interface GuestBookingFormProps {
@@ -84,12 +90,19 @@ export function GuestBookingForm({
   const router = useRouter();
   // A request the business approves (ADR-0004 decision 3): nothing is paid when it is sent.
   const onRequest = service.confirmationMode === 'ON_REQUEST';
+  // A transfer (ADR-0020): shared seats or the whole vehicle, and where to pick the guest up.
+  const transfer = service.kind === 'TRANSFER';
   const [error, setError] = useState<string | null>(null);
   // One key per booking this form makes: a retry after a lost response returns the same booking.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const form = useForm<GuestBookingFormValues, unknown, GuestBookingFormOutput>({
     resolver: zodResolver(onRequest ? guestRequestFormSchema : guestBookingFormSchema),
-    defaultValues: emptyGuestBookingForm(idempotencyKey, departureKey(departure), !offer.shared),
+    defaultValues: emptyGuestBookingForm(
+      idempotencyKey,
+      departureKey(departure),
+      !offer.shared,
+      transfer,
+    ),
   });
   const pending = form.formState.isSubmitting;
   const values = useWatch({ control: form.control });
@@ -155,6 +168,26 @@ export function GuestBookingForm({
 
   const card = 'min-w-0 rounded-xl border bg-card p-5 text-card-foreground sm:p-6';
   const legend = 'font-semibold tracking-tight data-[variant=legend]:text-lg';
+  const choice =
+    'flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm has-checked:border-primary has-checked:bg-accent/40 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50';
+  // A transfer offering both asks how the group travels first, as its own section.
+  const travelChoice = transfer && offer.shared && offer.private;
+  let section = 0;
+  const numbered = (title: string) => `${++section}. ${title}`;
+  const sharedPrices = [
+    service.adultPrice !== null ? `${formatMoney(service.adultPrice, currency)} per adult` : null,
+    service.childPrice !== null ? `${formatMoney(service.childPrice, currency)} per child` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const vehiclePrices =
+    service.privatePrice !== null
+      ? formatMoney(service.privatePrice, currency)
+      : service.privateTiers
+          .map(
+            (t) => `${privateTierLabel(t.upTo).toLowerCase()} ${formatMoney(t.amount, currency)}`,
+          )
+          .join(', ');
 
   return (
     <form
@@ -162,16 +195,63 @@ export function GuestBookingForm({
       noValidate
       onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
       aria-busy={pending}
-      aria-label={onRequest ? 'Request this trip' : 'Book this trip'}
+      aria-label={
+        onRequest
+          ? `Request this ${transfer ? 'transfer' : 'trip'}`
+          : `Book this ${transfer ? 'transfer' : 'trip'}`
+      }
       className={cn(
         'grid gap-6',
         wide && 'lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-x-10',
       )}
     >
       <div className="grid min-w-0 gap-6">
+        {travelChoice && (
+          <div className={card}>
+            <Controller
+              control={form.control}
+              name="isPrivate"
+              render={({ field }) => (
+                <FieldSet className="gap-3" data-testid="travel-choice">
+                  <FieldLegend className={legend}>{numbered('How you travel')}</FieldLegend>
+                  {[
+                    {
+                      value: false,
+                      label: 'Shared seats',
+                      price: sharedPrices,
+                      hint: 'You share the vehicle with other guests.',
+                    },
+                    {
+                      value: true,
+                      label: 'Whole vehicle for your group',
+                      price: vehiclePrices,
+                      hint: 'Only your group rides. Infants are not counted.',
+                    },
+                  ].map((option) => (
+                    <label key={option.label} className={choice}>
+                      <input
+                        type="radio"
+                        name={field.name}
+                        checked={field.value === option.value}
+                        onChange={() => field.onChange(option.value)}
+                        onBlur={field.onBlur}
+                        className="mt-0.5 size-4 accent-primary"
+                      />
+                      <span className="grid gap-0.5">
+                        <span className="font-medium">{option.label}</span>
+                        {option.price && <span>{option.price}</span>}
+                        <span className="text-muted-foreground">{option.hint}</span>
+                      </span>
+                    </label>
+                  ))}
+                </FieldSet>
+              )}
+            />
+          </div>
+        )}
         <div className={card}>
           <FieldSet className="gap-4">
-            <FieldLegend className={legend}>1. Who is coming</FieldLegend>
+            <FieldLegend className={legend}>{numbered('Who is coming')}</FieldLegend>
             <ul className="grid divide-y rounded-lg border">
               {rows.map((row) => (
                 <li key={row.name}>
@@ -179,7 +259,7 @@ export function GuestBookingForm({
                 </li>
               ))}
             </ul>
-            {offer.shared && offer.private && (
+            {offer.shared && offer.private && !transfer && (
               <Controller
                 control={form.control}
                 name="isPrivate"
@@ -217,14 +297,36 @@ export function GuestBookingForm({
               />
             )}
             <p className="text-xs text-muted-foreground" data-testid="seats-line">
-              {seatsLine(departure, isPrivate)}
+              {seatsLine(departure, isPrivate, transfer)}
             </p>
           </FieldSet>
         </div>
 
+        {transfer && (
+          <div className={card}>
+            <FieldSet className="gap-4">
+              <FieldLegend className={legend}>{numbered('Pick-up and drop-off')}</FieldLegend>
+              <FormField
+                control={form.control}
+                name="pickupPlace"
+                label={service.routeFrom ? `Pick up in ${service.routeFrom}` : 'Pick-up place'}
+                autoComplete="off"
+                required
+                hint={`Your hotel or address. ${businessName} tells you the pick-up time.`}
+              />
+              <FormField
+                control={form.control}
+                name="dropoffPlace"
+                label={`${service.routeTo ? `Drop off in ${service.routeTo}` : 'Drop-off place'} (optional)`}
+                autoComplete="off"
+              />
+            </FieldSet>
+          </div>
+        )}
+
         <div className={card}>
           <FieldSet className="gap-4">
-            <FieldLegend className={legend}>2. Your details</FieldLegend>
+            <FieldLegend className={legend}>{numbered('Your details')}</FieldLegend>
             <FormField
               control={form.control}
               name="guestName"
@@ -260,7 +362,11 @@ export function GuestBookingForm({
               control={form.control}
               name="notes"
               label={`Notes for ${businessName} (optional)`}
-              placeholder="Your hotel for pick-up, dietary needs, anything we should know"
+              placeholder={
+                transfer
+                  ? 'Luggage, anything we should know'
+                  : 'Your hotel for pick-up, dietary needs, anything we should know'
+              }
               rows={3}
             />
           </FieldSet>
@@ -290,7 +396,7 @@ export function GuestBookingForm({
                 {quote.price.lines.map((l, i) => (
                   <li key={i} className="flex justify-between gap-3">
                     <span>
-                      {l.label} × {l.quantity}
+                      {priceLineLabel(l.label, transfer)} × {l.quantity}
                       {l.collection === 'INCLUDED' ? ' (included)' : ''}
                       {l.collection === 'PAY_ON_DAY' ? ' (paid on the day)' : ''}
                     </span>
@@ -365,9 +471,9 @@ export function GuestBookingForm({
         {!onRequest && deposit !== null && (
           <p className="text-xs text-muted-foreground">
             You pay the deposit on PayMongo&apos;s secure page (card, GCash, Maya or QR Ph).{' '}
-            {isPrivate ? 'The departure is' : 'Your seats are'} held for {BOOKING_HOLD_MINUTES}{' '}
-            minutes while you pay, and the booking is confirmed once PayMongo tells us the deposit
-            is paid.
+            {isPrivate ? (transfer ? 'The vehicle is' : 'The departure is') : 'Your seats are'} held
+            for {BOOKING_HOLD_MINUTES} minutes while you pay, and the booking is confirmed once
+            PayMongo tells us the deposit is paid.
           </p>
         )}
       </aside>

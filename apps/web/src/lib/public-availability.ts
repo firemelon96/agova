@@ -53,7 +53,7 @@ export interface DepartureOffer {
  * when the API says `privateOnline`. A private trip the business must book is mentioned only.
  */
 export function departureOffer(
-  service: Pick<PublicService, 'joinerEnabled'>,
+  service: Pick<PublicService, 'joinerEnabled'> & Partial<Pick<PublicService, 'kind'>>,
   departure: Pick<
     PublicDeparture,
     'seatsLeft' | 'onlineSeatsLeft' | 'privateAvailable' | 'privateOnline' | 'closed'
@@ -61,10 +61,12 @@ export function departureOffer(
 ): DepartureOffer {
   // A private package of the same tour has these days (ADR-0014 decision 5): closed, not full.
   if (departure.closed) return { label: 'Closed', shared: false, private: false };
+  // A transfer's private trip is the whole vehicle (ADR-0020).
+  const whole = service.kind === 'TRANSFER' ? 'Whole vehicle' : 'Private trip';
   const privateNote = departure.privateOnline
-    ? 'Private trip available'
+    ? `${whole} available`
     : departure.privateAvailable
-      ? 'Private trip: contact the business'
+      ? `${whole}: contact the business`
       : null;
   if (!service.joinerEnabled) {
     return {
