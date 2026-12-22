@@ -171,6 +171,8 @@ export async function ListView({
 
   return (
     <>
+      {/* On a phone the view switch sits above the tabs, as on Month and Week. */}
+      <div className="sm:hidden">{toolbar}</div>
       {tabbed && (
         <TypeTabs
           label="Booking type"
@@ -204,7 +206,7 @@ export async function ListView({
         maxDays={DEPARTURE_RANGE_MAX_DAYS}
         name="bookings"
         variant="card"
-        end={toolbar}
+        end={<div className="hidden sm:contents">{toolbar}</div>}
         below={
           <form method="get" action={base} role="search" className="flex gap-2">
             <input type="hidden" name="view" value="list" />

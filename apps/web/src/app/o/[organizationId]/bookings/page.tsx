@@ -135,7 +135,17 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
     const focus = from <= today && today <= to ? today : from;
     return (
       <PageMain className="gap-4">
-        <PageHeader {...HEADING} actions={<NewBookingButton {...newBooking} date={focus} />} />
+        <PageHeader
+          {...HEADING}
+          actionsClassName="w-full sm:w-auto"
+          actions={
+            <NewBookingButton
+              {...newBooking}
+              date={focus}
+              className="h-11 w-full sm:h-10 sm:w-auto"
+            />
+          }
+        />
         {requests}
         <ListView
           {...shared}

@@ -19,6 +19,7 @@ export function NewBookingButton({
   kinds = [],
   kind = null,
   size = 'lg',
+  className,
 }: {
   organizationId: string;
   currency: string;
@@ -30,6 +31,8 @@ export function NewBookingButton({
   /** The type tab open, whose trips the steps list; null on All. */
   kind?: ServiceKind | null;
   size?: 'sm' | 'default' | 'lg';
+  /** Classes for the button, such as `w-full sm:w-auto` on the bookings page. */
+  className?: string;
 }) {
   const router = useRouter();
   // The type picked, or null for every trip; undefined while closed.
@@ -37,7 +40,13 @@ export function NewBookingButton({
   const start = date < today ? today : date > latest ? latest : date;
   return (
     <>
-      <NewBookingTrigger kinds={kinds} kind={kind} size={size} onPick={setPicked} />
+      <NewBookingTrigger
+        kinds={kinds}
+        kind={kind}
+        size={size}
+        className={className}
+        onPick={setPicked}
+      />
       <NewBookingSteps
         organizationId={organizationId}
         currency={currency}

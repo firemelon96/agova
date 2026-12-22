@@ -170,11 +170,19 @@ export function TypeCalendar({
       <PageHeader
         title={heading.title}
         description={heading.description}
+        actionsClassName="w-full sm:w-auto"
         actions={
-          <NewBookingTrigger kinds={kinds} kind={kind} onPick={(type) => openNew(today, type)} />
+          <NewBookingTrigger
+            kinds={kinds}
+            kind={kind}
+            className="h-11 w-full sm:h-10 sm:w-auto"
+            onPick={(type) => openNew(today, type)}
+          />
         }
       />
       {requests}
+      {/* On a phone the view switch sits above the tabs (TypeBookingsWeekPhone, MonthPhone). */}
+      <div className="sm:hidden">{toolbar}</div>
       {tabs}
       <div
         role="group"
@@ -184,7 +192,7 @@ export function TypeCalendar({
         {navigation}
         <span className="hidden flex-1 lg:block" />
         {filters}
-        {toolbar}
+        <div className="hidden sm:contents">{toolbar}</div>
       </div>
       <Legend kinds={kinds} kind={kind} />
       {children}

@@ -3,7 +3,10 @@ import { cn } from '@/lib/utils';
 
 export type BookingsView = 'month' | 'week' | 'list';
 
-/** Month | Week | List on the bookings page; each link keeps the dates and filters. */
+/**
+ * Month | Week | List on the bookings page; each link keeps the dates and filters. Full width on a
+ * phone, as on the phone boards.
+ */
 export function ViewToggle({
   current,
   monthHref,
@@ -21,7 +24,7 @@ export function ViewToggle({
       aria-current={current === view ? 'page' : undefined}
       data-testid={`bookings-view-${view}`}
       className={cn(
-        'inline-flex h-[30px] items-center rounded-md px-3 text-[13px] font-medium transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+        'inline-flex h-9 flex-1 items-center justify-center rounded-md px-3 text-sm font-medium transition-colors sm:h-[30px] sm:flex-none sm:text-[13px] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
         current === view
           ? 'bg-background text-foreground shadow-xs'
           : 'text-muted-foreground hover:text-foreground',
@@ -33,7 +36,7 @@ export function ViewToggle({
   return (
     <nav
       aria-label="Bookings view"
-      className="inline-flex w-fit gap-0.5 rounded-lg bg-muted p-[3px]"
+      className="flex w-full gap-0.5 rounded-lg bg-muted p-[3px] sm:inline-flex sm:w-fit"
     >
       {item('month', monthHref, 'Month')}
       {item('week', weekHref, 'Week')}
