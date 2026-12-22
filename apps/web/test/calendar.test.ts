@@ -94,6 +94,7 @@ function booking(
       localDate,
       localTime,
       periodName: null,
+      serviceKind: 'TOUR',
       routeFrom: null,
       routeTo: null,
     },

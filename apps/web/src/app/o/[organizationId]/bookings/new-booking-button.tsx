@@ -1,14 +1,14 @@
 'use client';
 
-import { Plus } from 'lucide-react';
+import type { ServiceKind } from '@agova/validation';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { NewBookingSteps } from './new-booking-steps';
+import { NewBookingTrigger } from './new-booking-trigger';
 
 /**
  * "New booking": the steps in a dialog, starting on the day shown (the bookings header, and the
- * Overview's).
+ * Overview's). With more than one type it asks first what is being booked (bookings by type).
  */
 export function NewBookingButton({
   organizationId,
@@ -16,6 +16,8 @@ export function NewBookingButton({
   today,
   latest,
   date,
+  kinds = [],
+  kind = null,
   size = 'lg',
 }: {
   organizationId: string;
@@ -23,23 +25,29 @@ export function NewBookingButton({
   today: string;
   latest: string;
   date: string;
+  /** The types the business has; with one or none, no question. */
+  kinds?: readonly ServiceKind[];
+  /** The type tab open, whose trips the steps list; null on All. */
+  kind?: ServiceKind | null;
   size?: 'sm' | 'default' | 'lg';
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  // The type picked, or null for every trip; undefined while closed.
+  const [picked, setPicked] = useState<ServiceKind | null | undefined>(undefined);
   const start = date < today ? today : date > latest ? latest : date;
   return (
     <>
-      <Button type="button" size={size} onClick={() => setOpen(true)}>
-        <Plus aria-hidden /> New booking
-      </Button>
+      <NewBookingTrigger kinds={kinds} kind={kind} size={size} onPick={setPicked} />
       <NewBookingSteps
         organizationId={organizationId}
         currency={currency}
         today={today}
         latest={latest}
-        date={open ? start : null}
-        onOpenChange={setOpen}
+        date={picked !== undefined ? start : null}
+        kind={picked ?? null}
+        onOpenChange={(open) => {
+          if (!open) setPicked(undefined);
+        }}
         onCreated={() => router.refresh()}
       />
     </>

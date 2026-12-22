@@ -16,6 +16,7 @@ import {
   multiLineText,
   oneLineText,
   serviceIdSchema,
+  serviceKindSchema,
 } from './services';
 
 // Bookings (ADR-0004, booking slice 1). Staff enter them in this slice; guests book in slice 2.
@@ -217,6 +218,8 @@ export const bookingSchema = z.object({
     localTime: localTimeSchema,
     /** The departure's period, such as Morning (ADR-0014); null when scheduled by time. */
     periodName: z.string().nullable(),
+    /** Tour or transfer (Services by type). */
+    serviceKind: serviceKindSchema,
     // The service's route, for a transfer (ADR-0020); null for a tour.
     routeFrom: z.string().nullable(),
     routeTo: z.string().nullable(),
@@ -287,8 +290,9 @@ const queryInt = (min: number, max: number) =>
     .pipe(z.int().min(min).max(max));
 
 /**
- * GET .../bookings?from=&to=[&serviceId=][&departureId=][&status=][&q=][&page=][&pageSize=]:
- * bookings whose departure starts on the local dates `from` to `to`, both included. `status` is one
+ * GET .../bookings?from=&to=[&serviceId=][&kind=][&departureId=][&status=][&q=][&page=][&pageSize=]:
+ * bookings whose departure starts on the local dates `from` to `to`, both included. `kind` keeps
+ * the bookings of tours or of transfers (Services by type). `status` is one
  * status or several, comma-separated. `q` finds a guest's name, phone or email, or a reference.
  * With `page`, one page of `pageSize` bookings comes back with `total`; without it, the first
  * BOOKINGS_LIST_MAX.
@@ -298,6 +302,7 @@ export const listBookingsQuerySchema = z
     from: localDateSchema,
     to: localDateSchema,
     serviceId: serviceIdSchema.optional(),
+    kind: serviceKindSchema.optional(),
     departureId: departureIdSchema.optional(),
     status: z
       .string()

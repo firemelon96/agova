@@ -5,7 +5,8 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
-import { ServiceTypeBadge, ServiceTypeIcon } from '@/components/service-type-badge';
+import { ServiceTypeBadge } from '@/components/service-type-badge';
+import { TypeTabs } from '@/components/type-tabs';
 import { PageHeader } from '@/components/page-header';
 import { Pager } from '@/components/pager';
 import { Badge } from '@/components/ui/badge';
@@ -39,7 +40,6 @@ import {
   type TypeTab,
 } from '@/lib/service-list';
 import { groupByType } from '@/lib/service-types';
-import { cn } from '@/lib/utils';
 import {
   bookingModesLabel,
   confirmationModeLabel,
@@ -160,23 +160,26 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
       ) : (
         <>
           {groups.length > 1 && (
-            <nav aria-label="Service type" className="flex flex-wrap gap-2" data-testid="type-tabs">
-              <TypeTabLink href={tabHref(base, filters, 'all')} current={filters.type === 'all'}>
-                All
-                <TabCount n={all.length} />
-              </TypeTabLink>
-              {groups.map(({ type, services: ofType }) => (
-                <TypeTabLink
-                  key={type.slug}
-                  href={tabHref(base, filters, type.slug as TypeTab)}
-                  current={filters.type === type.slug}
-                >
-                  <ServiceTypeIcon kind={type.kind} />
-                  {type.plural}
-                  <TabCount n={ofType.length} />
-                </TypeTabLink>
-              ))}
-            </nav>
+            <TypeTabs
+              label="Service type"
+              tabs={[
+                {
+                  key: 'all',
+                  label: 'All',
+                  href: tabHref(base, filters, 'all'),
+                  current: filters.type === 'all',
+                  count: all.length,
+                },
+                ...groups.map(({ type, services: ofType }) => ({
+                  key: type.slug,
+                  label: type.plural,
+                  href: tabHref(base, filters, type.slug as TypeTab),
+                  current: filters.type === type.slug,
+                  kind: type.kind,
+                  count: ofType.length,
+                })),
+              ]}
+            />
           )}
           <div className="flex flex-wrap items-end gap-3">
             <form
@@ -326,37 +329,6 @@ interface RowProps {
   /** A transfer's last scheduled trip (local date), if any. */
   tripsThrough: string | undefined;
   actions: ReactNode;
-}
-
-/** One type tab: a pill link, dark when current (Services by type board). */
-function TypeTabLink({
-  href,
-  current,
-  children,
-}: {
-  href: string;
-  current: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <Link
-      href={href}
-      scroll={false}
-      aria-current={current ? 'page' : undefined}
-      className={cn(
-        'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-        current
-          ? 'border-foreground bg-foreground text-background'
-          : 'bg-card text-foreground hover:bg-accent',
-      )}
-    >
-      {children}
-    </Link>
-  );
-}
-
-function TabCount({ n }: { n: number }) {
-  return <span className="text-xs opacity-75">{n}</span>;
 }
 
 /** What a service's first column says under its name. */

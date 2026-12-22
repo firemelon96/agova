@@ -1,9 +1,10 @@
-import { BOOKINGS_LIST_MAX } from '@agova/validation';
+import { BOOKINGS_LIST_MAX, type Service, type ServiceKind } from '@agova/validation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Notice } from '@/components/notice';
+import { TypeTabs } from '@/components/type-tabs';
 import { Button } from '@/components/ui/button';
 import { getBookings } from '@/lib/bookings';
 import {
@@ -18,7 +19,8 @@ import {
   weekStart,
 } from '@/lib/calendar';
 import { addDays, getDepartures } from '@/lib/departures';
-import { getClosedDates, getServices } from '@/lib/services';
+import { SERVICE_TYPES, serviceTypeOf } from '@/lib/service-types';
+import { getClosedDates } from '@/lib/services';
 import { BookingsCalendar } from './bookings-calendar';
 import { CalendarFilters } from './calendar-filters';
 
@@ -37,6 +39,9 @@ export async function CalendarView({
   today,
   earliest,
   latest,
+  services,
+  kinds,
+  kind,
   serviceParam,
   status,
   heading,
@@ -52,7 +57,13 @@ export async function CalendarView({
   today: string;
   earliest: string;
   latest: string;
-  /** `?service=` as asked; used only when it names one of the organization's services. */
+  /** The organization's services. */
+  services: readonly Service[];
+  /** The types the business has; tabs only with more than one. */
+  kinds: readonly ServiceKind[];
+  /** The type tab open; null on All. */
+  kind: ServiceKind | null;
+  /** `?service=` as asked; used only when it names one of the tab's services. */
   serviceParam: string | undefined;
   status: StatusFilter;
   heading: { title: string; description: string };
@@ -63,9 +74,7 @@ export async function CalendarView({
     view === 'month'
       ? { from: monthGrid(monthOf(date))[0]!, to: monthGrid(monthOf(date)).at(-1)! }
       : { from: weekStart(date), to: addDays(weekStart(date), 6) };
-  const services = await getServices(apiBaseUrl, cookieHeader, organization.id);
-  if (services.state === 'signed-out') redirect('/sign-in');
-  const all = services.state === 'ok' ? services.services : [];
+  const all = services.filter((s) => kind === null || s.kind === kind);
   const serviceList = all
     .map((s) => ({ id: s.id, name: s.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -86,6 +95,7 @@ export async function CalendarView({
     getBookings(apiBaseUrl, cookieHeader, organization.id, {
       from,
       to: range.to,
+      ...(kind ? { kind } : {}),
       ...(serviceId ? { serviceId } : {}),
     }),
     Promise.all(
@@ -116,11 +126,20 @@ export async function CalendarView({
     view,
     ...(view === 'month' ? { month: monthOf(d) } : { date: d }),
   });
+  const typeParam: Record<string, string> = kind ? { type: serviceTypeOf(kind).slug } : {};
   const link = (d: string, filters = true) =>
     `${base}?${new URLSearchParams({
       ...place(d),
+      ...typeParam,
       ...(filters && serviceId ? { service: serviceId } : {}),
       ...(filters && status !== 'active' ? { status } : {}),
+    })}`;
+  // A tab keeps the month or week and the status, and drops the service, which is of one type.
+  const tabHref = (k: ServiceKind | null) =>
+    `${base}?${new URLSearchParams({
+      ...place(date),
+      ...(k ? { type: serviceTypeOf(k).slug } : {}),
+      ...(status !== 'active' ? { status } : {}),
     })}`;
   const month = monthOf(date);
   // The page accepts months from earliest's month and dates from earliest: the previous week
@@ -154,6 +173,25 @@ export async function CalendarView({
       clearHref={link(date, false)}
       heading={heading}
       requests={requests}
+      kinds={kinds}
+      kind={kind}
+      tabs={
+        kinds.length > 1 ? (
+          <TypeTabs
+            label="Booking type"
+            tabs={[
+              { key: 'all', label: 'All', href: tabHref(null), current: kind === null },
+              ...SERVICE_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => ({
+                key: t.slug,
+                label: t.plural,
+                href: tabHref(t.kind),
+                current: kind === t.kind,
+                kind: t.kind,
+              })),
+            ]}
+          />
+        ) : null
+      }
       toolbar={toolbar}
       navigation={
         <nav
@@ -180,7 +218,7 @@ export async function CalendarView({
       filters={
         <CalendarFilters
           base={base}
-          params={place(date)}
+          params={{ ...place(date), ...typeParam }}
           services={serviceList}
           serviceId={serviceId}
           status={status}

@@ -14,6 +14,8 @@ export interface ServiceTypeInfo {
   plural: string;
   /** What the New service menu says of it. */
   hint: string;
+  /** What the New booking menu says of it. */
+  bookingHint: string;
 }
 
 export const SERVICE_TYPES: readonly ServiceTypeInfo[] = [
@@ -23,6 +25,7 @@ export const SERVICE_TYPES: readonly ServiceTypeInfo[] = [
     name: 'Tour',
     plural: 'Tours',
     hint: 'Island hopping, a city tour or a package. Runs at its departure times on the days you pick.',
+    bookingHint: 'Seats on a departure, for one day or a package.',
   },
   {
     kind: 'TRANSFER',
@@ -30,6 +33,7 @@ export const SERVICE_TYPES: readonly ServiceTypeInfo[] = [
     name: 'Transfer',
     plural: 'Transfers',
     hint: 'A van or boat ride from one place to another, on trips you schedule.',
+    bookingHint: 'Seats on a scheduled trip, or the whole vehicle.',
   },
 ];
 
@@ -67,4 +71,27 @@ export function coverButtonLabel(services: readonly { kind: ServiceKind }[]): st
   return groups.length === 1 && groups[0]
     ? `See ${groups[0].type.plural.toLowerCase()} and book`
     : 'See what to book';
+}
+
+/** The type a `?type=` slug names, or null. */
+export function typeFromSlug(slug: string | undefined): ServiceTypeInfo | null {
+  return SERVICE_TYPES.find((t) => t.slug === slug) ?? null;
+}
+
+/** The kinds these services have, in the types' order. */
+export function kindsOf(services: readonly { kind: ServiceKind }[]): ServiceKind[] {
+  return groupByType(services).map((group) => group.type.kind);
+}
+
+/**
+ * The type tab Bookings shows (bookings by type, owner decision 2026-12-22): the asked type when
+ * the business has more than one type and sells it; otherwise null, every booking (All). A
+ * business with one type has no tabs: all its bookings are of that type.
+ */
+export function bookingTypeTab(
+  asked: string | undefined,
+  kinds: readonly ServiceKind[],
+): ServiceKind | null {
+  const type = typeFromSlug(asked);
+  return kinds.length > 1 && type && kinds.includes(type.kind) ? type.kind : null;
 }

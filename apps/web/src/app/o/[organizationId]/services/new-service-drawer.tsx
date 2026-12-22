@@ -3,7 +3,7 @@
 import type { OrganizationPlan, ServiceKind } from '@agova/validation';
 import { ChevronDown, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { ServiceTypeIcon } from '@/components/service-type-badge';
+import { ServiceTypeTile } from '@/components/service-type-badge';
 import { Button } from '@/components/ui/button';
 import {
   Drawer,
@@ -21,7 +21,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SERVICE_TYPES, serviceTypeOf } from '@/lib/service-types';
-import { cn } from '@/lib/utils';
 import { ServiceForm } from './service-form';
 
 /**
@@ -107,16 +106,7 @@ function NewServiceMenu({
                 setKind(t.kind);
               }}
             >
-              <span
-                className={cn(
-                  'grid size-9 shrink-0 place-items-center rounded-lg border',
-                  t.kind === 'TRANSFER'
-                    ? 'border-transfer-border bg-transfer-subtle text-transfer-text'
-                    : 'border-tour-border bg-tour-subtle text-tour-text',
-                )}
-              >
-                <ServiceTypeIcon kind={t.kind} className="text-current" />
-              </span>
+              <ServiceTypeTile kind={t.kind} />
               <span className="grid gap-0.5">
                 <span className="font-semibold">{t.name}</span>
                 <span className="text-xs text-muted-foreground">{t.hint}</span>

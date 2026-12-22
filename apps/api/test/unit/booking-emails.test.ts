@@ -40,6 +40,7 @@ function booking(overrides: Partial<BookingDetail> = {}): BookingDetail {
       localDate: '2026-12-08',
       localTime: '08:00',
       periodName: null,
+      serviceKind: 'TOUR',
       routeFrom: null,
       routeTo: null,
     },

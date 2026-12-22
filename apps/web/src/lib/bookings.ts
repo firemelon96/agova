@@ -10,6 +10,7 @@ import {
   type Departure,
   recordablePaymentMethodSchema,
   type PaymentMethod,
+  type ServiceKind,
   type StaffBookingSource,
 } from '@agova/validation';
 import { getJson } from './organizations';
@@ -30,6 +31,8 @@ export interface BookingsFilter {
   from: string;
   to: string;
   serviceId?: string;
+  /** Only tours or only transfers (bookings by type). */
+  kind?: ServiceKind;
   /** Any of these statuses; every status when left out. */
   status?: readonly BookingStatus[];
   /** A guest's name, phone or email, or a reference. */
@@ -39,6 +42,7 @@ export interface BookingsFilter {
 function bookingsParams(query: BookingsFilter): URLSearchParams {
   const params = new URLSearchParams({ from: query.from, to: query.to });
   if (query.serviceId) params.set('serviceId', query.serviceId);
+  if (query.kind) params.set('kind', query.kind);
   if (query.status?.length) params.set('status', query.status.join(','));
   if (query.q) params.set('q', query.q);
   return params;
@@ -62,14 +66,7 @@ export async function getBookings(
   apiBaseUrl: string,
   cookieHeader: string | null,
   organizationId: string,
-  query: {
-    from: string;
-    to: string;
-    serviceId?: string;
-    /** Any of these statuses; every status when left out. */
-    status?: readonly BookingStatus[];
-    /** A guest's name, phone or email, or a reference. */
-    q?: string;
+  query: BookingsFilter & {
     /** One page of the list, with `total`; the first BOOKINGS_LIST_MAX when left out. */
     page?: number;
     pageSize?: number;

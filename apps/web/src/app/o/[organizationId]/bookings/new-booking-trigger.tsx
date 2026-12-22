@@ -1,0 +1,70 @@
+'use client';
+
+import type { ServiceKind } from '@agova/validation';
+import { ChevronDown, Plus } from 'lucide-react';
+import { ServiceTypeTile } from '@/components/service-type-badge';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { SERVICE_TYPES } from '@/lib/service-types';
+
+/**
+ * "New booking" (bookings by type, owner decision 2026-12-22): with more than one type and no
+ * type tab open, it asks what is being booked, Tour or Transfer, like New service; otherwise it
+ * starts at once, on the tab's type. `onPick` gets the type, or null for every trip.
+ */
+export function NewBookingTrigger({
+  kinds,
+  kind,
+  size = 'lg',
+  onPick,
+}: {
+  /** The types the business has, in the types' order. */
+  kinds: readonly ServiceKind[];
+  /** The type tab open, or null on All. */
+  kind: ServiceKind | null;
+  size?: 'sm' | 'default' | 'lg';
+  onPick: (kind: ServiceKind | null) => void;
+}) {
+  if (kind !== null || kinds.length < 2) {
+    return (
+      <Button type="button" size={size} onClick={() => onPick(kind)} data-testid="new-booking">
+        <Plus aria-hidden /> New booking
+      </Button>
+    );
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" size={size} data-testid="new-booking">
+          <Plus aria-hidden /> New booking
+          <ChevronDown aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+          What are you booking?
+        </DropdownMenuLabel>
+        {SERVICE_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => (
+          <DropdownMenuItem
+            key={t.kind}
+            data-testid={`new-booking-${t.slug}`}
+            className="items-start gap-3 py-2.5"
+            onSelect={() => onPick(t.kind)}
+          >
+            <ServiceTypeTile kind={t.kind} />
+            <span className="grid gap-0.5">
+              <span className="font-semibold">{t.name}</span>
+              <span className="text-xs text-muted-foreground">{t.bookingHint}</span>
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

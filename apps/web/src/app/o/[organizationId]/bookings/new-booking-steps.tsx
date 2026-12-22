@@ -16,6 +16,7 @@ import {
   type ClosedDate,
   type Departure,
   type Service,
+  type ServiceKind,
   hasPrivateOption,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -66,6 +67,7 @@ import { BOOKING_SOURCES, partyLabel, sourceLabel } from '@/lib/bookings';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { notify } from '@/lib/notify';
 import { fromPickerDate, toPickerDate, tripDates, tripRangeModifiers } from '@/lib/public-dates';
+import { serviceTypeOf } from '@/lib/service-types';
 import { formatMoney, privateTierLabel } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
@@ -78,6 +80,8 @@ interface FlowProps {
   date: string;
   /** A trip and departure (departureKey) picked already, as a departure's Book link does. */
   picked?: { serviceId: string; departure: string } | undefined;
+  /** Only this type's trips, as New booking's menu or a type tab picks it; every trip when null. */
+  kind?: ServiceKind | null | undefined;
   /** In the dialog, or on the New booking page. */
   layout: 'dialog' | 'page';
   /** Cancel, and Close once the booking is added. */
@@ -205,6 +209,7 @@ function Flow({
   latest,
   date: initialDate,
   picked: initialPick,
+  kind = null,
   layout,
   onClose,
   onCreated,
@@ -236,7 +241,9 @@ function Flow({
   const services = useLoad(`services|${attempt}`, async () => {
     const res = await apiRequest(`${base(organizationId)}/services`, 'GET');
     const parsed = res.ok && servicesResponseSchema.safeParse(await res.json());
-    return parsed && parsed.success ? bookableServices(parsed.data.services) : null;
+    return parsed && parsed.success
+      ? bookableServices(parsed.data.services).filter((s) => kind === null || s.kind === kind)
+      : null;
   });
   const range = monthRange(month, today, latest);
   const monthData = useLoad<MonthData>(
@@ -527,6 +534,7 @@ function Flow({
           onPick={pickTrip}
           onRetry={() => setAttempt((n) => n + 1)}
           organizationId={organizationId}
+          kind={kind}
         />
       )}
       {step === 'when' && service && (
@@ -945,6 +953,7 @@ function TripStep({
   onPick,
   onRetry,
   organizationId,
+  kind,
 }: {
   services: Load<Service[]>;
   currency: string;
@@ -953,7 +962,10 @@ function TripStep({
   onPick: (service: Service) => void;
   onRetry: () => void;
   organizationId: string;
+  /** Only this type's trips are listed; every trip when null. */
+  kind: ServiceKind | null;
 }) {
+  const type = kind === null ? null : serviceTypeOf(kind);
   if (services.state === 'loading') {
     return (
       <p className="text-sm text-muted-foreground" role="status">
@@ -969,9 +981,14 @@ function TripStep({
   if (services.data.length === 0) {
     return (
       <Notice tone="info">
-        There are no trips to book yet.{' '}
-        <a className="underline" href={`/o/${organizationId}/services/new`}>
-          Add a trip
+        {type
+          ? `There are no ${type.plural.toLowerCase()} to book yet.`
+          : 'There are no trips to book yet.'}{' '}
+        <a
+          className="underline"
+          href={`/o/${organizationId}/services/new${type ? `?type=${type.slug}` : ''}`}
+        >
+          {type ? `Add a ${type.name.toLowerCase()}` : 'Add a trip'}
         </a>
         .
       </Notice>
@@ -979,7 +996,9 @@ function TripStep({
   }
   return (
     <fieldset className="grid gap-2" aria-describedby={error ? 'trip-error' : undefined}>
-      <legend className="mb-2 font-semibold">Which trip?</legend>
+      <legend className="mb-2 font-semibold">
+        {type ? `Which ${type.name.toLowerCase()}?` : 'Which trip?'}
+      </legend>
       {services.data.map((s) => (
         <label
           key={s.id}

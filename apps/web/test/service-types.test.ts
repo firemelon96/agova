@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   SERVICE_TYPES,
   bookLinkLabel,
+  bookingTypeTab,
   coverButtonLabel,
   groupByType,
+  kindsOf,
   serviceTypeOf,
+  typeFromSlug,
 } from '../src/lib/service-types';
 
 // Services by type (owner decisions, 2026-12-22): only the types a business has, in one order.
@@ -37,5 +40,31 @@ describe('the website’s links to what can be booked', () => {
     expect(bookLinkLabel([tour('Tour A'), transfer('Van')])).toBe('Book');
     expect(coverButtonLabel([tour('Tour A'), transfer('Van')])).toBe('See what to book');
     expect(bookLinkLabel([])).toBe('Book');
+  });
+});
+
+describe('the bookings type tabs', () => {
+  it('lists the kinds a business has, in the types’ order', () => {
+    expect(kindsOf([transfer('Van'), tour('Tour A')])).toEqual(['TOUR', 'TRANSFER']);
+    expect(kindsOf([])).toEqual([]);
+    expect(typeFromSlug('transfers')?.kind).toBe('TRANSFER');
+    expect(typeFromSlug('rentals')).toBeNull();
+    expect(typeFromSlug(undefined)).toBeNull();
+  });
+
+  it('opens the asked tab only when the business has several types and sells that one', () => {
+    expect(bookingTypeTab('transfers', ['TOUR', 'TRANSFER'])).toBe('TRANSFER');
+    expect(bookingTypeTab(undefined, ['TOUR', 'TRANSFER'])).toBeNull();
+    expect(bookingTypeTab('nonsense', ['TOUR', 'TRANSFER'])).toBeNull();
+    // One type: no tabs, every booking.
+    expect(bookingTypeTab('transfers', ['TRANSFER'])).toBeNull();
+    expect(bookingTypeTab('tours', ['TRANSFER'])).toBeNull();
+  });
+
+  it('says what each type books in the New booking menu', () => {
+    expect(SERVICE_TYPES.map((t) => t.bookingHint)).toEqual([
+      'Seats on a departure, for one day or a package.',
+      'Seats on a scheduled trip, or the whole vehicle.',
+    ]);
   });
 });

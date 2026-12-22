@@ -17,6 +17,11 @@ describe('CSV download paths', () => {
     ).toBe(
       `/api/v1/organizations/${ORG}/bookings/export?from=2030-06-01&to=2030-06-30&serviceId=svc&status=CONFIRMED%2CPENDING&q=Pe%C3%B1a+%26+co`,
     );
+    expect(
+      bookingsExportPath(ORG, { from: '2030-06-01', to: '2030-06-30', kind: 'TRANSFER' }),
+    ).toBe(
+      `/api/v1/organizations/${ORG}/bookings/export?from=2030-06-01&to=2030-06-30&kind=TRANSFER`,
+    );
     expect(bookingsExportPath(ORG, { from: '2030-06-01', to: '2030-06-01' })).toBe(
       `/api/v1/organizations/${ORG}/bookings/export?from=2030-06-01&to=2030-06-01`,
     );

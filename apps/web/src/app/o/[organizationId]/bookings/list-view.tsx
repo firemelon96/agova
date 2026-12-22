@@ -1,7 +1,10 @@
 import {
   BOOKINGS_PAGE_SIZE_DEFAULT,
   DEPARTURE_RANGE_MAX_DAYS,
+  type Booking,
   type BookingStatus,
+  type Service,
+  type ServiceKind,
 } from '@agova/validation';
 import { Search, X } from 'lucide-react';
 import Link from 'next/link';
@@ -11,6 +14,8 @@ import { DateRangeToolbar } from '@/components/date-range-toolbar';
 import { DownloadButton } from '@/components/download-button';
 import { Notice } from '@/components/notice';
 import { Pager } from '@/components/pager';
+import { ServiceTypeBadge } from '@/components/service-type-badge';
+import { TypeTabs } from '@/components/type-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,7 +40,8 @@ import {
 import { statusesOf, type StatusFilter } from '@/lib/calendar';
 import { departureTimeLabel, formatDateRange, formatLocalDate } from '@/lib/departures';
 import { pageCount, pageRange } from '@/lib/pagination';
-import { formatMoney, getServices } from '@/lib/services';
+import { SERVICE_TYPES, serviceTypeOf } from '@/lib/service-types';
+import { formatMoney } from '@/lib/services';
 import { CalendarFilters } from './calendar-filters';
 
 const STATUS_BADGE: Record<BookingStatus, 'success' | 'warning' | 'secondary' | 'danger'> = {
@@ -48,8 +54,9 @@ const STATUS_BADGE: Record<BookingStatus, 'success' | 'warning' | 'secondary' | 
 };
 
 /**
- * The bookings list: every booking whose trip is in the chosen dates, filtered by service, status
- * and guest, a page at a time. `?view=list&from=&to=[&service=][&status=][&q=][&page=]`.
+ * The bookings list: every booking whose trip is in the chosen dates, filtered by type, service,
+ * status and guest, a page at a time. `?view=list&from=&to=[&type=][&service=][&status=][&q=][&page=]`.
+ * With more than one type, tabs with counts pick the type (bookings by type, 2026-12-22).
  */
 export async function ListView({
   apiBaseUrl,
@@ -60,6 +67,9 @@ export async function ListView({
   latest,
   from,
   to,
+  services,
+  kinds,
+  kind,
   serviceParam,
   status,
   q,
@@ -75,7 +85,13 @@ export async function ListView({
   latest: string;
   from: string;
   to: string;
-  /** `?service=` as asked; used only when it names one of the organization's services. */
+  /** The organization's services, for the service filter. */
+  services: readonly Service[];
+  /** The types the business has; tabs only with more than one. */
+  kinds: readonly ServiceKind[];
+  /** The type tab open; null on All. */
+  kind: ServiceKind | null;
+  /** `?service=` as asked; used only when it names one of the tab's services. */
   serviceParam: string | undefined;
   status: StatusFilter;
   q: string;
@@ -85,30 +101,49 @@ export async function ListView({
   /** The view toggle, at the end of the controls' first row. */
   toolbar: ReactNode;
 }) {
-  const services = await getServices(apiBaseUrl, cookieHeader, organization.id);
-  if (services.state === 'signed-out') redirect('/sign-in');
-  const serviceList = (services.state === 'ok' ? services.services : [])
+  const serviceList = services
+    .filter((s) => kind === null || s.kind === kind)
     .map((s) => ({ id: s.id, name: s.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const serviceId = serviceList.some((s) => s.id === serviceParam) ? serviceParam! : null;
   const statuses = statusesOf(status);
   const size = BOOKINGS_PAGE_SIZE_DEFAULT;
-  const filter = {
+  // The tabs count every booking in the dates, status and search, whatever the service.
+  const common = {
     from,
     to,
-    ...(serviceId ? { serviceId } : {}),
     ...(statuses ? { status: statuses } : {}),
     ...(q ? { q } : {}),
   };
-  const result = await getBookings(apiBaseUrl, cookieHeader, organization.id, {
-    ...filter,
-    page,
-    pageSize: size,
-  });
+  const filter = {
+    ...common,
+    ...(kind ? { kind } : {}),
+    ...(serviceId ? { serviceId } : {}),
+  };
+  const tabbed = kinds.length > 1;
+  const [result, counts] = await Promise.all([
+    getBookings(apiBaseUrl, cookieHeader, organization.id, { ...filter, page, pageSize: size }),
+    tabbed
+      ? Promise.all(
+          [null, ...kinds].map(async (k) => {
+            const r = await getBookings(apiBaseUrl, cookieHeader, organization.id, {
+              ...common,
+              ...(k ? { kind: k } : {}),
+              page: 1,
+              pageSize: 1,
+            });
+            return [k ?? 'all', r.state === 'ok' ? r.total : undefined] as const;
+          }),
+        )
+      : Promise.resolve([]),
+  ]);
   if (result.state === 'signed-out') redirect('/sign-in');
+  const countOf = new Map<string, number | undefined>(counts);
 
   const base = `/o/${organization.id}/bookings`;
+  const typeParam: Record<string, string> = kind ? { type: serviceTypeOf(kind).slug } : {};
   const picked = {
+    ...typeParam,
     ...(serviceId ? { service: serviceId } : {}),
     ...(status !== 'active' ? { status } : {}),
   };
@@ -121,11 +156,43 @@ export async function ListView({
   if (result.state === 'ok' && total > 0 && page > count) {
     redirect(link({ from, to, ...filters, page: String(count) }));
   }
+  // The tab is not a filter: "Clear filters" keeps it.
   const filtered = serviceId !== null || status !== 'active' || q !== '';
+  // A tab keeps the dates, status and search, and drops the service, which is of one type.
+  const tabLink = (k: ServiceKind | null) =>
+    link({
+      from,
+      to,
+      ...(k ? { type: serviceTypeOf(k).slug } : {}),
+      ...(status !== 'active' ? { status } : {}),
+      ...(q ? { q } : {}),
+    });
   const bookings = result.state === 'ok' ? result.bookings : [];
 
   return (
     <>
+      {tabbed && (
+        <TypeTabs
+          label="Booking type"
+          tabs={[
+            {
+              key: 'all',
+              label: 'All',
+              href: tabLink(null),
+              current: kind === null,
+              ...countProp(countOf.get('all')),
+            },
+            ...SERVICE_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => ({
+              key: t.slug,
+              label: t.plural,
+              href: tabLink(t.kind),
+              current: kind === t.kind,
+              kind: t.kind,
+              ...countProp(countOf.get(t.kind)),
+            })),
+          ]}
+        />
+      )}
       <DateRangeToolbar
         base={base}
         params={{ view: 'list', ...filters }}
@@ -143,6 +210,7 @@ export async function ListView({
             <input type="hidden" name="view" value="list" />
             <input type="hidden" name="from" value={from} />
             <input type="hidden" name="to" value={to} />
+            {kind && <input type="hidden" name="type" value={serviceTypeOf(kind).slug} />}
             {serviceId && <input type="hidden" name="service" value={serviceId} />}
             {status !== 'active' && <input type="hidden" name="status" value={status} />}
             <Label htmlFor="bookings-search" className="sr-only">
@@ -171,7 +239,7 @@ export async function ListView({
       >
         <CalendarFilters
           base={base}
-          params={{ view: 'list', from, to, ...(q ? { q } : {}) }}
+          params={{ view: 'list', from, to, ...typeParam, ...(q ? { q } : {}) }}
           services={serviceList}
           serviceId={serviceId}
           status={status}
@@ -190,7 +258,7 @@ export async function ListView({
               : `No bookings from ${formatDateRange(from, to)}.`}
             {filtered && (
               <Link
-                href={link({ from, to })}
+                href={link({ from, to, ...typeParam })}
                 scroll={false}
                 className="font-medium underline underline-offset-4"
               >
@@ -268,6 +336,9 @@ export async function ListView({
                         {/* Smaller screens: the trip, status and payment go under the guest. */}
                         <span className="mt-1 block text-xs break-words md:hidden">
                           {b.departure.serviceName}
+                          {routeLine(b) && (
+                            <span className="block text-muted-foreground">{routeLine(b)}</span>
+                          )}
                         </span>
                         <span className="mt-2 flex flex-wrap items-center gap-2 lg:hidden">
                           <Badge variant={STATUS_BADGE[b.status]} className="sm:hidden">
@@ -282,7 +353,17 @@ export async function ListView({
                         </span>
                       </TableCell>
                       <TableCell className="hidden align-top whitespace-normal md:table-cell">
+                        {tabbed && kind === null && (
+                          <span className="mb-1 block">
+                            <ServiceTypeBadge kind={b.departure.serviceKind} />
+                          </span>
+                        )}
                         <span className="break-words">{b.departure.serviceName}</span>
+                        {routeLine(b) && (
+                          <span className="block text-xs text-muted-foreground">
+                            {routeLine(b)}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="hidden align-top sm:table-cell">
                         <Badge variant={STATUS_BADGE[b.status]}>
@@ -313,4 +394,15 @@ export async function ListView({
       )}
     </>
   );
+}
+
+/** A tab's count, when it could be read. */
+function countProp(n: number | undefined): { count?: number } {
+  return n === undefined ? {} : { count: n };
+}
+
+/** A transfer's route under its name: "Puerto Princesa to El Nido"; null for a tour. */
+function routeLine(b: Booking): string | null {
+  const { routeFrom, routeTo } = b.departure;
+  return routeFrom !== null && routeTo !== null ? `${routeFrom} to ${routeTo}` : null;
 }

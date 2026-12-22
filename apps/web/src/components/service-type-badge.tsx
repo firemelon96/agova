@@ -28,3 +28,12 @@ export function ServiceTypeBadge({ kind }: { kind: ServiceKind }) {
     </span>
   );
 }
+
+/** A type's icon in a coloured square, as the New service and New booking menus show it. */
+export function ServiceTypeTile({ kind }: { kind: ServiceKind }) {
+  return (
+    <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg border', TONE[kind])}>
+      <ServiceTypeIcon kind={kind} className="text-current" />
+    </span>
+  );
+}

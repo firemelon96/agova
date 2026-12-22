@@ -13,6 +13,8 @@ import { PageHeader } from '@/components/page-header';
 import { addMonths, monthOf, parseMonth, statusFilterFrom, weekStart } from '@/lib/calendar';
 import { addDays, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
+import { bookingTypeTab, kindsOf, serviceTypeOf } from '@/lib/service-types';
+import { getServices } from '@/lib/services';
 import { getServerEnv } from '../../../../env';
 import { CalendarView } from './calendar-view';
 import { ListView } from './list-view';
@@ -40,8 +42,9 @@ function single(value: string | string[] | undefined): string | undefined {
  * Bookings (ADR-0004): a month or week calendar with each booking as an event (owner decisions,
  * 2026-12-07 and 2026-12-09), or a list a page at a time. The month is the default; there is no
  * day view (owner decision, 2026-12-12). `?view=month&month=YYYY-MM`, `?view=week&date=YYYY-MM-DD`
- * or `?view=list&from=&to=[&q=][&page=]`, each with `[&service=][&status=]`. An older `?date=`
- * alone opens that date's month.
+ * or `?view=list&from=&to=[&q=][&page=]`, each with `[&type=][&service=][&status=]`. An older
+ * `?date=` alone opens that date's month. `type` (`tours`, `transfers`) is the type tab, shown only
+ * when the business has more than one type (bookings by type, owner decision 2026-12-22).
  */
 export default async function BookingsPage({ params, searchParams }: BookingsPageProps) {
   const cookieHeader = (await headers()).get('cookie');
@@ -72,6 +75,11 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
   }
 
   const query = await searchParams;
+  const services = await getServices(apiBaseUrl, cookieHeader, current.organization.id);
+  if (services.state === 'signed-out') redirect('/sign-in');
+  const allServices = services.state === 'ok' ? services.services : [];
+  const kinds = kindsOf(allServices);
+  const kind = bookingTypeTab(single(query['type']), kinds);
   const today = todayIn(current.organization.timezone);
   const earliest = addDays(today, -DATE_PAST_MAX_DAYS);
   const latest = addDays(today, SCHEDULE_AHEAD_MAX_DAYS);
@@ -94,6 +102,7 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
   const status = statusFilterFrom(single(query['status']), single(query['cancelled']));
   const service = single(query['service']);
   const filters = {
+    ...(kind ? { type: serviceTypeOf(kind).slug } : {}),
     ...(service ? { service } : {}),
     ...(status !== 'active' ? { status } : {}),
   };
@@ -107,6 +116,8 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
     currency: current.organization.currency,
     today,
     latest,
+    kinds,
+    kind,
   };
 
   if (view === 'list') {
@@ -132,6 +143,9 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
           latest={latest}
           from={from}
           to={to}
+          services={allServices}
+          kinds={kinds}
+          kind={kind}
           serviceParam={service}
           status={status}
           q={q}
@@ -169,6 +183,9 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
         date={view === 'month' ? `${month}-01` : date}
         earliest={earliest}
         latest={latest}
+        services={allServices}
+        kinds={kinds}
+        kind={kind}
         serviceParam={service}
         status={status}
         heading={HEADING}

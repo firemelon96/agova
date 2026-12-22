@@ -8,14 +8,14 @@ import classicThemePlugin from '@fullcalendar/react/themes/classic';
 import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/classic/theme.css';
 import './calendar.css';
-import type { Booking, BookingDetail } from '@agova/validation';
-import { CalendarRange, Clock, Globe, Lock, Plus } from 'lucide-react';
+import type { Booking, BookingDetail, ServiceKind } from '@agova/validation';
+import { CalendarRange, Clock, Globe, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Notice } from '@/components/notice';
 import { PageHeader } from '@/components/page-header';
-import { Button } from '@/components/ui/button';
+import { ServiceTypeIcon } from '@/components/service-type-badge';
 import { bookingStatusLabel, privateWord, sourceLabel } from '@/lib/bookings';
 import {
   eventPeople,
@@ -31,6 +31,7 @@ import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { cn } from '@/lib/utils';
 import { BookingAside, BookingDialog } from './booking-dialogs';
 import { NewBookingSteps } from './new-booking-steps';
+import { NewBookingTrigger } from './new-booking-trigger';
 
 // Booking colours (wireframes canvas, Bookings calendar): the status triplets; pending also has
 // a clock icon, so colour is never the only signal.
@@ -116,6 +117,9 @@ export function BookingsCalendar({
   clearHref,
   heading,
   requests,
+  kinds,
+  kind,
+  tabs,
   navigation,
   filters,
   toolbar,
@@ -152,6 +156,12 @@ export function BookingsCalendar({
   heading: { title: string; description: string };
   /** Guests' requests waiting for an answer, between the heading and the controls. */
   requests: ReactNode;
+  /** The types the business has: New booking asks which with more than one. */
+  kinds: readonly ServiceKind[];
+  /** The type tab open, whose trips New booking lists; null on All. */
+  kind: ServiceKind | null;
+  /** The type tabs, above the controls; null with one type. */
+  tabs: ReactNode;
   /** Previous, Today, Next and the month or week shown. */
   navigation: ReactNode;
   /** The service and status filters. */
@@ -168,6 +178,9 @@ export function BookingsCalendar({
   // A saved edit shows at once; the refreshed list replaces it.
   const [edited, setEdited] = useState<Booking | null>(null);
   const [newDate, setNewDate] = useState<string | null>(null);
+  const [newKind, setNewKind] = useState<ServiceKind | null>(kind);
+  // On All with several types, each event shows its type's icon.
+  const showType = kinds.length > 1 && kind === null;
 
   const byId = useMemo(() => new Map((bookings ?? []).map((b) => [b.id, b])), [bookings]);
   const events = useMemo(
@@ -197,7 +210,9 @@ export function BookingsCalendar({
         ? 'listWeek'
         : 'dayGridWeek';
 
-  function openNew(day: string) {
+  /** New booking on `day`, for `type`'s trips: the tab's when a day is picked. */
+  function openNew(day: string, type: ServiceKind | null = kind) {
+    setNewKind(type);
     setNewDate(day < today ? today : day > latest ? latest : day);
   }
 
@@ -207,12 +222,11 @@ export function BookingsCalendar({
         title={heading.title}
         description={heading.description}
         actions={
-          <Button type="button" size="lg" onClick={() => openNew(date)} data-testid="new-booking">
-            <Plus aria-hidden /> New booking
-          </Button>
+          <NewBookingTrigger kinds={kinds} kind={kind} onPick={(type) => openNew(date, type)} />
         }
       />
       {requests}
+      {tabs}
       <div
         role="group"
         aria-label="Calendar controls"
@@ -374,6 +388,9 @@ export function BookingsCalendar({
                     {b.status === 'PENDING' && (
                       <Clock aria-hidden="true" className="size-3 shrink-0" />
                     )}
+                    {showType && (
+                      <ServiceTypeIcon kind={b.departure.serviceKind} className="size-3" />
+                    )}
                     <CalendarRange aria-hidden="true" className="size-3 shrink-0" />
                     {info.isStart && (
                       <span className="shrink-0 font-semibold tabular-nums">
@@ -405,6 +422,9 @@ export function BookingsCalendar({
                 >
                   {b.status === 'PENDING' && (
                     <Clock aria-hidden="true" className="size-[11px] shrink-0" />
+                  )}
+                  {showType && (
+                    <ServiceTypeIcon kind={b.departure.serviceKind} className="size-3" />
                   )}
                   <span className="shrink-0 font-semibold tabular-nums">
                     {b.departure.localTime}
@@ -458,6 +478,7 @@ export function BookingsCalendar({
         today={today}
         latest={latest}
         date={newDate}
+        kind={newKind}
         onOpenChange={(open) => {
           if (!open) setNewDate(null);
         }}

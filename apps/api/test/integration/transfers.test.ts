@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createCredentialUser } from '@agova/auth';
 import {
   bookingResponseSchema,
+  bookingsResponseSchema,
   createDeparturesResponseSchema,
   errorResponseSchema,
   guestBookingResponseSchema,
@@ -327,6 +328,70 @@ describe('scheduling transfer trips', () => {
       .set('origin', WEB_ORIGIN)
       .set('cookie', ownerB.cookie);
     expect(servicesResponseSchema.parse(other.body).tripsThrough).not.toHaveProperty(serviceId);
+  });
+
+  it('lists and downloads the bookings of one type, each saying its type', async () => {
+    const transferId = await transfer();
+    const transferTrip = await trip(transferId, dateIn(40));
+    const tour = await db.service.create({
+      data: {
+        organizationId: orgA,
+        name: `Tour ${randomUUID().slice(0, 8)}`,
+        status: 'PUBLISHED',
+        durationMinutes: 480,
+        defaultCapacity: 10,
+        adultPrice: 150000,
+      },
+    });
+    const tourTrip = await db.departure.create({
+      data: {
+        organizationId: orgA,
+        serviceId: tour.id,
+        startsAt: new Date(Date.now() + 40 * DAY),
+        capacity: 10,
+      },
+    });
+    const made = await Promise.all([
+      send('post', owner, orgA, '/bookings', staffBooking(transferTrip)),
+      send('post', owner, orgA, '/bookings', staffBooking(tourTrip.id, { pickupPlace: undefined })),
+    ]);
+    const [byTransfer, byTour] = made.map((res) => {
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return bookingResponseSchema.parse(res.body).booking;
+    });
+    expect(byTransfer?.departure.serviceKind).toBe('TRANSFER');
+    expect(byTour?.departure.serviceKind).toBe('TOUR');
+
+    const range = { from: dateIn(38), to: dateIn(42) };
+    const listed = async (kind?: string) => {
+      const res = await request(app)
+        .get(api(orgA, '/bookings'))
+        .query({ ...range, ...(kind ? { kind } : {}) })
+        .set('cookie', staff.cookie);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return bookingsResponseSchema.parse(res.body).bookings.map((b) => b.id);
+    };
+    expect(await listed()).toEqual(expect.arrayContaining([byTransfer?.id, byTour?.id]));
+    const transfers = await listed('TRANSFER');
+    expect(transfers).toContain(byTransfer?.id);
+    expect(transfers).not.toContain(byTour?.id);
+    const tours = await listed('TOUR');
+    expect(tours).toContain(byTour?.id);
+    expect(tours).not.toContain(byTransfer?.id);
+
+    const bad = await request(app)
+      .get(api(orgA, '/bookings'))
+      .query({ ...range, kind: 'RENTAL' })
+      .set('cookie', staff.cookie);
+    expect(bad.status).toBe(400);
+
+    const csv = await request(app)
+      .get(api(orgA, '/bookings/export'))
+      .query({ ...range, kind: 'TRANSFER' })
+      .set('cookie', owner.cookie);
+    expect(csv.status).toBe(200);
+    expect(csv.text).toContain(byTransfer?.reference);
+    expect(csv.text).not.toContain(byTour?.reference);
   });
 
   it('refuses closed dates and open-start seats for a transfer', async () => {

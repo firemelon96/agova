@@ -313,7 +313,7 @@ const SELECT = {
       serviceId: true,
       startsAt: true,
       periodName: true,
-      service: { select: { name: true, routeFrom: true, routeTo: true } },
+      service: { select: { name: true, kind: true, routeFrom: true, routeTo: true } },
     },
   },
 } as const;
@@ -390,7 +390,12 @@ interface BookingRow {
     serviceId: string;
     startsAt: Date;
     periodName: string | null;
-    service: { name: string; routeFrom: string | null; routeTo: string | null };
+    service: {
+      name: string;
+      kind: 'TOUR' | 'TRANSFER';
+      routeFrom: string | null;
+      routeTo: string | null;
+    };
   };
 }
 
@@ -470,6 +475,7 @@ function toBooking(row: BookingRow, timezone: string, sums: PaymentSums): Bookin
       localDate: local.date,
       localTime: local.time,
       periodName: row.departure.periodName,
+      serviceKind: row.departure.service.kind,
       routeFrom: row.departure.service.routeFrom,
       routeTo: row.departure.service.routeTo,
     },
@@ -1282,6 +1288,7 @@ export async function listBookings(
     departure: {
       startsAt: localRange(query.from, query.to, organization.timezone),
       ...(query.serviceId ? { serviceId: query.serviceId } : {}),
+      ...(query.kind ? { service: { kind: query.kind } } : {}),
     },
     ...(query.departureId ? { departureId: query.departureId } : {}),
     ...(query.status ? { status: { in: query.status } } : {}),

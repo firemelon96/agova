@@ -52,6 +52,7 @@ const booking: BookingDetail = {
     localDate: '2027-03-01',
     localTime: '08:00',
     periodName: null,
+    serviceKind: 'TOUR',
     routeFrom: null,
     routeTo: null,
   },
