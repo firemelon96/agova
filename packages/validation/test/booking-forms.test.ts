@@ -55,6 +55,19 @@ describe('bookingFormSchema', () => {
     });
   });
 
+  it('asks a transfer booking for its pick-up place and sends the places (ADR-0020)', () => {
+    expect(
+      bookingFormSchema.safeParse(filled({ transfer: true })).error?.issues.map((i) => i.path[0]),
+    ).toEqual(['pickupPlace']);
+    expect(
+      bookingFormSchema.parse(
+        filled({ transfer: true, pickupPlace: ' Hotel Centro ', dropoffPlace: '' }),
+      ),
+    ).toMatchObject({ pickupPlace: 'Hotel Centro' });
+    const tour = bookingFormSchema.parse(filled({ pickupPlace: 'Ignored' }));
+    expect(tour).not.toHaveProperty('pickupPlace');
+  });
+
   it('leaves out an empty email and adds an override only when switched on', () => {
     const plain = bookingFormSchema.parse(filled({ overrideAmount: '100', overrideReason: 'x' }));
     expect(plain.guest).not.toHaveProperty('email');
@@ -227,6 +240,9 @@ describe('editBookingFormSchema', () => {
     guest: { name: 'Juan Dela Cruz', phone: '0917 123 4567', email: null },
     sourceNote: 'Hotel Sol',
     notes: '',
+    pickupPlace: null,
+    dropoffPlace: null,
+    departure: { routeFrom: null },
   };
 
   it('fills in from the booking and turns the form into the PATCH body', () => {
@@ -260,6 +276,39 @@ describe('editBookingFormSchema', () => {
     expect(result.success).toBe(false);
     const paths = result.error?.issues.map((i) => i.path.join('.'));
     expect(paths).toEqual(expect.arrayContaining(['guestName', 'guestPhone', 'guestEmail']));
+  });
+
+  describe('a transfer booking (ADR-0020)', () => {
+    const transfer = {
+      ...booking,
+      pickupPlace: 'Hotel Centro',
+      dropoffPlace: 'Port',
+      departure: { routeFrom: 'Puerto Princesa' },
+    };
+
+    it('sends the places, and removes an emptied drop-off', () => {
+      const values = { ...editBookingForm(transfer), pickupPlace: ' Airport ', dropoffPlace: '' };
+      expect(editBookingFormSchema.parse(values)).toMatchObject({
+        pickupPlace: 'Airport',
+        dropoffPlace: null,
+      });
+    });
+
+    it('keeps the pick-up place', () => {
+      const result = editBookingFormSchema.safeParse({
+        ...editBookingForm(transfer),
+        pickupPlace: ' ',
+      });
+      expect(result.error?.issues.map((i) => [i.path.join('.'), i.message])).toEqual([
+        ['pickupPlace', 'Enter where to pick the guest up.'],
+      ]);
+    });
+
+    it('sends no places for a tour booking', () => {
+      const output = editBookingFormSchema.parse(editBookingForm(booking));
+      expect(output).not.toHaveProperty('pickupPlace');
+      expect(output).not.toHaveProperty('dropoffPlace');
+    });
   });
 });
 

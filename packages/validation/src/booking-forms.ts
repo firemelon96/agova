@@ -5,6 +5,8 @@ import {
   cancelReasonSchema,
   declineRequestSchema,
   createBookingRequestSchema,
+  dropoffPlaceSchema,
+  pickupPlaceSchema,
   guestEmailSchema,
   guestNameSchema,
   guestPhoneSchema,
@@ -57,6 +59,46 @@ function amount(emptyMessage: string) {
     .pipe(z.int().min(0).max(BOOKING_AMOUNT_MAX_MINOR, 'This amount is too large.'));
 }
 
+/**
+ * A transfer booking's places (ADR-0020 decision 4): typed as text, empty when not given. The
+ * form knows whether the trip is a transfer (`transfer`) and asks for the pick-up place; the API
+ * checks again.
+ */
+const placeFields = {
+  transfer: z.boolean(),
+  pickupPlace: z.string(),
+  dropoffPlace: z.string(),
+};
+
+function checkPlaces(
+  values: { transfer: boolean; pickupPlace: string; dropoffPlace: string },
+  ctx: z.RefinementCtx,
+  pickupMessage: string,
+) {
+  if (!values.transfer) return;
+  const pickup = values.pickupPlace.trim();
+  const checked =
+    pickup === ''
+      ? { success: false as const, message: pickupMessage }
+      : pickupPlaceSchema.safeParse(pickup);
+  if (!checked.success) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['pickupPlace'],
+      message: 'message' in checked ? checked.message : (checked.error.issues[0]?.message ?? ''),
+    });
+  }
+  const dropoff = values.dropoffPlace.trim();
+  const dropped = dropoff === '' ? null : dropoffPlaceSchema.safeParse(dropoff);
+  if (dropped && !dropped.success) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['dropoffPlace'],
+      message: dropped.error.issues[0]?.message ?? '',
+    });
+  }
+}
+
 /** The new-booking form. Its output is the body of POST .../bookings. */
 export const bookingFormSchema = z
   .object({
@@ -80,11 +122,13 @@ export const bookingFormSchema = z
         'Enter a valid email address.',
       ),
     notes: bookingNotesSchema,
+    ...placeFields,
     override: z.boolean(),
     overrideAmount: z.string(),
     overrideReason: z.string(),
   })
   .superRefine((values, ctx) => {
+    checkPlaces(values, ctx, 'Enter where to pick the guest up.');
     if (!values.override) return;
     const parsed = amount('Enter the price to charge.').safeParse(values.overrideAmount);
     if (!parsed.success) {
@@ -120,6 +164,14 @@ export const bookingFormSchema = z
         ...(email === '' ? {} : { email }),
       },
       notes: values.notes,
+      ...(values.transfer
+        ? {
+            pickupPlace: values.pickupPlace.trim(),
+            ...(values.dropoffPlace.trim() === ''
+              ? {}
+              : { dropoffPlace: values.dropoffPlace.trim() }),
+          }
+        : {}),
       ...(values.override
         ? {
             priceOverride: {
@@ -148,7 +200,9 @@ export const editBookingFormSchema = z
       ),
     sourceNote: sourceNoteSchema,
     notes: bookingNotesSchema,
+    ...placeFields,
   })
+  .superRefine((values, ctx) => checkPlaces(values, ctx, 'Enter where to pick the guest up.'))
   .transform((values): UpdateBookingRequest => {
     const email = values.guestEmail.toLowerCase();
     return {
@@ -159,6 +213,13 @@ export const editBookingFormSchema = z
       },
       sourceNote: values.sourceNote,
       notes: values.notes,
+      // A tour booking sends no places; a transfer's drop-off is removed when emptied.
+      ...(values.transfer
+        ? {
+            pickupPlace: values.pickupPlace.trim(),
+            dropoffPlace: values.dropoffPlace.trim() === '' ? null : values.dropoffPlace.trim(),
+          }
+        : {}),
     };
   })
   .pipe(updateBookingRequestSchema);
@@ -170,6 +231,9 @@ export function editBookingForm(booking: {
   guest: { name: string; phone: string; email: string | null };
   sourceNote: string;
   notes: string;
+  pickupPlace: string | null;
+  dropoffPlace: string | null;
+  departure: { routeFrom: string | null };
 }): EditBookingFormValues {
   return {
     guestName: booking.guest.name,
@@ -177,6 +241,9 @@ export function editBookingForm(booking: {
     guestEmail: booking.guest.email ?? '',
     sourceNote: booking.sourceNote,
     notes: booking.notes,
+    transfer: booking.departure.routeFrom !== null,
+    pickupPlace: booking.pickupPlace ?? '',
+    dropoffPlace: booking.dropoffPlace ?? '',
   };
 }
 
@@ -195,6 +262,9 @@ export function emptyBookingForm(idempotencyKey: string, departure = ''): Bookin
     guestPhone: '',
     guestEmail: '',
     notes: '',
+    transfer: false,
+    pickupPlace: '',
+    dropoffPlace: '',
     override: false,
     overrideAmount: '',
     overrideReason: '',

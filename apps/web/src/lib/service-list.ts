@@ -8,7 +8,7 @@ import { formatMoney, privatePriceLabel, runsOnLabel } from './services';
 /** Services on one page of the table. */
 export const SERVICES_PAGE_SIZE = 10;
 
-export type TourTypeFilter = 'all' | 'day' | 'package';
+export type TourTypeFilter = 'all' | 'day' | 'package' | 'transfer';
 export type WhoFilter = 'all' | 'joiners' | 'private' | 'both';
 export type BookingFilter = 'all' | 'instant' | 'request';
 export type StatusFilter = 'all' | 'published' | 'draft' | 'archived';
@@ -49,7 +49,7 @@ export function parseServiceListQuery(params: Record<string, string | string[] |
   return {
     filters: {
       q,
-      type: pick(first(params.type), ['day', 'package'], 'all'),
+      type: pick(first(params.type), ['day', 'package', 'transfer'], 'all'),
       who: pick(first(params.who), ['joiners', 'private', 'both'], 'all'),
       booking: pick(first(params.booking), ['instant', 'request'], 'all'),
       status: pick(first(params.status), ['published', 'draft', 'archived'], 'all'),
@@ -105,6 +105,7 @@ export function filterServices<
   T extends Pick<
     Service,
     | 'name'
+    | 'kind'
     | 'tourType'
     | 'joinerEnabled'
     | 'privatePrice'
@@ -118,7 +119,7 @@ export function filterServices<
     .filter(
       (s) =>
         (q === '' || s.name.toLocaleLowerCase().includes(q)) &&
-        (filters.type === 'all' || s.tourType === (filters.type === 'day' ? 'DAY' : 'PACKAGE')) &&
+        (filters.type === 'all' || serviceType(s) === filters.type) &&
         (filters.who === 'all' || whoCanBook(s) === filters.who) &&
         (filters.booking === 'all' ||
           s.confirmationMode === (filters.booking === 'instant' ? 'INSTANT' : 'ON_REQUEST')) &&
@@ -130,7 +131,15 @@ export function filterServices<
 }
 
 /** A tour's start times, as the Departures column says them. */
-export function periodsLabel(service: Pick<Service, 'departurePeriods'>): string {
+/** What a service is, as the type filter names it: a day tour, a package or a transfer. */
+function serviceType(s: Pick<Service, 'kind' | 'tourType'>): Exclude<TourTypeFilter, 'all'> {
+  if (s.kind === 'TRANSFER') return 'transfer';
+  return s.tourType === 'PACKAGE' ? 'package' : 'day';
+}
+
+/** The Schedule column's first line; a transfer runs on the trips staff schedule (ADR-0020). */
+export function periodsLabel(service: Pick<Service, 'departurePeriods' | 'kind'>): string {
+  if (service.kind === 'TRANSFER') return 'Scheduled trips';
   return service.departurePeriods.length === 0
     ? 'Scheduled by start time'
     : service.departurePeriods.map((p) => `${p.name} ${p.startTime}`).join(', ');

@@ -329,6 +329,8 @@ function Flow({
     setChosen(null);
     form.setValue('departure', '');
     form.setValue('isPrivate', privateOnly(next));
+    // A transfer asks for the pick-up place (ADR-0020); a tour sends none.
+    form.setValue('transfer', next.kind === 'TRANSFER');
   }
 
   async function onContinue() {
@@ -357,6 +359,8 @@ function Flow({
         'guestEmail',
         'source',
         'sourceNote',
+        'pickupPlace',
+        'dropoffPlace',
       ]);
       if (ok) go('price');
     } else if (step === 'price') {
@@ -844,10 +848,20 @@ function ReviewStep({
         .filter(Boolean)
         .join(' · ')
     : '';
+  const transfer = service.kind === 'TRANSFER';
   const rows: [string, string][] = [
     ['Trip', service.name],
     ['When', `${departureWhen(departure)}${days}`],
-    ['Party', `${partyLabel(party)}${party.isPrivate ? ' · private trip' : ''}`],
+    [
+      'Party',
+      `${partyLabel(party)}${party.isPrivate ? (transfer ? ' · whole vehicle' : ' · private trip') : ''}`,
+    ],
+    ...(transfer
+      ? ([
+          ['Pick up', values.pickupPlace?.trim() ?? ''],
+          ...(values.dropoffPlace?.trim() ? [['Drop off', values.dropoffPlace.trim()]] : []),
+        ] as [string, string][])
+      : []),
     ['Guest', guest],
     ['Came from', source],
     [
@@ -1198,6 +1212,8 @@ function GuestsStep({
   currency: string;
 }) {
   const onlyPrivate = privateOnly(service);
+  const transfer = service.kind === 'TRANSFER';
+  const privateName = transfer ? 'Whole vehicle' : 'Private trip';
   // One price for the group, or its rates by group size (adults and children count).
   const privateAt =
     service.privateTiers.length > 0
@@ -1219,7 +1235,10 @@ function GuestsStep({
         </div>
         <p className="text-xs text-muted-foreground">Everyone aboard takes a seat, infants too.</p>
         {onlyPrivate ? (
-          <p className="text-sm">Private only: the group takes every seat, priced {privateAt}.</p>
+          <p className="text-sm">
+            {transfer ? 'Whole vehicle only' : 'Private only'}: the group takes every seat, priced{' '}
+            {privateAt}.
+          </p>
         ) : (
           hasPrivateOption(service) && (
             <Controller
@@ -1234,7 +1253,7 @@ function GuestsStep({
                     onBlur={field.onBlur}
                     className="accent-primary"
                   />
-                  Private trip: the group takes every seat, priced {privateAt}
+                  {privateName}: the group takes every seat, priced {privateAt}
                 </label>
               )}
             />
@@ -1270,6 +1289,28 @@ function GuestsStep({
           />
         </div>
       </FieldSet>
+
+      {transfer && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            control={form.control}
+            name="pickupPlace"
+            label={`Pick up in ${service.routeFrom ?? ''}`}
+            maxLength={200}
+            autoComplete="off"
+            required
+            hint="A hotel or an address."
+          />
+          <FormField
+            control={form.control}
+            name="dropoffPlace"
+            label={`Drop off in ${service.routeTo ?? ''}`}
+            maxLength={200}
+            autoComplete="off"
+            hint="Optional."
+          />
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormSelect

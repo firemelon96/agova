@@ -1,15 +1,18 @@
 import {
   CLOSED_DATES_RANGE_MAX_DAYS,
+  DEPARTURE_RANGE_MAX_DAYS,
   organizationIdSchema,
   serviceIdSchema,
   type Service,
 } from '@agova/validation';
 import { headers } from 'next/headers';
+import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { PageHeader } from '@/components/page-header';
 import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { TourDetails } from '@/components/tour-details';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { getOrganization } from '@/lib/organizations';
@@ -28,11 +31,12 @@ import {
 } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
 import { ServiceForm } from '../service-form';
-import { addDays, todayIn } from '@/lib/departures';
+import { addDays, getDepartures, todayIn } from '@/lib/departures';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ServiceFeesForm } from './service-fees-form';
 import { ServicePhotos } from './service-photos';
 import { ServiceStatusActions } from './service-status-actions';
+import { TransferTrips } from './transfer-trips';
 import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Service · Kumpas' };
@@ -76,17 +80,38 @@ export default async function ServicePage({ params }: ServicePageProps) {
   const { currency } = current.organization;
   const canManage = current.permissions.includes('services:manage');
   const departuresHref = `/o/${current.organization.id}/departures?serviceId=${service.id}`;
-  // Closed dates for the coming year, for owners and admins to manage (ADR-0015).
+  const transfer = service.kind === 'TRANSFER';
+  const scheduleHref =
+    canManage && service.status !== 'ARCHIVED'
+      ? `/o/${current.organization.id}/services/${service.id}/schedule`
+      : null;
+  // Closed dates for the coming year, for owners and admins to manage (ADR-0015). A transfer has
+  // none: it runs on the trips staff schedule, listed instead (ADR-0020).
   const today = todayIn(current.organization.timezone);
   const lastClosable = addDays(today, CLOSED_DATES_RANGE_MAX_DAYS - 1);
   const closed =
-    canManage && service.status !== 'ARCHIVED'
+    canManage && service.status !== 'ARCHIVED' && !transfer
       ? await getClosedDates(apiBaseUrl, cookieHeader, organizationId, serviceId, {
           from: today,
           to: lastClosable,
         })
       : null;
   if (closed?.state === 'signed-out') redirect('/sign-in');
+  const tripsResult = transfer
+    ? await getDepartures(apiBaseUrl, cookieHeader, organizationId, {
+        from: today,
+        to: addDays(today, DEPARTURE_RANGE_MAX_DAYS - 1),
+        serviceId: service.id,
+      })
+    : null;
+  if (tripsResult?.state === 'signed-out') redirect('/sign-in');
+  const trips =
+    tripsResult?.state === 'ok'
+      ? tripsResult.departures.filter((d) => d.status === 'SCHEDULED')
+      : null;
+  const tripsSection = transfer && (
+    <TransferTrips trips={trips} departuresHref={departuresHref} scheduleHref={scheduleHref} />
+  );
 
   // Photos come with the Website plan (ADR-0017, amended 2026-12-15); elsewhere saved ones are
   // listed so they can be removed, and nothing shows when there are none.
@@ -142,10 +167,25 @@ export default async function ServicePage({ params }: ServicePageProps) {
             >
               {serviceStatusLabel(service.status)}
             </Badge>
+            {transfer && (
+              <Badge variant="outline" data-testid="service-kind">
+                Transfer
+              </Badge>
+            )}
           </span>
+        }
+        description={
+          transfer && service.routeFrom && service.routeTo
+            ? `${service.routeFrom} to ${service.routeTo}, about ${formatTourDuration(service)}. Guests book a seat on a trip you schedule${service.privatePrice !== null || service.privateTiers.length > 0 ? ', or the whole vehicle' : ''}.`
+            : undefined
         }
         actions={
           <>
+            {transfer && scheduleHref && (
+              <Button asChild>
+                <Link href={scheduleHref}>Schedule trips</Link>
+              </Button>
+            )}
             {canManage && (
               <ServiceStatusActions
                 organizationId={current.organization.id}
@@ -167,7 +207,8 @@ export default async function ServicePage({ params }: ServicePageProps) {
             photos={photosSection || undefined}
             plan={current.organization.plan}
           />
-          {service.status !== 'ARCHIVED' && (
+          {tripsSection}
+          {service.status !== 'ARCHIVED' && !transfer && (
             <Card>
               <CardHeader>
                 <CardTitle>
@@ -220,11 +261,14 @@ export default async function ServicePage({ params }: ServicePageProps) {
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="grid min-w-0 gap-3">
             <ServiceDetails service={service} currency={currency} />
-            <p className="text-sm">
-              <TextLink href={departuresHref}>See this service’s departures</TextLink>
-            </p>
+            {!transfer && (
+              <p className="text-sm">
+                <TextLink href={departuresHref}>See this service’s departures</TextLink>
+              </p>
+            )}
           </div>
           {photosSection}
+          {tripsSection && <div className="lg:col-span-2">{tripsSection}</div>}
         </div>
       )}
       <p className="text-sm">
@@ -238,10 +282,19 @@ export default async function ServicePage({ params }: ServicePageProps) {
 function ServiceDetails({ service, currency }: { service: Service; currency: string }) {
   const money = (minor: number | null, none: string) =>
     minor === null ? none : formatMoney(minor, currency);
+  const transfer = service.kind === 'TRANSFER';
   const rows: [string, string][] = [
-    ['Tour type', tourTypeLabel(service.tourType)],
-    ['Duration', formatTourDuration(service)],
-    ['Seats per departure', String(service.defaultCapacity)],
+    ...(transfer
+      ? ([
+          ['Route', `${service.routeFrom ?? ''} to ${service.routeTo ?? ''}`],
+          ['Travel time', formatTourDuration(service)],
+          ['Seats in the vehicle', String(service.defaultCapacity)],
+        ] as [string, string][])
+      : ([
+          ['Tour type', tourTypeLabel(service.tourType)],
+          ['Duration', formatTourDuration(service)],
+          ['Seats per departure', String(service.defaultCapacity)],
+        ] as [string, string][])),
     ['Who can book', bookingModesLabel(service)],
     ...(service.joinerEnabled
       ? ([
@@ -251,19 +304,23 @@ function ServiceDetails({ service, currency }: { service: Service; currency: str
         ] as [string, string][])
       : []),
     [
-      'Private trip',
+      transfer ? 'Whole vehicle' : 'Private trip',
       service.privateTiers.length > 0
         ? service.privateTiers
             .map((tier) => `${privateTierLabel(tier.upTo)}: ${money(tier.amount, '')}`)
             .join(', ')
         : money(service.privatePrice, 'No private option'),
     ],
-    [
-      'Departure periods',
-      service.departurePeriods.length === 0
-        ? 'None: scheduled by start time'
-        : service.departurePeriods.map((p) => `${p.name} ${p.startTime}`).join(', '),
-    ],
+    ...(transfer
+      ? []
+      : ([
+          [
+            'Departure periods',
+            service.departurePeriods.length === 0
+              ? 'None: scheduled by start time'
+              : service.departurePeriods.map((p) => `${p.name} ${p.startTime}`).join(', '),
+          ],
+        ] as [string, string][])),
     ['Guest bookings', confirmationModeLabel(service.confirmationMode)],
     [
       'Deposit',

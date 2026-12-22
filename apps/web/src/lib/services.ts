@@ -266,6 +266,11 @@ export function tripCardPrice(
   };
 }
 
+/** "Transfer" for a transfer (ADR-0020), else its tour type. */
+export function serviceTypeLabel(service: Pick<Service, 'kind' | 'tourType'>): string {
+  return service.kind === 'TRANSFER' ? 'Transfer' : tourTypeLabel(service.tourType);
+}
+
 /** "Day tour" or "Package tour". */
 export function tourTypeLabel(tourType: 'DAY' | 'PACKAGE'): string {
   return tourType === 'PACKAGE' ? 'Package tour' : 'Day tour';

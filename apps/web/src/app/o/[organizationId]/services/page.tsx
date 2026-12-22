@@ -40,7 +40,7 @@ import {
   serviceRoom,
   serviceRoomLabel,
   serviceStatusLabel,
-  tourTypeLabel,
+  serviceTypeLabel,
 } from '@/lib/services';
 import { getServerEnv } from '../../../../env';
 import { NewServiceDrawer } from './new-service-drawer';
@@ -275,11 +275,12 @@ function ServiceRow({
           {service.name}
         </Link>
         <span className="block text-xs text-muted-foreground">
-          {tourTypeLabel(service.tourType)} · {formatTourDuration(service)} ·{' '}
-          {service.defaultCapacity} seats
+          {serviceTypeLabel(service)} · {formatTourDuration(service)} · {service.defaultCapacity}{' '}
+          seats
         </span>
         <span className="mt-1 block text-xs text-muted-foreground lg:hidden">
-          {periodsLabel(service)} · {runsOnColumn(service.operatingWeekdays)}
+          {periodsLabel(service)}
+          {service.kind !== 'TRANSFER' && ` · ${runsOnColumn(service.operatingWeekdays)}`}
         </span>
         <span className="block text-xs text-muted-foreground xl:hidden">
           {bookingModesLabel(service)} · Deposit {deposit}
@@ -292,9 +293,11 @@ function ServiceRow({
       </TableCell>
       <TableCell className="hidden align-top whitespace-normal lg:table-cell">
         <span className="block">{periodsLabel(service)}</span>
-        <span className="block text-xs text-muted-foreground">
-          {runsOnColumn(service.operatingWeekdays)}
-        </span>
+        {service.kind !== 'TRANSFER' && (
+          <span className="block text-xs text-muted-foreground">
+            {runsOnColumn(service.operatingWeekdays)}
+          </span>
+        )}
       </TableCell>
       <TableCell className="hidden align-top whitespace-normal xl:table-cell">
         {bookingModesLabel(service)}

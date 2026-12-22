@@ -35,27 +35,44 @@ export function bookableServices(services: readonly Service[]): Service[] {
 
 /**
  * A trip card's line: "Day tour · shared or private · ₱1,600 per adult", "Package · 3 days ·
- * private only".
+ * private only", "Transfer · Puerto Princesa to El Nido · seats or whole vehicle · ₱700 per
+ * adult" (ADR-0020).
  */
 export function tripCardLine(
   service: Pick<
     Service,
-    'tourType' | 'durationDays' | 'joinerEnabled' | 'adultPrice' | 'privatePrice' | 'privateTiers'
+    | 'tourType'
+    | 'durationDays'
+    | 'joinerEnabled'
+    | 'adultPrice'
+    | 'privatePrice'
+    | 'privateTiers'
+    | 'kind'
+    | 'routeFrom'
+    | 'routeTo'
   >,
   currency: string,
 ): string {
-  const kind =
-    service.tourType === 'PACKAGE' && service.durationDays !== null
+  const transfer = service.kind === 'TRANSFER';
+  const kind = transfer
+    ? `Transfer · ${service.routeFrom ?? ''} to ${service.routeTo ?? ''}`
+    : service.tourType === 'PACKAGE' && service.durationDays !== null
       ? `Package · ${service.durationDays} ${service.durationDays === 1 ? 'day' : 'days'}`
       : service.tourType === 'PACKAGE'
         ? 'Package'
         : 'Day tour';
   const shared = service.joinerEnabled && service.adultPrice !== null;
   const modes = !shared
-    ? 'private only'
+    ? transfer
+      ? 'whole vehicle only'
+      : 'private only'
     : !hasPrivateOption(service)
-      ? 'shared'
-      : 'shared or private';
+      ? transfer
+        ? 'seats'
+        : 'shared'
+      : transfer
+        ? 'seats or whole vehicle'
+        : 'shared or private';
   const privatePrice = privatePriceLabel(service, currency);
   const price = shared
     ? `${formatMoney(service.adultPrice ?? 0, currency)} per adult`

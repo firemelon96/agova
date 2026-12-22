@@ -23,9 +23,11 @@ import {
   PACKAGE_DAYS_MAX,
   PRIVATE_TIERS_MAX,
   privateTiersSchema,
+  routePlaceSchema,
   SERVICE_DURATION_MAX_MINUTES,
   SERVICE_FEES_MAX,
   serviceDescriptionSchema,
+  serviceKindSchema,
   serviceNameSchema,
   tourConfigIssues,
   tourTypeSchema,
@@ -133,8 +135,19 @@ const itemLines = z
 
 const itineraryDayFields = itineraryDaySchema.shape;
 
+/** A route end: empty is null, for a tour; the rules ask a transfer for both (ADR-0020). */
+const routePlaceField = z
+  .string()
+  .trim()
+  .transform((value) => (value === '' ? null : value))
+  .pipe(routePlaceSchema.nullable());
+
 /** The form's fields, before the rules across them. */
 const serviceFormFields = z.object({
+  /** Tour or transfer (ADR-0020): chosen when the service is made. */
+  kind: serviceKindSchema,
+  routeFrom: routePlaceField,
+  routeTo: routePlaceField,
   name: serviceNameSchema,
   description: serviceDescriptionSchema,
   tourType: tourTypeSchema,
@@ -203,16 +216,23 @@ const serviceFormFields = z.object({
 });
 type ServiceFormFields = z.output<typeof serviceFormFields>;
 
-/** The API's request body: the fields the tour type and booking modes do not use are cleared. */
+/**
+ * The API's request body: the fields the tour type and booking modes do not use are cleared. A
+ * transfer is never a package and has no departure periods, itinerary or inclusions (ADR-0020).
+ */
 function toServiceRequest(v: ServiceFormFields) {
-  const isPackage = v.tourType === 'PACKAGE';
+  const transfer = v.kind === 'TRANSFER';
+  const isPackage = !transfer && v.tourType === 'PACKAGE';
   const joiners = v.bookingModes !== 'PRIVATE';
   const privateTrips = v.bookingModes !== 'JOINERS';
   const tiers = privateTrips && v.privatePricing === 'TIERS';
   return {
+    kind: v.kind,
+    routeFrom: transfer ? v.routeFrom : null,
+    routeTo: transfer ? v.routeTo : null,
     name: v.name,
     description: v.description,
-    tourType: v.tourType,
+    tourType: isPackage ? ('PACKAGE' as const) : ('DAY' as const),
     durationMinutes: isPackage ? null : (v.durationHours ?? 0) * 60 + (v.durationMinutes ?? 0),
     durationDays: isPackage ? v.durationDays : null,
     durationNights: isPackage ? v.durationNights : null,
@@ -225,7 +245,7 @@ function toServiceRequest(v: ServiceFormFields) {
     privateTiers: tiers ? v.privateTiers : [],
     confirmationMode: v.confirmationMode,
     depositPercent: v.depositPercent,
-    departurePeriods: v.departurePeriods,
+    departurePeriods: transfer ? [] : v.departurePeriods,
     itinerary: isPackage ? v.itinerary.map((day, i) => ({ ...day, day: i + 1 })) : [],
     inclusions: isPackage ? v.inclusions : [],
     operatingWeekdays: v.operatingWeekdays,
@@ -234,6 +254,8 @@ function toServiceRequest(v: ServiceFormFields) {
 
 /** Where a tour rule's message shows in the form. */
 const ISSUE_FIELD: Partial<Record<keyof TourConfig, keyof ServiceFormFields>> = {
+  routeFrom: 'routeFrom',
+  routeTo: 'routeTo',
   durationDays: 'durationDays',
   durationNights: 'durationNights',
   itinerary: 'itinerary',
@@ -251,7 +273,7 @@ export const serviceFormSchema = serviceFormFields
   .superRefine((v, ctx) => {
     const issue = (path: string, message: string) =>
       ctx.addIssue({ code: 'custom', path: [path], message });
-    if (v.tourType === 'DAY') {
+    if (v.kind === 'TRANSFER' || v.tourType === 'DAY') {
       if (v.durationHours === null) issue('durationHours', 'Enter whole hours.');
       else {
         const total = v.durationHours * 60 + (v.durationMinutes ?? 0);
@@ -276,14 +298,7 @@ export const serviceFormSchema = serviceFormFields
       }
     }
     // The rules across fields the form does not already check above.
-    // The form makes tours; transfers join it with their own fields (ADR-0020).
-    const request = {
-      kind: 'TOUR' as const,
-      routeFrom: null,
-      routeTo: null,
-      ...toServiceRequest(v),
-    };
-    for (const rule of tourConfigIssues(request)) {
+    for (const rule of tourConfigIssues(toServiceRequest(v))) {
       const field = ISSUE_FIELD[rule.path];
       if (field) issue(field, rule.message);
     }
@@ -294,6 +309,9 @@ export type ServiceFormOutput = z.output<typeof serviceFormSchema>;
 
 /** A new service's form: an empty draft day tour, for joiners, that confirms instantly. */
 export const EMPTY_SERVICE_FORM: ServiceFormValues = {
+  kind: 'TOUR',
+  routeFrom: '',
+  routeTo: '',
   name: '',
   description: '',
   tourType: 'DAY',
@@ -330,6 +348,9 @@ export function serviceToFormValues(service: Service): ServiceFormValues {
   const minutes = service.durationMinutes;
   const isPackage = service.tourType === 'PACKAGE';
   return {
+    kind: service.kind,
+    routeFrom: service.routeFrom ?? '',
+    routeTo: service.routeTo ?? '',
     name: service.name,
     description: service.description,
     tourType: service.tourType,

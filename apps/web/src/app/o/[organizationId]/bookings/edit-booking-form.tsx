@@ -21,8 +21,9 @@ import { notify } from '@/lib/notify';
 import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 
 /**
- * Edits a booking's guest details and notes (owner decision, 2026-12-09). Party, departure,
- * price and status are changed elsewhere, since they move seats or money.
+ * Edits a booking's guest details and notes (owner decision, 2026-12-09), and a transfer's
+ * pick-up and drop-off (ADR-0020). Party, departure, price and status are changed elsewhere,
+ * since they move seats or money.
  */
 export function EditBookingForm({
   organizationId,
@@ -103,6 +104,27 @@ export function EditBookingForm({
           />
         </div>
       </FieldSet>
+      {booking.departure.routeFrom !== null && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            control={form.control}
+            name="pickupPlace"
+            label={`Pick up in ${booking.departure.routeFrom}`}
+            maxLength={200}
+            autoComplete="off"
+            required
+            hint="A hotel or an address."
+          />
+          <FormField
+            control={form.control}
+            name="dropoffPlace"
+            label={`Drop off in ${booking.departure.routeTo ?? ''}`}
+            maxLength={200}
+            autoComplete="off"
+            hint="Optional."
+          />
+        </div>
+      )}
       <FormField
         control={form.control}
         name="sourceNote"

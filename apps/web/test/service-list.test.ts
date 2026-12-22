@@ -16,6 +16,7 @@ type Row = Parameters<typeof filterServices>[0][number];
 
 const row = (name: string, over: Partial<Row> = {}): Row => ({
   name,
+  kind: 'TOUR',
   tourType: 'DAY',
   joinerEnabled: true,
   privatePrice: null,
@@ -57,6 +58,12 @@ describe('filterServices', () => {
   it('filters by tour type, who can book, booking and status', () => {
     expect(names({ type: 'package' })).toEqual(['Coron 3-day package']);
     expect(names({ type: 'day' })).not.toContain('Coron 3-day package');
+    // A transfer is its own type (ADR-0020).
+    const mixed = [row('Tour A'), row('Puerto Princesa to El Nido', { kind: 'TRANSFER' })];
+    const pick = (type: ServiceListFilters['type']) =>
+      filterServices(mixed, { ...NO_SERVICE_FILTERS, type }).map((s) => s.name);
+    expect(pick('transfer')).toEqual(['Puerto Princesa to El Nido']);
+    expect(pick('day')).toEqual(['Tour A']);
     expect(names({ who: 'private' })).toEqual(['Private island trip']);
     expect(names({ who: 'both' })).toEqual(['Island hopping Tour A']);
     expect(names({ who: 'joiners' })).toEqual([
@@ -140,9 +147,11 @@ describe('the table columns', () => {
   });
 
   it('says the start times and the days', () => {
-    expect(periodsLabel({ departurePeriods: [] })).toBe('Scheduled by start time');
+    expect(periodsLabel({ kind: 'TOUR', departurePeriods: [] })).toBe('Scheduled by start time');
+    expect(periodsLabel({ kind: 'TRANSFER', departurePeriods: [] })).toBe('Scheduled trips');
     expect(
       periodsLabel({
+        kind: 'TOUR',
         departurePeriods: [
           { name: 'Morning', startTime: '08:00' },
           { name: 'Afternoon', startTime: '13:00' },

@@ -44,6 +44,46 @@ describe('parseMoneyInput', () => {
   });
 });
 
+/** A day tour as the API returns it. */
+function tourService(): Service {
+  return {
+    id: '019a0000-0000-7000-8000-000000000001',
+    name: 'Tour A',
+    description: 'Lagoons',
+    status: 'DRAFT',
+    confirmationMode: 'ON_REQUEST',
+    kind: 'TOUR',
+    routeFrom: null,
+    routeTo: null,
+    tourType: 'DAY',
+    durationMinutes: 510,
+    durationDays: null,
+    durationNights: null,
+    joinerEnabled: true,
+    defaultCapacity: 20,
+    adultPrice: 140050,
+    childPrice: null,
+    infantPrice: 0,
+    privatePrice: 900000,
+    privateTiers: [],
+    depositPercent: 30,
+    departurePeriods: [],
+    itinerary: [],
+    inclusions: [],
+    operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
+    fees: [
+      {
+        id: '019a0000-0000-7000-8000-000000000002',
+        name: 'Eco fee',
+        amount: 40000,
+        collection: 'PAY_ON_DAY',
+      },
+    ],
+    createdAt: '2026-12-06T00:00:00.000Z',
+    updatedAt: '2026-12-06T00:00:00.000Z',
+  };
+}
+
 const filled = {
   ...EMPTY_SERVICE_FORM,
   name: ' Tour A ',
@@ -58,6 +98,9 @@ describe('serviceFormSchema', () => {
   it('produces a valid API request in centavos and minutes', () => {
     const output = serviceFormSchema.parse(filled);
     expect(output).toEqual({
+      kind: 'TOUR',
+      routeFrom: null,
+      routeTo: null,
       name: 'Tour A',
       description: '',
       tourType: 'DAY',
@@ -78,12 +121,64 @@ describe('serviceFormSchema', () => {
       inclusions: [],
       operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
     });
-    // The API fills in a tour with no route (ADR-0020); the form makes tours only, for now.
-    expect(createServiceRequestSchema.parse(output)).toEqual({
-      ...output,
-      kind: 'TOUR',
-      routeFrom: null,
-      routeTo: null,
+    expect(createServiceRequestSchema.parse(output)).toEqual(output);
+  });
+
+  describe('a transfer (ADR-0020)', () => {
+    const transfer = {
+      ...filled,
+      kind: 'TRANSFER' as const,
+      routeFrom: ' Puerto Princesa ',
+      routeTo: 'El Nido',
+    };
+
+    it('sends its route, and never a package, departure periods or a route-less tour', () => {
+      const output = serviceFormSchema.parse({
+        ...transfer,
+        tourType: 'PACKAGE',
+        durationDays: '3',
+        durationNights: '2',
+        departurePeriods: [{ name: 'Morning', startTime: '08:00' }],
+      });
+      expect(output).toMatchObject({
+        kind: 'TRANSFER',
+        routeFrom: 'Puerto Princesa',
+        routeTo: 'El Nido',
+        tourType: 'DAY',
+        durationMinutes: 510,
+        durationDays: null,
+        departurePeriods: [],
+        itinerary: [],
+        inclusions: [],
+      });
+      expect(createServiceRequestSchema.parse(output)).toEqual(output);
+    });
+
+    it('asks for both ends of the route', () => {
+      const result = serviceFormSchema.safeParse({ ...transfer, routeTo: '  ' });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((i) => [i.path.join('.'), i.message])).toEqual([
+        ['routeTo', 'Enter where the transfer ends.'],
+      ]);
+    });
+
+    it('drops a route typed before choosing a tour', () => {
+      const output = serviceFormSchema.parse({ ...filled, routeFrom: 'Somewhere' });
+      expect(output).toMatchObject({ kind: 'TOUR', routeFrom: null, routeTo: null });
+    });
+
+    it('shows a transfer with its route', () => {
+      const values = serviceToFormValues({
+        ...tourService(),
+        kind: 'TRANSFER',
+        routeFrom: 'Puerto Princesa',
+        routeTo: 'El Nido',
+      });
+      expect(values).toMatchObject({
+        kind: 'TRANSFER',
+        routeFrom: 'Puerto Princesa',
+        routeTo: 'El Nido',
+      });
     });
   });
 
@@ -121,42 +216,7 @@ describe('serviceFormSchema', () => {
   });
 
   it('turns a service back into the same form values', () => {
-    const service: Service = {
-      id: '019a0000-0000-7000-8000-000000000001',
-      name: 'Tour A',
-      description: 'Lagoons',
-      status: 'DRAFT',
-      confirmationMode: 'ON_REQUEST',
-      kind: 'TOUR',
-      routeFrom: null,
-      routeTo: null,
-      tourType: 'DAY',
-      durationMinutes: 510,
-      durationDays: null,
-      durationNights: null,
-      joinerEnabled: true,
-      defaultCapacity: 20,
-      adultPrice: 140050,
-      childPrice: null,
-      infantPrice: 0,
-      privatePrice: 900000,
-      privateTiers: [],
-      depositPercent: 30,
-      departurePeriods: [],
-      itinerary: [],
-      inclusions: [],
-      operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
-      fees: [
-        {
-          id: '019a0000-0000-7000-8000-000000000002',
-          name: 'Eco fee',
-          amount: 40000,
-          collection: 'PAY_ON_DAY',
-        },
-      ],
-      createdAt: '2026-12-06T00:00:00.000Z',
-      updatedAt: '2026-12-06T00:00:00.000Z',
-    };
+    const service = tourService();
     const values = serviceToFormValues(service);
     expect(values).toMatchObject({
       durationHours: '8',

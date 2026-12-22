@@ -105,6 +105,13 @@ export default async function BookingPage({ params }: BookingPageProps) {
   // The Booking card's facts, in the board's order. A package gives its first and last day
   // (ADR-0014); a day tour its date and time.
   const rows: [string, ReactNode][] = [];
+  // A transfer's places come first (TransferBookingDetail board, ADR-0020 decision 4).
+  const { routeFrom, routeTo } = b.departure;
+  const transfer = routeFrom !== null && routeTo !== null;
+  if (transfer) {
+    rows.push([`Pick up in ${routeFrom}`, b.pickupPlace ?? '']);
+    if (b.dropoffPlace) rows.push([`Drop off in ${routeTo}`, b.dropoffPlace]);
+  }
   if (tripDays > 1) {
     rows.push(['Starts', when]);
     rows.push([
@@ -116,7 +123,7 @@ export default async function BookingPage({ params }: BookingPageProps) {
   }
   rows.push([
     'Party',
-    `${partyLabel(b)}${b.isPrivate ? ` · private trip (${b.seatsHeld} seats)` : ''}`,
+    `${partyLabel(b)}${b.isPrivate ? ` · ${transfer ? 'whole vehicle' : 'private trip'} (${b.seatsHeld} seats)` : ''}`,
   ]);
   rows.push([
     'Phone',
@@ -190,7 +197,7 @@ export default async function BookingPage({ params }: BookingPageProps) {
           </div>
           <p className="text-sm break-words text-muted-foreground">
             Reference <span className="font-mono text-foreground">{b.reference}</span> ·{' '}
-            {b.departure.serviceName} · {when}
+            {transfer ? `${routeFrom} → ${routeTo}` : b.departure.serviceName} · {when}
           </p>
         </div>
         {!awaitingAnswer && (

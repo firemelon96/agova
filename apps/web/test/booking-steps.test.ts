@@ -39,6 +39,9 @@ function departure(over: Partial<Departure> = {}): Departure {
 }
 
 const tour = {
+  kind: 'TOUR' as const,
+  routeFrom: null,
+  routeTo: null,
   tourType: 'DAY' as const,
   durationDays: null,
   joinerEnabled: true,
@@ -68,6 +71,22 @@ describe('trips', () => {
         'PHP',
       ),
     ).toBe('Package · 3 days · private only · ₱12,000.00 per group');
+  });
+
+  it('describes a transfer card (ADR-0020)', () => {
+    const transfer = {
+      ...tour,
+      kind: 'TRANSFER' as const,
+      routeFrom: 'Puerto Princesa',
+      routeTo: 'El Nido',
+      adultPrice: 70000,
+    };
+    expect(tripCardLine(transfer, 'PHP')).toBe(
+      'Transfer · Puerto Princesa to El Nido · seats or whole vehicle · ₱700.00 per adult',
+    );
+    expect(tripCardLine({ ...transfer, joinerEnabled: false, adultPrice: null }, 'PHP')).toBe(
+      'Transfer · Puerto Princesa to El Nido · whole vehicle only · ₱12,000.00 per group',
+    );
   });
 
   it('knows a private-only trip', () => {

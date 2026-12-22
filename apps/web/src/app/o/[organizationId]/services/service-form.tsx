@@ -88,6 +88,26 @@ function FormSection({
   );
 }
 
+// What the service is (ADR-0020): chosen when it is made, fixed once it has bookings.
+const KIND_OPTIONS = [
+  {
+    value: 'TOUR',
+    label: 'Tour',
+    hint: 'Island hopping, a city tour or a package. Open every day it runs, at its departure times.',
+  },
+  {
+    value: 'TRANSFER',
+    label: 'Transfer',
+    hint: 'A van or boat ride from one place to another, on trips you schedule.',
+  },
+] as const;
+
+const TRANSFER_BOOKING_MODE_OPTIONS = [
+  { value: 'JOINERS', label: 'Shared seats', hint: 'Guests share the trip, priced per person.' },
+  { value: 'PRIVATE', label: 'Whole vehicle', hint: 'One group takes every seat.' },
+  { value: 'BOTH', label: 'Both', hint: 'Guests choose a seat or the whole vehicle.' },
+] as const;
+
 const TOUR_TYPE_OPTIONS = [
   { value: 'DAY', label: 'Day tour', hint: 'Within a day, such as island hopping or a city tour.' },
   {
@@ -330,6 +350,10 @@ export function ServiceForm({
   });
   const pending = form.formState.isSubmitting;
   const base = `/api/v1/organizations/${organizationId}/services` as const;
+  const kind = useWatch({ control: form.control, name: 'kind' });
+  const routeFrom = useWatch({ control: form.control, name: 'routeFrom' });
+  const routeTo = useWatch({ control: form.control, name: 'routeTo' });
+  const transfer = kind === 'TRANSFER';
   const tourType = useWatch({ control: form.control, name: 'tourType' });
   const bookingModes = useWatch({ control: form.control, name: 'bookingModes' });
   const privatePricing = useWatch({ control: form.control, name: 'privatePricing' });
@@ -338,7 +362,7 @@ export function ServiceForm({
   const itinerary = useFieldArray({ control: form.control, name: 'itinerary' });
   const inclusions = useFieldArray({ control: form.control, name: 'inclusions' });
   const errors = form.formState.errors;
-  const isPackage = tourType === 'PACKAGE';
+  const isPackage = !transfer && tourType === 'PACKAGE';
 
   async function onSubmit(values: ServiceFormOutput) {
     setError(null);
@@ -383,7 +407,41 @@ export function ServiceForm({
       title="Details"
       description="Changes apply to new bookings. Existing bookings keep what they were sold."
     >
+      {/* Chosen when the service is made; a transfer's page shows it too (TransferService board). */}
+      {(!service || service.kind === 'TRANSFER') && (
+        <div className="grid gap-2">
+          <ChoiceField
+            control={form.control}
+            name="kind"
+            legend={service ? 'What it is' : 'What are you selling?'}
+            options={KIND_OPTIONS}
+          />
+          <p className="text-xs text-muted-foreground">
+            This can&apos;t change once the service has bookings.
+          </p>
+        </div>
+      )}
       <FormField control={form.control} name="name" label="Name" maxLength={200} required />
+      {transfer && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField
+            control={form.control}
+            name="routeFrom"
+            label="From"
+            maxLength={100}
+            required
+            hint="Where guests are picked up: a town, port or airport."
+          />
+          <FormField
+            control={form.control}
+            name="routeTo"
+            label="To"
+            maxLength={100}
+            required
+            hint="Where the trip ends."
+          />
+        </div>
+      )}
       {full ? (
         <FormTextarea
           control={form.control}
@@ -391,7 +449,11 @@ export function ServiceForm({
           label="Description"
           rows={4}
           maxLength={5000}
-          hint="What guests do and where they go."
+          hint={
+            transfer
+              ? 'What guests should know: the vehicle, stops, luggage.'
+              : 'What guests do and where they go.'
+          }
         />
       ) : (
         <p className="text-sm text-muted-foreground" data-testid="service-website-plan-note">
@@ -402,12 +464,14 @@ export function ServiceForm({
           </TextLink>
         </p>
       )}
-      <ChoiceField
-        control={form.control}
-        name="tourType"
-        legend="Tour type"
-        options={TOUR_TYPE_OPTIONS}
-      />
+      {!transfer && (
+        <ChoiceField
+          control={form.control}
+          name="tourType"
+          legend="Tour type"
+          options={TOUR_TYPE_OPTIONS}
+        />
+      )}
       <div className="grid gap-4 sm:grid-cols-3">
         {isPackage ? (
           <>
@@ -436,6 +500,7 @@ export function ServiceForm({
               label="Hours"
               inputMode="numeric"
               required
+              hint={transfer ? 'Travel time.' : undefined}
             />
             <FormField
               control={form.control}
@@ -451,14 +516,18 @@ export function ServiceForm({
           label="Seats"
           inputMode="numeric"
           required
-          hint="Per departure, infants too."
+          hint={
+            transfer
+              ? 'In the vehicle, infants too. Change one trip’s seats in Departures.'
+              : 'Per departure, infants too.'
+          }
         />
       </div>
       <ChoiceField
         control={form.control}
         name="bookingModes"
         legend="Who can book"
-        options={BOOKING_MODE_OPTIONS}
+        options={transfer ? TRANSFER_BOOKING_MODE_OPTIONS : BOOKING_MODE_OPTIONS}
         stacked
       />
       <ChoiceField
@@ -475,7 +544,11 @@ export function ServiceForm({
       layout={layout}
       id="service-prices"
       title="Prices"
-      description={`In ${currency}, per person unless it says otherwise.`}
+      description={
+        transfer
+          ? `In ${currency}. Offer shared seats, the whole vehicle, or both.`
+          : `In ${currency}, per person unless it says otherwise.`
+      }
     >
       {/* One grid of prices (ServiceDetail board): per person, then the private trip's. The
           drawer has no section titles, so it names them. */}
@@ -487,7 +560,7 @@ export function ServiceForm({
               <FormField
                 control={form.control}
                 name="adultPrice"
-                label="Adult"
+                label={transfer ? 'Adult seat' : 'Adult'}
                 inputMode="decimal"
                 required
                 hint={priceHint('Required.')}
@@ -495,14 +568,14 @@ export function ServiceForm({
               <FormField
                 control={form.control}
                 name="childPrice"
-                label="Child"
+                label={transfer ? 'Child seat' : 'Child'}
                 inputMode="decimal"
                 hint={priceHint('Empty: no children.')}
               />
               <FormField
                 control={form.control}
                 name="infantPrice"
-                label="Infant"
+                label={transfer ? 'Infant seat' : 'Infant'}
                 inputMode="decimal"
                 hint={priceHint('Empty: no infants. 0: free.')}
               />
@@ -512,13 +585,15 @@ export function ServiceForm({
             <FormField
               control={form.control}
               name="privatePrice"
-              label="Private trip"
+              label={transfer ? 'Whole vehicle' : 'Private trip'}
               inputMode="decimal"
               required
               hint={priceHint(
-                bookingModes === 'PRIVATE'
-                  ? 'For one group that takes every seat of a departure. Groups of every age.'
-                  : 'For one group that takes every seat of a departure.',
+                transfer
+                  ? 'For one group that takes every seat of a trip.'
+                  : bookingModes === 'PRIVATE'
+                    ? 'For one group that takes every seat of a departure. Groups of every age.'
+                    : 'For one group that takes every seat of a departure.',
               )}
             />
           )}
@@ -528,7 +603,7 @@ export function ServiceForm({
         <ChoiceField
           control={form.control}
           name="privatePricing"
-          legend="Private trip price"
+          legend={transfer ? 'Whole vehicle price' : 'Private trip price'}
           options={PRIVATE_PRICING_OPTIONS}
         />
       )}
@@ -588,7 +663,36 @@ export function ServiceForm({
       />
     </FormSection>
   );
-  const schedule = (
+  // A transfer has no departure periods or weekdays: staff schedule its trips (ADR-0020).
+  const from = routeFrom.trim() || 'the start';
+  const to = routeTo.trim() || 'the end';
+  const trips = transfer && (
+    <FormSection layout={layout} id="service-pickup" title="Pick-up">
+      {layout === 'stack' ? (
+        <div className="grid gap-1 text-sm">
+          <p className="font-medium">Trips</p>
+          <p className="text-muted-foreground">
+            A transfer runs only on the trips you schedule. After you create it, open its page and
+            choose Schedule trips to add dates and times. Guests enter their pick-up place when they
+            book; you see it on each booking.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-3 text-sm">
+          <p>
+            When they book, guests enter where to be picked up in <b>{from}</b> (their hotel or an
+            address), and may add where to be dropped off in <b>{to}</b>. You see both on the
+            booking and in each trip&apos;s guest list.
+          </p>
+          <p className="text-muted-foreground">
+            The trip&apos;s time is when the vehicle leaves. Tell guests their pick-up time by
+            message, or say it in the description.
+          </p>
+        </div>
+      )}
+    </FormSection>
+  );
+  const schedule = !transfer && (
     <FormSection layout={layout} id="service-schedule" title="Schedule">
       <RowsSection
         legend="Departure periods"
@@ -757,14 +861,19 @@ export function ServiceForm({
           {photos}
           {pricing}
           {schedule}
+          {trips}
         </div>
         <div className="grid gap-3 rounded-xl border bg-card px-4 py-3 lg:col-span-2">
           {error && <Notice tone="error">{error}</Notice>}
           <div className="flex flex-wrap items-center justify-end gap-3">
             <p className="mr-auto text-sm text-muted-foreground">
-              {photos
-                ? 'Photos save as you add or move them. Details, prices and schedule save here.'
-                : 'Details, prices and schedule save here.'}
+              {transfer
+                ? photos
+                  ? 'Photos save as you add or move them. Details and prices save here; trips are scheduled on their own.'
+                  : 'Details and prices save here. Trips are scheduled on their own.'
+                : photos
+                  ? 'Photos save as you add or move them. Details, prices and schedule save here.'
+                  : 'Details, prices and schedule save here.'}
             </p>
             {submit}
           </div>
@@ -777,6 +886,7 @@ export function ServiceForm({
       {details}
       {pricing}
       {schedule}
+      {trips}
       {packageDetails}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex justify-end gap-2">{submit}</div>

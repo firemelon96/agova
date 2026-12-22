@@ -16,11 +16,12 @@ type Key = Exclude<keyof ServiceListFilters, 'q'>;
 const MENUS: { key: Key; label: string; options: [string, string][] }[] = [
   {
     key: 'type',
-    label: 'Tour type',
+    label: 'Type',
     options: [
       ['all', 'All types'],
       ['day', 'Day tour'],
       ['package', 'Package tour'],
+      ['transfer', 'Transfer'],
     ],
   },
   {
