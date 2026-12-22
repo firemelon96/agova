@@ -1,5 +1,9 @@
 import type { PrismaClient } from '@agova/db';
-import { SCHEDULE_AHEAD_MAX_DAYS, departurePeriodSchema } from '@agova/validation';
+import {
+  SCHEDULE_AHEAD_MAX_DAYS,
+  departurePeriodSchema,
+  type ServiceKind,
+} from '@agova/validation';
 import { z } from 'zod';
 import { DomainError } from '../http';
 import { datesBetween, fromLocal, LocalTimeError, toLocal, weekdayOf } from './local-time';
@@ -9,15 +13,15 @@ import { datesBetween, fromLocal, LocalTimeError, toLocal, weekdayOf } from './l
 // has no departure row until it is first booked; lists show it with the tour's default seats.
 
 /** What working out a tour's open dates needs. */
-export interface OpenDatesService {
+export interface OpenDatesService extends DateOpenService {
   id: string;
   departurePeriods: unknown;
-  operatingWeekdays: number[];
   defaultCapacity: number;
 }
 
 export const OPEN_DATES_SERVICE_SELECT = {
   id: true,
+  kind: true,
   departurePeriods: true,
   operatingWeekdays: true,
   defaultCapacity: true,
@@ -60,12 +64,22 @@ export async function closedDatesOf(
   return result;
 }
 
-/** Whether a tour takes new bookings on a local date: a weekday it runs, and not closed. */
+/** What deciding whether a date is open needs: a transfer has no weekdays or closed dates. */
+export interface DateOpenService {
+  kind: ServiceKind;
+  operatingWeekdays: number[];
+}
+
+/**
+ * Whether a tour takes new bookings on a local date: a weekday it runs, and not closed. A
+ * transfer runs on the trips staff schedule, on any date (ADR-0020 decision 3).
+ */
 export function dateOpen(
-  service: Pick<OpenDatesService, 'operatingWeekdays'>,
+  service: DateOpenService,
   closed: ReadonlySet<string> | undefined,
   date: string,
 ): boolean {
+  if (service.kind === 'TRANSFER') return true;
   return service.operatingWeekdays.includes(weekdayOf(date)) && !closed?.has(date);
 }
 
@@ -92,6 +106,8 @@ export function openStarts(
   const dates = datesBetween(start, end);
   const starts: OpenStart[] = [];
   for (const service of services) {
+    // A transfer has only the trips staff schedule (ADR-0020 decision 3).
+    if (service.kind === 'TRANSFER') continue;
     // Stored as JSON, written only through the validated service API (ADR-0014).
     const periods = z.array(departurePeriodSchema).parse(service.departurePeriods);
     if (periods.length === 0) continue;
@@ -191,7 +207,7 @@ export const START_PASSED_MESSAGE = 'This departure has started. Bookings close 
 export async function checkDateOpen(
   db: Db,
   organizationId: string,
-  service: { id: string; operatingWeekdays: number[] },
+  service: { id: string } & DateOpenService,
   startsAt: Date,
   timezone: string,
 ): Promise<void> {
@@ -204,10 +220,11 @@ export async function checkDateOpen(
 export async function isDateOpen(
   db: Db,
   organizationId: string,
-  service: { id: string; operatingWeekdays: number[] },
+  service: { id: string } & DateOpenService,
   startsAt: Date,
   timezone: string,
 ): Promise<boolean> {
+  if (service.kind === 'TRANSFER') return true;
   const date = toLocal(startsAt, timezone).date;
   const closed = await db.serviceClosedDate.findFirst({
     where: { organizationId, serviceId: service.id, date: new Date(`${date}T00:00:00Z`) },

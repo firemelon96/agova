@@ -51,7 +51,15 @@ const SELECT = {
   isPrivate: true,
   periodName: true,
   status: true,
-  service: { select: { name: true, tourType: true, durationDays: true, operatingWeekdays: true } },
+  service: {
+    select: {
+      name: true,
+      kind: true,
+      tourType: true,
+      durationDays: true,
+      operatingWeekdays: true,
+    },
+  },
 } as const;
 
 interface DepartureRow {
@@ -65,6 +73,7 @@ interface DepartureRow {
   status: 'SCHEDULED' | 'CANCELLED';
   service: {
     name: string;
+    kind: 'TOUR' | 'TRANSFER';
     tourType: 'DAY' | 'PACKAGE';
     durationDays: number | null;
     operatingWeekdays: number[];
@@ -393,6 +402,7 @@ export async function setStartCapacity(
       where: { id: input.serviceId },
       select: {
         id: true,
+        kind: true,
         status: true,
         departurePeriods: true,
         operatingWeekdays: true,
@@ -401,6 +411,13 @@ export async function setStartCapacity(
     });
     if (service.status === 'ARCHIVED') {
       throw new DomainError('CONFLICT', 'This service is archived. Publish it again to change it.');
+    }
+    // A transfer has no open starts: its trips are scheduled and changed one by one (ADR-0020).
+    if (service.kind === 'TRANSFER') {
+      throw new DomainError(
+        'BAD_REQUEST',
+        "Schedule this transfer's trips, then change their seats.",
+      );
     }
     const periodName = periodAt(service, startsAt, organization.timezone);
     await checkDateOpen(tx, organization.id, service, startsAt, organization.timezone);

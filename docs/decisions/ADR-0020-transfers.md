@@ -73,8 +73,11 @@ Owner decisions, 2026-12-22:
    departure (ADR-0004).
 4. **The guest enters a pick-up place; drop-off is optional.** Stored on the booking, shown to
    staff on the booking, in the bookings list download and in each trip's guest list, and to the
-   guest in the confirmation email and on "Your booking". Staff can edit both with the guest's
-   details.
+   guest on "Your booking". Staff can edit both with the guest's details. *Amended 2026-12-22
+   (owner decision):* emails never carry the places, since the guest typed them. Guest emails
+   show the route and say the pick-up place is on "Your booking", keeping the rule of 2026-12-08
+   that a guest email carries nothing the booker wrote. The business's email says to open the
+   booking. A place that reads like a web address is hidden on "Your booking", as names are.
 5. **One way only.** A return is a second transfer the other way, booked separately.
 
 Confirmed by the owner as drawn on the boards, 2026-12-22:
@@ -118,9 +121,9 @@ Confirmed by the owner as drawn on the boards, 2026-12-22:
 ## Follow-up actions
 
 - [x] Owner confirms decisions 6–10 (2026-12-22)
-- [ ] Schema, migration and contract: `service_kind` `TRANSFER`, the route on the service, pick-up
+- [x] Schema, migration and contract: `service_kind` `TRANSFER`, the route on the service, pick-up
       and drop-off on the booking, database checks; tests
-- [ ] API: services, scheduling for transfers, bookings (staff, public, late deposit), public
+- [x] API: services, scheduling for transfers, bookings (staff, public, late deposit), public
       catalog and emails; integration tests for both kinds and across tenants
 - [ ] Dashboard: New service choice, the transfer's page, Schedule trips, bookings, downloads,
       guest list and New booking

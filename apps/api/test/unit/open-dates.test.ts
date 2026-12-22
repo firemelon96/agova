@@ -14,6 +14,7 @@ const tz = 'Asia/Manila';
 
 const tour: OpenDatesService = {
   id: 'tour-a',
+  kind: 'TOUR',
   departurePeriods: [
     { name: 'Morning', startTime: '07:00' },
     { name: 'Afternoon', startTime: '13:00' },
@@ -103,9 +104,15 @@ describe('openStarts', () => {
 
 describe('dateOpen', () => {
   it('needs a running weekday and a date not closed', () => {
-    expect(dateOpen({ operatingWeekdays: [5] }, undefined, '2026-12-11')).toBe(true);
-    expect(dateOpen({ operatingWeekdays: [6] }, undefined, '2026-12-11')).toBe(false);
-    expect(dateOpen({ operatingWeekdays: [5] }, new Set(['2026-12-11']), '2026-12-11')).toBe(false);
+    const tour = (operatingWeekdays: number[]) => ({ kind: 'TOUR' as const, operatingWeekdays });
+    expect(dateOpen(tour([5]), undefined, '2026-12-11')).toBe(true);
+    expect(dateOpen(tour([6]), undefined, '2026-12-11')).toBe(false);
+    expect(dateOpen(tour([5]), new Set(['2026-12-11']), '2026-12-11')).toBe(false);
+  });
+
+  it('is always open for a transfer: it runs on the trips staff schedule (ADR-0020)', () => {
+    const transfer = { kind: 'TRANSFER' as const, operatingWeekdays: [6] };
+    expect(dateOpen(transfer, new Set(['2026-12-11']), '2026-12-11')).toBe(true);
   });
 });
 

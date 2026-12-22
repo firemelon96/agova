@@ -924,3 +924,48 @@ describe('the departure period and private trips in booking emails (ADR-0014)', 
     expect(message.text).toContain('When: 8 Dec 2026, Early bird · 08:00');
   });
 });
+
+describe('transfer bookings (ADR-0020)', () => {
+  const transfer = () => {
+    const b = booking({ pickupPlace: 'Hotel Centro, Rizal Ave', dropoffPlace: 'Corong-Corong' });
+    return {
+      ...b,
+      departure: { ...b.departure, routeFrom: 'Puerto Princesa', routeTo: 'El Nido' },
+    };
+  };
+
+  it('shows the route to the guest, never the places they typed', () => {
+    const message = guestConfirmationEmail('ana@example.test', {
+      organizationName: 'El Nido Tours',
+      timezone: 'Asia/Manila',
+      booking: transfer(),
+      url: guestUrl,
+    });
+    expect(message.text).toContain('Route: Puerto Princesa to El Nido');
+    expect(message.text).toContain('The pick-up place you gave is on your booking page.');
+    expect(message.text).not.toContain('Hotel Centro');
+    expect(message.text).not.toContain('Corong-Corong');
+  });
+
+  it('tells the business to open the booking for the pick-up place', () => {
+    const message = newOnlineBookingEmail('owner@example.test', {
+      organizationName: 'El Nido Tours',
+      booking: transfer(),
+      url,
+    });
+    expect(message.text).toContain('Route: Puerto Princesa to El Nido');
+    expect(message.text).toContain('Open the booking to see where to pick the guest up.');
+    expect(message.text).not.toContain('Hotel Centro');
+  });
+
+  it('adds nothing for a tour', () => {
+    const message = guestConfirmationEmail('ana@example.test', {
+      organizationName: 'El Nido Tours',
+      timezone: 'Asia/Manila',
+      booking: booking(),
+      url: guestUrl,
+    });
+    expect(message.text).not.toContain('Route:');
+    expect(message.text).not.toContain('pick-up');
+  });
+});

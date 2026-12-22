@@ -17,6 +17,8 @@ const packageTour: Service = {
   status: 'PUBLISHED',
   confirmationMode: 'INSTANT',
   kind: 'TOUR',
+  routeFrom: null,
+  routeTo: null,
   tourType: 'PACKAGE',
   durationMinutes: 2880,
   durationDays: 2,

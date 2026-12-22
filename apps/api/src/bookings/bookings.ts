@@ -25,6 +25,7 @@ import {
   type Payment,
   PICK_DEPARTURE_MESSAGE,
   privateTiersSchema,
+  type ServiceKind,
   type createBookingRequestSchema,
   type listBookingsQuerySchema,
   type updateBookingRequestSchema,
@@ -250,6 +251,25 @@ export const PRICE_CHANGED_MESSAGE =
  */
 export const GUEST_PRIVATE_MESSAGE =
   'Private trips are booked with the business. Please contact them to book one.';
+
+export const PICKUP_REQUIRED_MESSAGE = 'Enter where to pick you up.';
+export const PLACES_ONLY_TRANSFER_MESSAGE = 'Only a transfer takes pick-up and drop-off places.';
+export const TRANSFER_TRIP_MESSAGE = 'Pick one of the trips scheduled for this transfer.';
+
+/**
+ * A transfer booking needs a pick-up place; a tour booking takes neither place (ADR-0020
+ * decisions 4 and 6). Checked before a deposit's checkout opens, and again when it is saved.
+ */
+function checkPlaces(
+  kind: ServiceKind,
+  places: { pickupPlace?: string | null; dropoffPlace?: string | null },
+): void {
+  if (kind === 'TRANSFER') {
+    if (!places.pickupPlace) throw new DomainError('BAD_REQUEST', PICKUP_REQUIRED_MESSAGE);
+  } else if (places.pickupPlace != null || places.dropoffPlace != null) {
+    throw new DomainError('BAD_REQUEST', PLACES_ONLY_TRANSFER_MESSAGE);
+  }
+}
 
 const NOT_FOUND = 'Booking not found';
 const lineList = bookingPriceSchema.shape.lines;
@@ -662,6 +682,8 @@ export async function createBooking(
         guestPhone: true,
         guestEmail: true,
         notes: true,
+        pickupPlace: true,
+        dropoffPlace: true,
         priceAmount: true,
         overrideReason: true,
       },
@@ -682,6 +704,8 @@ export async function createBooking(
       existing.guestPhone !== input.guest.phone ||
       existing.guestEmail !== (input.guest.email ?? null) ||
       existing.notes !== input.notes ||
+      existing.pickupPlace !== (input.pickupPlace ?? null) ||
+      existing.dropoffPlace !== (input.dropoffPlace ?? null) ||
       existing.overrideReason !== (override?.reason ?? null) ||
       (override !== undefined && existing.priceAmount !== override.amount)
     ) {
@@ -748,6 +772,7 @@ export async function createBooking(
 
 const DEPOSIT_SERVICE_SELECT = {
   name: true,
+  kind: true,
   status: true,
   confirmationMode: true,
   depositPercent: true,
@@ -801,7 +826,8 @@ async function depositTarget(
       where: { id: input.start.serviceId, organizationId: organization.id },
       select: { ...DEPOSIT_SERVICE_SELECT, id: true },
     });
-    if (!service) return null;
+    // A transfer has no open starts: the insert refuses it.
+    if (!service || service.kind === 'TRANSFER') return null;
     const startsAt = new Date(Date.parse(input.start.startsAt));
     try {
       periodAt(service, startsAt, organization.timezone);
@@ -832,10 +858,15 @@ async function depositTarget(
     }
   }
   if (!target) return null;
+  checkPlaces(target.service.kind, input);
   await checkDateOpen(
     db,
     organization.id,
-    { id: target.serviceId, operatingWeekdays: target.service.operatingWeekdays },
+    {
+      id: target.serviceId,
+      kind: target.service.kind,
+      operatingWeekdays: target.service.operatingWeekdays,
+    },
     target.startsAt,
     organization.timezone,
   );
@@ -958,6 +989,7 @@ async function insertBooking(
   const service = await tx.service.findUniqueOrThrow({
     where: { id: serviceId },
     select: {
+      kind: true,
       departurePeriods: true,
       operatingWeekdays: true,
       defaultCapacity: true,
@@ -986,6 +1018,11 @@ async function insertBooking(
   } else if (service.status === 'ARCHIVED') {
     throw new DomainError('CONFLICT', 'This service is archived. Publish it again to book it.');
   }
+  checkPlaces(service.kind, input);
+  // A transfer is booked only on a trip staff scheduled (ADR-0020 decision 3).
+  if (service.kind === 'TRANSFER' && !found) {
+    throw new DomainError('BAD_REQUEST', TRANSFER_TRIP_MESSAGE);
+  }
   // Only on a date the tour runs and is not closed (ADR-0015), checked under the service lock.
   // A start must be one of the tour's start times; its departure is created when there is none.
   let departure: { id: string; serviceId: string; startsAt: Date };
@@ -993,7 +1030,7 @@ async function insertBooking(
     await checkDateOpen(
       tx,
       organization.id,
-      { id: serviceId, operatingWeekdays: service.operatingWeekdays },
+      { id: serviceId, kind: service.kind, operatingWeekdays: service.operatingWeekdays },
       found.startsAt,
       organization.timezone,
     );
@@ -1004,7 +1041,7 @@ async function insertBooking(
     await checkDateOpen(
       tx,
       organization.id,
-      { id: serviceId, operatingWeekdays: service.operatingWeekdays },
+      { id: serviceId, kind: service.kind, operatingWeekdays: service.operatingWeekdays },
       startsAt,
       organization.timezone,
     );
@@ -1466,7 +1503,13 @@ export async function updateBooking(
         pickupPlace: true,
         dropoffPlace: true,
         isRequest: true,
+        departure: { select: { service: { select: { kind: true } } } },
       },
+    });
+    // The places as they will be after the edit: a transfer keeps a pick-up place, a tour has none.
+    checkPlaces(current.departure.service.kind, {
+      pickupPlace: input.pickupPlace === undefined ? current.pickupPlace : input.pickupPlace,
+      dropoffPlace: input.dropoffPlace === undefined ? current.dropoffPlace : input.dropoffPlace,
     });
     if (current.isRequest && data.guestEmail === null) {
       throw new DomainError('CONFLICT', REQUEST_EMAIL_KEPT_MESSAGE);

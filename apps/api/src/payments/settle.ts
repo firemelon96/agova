@@ -163,7 +163,7 @@ async function dateStillOpen(
     where: { id: departureId, organizationId },
     select: {
       startsAt: true,
-      service: { select: { id: true, operatingWeekdays: true } },
+      service: { select: { id: true, kind: true, operatingWeekdays: true } },
     },
   });
   const organization = await tx.organization.findUnique({

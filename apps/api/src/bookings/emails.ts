@@ -68,6 +68,23 @@ export function tripWhen(booking: Pick<BookingDetail, 'departure'>): string {
   return localWhen(localDate, period === '' ? localTime : `${period} · ${localTime}`);
 }
 
+/** A transfer's route, "Puerto Princesa to El Nido", as a details row; none for a tour. */
+function routeRows(booking: Pick<BookingDetail, 'departure'>): (readonly [string, string])[] {
+  const { routeFrom, routeTo } = booking.departure;
+  if (routeFrom === null || routeTo === null) return [];
+  return [['Route', `${singleLine(routeFrom)} to ${singleLine(routeTo)}`]];
+}
+
+/**
+ * For a transfer: where the pick-up place is. The guest typed it, so like their name it is never
+ * in an email to the guest (owner decision, 2026-12-22, amending ADR-0020 decision 4).
+ */
+function pickupBlocks(booking: Pick<BookingDetail, 'pickupPlace'>, where: string): EmailBlock[] {
+  return booking.pickupPlace === null
+    ? []
+    : [{ kind: 'paragraph', text: `The pick-up place you gave is on ${where}.` }];
+}
+
 function party({ adults, children, infants }: BookingDetail): string {
   const parts = [`${adults} adult${adults === 1 ? '' : 's'}`];
   if (children > 0) parts.push(`${children} child${children === 1 ? '' : 'ren'}`);
@@ -125,6 +142,7 @@ export function newOnlineBookingEmail(
         rows: [
           ['Reference', booking.reference],
           ['Trip', trip],
+          ...routeRows(booking),
           ['When', when],
           ['Party', party(booking)],
           ['Guest', guestName(booking.guest.name)],
@@ -147,6 +165,15 @@ export function newOnlineBookingEmail(
             {
               kind: 'paragraph' as const,
               text: 'This guest added notes. Open the booking to read them.',
+            },
+          ]),
+      // Typed by the guest: on the booking page, not in staff inboxes, like the notes.
+      ...(booking.pickupPlace === null
+        ? []
+        : [
+            {
+              kind: 'paragraph' as const,
+              text: 'Open the booking to see where to pick the guest up.',
             },
           ]),
       isNewRequest
@@ -219,6 +246,7 @@ function requestRows(booking: BookingDetail, timezone: string): (readonly [strin
   return [
     ['Reference', booking.reference],
     ['Trip', tripName(booking)],
+    ...routeRows(booking),
     ['When', `${when} (${timezone} time)`],
     ['Party', party(booking)],
   ];
@@ -399,6 +427,7 @@ export function guestConfirmationEmail(
         rows: [
           ['Reference', booking.reference],
           ['Trip', trip],
+          ...routeRows(booking),
           ['When', `${when} (${timezone} time)`],
           ['Party', party(booking)],
           ...(paid > 0 ? [['Paid', emailMoney(paid, booking.currency)] as const] : []),
@@ -412,6 +441,7 @@ export function guestConfirmationEmail(
         url,
         label: 'View your booking',
       },
+      ...pickupBlocks(booking, 'your booking page'),
       ...contactBlocks(organizationName, 'To change or cancel, contact', contact),
       {
         kind: 'paragraph',

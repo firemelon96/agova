@@ -94,6 +94,8 @@ function booking(
       localDate,
       localTime,
       periodName: null,
+      routeFrom: null,
+      routeTo: null,
     },
     adults: 2,
     children: 1,
@@ -104,6 +106,8 @@ function booking(
     sourceNote: '',
     guest: { name: `Guest ${id}`, phone: '0917 000 0000', email: null },
     notes: '',
+    pickupPlace: null,
+    dropoffPlace: null,
     currency: 'PHP',
     price: {
       serviceName: 'Tour A',

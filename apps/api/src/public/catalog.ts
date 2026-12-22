@@ -167,6 +167,7 @@ export async function listPublicDepartures(
     privateTiers: true,
     depositPercent: true,
     confirmationMode: true,
+    kind: true,
     tourType: true,
     durationDays: true,
     operatingWeekdays: true,

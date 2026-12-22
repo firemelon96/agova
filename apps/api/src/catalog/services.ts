@@ -200,6 +200,9 @@ export function requireWebsitePlanForDetails(
   if (writes) throw new DomainError('FORBIDDEN', NEEDS_WEBSITE_PLAN_FOR_DETAILS);
 }
 
+export const KIND_LOCKED =
+  'This service has bookings, so it cannot change between tour and transfer. Create a new service instead.';
+
 export const TOUR_SHAPE_LOCKED =
   'This tour has bookings for trips that are not over yet. Its tour type and number of days cannot change until they are cancelled or the trips end.';
 
@@ -247,9 +250,15 @@ export async function updateService(
     // A tour's type and a package's days decide which dates its bookings hold (ADR-0014 decision
     // 5): not changed while it has bookings on trips not yet over (owner decision, 2026-12-12).
     // Under the row lock, which bookings take shared, so none is made meanwhile.
-    // A service's kind is chosen at creation and locked once booked (ADR-0020 decision 9).
+    // A service's kind is chosen at creation and fixed once it has any booking, past ones
+    // included (ADR-0020 decision 9): a booking's places and trip follow its kind.
+    if (merged.kind !== current.kind) {
+      const booked = await tx.booking.count({
+        where: { organizationId, departure: { serviceId } },
+      });
+      if (booked > 0) throw new DomainError('CONFLICT', KIND_LOCKED);
+    }
     const reshaped =
-      merged.kind !== current.kind ||
       merged.tourType !== current.tourType ||
       (merged.tourType === 'PACKAGE' && merged.durationDays !== current.durationDays);
     if (reshaped) {
