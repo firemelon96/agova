@@ -78,7 +78,13 @@ describe('serviceFormSchema', () => {
       inclusions: [],
       operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
     });
-    expect(createServiceRequestSchema.parse(output)).toEqual(output);
+    // The API fills in a tour with no route (ADR-0020); the form makes tours only, for now.
+    expect(createServiceRequestSchema.parse(output)).toEqual({
+      ...output,
+      kind: 'TOUR',
+      routeFrom: null,
+      routeTo: null,
+    });
   });
 
   it.each([
@@ -122,6 +128,8 @@ describe('serviceFormSchema', () => {
       status: 'DRAFT',
       confirmationMode: 'ON_REQUEST',
       kind: 'TOUR',
+      routeFrom: null,
+      routeTo: null,
       tourType: 'DAY',
       durationMinutes: 510,
       durationDays: null,
@@ -282,6 +290,8 @@ describe('serviceFormSchema for tours (ADR-0014)', () => {
       id: '019a0000-0000-7000-8000-000000000001',
       status: 'DRAFT',
       kind: 'TOUR',
+      routeFrom: null,
+      routeTo: null,
       durationMinutes: 510,
       fees: [],
       createdAt: '2026-12-06T00:00:00.000Z',
@@ -358,6 +368,8 @@ describe('serviceFormSchema for tours (ADR-0014)', () => {
       id: '019a0000-0000-7000-8000-000000000003',
       status: 'DRAFT',
       kind: 'TOUR',
+      routeFrom: null,
+      routeTo: null,
       durationMinutes: 4320,
       operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
       fees: [],

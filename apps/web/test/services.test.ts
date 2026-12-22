@@ -74,6 +74,8 @@ const service: Service = {
   status: 'PUBLISHED',
   confirmationMode: 'INSTANT',
   kind: 'TOUR',
+  routeFrom: null,
+  routeTo: null,
   tourType: 'DAY',
   durationMinutes: 480,
   durationDays: null,

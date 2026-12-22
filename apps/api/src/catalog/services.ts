@@ -28,6 +28,8 @@ const SELECT = {
   confirmationMode: true,
   kind: true,
   tourType: true,
+  routeFrom: true,
+  routeTo: true,
   durationMinutes: true,
   durationDays: true,
   durationNights: true,
@@ -245,7 +247,9 @@ export async function updateService(
     // A tour's type and a package's days decide which dates its bookings hold (ADR-0014 decision
     // 5): not changed while it has bookings on trips not yet over (owner decision, 2026-12-12).
     // Under the row lock, which bookings take shared, so none is made meanwhile.
+    // A service's kind is chosen at creation and locked once booked (ADR-0020 decision 9).
     const reshaped =
+      merged.kind !== current.kind ||
       merged.tourType !== current.tourType ||
       (merged.tourType === 'PACKAGE' && merged.durationDays !== current.durationDays);
     if (reshaped) {

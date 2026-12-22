@@ -270,6 +270,8 @@ const SELECT = {
   guestPhone: true,
   guestEmail: true,
   notes: true,
+  pickupPlace: true,
+  dropoffPlace: true,
   currency: true,
   priceLines: true,
   serviceName: true,
@@ -291,7 +293,7 @@ const SELECT = {
       serviceId: true,
       startsAt: true,
       periodName: true,
-      service: { select: { name: true } },
+      service: { select: { name: true, routeFrom: true, routeTo: true } },
     },
   },
 } as const;
@@ -346,6 +348,8 @@ interface BookingRow {
   guestPhone: string;
   guestEmail: string | null;
   notes: string;
+  pickupPlace: string | null;
+  dropoffPlace: string | null;
   currency: string;
   priceLines: unknown;
   serviceName: string;
@@ -366,7 +370,7 @@ interface BookingRow {
     serviceId: string;
     startsAt: Date;
     periodName: string | null;
-    service: { name: string };
+    service: { name: string; routeFrom: string | null; routeTo: string | null };
   };
 }
 
@@ -446,6 +450,8 @@ function toBooking(row: BookingRow, timezone: string, sums: PaymentSums): Bookin
       localDate: local.date,
       localTime: local.time,
       periodName: row.departure.periodName,
+      routeFrom: row.departure.service.routeFrom,
+      routeTo: row.departure.service.routeTo,
     },
     adults: row.adults,
     children: row.children,
@@ -456,6 +462,8 @@ function toBooking(row: BookingRow, timezone: string, sums: PaymentSums): Bookin
     sourceNote: row.sourceNote,
     guest: { name: row.guestName, phone: row.guestPhone, email: row.guestEmail },
     notes: row.notes,
+    pickupPlace: row.pickupPlace,
+    dropoffPlace: row.dropoffPlace,
     currency: row.currency,
     price: {
       serviceName: row.serviceName,
@@ -1135,6 +1143,8 @@ async function insertBooking(
       guestPhone: input.guest.phone,
       guestEmail: input.guest.email ?? null,
       notes: input.notes,
+      pickupPlace: input.pickupPlace ?? null,
+      dropoffPlace: input.dropoffPlace ?? null,
       currency: organization.currency,
       priceLines: price.lines,
       serviceName: price.serviceName,
@@ -1441,6 +1451,9 @@ export async function updateBooking(
       guestEmail: input.guest.email,
       sourceNote: input.sourceNote,
       notes: input.notes,
+      // Omitted: unchanged.
+      ...(input.pickupPlace !== undefined && { pickupPlace: input.pickupPlace }),
+      ...(input.dropoffPlace !== undefined && { dropoffPlace: input.dropoffPlace }),
     };
     const current = await tx.booking.findUniqueOrThrow({
       where: { id: bookingId },
@@ -1450,6 +1463,8 @@ export async function updateBooking(
         guestEmail: true,
         sourceNote: true,
         notes: true,
+        pickupPlace: true,
+        dropoffPlace: true,
         isRequest: true,
       },
     });

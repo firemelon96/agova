@@ -112,7 +112,8 @@ export const depositPercentSchema = z
 // Tours (ADR-0014). Every service is a tour for now: a DAY tour (minutes) or a PACKAGE tour
 // (days and nights, an itinerary and what it includes), sold to joiners, private groups or both.
 
-export const serviceKindSchema = z.enum(['TOUR']);
+/** A tour, or a one-way transfer on trips staff schedule (ADR-0020). */
+export const serviceKindSchema = z.enum(['TOUR', 'TRANSFER']);
 export type ServiceKind = z.infer<typeof serviceKindSchema>;
 
 export const tourTypeSchema = z.enum(['DAY', 'PACKAGE']);
@@ -130,6 +131,8 @@ export const INCLUSIONS_MAX = 30;
 export const INCLUSION_MAX_LENGTH = 200;
 /** Minutes in a package day: a package's minutes are its days times this (ADR-0014). */
 export const MINUTES_PER_DAY = 1440;
+/** A transfer's start or end: a town, port or airport (ADR-0020). */
+export const ROUTE_PLACE_MAX_LENGTH = 100;
 
 /** A named start time departures are scheduled at, in the organization's timezone. */
 export const departurePeriodSchema = z.object({
@@ -232,6 +235,10 @@ export type Inclusion = z.infer<typeof inclusionSchema>;
 
 /** The fields the tour rules read, as a service stores them or a request leaves them. */
 export interface TourConfig {
+  kind: ServiceKind;
+  /** A transfer's route (ADR-0020); null on a tour. */
+  routeFrom: string | null;
+  routeTo: string | null;
   tourType: TourType;
   durationMinutes: number | null;
   durationDays: number | null;
@@ -260,10 +267,31 @@ export interface TourIssue {
  * - it offers joiners, a private option, or both; joiners need an adult price, and a private-only
  *   tour has no per-person prices (it takes every age);
  * - a private option is one price for the group or rates by group size, not both;
- * - departure periods have different names and start times.
+ * - departure periods have different names and start times;
+ * - a transfer has both ends of its route and is never a package; it has no departure periods,
+ *   since staff schedule its trips, and a tour has no route (ADR-0020).
  */
 export function tourConfigIssues(c: TourConfig): TourIssue[] {
   const issues: TourIssue[] = [];
+  if (c.kind === 'TRANSFER') {
+    if (c.routeFrom === null) {
+      issues.push({ path: 'routeFrom', message: 'Enter where the transfer starts.' });
+    }
+    if (c.routeTo === null) {
+      issues.push({ path: 'routeTo', message: 'Enter where the transfer ends.' });
+    }
+    if (c.tourType !== 'DAY') {
+      issues.push({ path: 'tourType', message: 'A transfer is not a package tour.' });
+    }
+    if (c.departurePeriods.length > 0) {
+      issues.push({
+        path: 'departurePeriods',
+        message: 'A transfer runs on the trips you schedule, not on departure periods.',
+      });
+    }
+  } else if (c.routeFrom !== null || c.routeTo !== null) {
+    issues.push({ path: 'routeFrom', message: 'Only a transfer has a route.' });
+  }
   if (c.tourType === 'DAY') {
     if (c.durationMinutes === null)
       issues.push({ path: 'durationMinutes', message: 'Enter the duration.' });
@@ -386,8 +414,16 @@ export const operatingWeekdaysSchema = z
   .transform((days) => [...new Set(days)].sort((a, b) => a - b))
   .refine((days) => days.length > 0, 'Pick at least one day the tour runs.');
 
+/** One end of a transfer's route: one line, 1-100 characters. */
+export const routePlaceSchema = oneLineText(ROUTE_PLACE_MAX_LENGTH).min(1, 'Enter a place.');
+
 const serviceFields = {
   name: serviceNameSchema,
+  /** Chosen when the service is made; it cannot change once it has bookings (ADR-0020). */
+  kind: serviceKindSchema,
+  /** A transfer's route; null on a tour (ADR-0020). */
+  routeFrom: routePlaceSchema.nullable(),
+  routeTo: routePlaceSchema.nullable(),
   description: serviceDescriptionSchema,
   confirmationMode: confirmationModeSchema,
   tourType: tourTypeSchema,
@@ -446,6 +482,9 @@ export const createServiceRequestSchema = z
   .object({
     ...serviceFields,
     description: serviceFields.description.default(''),
+    kind: serviceFields.kind.default('TOUR'),
+    routeFrom: serviceFields.routeFrom.default(null),
+    routeTo: serviceFields.routeTo.default(null),
     confirmationMode: serviceFields.confirmationMode.default('INSTANT'),
     tourType: serviceFields.tourType.default('DAY'),
     durationMinutes: serviceFields.durationMinutes.default(null),
@@ -512,8 +551,11 @@ export const serviceSchema = z.object({
   status: serviceStatusSchema,
   confirmationMode: confirmationModeSchema,
   kind: serviceKindSchema,
+  /** A transfer's route (ADR-0020); null on a tour. */
+  routeFrom: z.string().nullable(),
+  routeTo: z.string().nullable(),
   tourType: tourTypeSchema,
-  /** A day tour's minutes, or a package's days in minutes. */
+  /** A day tour's or a transfer's minutes, or a package's days in minutes. */
   durationMinutes: z.int(),
   durationDays: z.int().nullable(),
   durationNights: z.int().nullable(),

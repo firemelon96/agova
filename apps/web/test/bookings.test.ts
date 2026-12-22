@@ -52,6 +52,8 @@ const booking: BookingDetail = {
     localDate: '2027-03-01',
     localTime: '08:00',
     periodName: null,
+    routeFrom: null,
+    routeTo: null,
   },
   adults: 2,
   children: 0,
@@ -62,6 +64,8 @@ const booking: BookingDetail = {
   sourceNote: '',
   guest: { name: 'Ana Cruz', phone: '+63 917 000 0000', email: null },
   notes: '',
+  pickupPlace: null,
+  dropoffPlace: null,
   currency: 'PHP',
   price: {
     serviceName: 'Tour A',

@@ -276,7 +276,14 @@ export const serviceFormSchema = serviceFormFields
       }
     }
     // The rules across fields the form does not already check above.
-    for (const rule of tourConfigIssues(toServiceRequest(v))) {
+    // The form makes tours; transfers join it with their own fields (ADR-0020).
+    const request = {
+      kind: 'TOUR' as const,
+      routeFrom: null,
+      routeTo: null,
+      ...toServiceRequest(v),
+    };
+    for (const rule of tourConfigIssues(request)) {
       const field = ISSUE_FIELD[rule.path];
       if (field) issue(field, rule.message);
     }

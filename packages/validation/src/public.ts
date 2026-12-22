@@ -5,9 +5,11 @@ import {
   bookingNotesSchema,
   bookingPriceSchema,
   bookingStatusSchema,
+  dropoffPlaceSchema,
   guestEmailSchema,
   guestNameSchema,
   guestPhoneSchema,
+  pickupPlaceSchema,
 } from './bookings';
 import {
   checkOneDeparture,
@@ -25,6 +27,7 @@ import {
   isoWeekdaySchema,
   itineraryDaySchema,
   serviceIdSchema,
+  serviceKindSchema,
   tourTypeSchema,
 } from './services';
 
@@ -66,6 +69,10 @@ export const publicServiceSchema = z.object({
    * ON_REQUEST: a booking is a request the business approves or declines (ADR-0004 decision 3).
    */
   confirmationMode: confirmationModeSchema,
+  /** A tour, or a transfer on scheduled trips with its route (ADR-0020). */
+  kind: serviceKindSchema,
+  routeFrom: z.string().nullable(),
+  routeTo: z.string().nullable(),
   durationMinutes: z.int(),
   /** A day tour, or a package over several days (ADR-0014); days and nights only on a package. */
   tourType: tourTypeSchema,
@@ -223,6 +230,9 @@ export const guestBookingRequestSchema = z
       email: guestEmailSchema.optional(),
     }),
     notes: bookingNotesSchema.default(''),
+    /** A transfer's pick-up place, required for a transfer; its drop-off is optional (ADR-0020). */
+    pickupPlace: pickupPlaceSchema.optional(),
+    dropoffPlace: dropoffPlaceSchema.optional(),
     /**
      * Where PayMongo sends the guest back after paying (ADR-0006 decision 5): the hosted booking
      * page, or the widget's. Changes only the page the guest lands on, never the payment.
@@ -257,6 +267,11 @@ export const guestBookingSchema = z.object({
   infants: z.int(),
   /** The group has the departure to itself (ADR-0014). */
   isPrivate: z.boolean(),
+  /** A transfer's route, pick-up and drop-off (ADR-0020); nulls on a tour booking. */
+  routeFrom: z.string().nullable(),
+  routeTo: z.string().nullable(),
+  pickupPlace: z.string().nullable(),
+  dropoffPlace: z.string().nullable(),
   guest: z.object({
     name: z.string(),
     /** For example "•••• 4567". */

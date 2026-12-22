@@ -218,9 +218,10 @@ enum ConfirmationMode {
   @@map("confirmation_mode")
 }
 
-/// What a service is (ADR-0014). Only tours for now; transfers and appointments come later.
+/// What a service is (ADR-0014): a tour, or a one-way transfer on scheduled trips (ADR-0020).
 enum ServiceKind {
   TOUR
+  TRANSFER
 
   @@map("service_kind")
 }
@@ -243,6 +244,10 @@ model Service {
   confirmationMode  ConfirmationMode    @default(INSTANT)
   kind              ServiceKind         @default(TOUR)
   tourType          TourType            @default(DAY)
+  /// A transfer's route (ADR-0020): where guests are picked up and where the trip ends. Null on
+  /// a tour; both set on a transfer (checked in the database).
+  routeFrom         String?
+  routeTo           String?
   /// A day tour's duration; for a package, its days × 1,440, derived (checked in the database).
   durationMinutes   Int
   /// A package's days (2-30) and nights (days or days - 1); null for a day tour.
@@ -439,6 +444,10 @@ model Booking {
   guestPhone         String
   guestEmail         String?
   notes              String                @default("")
+  /// A transfer booking's pick-up place, required by the API for transfers, and its optional
+  /// drop-off (ADR-0020). Null on a tour booking. Guests' personal data, like their contact.
+  pickupPlace        String?
+  dropoffPlace       String?
   /// The organization's currency when booked.
   currency           String
   /// The price lines as sold (BookingPrice in @agova/validation, checked with Zod when read).

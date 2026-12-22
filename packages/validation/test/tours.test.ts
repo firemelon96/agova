@@ -7,6 +7,9 @@ import {
 } from '../src/services';
 
 const dayTour: TourConfig = {
+  kind: 'TOUR',
+  routeFrom: null,
+  routeTo: null,
   tourType: 'DAY',
   durationMinutes: 480,
   durationDays: null,
@@ -257,6 +260,86 @@ describe('createServiceRequestSchema with tours', () => {
       createServiceRequestSchema.safeParse({
         ...pkg,
         itinerary: [{ day: 1, title: 'A', description: 'x‮y' }],
+      }).success,
+    ).toBe(false);
+  });
+});
+
+const transfer: TourConfig = {
+  ...dayTour,
+  kind: 'TRANSFER',
+  routeFrom: 'Puerto Princesa',
+  routeTo: 'El Nido',
+  durationMinutes: 330,
+  adultPrice: 70000,
+  privateTiers: [{ upTo: 6, amount: 650000 }],
+};
+
+describe('transfers (ADR-0020)', () => {
+  it('accepts a transfer with its route, seats and whole-vehicle rates', () => {
+    expect(tourConfigIssues(transfer)).toEqual([]);
+    expect(
+      tourConfigIssues({ ...transfer, joinerEnabled: false, adultPrice: null, childPrice: null }),
+    ).toEqual([]);
+  });
+
+  it('needs both ends of the route', () => {
+    expect(messages({ ...transfer, routeFrom: null, routeTo: null })).toEqual([
+      'routeFrom: Enter where the transfer starts.',
+      'routeTo: Enter where the transfer ends.',
+    ]);
+  });
+
+  it('is never a package and has no departure periods', () => {
+    expect(
+      messages({ ...transfer, tourType: 'PACKAGE', durationDays: 3, durationNights: 2 }),
+    ).toContain('tourType: A transfer is not a package tour.');
+    expect(
+      messages({ ...transfer, departurePeriods: [{ name: 'Morning', startTime: '07:00' }] }),
+    ).toEqual([
+      'departurePeriods: A transfer runs on the trips you schedule, not on departure periods.',
+    ]);
+  });
+
+  it('refuses a route on a tour', () => {
+    expect(messages({ ...dayTour, routeFrom: 'Puerto Princesa' })).toEqual([
+      'routeFrom: Only a transfer has a route.',
+    ]);
+  });
+
+  it('creates a tour unless told otherwise, and checks a transfer request', () => {
+    const tour = createServiceRequestSchema.parse({
+      name: 'Island hopping',
+      durationMinutes: 480,
+      defaultCapacity: 20,
+      adultPrice: 160000,
+    });
+    expect(tour).toMatchObject({ kind: 'TOUR', routeFrom: null, routeTo: null });
+
+    const base = {
+      name: 'Puerto Princesa → El Nido',
+      kind: 'TRANSFER',
+      durationMinutes: 330,
+      defaultCapacity: 12,
+      adultPrice: 70000,
+    } as const;
+    expect(
+      createServiceRequestSchema.safeParse({
+        ...base,
+        routeFrom: ' Puerto Princesa ',
+        routeTo: 'El Nido',
+      }).data,
+    ).toMatchObject({ kind: 'TRANSFER', routeFrom: 'Puerto Princesa', routeTo: 'El Nido' });
+    expect(createServiceRequestSchema.safeParse(base).success).toBe(false);
+    expect(
+      createServiceRequestSchema.safeParse({ ...base, routeFrom: 'A\nB', routeTo: 'El Nido' })
+        .success,
+    ).toBe(false);
+    expect(
+      createServiceRequestSchema.safeParse({
+        ...base,
+        routeFrom: 'x'.repeat(101),
+        routeTo: 'El Nido',
       }).success,
     ).toBe(false);
   });

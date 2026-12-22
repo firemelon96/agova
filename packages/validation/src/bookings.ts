@@ -30,6 +30,8 @@ export const GUEST_EMAIL_MAX_LENGTH = 254;
 export const SOURCE_NOTE_MAX_LENGTH = 120;
 export const BOOKING_NOTES_MAX_LENGTH = 1000;
 export const BOOKING_REASON_MAX_LENGTH = 200;
+/** A transfer booking's pick-up or drop-off place (ADR-0020 decision 6). */
+export const BOOKING_PLACE_MAX_LENGTH = 200;
 
 export const bookingIdSchema = z.uuid();
 
@@ -87,6 +89,18 @@ export const guestEmailSchema = z
   .pipe(z.email('Enter a valid email address.'));
 export const sourceNoteSchema = oneLine(SOURCE_NOTE_MAX_LENGTH);
 export const bookingNotesSchema = multiLineText(BOOKING_NOTES_MAX_LENGTH);
+/**
+ * Where a transfer's guests are picked up, or dropped off (ADR-0020): a hotel or an address, one
+ * line. The API requires a pick-up for a transfer and refuses both for a tour.
+ */
+export const pickupPlaceSchema = oneLine(BOOKING_PLACE_MAX_LENGTH).min(
+  1,
+  'Enter where to be picked up.',
+);
+export const dropoffPlaceSchema = oneLine(BOOKING_PLACE_MAX_LENGTH).min(
+  1,
+  'Enter where to be dropped off, or leave it out.',
+);
 export const overrideReasonSchema = oneLine(BOOKING_REASON_MAX_LENGTH).min(
   1,
   'Give a reason for the price.',
@@ -126,6 +140,9 @@ export const createBookingRequestSchema = z
       email: guestEmailSchema.optional(),
     }),
     notes: bookingNotesSchema.default(''),
+    /** A transfer's pick-up place, required for a transfer; its drop-off is optional (ADR-0020). */
+    pickupPlace: pickupPlaceSchema.optional(),
+    dropoffPlace: dropoffPlaceSchema.optional(),
     /**
      * A different price, for example an agent's net rate (ADR-0004 rule 1). It replaces the
      * price; fees paid on the day are still added on top (owner decision, 2026-12-06).
@@ -200,6 +217,9 @@ export const bookingSchema = z.object({
     localTime: localTimeSchema,
     /** The departure's period, such as Morning (ADR-0014); null when scheduled by time. */
     periodName: z.string().nullable(),
+    // The service's route, for a transfer (ADR-0020); null for a tour.
+    routeFrom: z.string().nullable(),
+    routeTo: z.string().nullable(),
   }),
   adults: z.int(),
   children: z.int(),
@@ -211,6 +231,9 @@ export const bookingSchema = z.object({
   sourceNote: z.string(),
   guest: z.object({ name: z.string(), phone: z.string(), email: z.string().nullable() }),
   notes: z.string(),
+  /** A transfer booking's pick-up and drop-off (ADR-0020); null on a tour booking. */
+  pickupPlace: z.string().nullable(),
+  dropoffPlace: z.string().nullable(),
   currency: z.string(),
   price: bookingPriceSchema,
   /** What the guest pays online when booking (ADR-0005); null when nothing is paid online. */
@@ -348,5 +371,11 @@ export const updateBookingRequestSchema = z.strictObject({
   }),
   sourceNote: sourceNoteSchema,
   notes: bookingNotesSchema,
+  /**
+   * A transfer booking's pick-up and drop-off (ADR-0020). Left out: unchanged. A null drop-off
+   * removes it; the pick-up of a transfer cannot be removed.
+   */
+  pickupPlace: pickupPlaceSchema.optional(),
+  dropoffPlace: dropoffPlaceSchema.nullable().optional(),
 });
 export type UpdateBookingRequest = z.input<typeof updateBookingRequestSchema>;

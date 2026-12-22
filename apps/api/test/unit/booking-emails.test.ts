@@ -40,6 +40,8 @@ function booking(overrides: Partial<BookingDetail> = {}): BookingDetail {
       localDate: '2026-12-08',
       localTime: '08:00',
       periodName: null,
+      routeFrom: null,
+      routeTo: null,
     },
     adults: 2,
     children: 1,
@@ -50,6 +52,8 @@ function booking(overrides: Partial<BookingDetail> = {}): BookingDetail {
     sourceNote: '',
     guest: { name: 'Ana Reyes', phone: '0917 123 4567', email: 'ana@example.test' },
     notes: '',
+    pickupPlace: null,
+    dropoffPlace: null,
     currency: 'PHP',
     price: {
       serviceName: 'Island Hopping Tour A',
