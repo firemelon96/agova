@@ -58,6 +58,10 @@
   --transfer-subtle: oklch(0.984 0.014 180.72); /* #F0FDFA */
   --transfer-border: oklch(0.91 0.096 180.43); /* #99F6E4 */
   --transfer-text: oklch(0.511 0.096 186.39); /* #0F766E */
+  /* A rental's is amber (Rentals boards, ADR-0021). */
+  --rental-subtle: oklch(0.987 0.022 95.28); /* #FFFBEB */
+  --rental-border: oklch(0.879 0.169 91.61); /* #FCD34D */
+  --rental-text: oklch(0.473 0.137 46.2); /* #92400E */
   --destructive-subtle: oklch(0.971 0.013 17.38); /* #FEF2F2 */
   --destructive-text: oklch(0.444 0.161 26.9); /* #991B1B */
 
@@ -115,6 +119,9 @@
   --transfer-subtle: oklch(0.277 0.046 192.52); /* #042F2E */
   --transfer-border: oklch(0.386 0.063 188.42); /* #134E4A */
   --transfer-text: oklch(0.855 0.138 181.07); /* #5EEAD4 */
+  --rental-subtle: oklch(0.279 0.077 45.64); /* #451A03 */
+  --rental-border: oklch(0.414 0.112 45.9); /* #78350F */
+  --rental-text: oklch(0.879 0.169 91.61); /* #FCD34D */
   --destructive-subtle: oklch(0.258 0.089 26.04); /* #450A0A */
   --destructive-text: oklch(0.808 0.103 19.57); /* #FCA5A5 */
 }
@@ -179,6 +186,9 @@
   --color-transfer-subtle: var(--transfer-subtle);
   --color-transfer-border: var(--transfer-border);
   --color-transfer-text: var(--transfer-text);
+  --color-rental-subtle: var(--rental-subtle);
+  --color-rental-border: var(--rental-border);
+  --color-rental-text: var(--rental-text);
   --color-destructive-subtle: var(--destructive-subtle);
   --color-destructive-text: var(--destructive-text);
 }

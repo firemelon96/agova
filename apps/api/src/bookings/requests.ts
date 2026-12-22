@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@agova/db';
 import { REQUEST_PAY_MIN_MINUTES, type BookingDetail } from '@agova/validation';
+import { onDeparture } from '../catalog/departure-kinds';
 import { DomainError } from '../http';
 import {
   createDepositAttempt,
@@ -120,11 +121,13 @@ export async function approveRequest(
     },
   });
   if (!before) throw new DomainError('NOT_FOUND', 'Booking not found');
+  // Requests come from guests, who book tours and transfers only (ADR-0021 decision 4).
+  const departure = onDeparture(before).departure;
   if (before.isRequest && before.approvedAt !== null) {
     return { booking: await loadDetail(db, organization, bookingId), changed: false };
   }
   refuseUnlessWaiting(before, new Date());
-  if (before.depositAmount !== null) refuseTooLateToPay(before.departure.startsAt, new Date());
+  if (before.depositAmount !== null) refuseTooLateToPay(departure.startsAt, new Date());
 
   let opened: Awaited<ReturnType<GuestCheckout['start']>> | null = null;
   const checkout =
@@ -138,7 +141,7 @@ export async function approveRequest(
       reference: before.reference,
       amount: before.depositAmount,
       serviceName: before.serviceName,
-      startsAt: before.departure.startsAt,
+      startsAt: departure.startsAt,
     });
   }
   const deposit =

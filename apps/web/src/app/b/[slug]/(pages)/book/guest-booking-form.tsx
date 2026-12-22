@@ -15,6 +15,7 @@ import {
   type PublicService,
   departureKey,
   privateTierFor,
+  withDepartureKind,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Lock, Minus, Plus } from 'lucide-react';
@@ -115,7 +116,7 @@ export function GuestBookingForm({
   };
   const rows = partyRows(service, currency, isPrivate);
   const limit = partyLimit(departure, isPrivate);
-  const quote = priceBooking(service, party);
+  const quote = priceBooking(withDepartureKind(service), party);
   // With rates by group size, the rate this group would pay; adults and children count.
   const tier = privateTierFor(service.privateTiers, party.adults + party.children);
   const privateLabel =

@@ -1,11 +1,12 @@
-import type { ServiceKind } from '@agova/validation';
+import type { DepartureServiceKind, ServiceKind } from '@agova/validation';
 
 // Services by type (Services by type board, owner decisions 2026-12-22): every place that groups
 // services by type (the dashboard's tabs, the New service menu, the public page's sections) uses
-// these types, names and order. Rentals and accommodation come later.
+// these types, names and order. Rentals (ADR-0021) join when they have their own form;
+// accommodation comes later.
 
 export interface ServiceTypeInfo {
-  kind: ServiceKind;
+  kind: DepartureServiceKind;
   /** In addresses and anchors: `?type=tours`, `#transfers`. */
   slug: string;
   /** "Tour". */

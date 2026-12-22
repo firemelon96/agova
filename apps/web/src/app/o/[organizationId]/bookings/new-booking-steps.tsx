@@ -18,6 +18,7 @@ import {
   type Service,
   type ServiceKind,
   hasPrivateOption,
+  withDepartureKind,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarIcon, Check } from 'lucide-react';
@@ -310,7 +311,7 @@ function Flow({
   const overrideAmount = values.override ? parseMoneyInput(values.overrideAmount ?? '') : null;
   const quote = service
     ? priceBooking(
-        service,
+        withDepartureKind(service),
         party,
         typeof overrideAmount === 'number'
           ? { amount: overrideAmount, reason: values.overrideReason ?? '' }

@@ -698,6 +698,7 @@ describe('a cooldown after a hold ends unpaid (owner decision, 2026-12-08)', () 
       },
       select: { id: true, departureId: true, seatsHeld: true },
     });
+    if (booking.departureId === null) throw new Error('Expected a booking on a departure.');
     await db.departure.update({
       where: { id: booking.departureId },
       data: { seatsTaken: { decrement: booking.seatsHeld } },

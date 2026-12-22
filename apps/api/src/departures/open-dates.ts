@@ -106,8 +106,9 @@ export function openStarts(
   const dates = datesBetween(start, end);
   const starts: OpenStart[] = [];
   for (const service of services) {
-    // A transfer has only the trips staff schedule (ADR-0020 decision 3).
-    if (service.kind === 'TRANSFER') continue;
+    // Only a tour has open starts: a transfer has only the trips staff schedule (ADR-0020
+    // decision 3), and a rental has no departures (ADR-0021).
+    if (service.kind !== 'TOUR') continue;
     // Stored as JSON, written only through the validated service API (ADR-0014).
     const periods = z.array(departurePeriodSchema).parse(service.departurePeriods);
     if (periods.length === 0) continue;

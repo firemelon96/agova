@@ -8,6 +8,7 @@ import {
   type ReportPeriod,
 } from '@agova/validation';
 import { startOfLocalDay, toLocal } from '../departures/local-time';
+import { onDeparture } from '../catalog/departure-kinds';
 
 // Basic dashboard reporting (ADR-0016). Every figure is computed on request from PostgreSQL and
 // scoped to one organization; nothing is stored or cached.
@@ -146,7 +147,8 @@ export async function overviewReport(
       take: OVERVIEW_LIST_MAX,
     }),
     db.booking.findMany({
-      where: { organizationId },
+      // Tour and transfer bookings: rentals join the Overview with the rental views (ADR-0021).
+      where: { organizationId, departureId: { not: null } },
       select: {
         id: true,
         reference: true,
@@ -240,7 +242,7 @@ export async function overviewReport(
       capacity: d.capacity,
       seatsLeft: d.isPrivate ? 0 : Math.max(0, d.capacity - d.seatsTaken),
     })),
-    recentBookings: recent.map((b) => ({
+    recentBookings: recent.map(onDeparture).map((b) => ({
       id: b.id,
       reference: b.reference,
       guestName: b.guestName,

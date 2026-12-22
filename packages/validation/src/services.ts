@@ -113,8 +113,32 @@ export const depositPercentSchema = z
 // (days and nights, an itinerary and what it includes), sold to joiners, private groups or both.
 
 /** A tour, or a one-way transfer on trips staff schedule (ADR-0020). */
-export const serviceKindSchema = z.enum(['TOUR', 'TRANSFER']);
+export const serviceKindSchema = z.enum(['TOUR', 'TRANSFER', 'RENTAL']);
 export type ServiceKind = z.infer<typeof serviceKindSchema>;
+
+/**
+ * The kinds the service form and the services API make and edit. A rental (ADR-0021) has its
+ * own settings and gets its own form; until then rentals are not made or edited here.
+ */
+export const departureServiceKindSchema = z.enum(['TOUR', 'TRANSFER']);
+export type DepartureServiceKind = z.infer<typeof departureServiceKindSchema>;
+
+/**
+ * A kind that runs on departures (tours and transfers). A rental never has a departure: its
+ * bookings hold items over a period (ADR-0021). Reaching a rental in departure code is a bug, so
+ * this throws rather than guess.
+ */
+export function departureKind(kind: ServiceKind): DepartureServiceKind {
+  if (kind === 'RENTAL') throw new Error('A rental has no departures (ADR-0021).');
+  return kind;
+}
+
+/** The service with its kind narrowed to one that runs on departures (see departureKind). */
+export function withDepartureKind<T extends { kind: ServiceKind }>(
+  service: T,
+): Omit<T, 'kind'> & { kind: DepartureServiceKind } {
+  return { ...service, kind: departureKind(service.kind) };
+}
 
 export const tourTypeSchema = z.enum(['DAY', 'PACKAGE']);
 export type TourType = z.infer<typeof tourTypeSchema>;
@@ -420,7 +444,7 @@ export const routePlaceSchema = oneLineText(ROUTE_PLACE_MAX_LENGTH).min(1, 'Ente
 const serviceFields = {
   name: serviceNameSchema,
   /** Chosen when the service is made; it cannot change once it has bookings (ADR-0020). */
-  kind: serviceKindSchema,
+  kind: departureServiceKindSchema,
   /** A transfer's route; null on a tour (ADR-0020). */
   routeFrom: routePlaceSchema.nullable(),
   routeTo: routePlaceSchema.nullable(),

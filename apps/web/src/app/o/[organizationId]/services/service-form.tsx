@@ -12,7 +12,7 @@ import {
   type Service,
   type ServiceFormOutput,
   type ServiceFormValues,
-  type ServiceKind,
+  type DepartureServiceKind,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
@@ -60,7 +60,7 @@ interface ServiceFormProps {
    * A new service's kind, chosen in the New service menu (Services by type board): the form then
    * asks no more. Without it, as on `/services/new` reached from elsewhere, the form asks.
    */
-  kind?: ServiceKind;
+  kind?: DepartureServiceKind;
 }
 
 /** A titled block of the page layout; in the stack layout only its fields show, as before. */

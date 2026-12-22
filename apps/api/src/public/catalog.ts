@@ -86,7 +86,8 @@ export async function getPublicCatalog(
   imageStorage: ImageStorage | null,
 ): Promise<PublicCatalogResponse> {
   const services = await db.service.findMany({
-    where: { organizationId: organization.id, status: 'PUBLISHED' },
+    // Rentals are booked by staff only until guests can book them (ADR-0021 decision 4).
+    where: { organizationId: organization.id, status: 'PUBLISHED', kind: { not: 'RENTAL' } },
     select: {
       id: true,
       name: true,
@@ -199,6 +200,7 @@ export async function listPublicDepartures(
     where: {
       organizationId: organization.id,
       status: 'PUBLISHED',
+      kind: { not: 'RENTAL' },
       ...(query.serviceId ? { id: query.serviceId } : {}),
     },
     select: { ...OPEN_DATES_SERVICE_SELECT, ...serviceSelect },
@@ -307,5 +309,8 @@ async function heldSeatsOf(db: PrismaClient, departureIds: string[]): Promise<Ma
     where: { departureId: { in: departureIds }, status: 'PENDING' },
     _sum: { seatsHeld: true },
   });
-  return new Map(groups.map((g) => [g.departureId, g._sum.seatsHeld ?? 0]));
+  const held = new Map<string, number>();
+  for (const g of groups)
+    if (g.departureId !== null) held.set(g.departureId, g._sum.seatsHeld ?? 0);
+  return held;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import type { OrganizationPlan, ServiceKind } from '@agova/validation';
+import type { DepartureServiceKind, OrganizationPlan } from '@agova/validation';
 import { ChevronDown, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { ServiceTypeTile } from '@/components/service-type-badge';
@@ -79,9 +79,9 @@ function NewServiceMenu({
   size: 'default' | 'lg';
 }) {
   // The type chosen in the menu, whose drawer is open; null while closed.
-  const [kind, setKind] = useState<ServiceKind | null>(null);
+  const [kind, setKind] = useState<DepartureServiceKind | null>(null);
   // Kept while the drawer closes, so its title doesn't change as it slides away.
-  const [shown, setShown] = useState<ServiceKind>('TOUR');
+  const [shown, setShown] = useState<DepartureServiceKind>('TOUR');
   const type = serviceTypeOf(shown);
   return (
     <>

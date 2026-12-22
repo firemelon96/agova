@@ -316,6 +316,7 @@ describe('booking a start (ADR-0015 decision 4)', () => {
     });
     // The hold ends (as the sweep does: EXPIRED, seats back), then the business closes the date.
     await db.booking.update({ where: { id: row.id }, data: { status: 'EXPIRED' } });
+    if (row.departureId === null) throw new Error('Expected a booking on a departure.');
     await db.departure.update({ where: { id: row.departureId }, data: { seatsTaken: 0 } });
     await db.serviceClosedDate.create({
       data: { organizationId: org.id, serviceId, date: new Date(`${day(5)}T00:00:00Z`) },

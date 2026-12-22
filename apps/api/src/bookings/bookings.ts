@@ -26,6 +26,7 @@ import {
   PICK_DEPARTURE_MESSAGE,
   privateTiersSchema,
   type ServiceKind,
+  withDepartureKind,
   type createBookingRequestSchema,
   type listBookingsQuerySchema,
   type updateBookingRequestSchema,
@@ -33,6 +34,7 @@ import {
 import type { z } from 'zod';
 import { localRange, toLocal } from '../departures/local-time';
 import { checkDateOpen, departureAtStart, periodAt } from '../departures/open-dates';
+import { onDeparture } from '../catalog/departure-kinds';
 import { DomainError } from '../http';
 import { inboxKey } from '../inbox';
 import {
@@ -255,6 +257,7 @@ export const GUEST_PRIVATE_MESSAGE =
 export const PICKUP_REQUIRED_MESSAGE = 'Enter where to pick you up.';
 export const PLACES_ONLY_TRANSFER_MESSAGE = 'Only a transfer takes pick-up and drop-off places.';
 export const TRANSFER_TRIP_MESSAGE = 'Pick one of the trips scheduled for this transfer.';
+export const RENTAL_NOT_DEPARTURE = 'A rental is booked for a period, not on a trip.';
 
 /**
  * A transfer booking needs a pick-up place; a tour booking takes neither place (ADR-0020
@@ -392,7 +395,7 @@ interface BookingRow {
     periodName: string | null;
     service: {
       name: string;
-      kind: 'TOUR' | 'TRANSFER';
+      kind: ServiceKind;
       routeFrom: string | null;
       routeTo: string | null;
     };
@@ -554,7 +557,7 @@ export async function loadDetail(
     select: DETAIL_SELECT,
   });
   if (!row) throw new DomainError('NOT_FOUND', NOT_FOUND);
-  return toDetail(row, organization.timezone);
+  return toDetail(onDeparture(row), organization.timezone);
 }
 
 // 32 characters without 0, 1, I and O, which are easy to misread; 32^8 references.
@@ -699,7 +702,7 @@ export async function createBooking(
     // that is not the one asked for.
     const override = input.priceOverride;
     if (
-      !sameTarget(existing, input) ||
+      !sameTarget(onDeparture(existing), input) ||
       existing.adults !== input.adults ||
       existing.children !== input.children ||
       existing.infants !== input.infants ||
@@ -832,8 +835,8 @@ async function depositTarget(
       where: { id: input.start.serviceId, organizationId: organization.id },
       select: { ...DEPOSIT_SERVICE_SELECT, id: true },
     });
-    // A transfer has no open starts: the insert refuses it.
-    if (!service || service.kind === 'TRANSFER') return null;
+    // Only a tour has open starts: the insert refuses a transfer or a rental.
+    if (!service || service.kind !== 'TOUR') return null;
     const startsAt = new Date(Date.parse(input.start.startsAt));
     try {
       periodAt(service, startsAt, organization.timezone);
@@ -910,7 +913,7 @@ async function draftDeposit(
     isPrivate: input.isPrivate,
   };
   const priced = priceBooking(
-    { ...service, privateTiers: privateTiersSchema.parse(service.privateTiers) },
+    { ...withDepartureKind(service), privateTiers: privateTiersSchema.parse(service.privateTiers) },
     party,
   );
   if (!priced.ok) return null;
@@ -1026,6 +1029,8 @@ async function insertBooking(
   } else if (service.status === 'ARCHIVED') {
     throw new DomainError('CONFLICT', 'This service is archived. Publish it again to book it.');
   }
+  // A rental is booked for a period, never on a departure (ADR-0021).
+  if (service.kind === 'RENTAL') throw new DomainError('BAD_REQUEST', RENTAL_NOT_DEPARTURE);
   checkPlaces(service.kind, input);
   // A transfer is booked only on a trip staff scheduled (ADR-0020 decision 3).
   if (service.kind === 'TRANSFER' && !found) {
@@ -1075,7 +1080,7 @@ async function insertBooking(
     throw new DomainError('CONFLICT', GUEST_PRIVATE_MESSAGE);
   }
   const priced = priceBooking(
-    { ...service, privateTiers: privateTiersSchema.parse(service.privateTiers) },
+    { ...withDepartureKind(service), privateTiers: privateTiersSchema.parse(service.privateTiers) },
     party,
     input.priceOverride,
   );
@@ -1271,7 +1276,7 @@ export async function listRequests(
   return {
     bookings: rows
       .slice(0, BOOKINGS_LIST_MAX)
-      .map((row) => toBooking(row, organization.timezone, none)),
+      .map((row) => toBooking(onDeparture(row), organization.timezone, none)),
     truncated: rows.length > BOOKINGS_LIST_MAX,
   };
 }
@@ -1342,7 +1347,11 @@ export async function listBookings(
   }
   return {
     bookings: shown.map((row) =>
-      toBooking(row, organization.timezone, sums.get(row.id) ?? { paid: 0, refunded: 0 }),
+      toBooking(
+        onDeparture(row),
+        organization.timezone,
+        sums.get(row.id) ?? { paid: 0, refunded: 0 },
+      ),
     ),
     truncated: page === undefined && rows.length > BOOKINGS_LIST_MAX,
     ...(total !== undefined ? { total } : {}),
@@ -1516,7 +1525,7 @@ export async function updateBooking(
       },
     });
     // The places as they will be after the edit: a transfer keeps a pick-up place, a tour has none.
-    checkPlaces(current.departure.service.kind, {
+    checkPlaces(onDeparture(current).departure.service.kind, {
       pickupPlace: input.pickupPlace === undefined ? current.pickupPlace : input.pickupPlace,
       dropoffPlace: input.dropoffPlace === undefined ? current.dropoffPlace : input.dropoffPlace,
     });

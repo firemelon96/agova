@@ -379,9 +379,11 @@ describe('scheduling transfer trips', () => {
     expect(tours).toContain(byTour?.id);
     expect(tours).not.toContain(byTransfer?.id);
 
+    // Rentals are a kind (ADR-0021); this organization has none.
+    expect(await listed('RENTAL')).toEqual([]);
     const bad = await request(app)
       .get(api(orgA, '/bookings'))
-      .query({ ...range, kind: 'RENTAL' })
+      .query({ ...range, kind: 'STAY' })
       .set('cookie', staff.cookie);
     expect(bad.status).toBe(400);
 

@@ -143,12 +143,15 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
 
 - [x] Owner confirms decisions 4–12, and the ADR is accepted (2026-12-22)
 - [x] SAD §3.3, §10.1 and §11.2 updated to the accepted decision (2026-12-22)
-- [ ] Schema and migration: `RENTAL`, rental settings, units, rental periods, holds, `btree_gist`,
-      the exclusion and check constraints; database review
+- [x] Schema and migration: `RENTAL`, rental settings, units, rental periods, holds, `btree_gist`,
+      the exclusion and check constraints; database review (2026-12-22, `feat/rentals`; triggers
+      also keep holds complete and periods fixed, see PROGRESS entry 82)
 - [ ] Price and limits in `packages/booking`, with tests
 - [ ] Services API and dashboard: the Rentals tab, New rental drawer and the rental's page
 - [ ] Allocation and the staff booking API, with concurrency tests on a real database and
-      tenant-isolation tests
+      tenant-isolation tests: lock the rental's service row `FOR NO KEY UPDATE` on every path that
+      writes holds or units, answer "taken" on SQLSTATE 23P01, and branch `settle.ts` and the hold
+      sweep on rentals (database review, 2026-12-22)
 - [ ] Staff New booking for a rental; rentals in Week, Month, the day sheet and the List
 - [ ] Emails and the booking page wording; progress log
 - [ ] Next slice: guests booking rentals online, with the deposit

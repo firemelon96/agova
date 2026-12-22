@@ -27,7 +27,7 @@ import {
   SERVICE_DURATION_MAX_MINUTES,
   SERVICE_FEES_MAX,
   serviceDescriptionSchema,
-  serviceKindSchema,
+  departureServiceKindSchema,
   serviceNameSchema,
   tourConfigIssues,
   tourTypeSchema,
@@ -145,7 +145,7 @@ const routePlaceField = z
 /** The form's fields, before the rules across them. */
 const serviceFormFields = z.object({
   /** Tour or transfer (ADR-0020): chosen when the service is made. */
-  kind: serviceKindSchema,
+  kind: departureServiceKindSchema,
   routeFrom: routePlaceField,
   routeTo: routePlaceField,
   name: serviceNameSchema,
@@ -345,6 +345,8 @@ export function bookingModesOf(
 
 /** An existing service as form values, for editing. */
 export function serviceToFormValues(service: Service): ServiceFormValues {
+  // A rental has its own settings and form (ADR-0021); this form is for tours and transfers.
+  if (service.kind === 'RENTAL') throw new Error('A rental is not edited in the service form.');
   const minutes = service.durationMinutes;
   const isPackage = service.tourType === 'PACKAGE';
   return {

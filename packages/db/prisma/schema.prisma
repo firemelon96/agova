@@ -222,6 +222,7 @@ enum ConfirmationMode {
 enum ServiceKind {
   TOUR
   TRANSFER
+  RENTAL
 
   @@map("service_kind")
 }
@@ -278,12 +279,33 @@ model Service {
   /// Part of the price a guest pays online when booking, 1-100 (100: all of it); the rest is
   /// paid on the day (PD-004, ADR-0005). Null: nothing is paid online, as in slice 2.
   depositPercent    Int?
+  /// A rental's settings (ADR-0021), null on tours and transfers (checked in the database). On a
+  /// rental, defaultCapacity is how many it has (its units not removed, kept in step by the API)
+  /// and durationMinutes its shortest rental.
+  /// Each takes: guests per item, 1-20.
+  guestsPerUnit     Int?
+  /// The price per hour and per day; null when not rented that way, at least one set.
+  hourlyPrice       Int?
+  dailyPrice        Int?
+  /// Shortest rental, set with its price: 1-24 hours, 1-7 days.
+  minHours          Int?
+  minDays           Int?
+  /// Opening and closing in minutes after local midnight (the organization's timezone), on the
+  /// half hour: pick-ups start every 30 minutes while open, and hour rentals are back by closing.
+  opensAtMinute     Int?
+  closesAtMinute    Int?
+  /// Where guests pick up and bring back the items, one line.
+  rentalPlace       String?
+  /// What staff hold at pick-up, such as "₱2,000 or an ID per scooter": shown, never tracked.
+  heldAtPickup      String?
   createdAt         DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime            @updatedAt @db.Timestamptz(3)
   fees              ServiceFee[]
   departures        Departure[]
   closedDates       ServiceClosedDate[]
   photos            ServicePhoto[]
+  rentalUnits       RentalUnit[]
+  rentalBookings    Booking[]
 
   // Target of composite foreign keys, so child rows cannot point at another organization's service.
   @@unique([id, organizationId])
@@ -416,14 +438,24 @@ model Departure {
   @@map("departure")
 }
 
-/// A reservation of seats on a departure (ADR-0004, booking slice 1, part 5).
+/// A reservation of seats on a departure (ADR-0004, booking slice 1, part 5), or of a rental's
+/// items over a period (ADR-0021): one or the other, never both (checked in the database).
 model Booking {
   id                 String                @id @default(uuid(7)) @db.Uuid
   organizationId     String                @db.Uuid
-  departureId        String                @db.Uuid
+  departureId        String?               @db.Uuid
   /// RESTRICT on purpose: a departure that ever had a booking is kept, and so are its service and
   /// organization (ADR-0004 follow-up).
-  departure          Departure             @relation(fields: [departureId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  departure          Departure?            @relation(fields: [departureId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  /// A rental booking's rental, kept for the same reason. Null on tour and transfer bookings.
+  rentalServiceId    String?               @db.Uuid
+  rentalService      Service?              @relation(fields: [rentalServiceId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  /// When the items are picked up and due back (UTC), how many, and whether priced by the hour
+  /// or the day. Its units are held for exactly this period (RentalHold).
+  rentalStartsAt     DateTime?             @db.Timestamptz(3)
+  rentalEndsAt       DateTime?             @db.Timestamptz(3)
+  rentalUnitCount    Int?
+  rentalPeriodUnit   RentalPeriodUnit?
   /// Sent by the client with each new booking: a retried or repeated request returns the booking
   /// it already made instead of booking the seats twice.
   idempotencyKey     String                @db.Uuid
@@ -478,14 +510,69 @@ model Booking {
   updatedAt          DateTime              @updatedAt @db.Timestamptz(3)
   statusChanges      BookingStatusChange[]
   payments           Payment[]
+  rentalHolds        RentalHold[]
 
   @@unique([reference])
   @@unique([organizationId, idempotencyKey])
   @@unique([id, organizationId])
+  // Target of RentalHold's foreign key: a hold's unit belongs to its booking's rental.
+  @@unique([id, rentalServiceId, organizationId])
   @@index([departureId, organizationId])
+  @@index([rentalServiceId, organizationId])
   /// Bookings made in a period (reports, ADR-0016).
   @@index([organizationId, createdAt])
   @@map("booking")
+}
+
+/// Whether a rental booking is priced by the hour or the day (ADR-0021).
+enum RentalPeriodUnit {
+  HOUR
+  DAY
+
+  @@map("rental_period_unit")
+}
+
+/// One of a rental's identical items, numbered from 1 (ADR-0021). Staff never see units; they
+/// let the database refuse two bookings of one item at overlapping times.
+model RentalUnit {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @db.Uuid
+  serviceId      String       @db.Uuid
+  service        Service      @relation(fields: [serviceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  number         Int
+  /// Set when "how many you have" went down: no new holds; its past holds stay.
+  removedAt      DateTime?    @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  holds          RentalHold[]
+
+  @@unique([id, organizationId])
+  @@unique([id, serviceId, organizationId])
+  @@unique([serviceId, number])
+  @@index([organizationId])
+  @@map("rental_unit")
+}
+
+/// A rental booking's hold on one unit for its period (ADR-0021). An exclusion constraint
+/// (rental_hold_no_overlap, hand-written in the migration) refuses two holds on one unit whose
+/// periods overlap; periods are half-open, so an item due back at 13:00 is free at 13:00.
+/// Written with raw SQL: Prisma cannot write the range column. Deleted when the booking is
+/// cancelled or expires.
+model RentalHold {
+  id             String                   @id @default(uuid(7)) @db.Uuid
+  organizationId String                   @db.Uuid
+  serviceId      String                   @db.Uuid
+  bookingId      String                   @db.Uuid
+  booking        Booking                  @relation(fields: [bookingId, serviceId, organizationId], references: [id, rentalServiceId, organizationId], onDelete: Cascade)
+  unitId         String                   @db.Uuid
+  unit           RentalUnit               @relation(fields: [unitId, serviceId, organizationId], references: [id, serviceId, organizationId], onDelete: Restrict)
+  period         Unsupported("tstzrange")
+  createdAt      DateTime                 @default(now()) @db.Timestamptz(3)
+
+  @@unique([bookingId, unitId])
+  @@index([organizationId])
+  /// Availability and calendars read a rental's holds.
+  @@index([serviceId])
+  @@map("rental_hold")
 }
 
 enum BookingStatus {

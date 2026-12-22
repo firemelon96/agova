@@ -8,6 +8,7 @@ import {
   type createDeparturesRequestSchema,
   type Departure,
   type listDeparturesQuerySchema,
+  type ServiceKind,
   type setStartCapacityRequestSchema,
 } from '@agova/validation';
 import { z } from 'zod';
@@ -73,7 +74,7 @@ interface DepartureRow {
   status: 'SCHEDULED' | 'CANCELLED';
   service: {
     name: string;
-    kind: 'TOUR' | 'TRANSFER';
+    kind: ServiceKind;
     tourType: 'DAY' | 'PACKAGE';
     durationDays: number | null;
     operatingWeekdays: number[];
@@ -418,6 +419,10 @@ export async function setStartCapacity(
     });
     if (service.status === 'ARCHIVED') {
       throw new DomainError('CONFLICT', 'This service is archived. Publish it again to change it.');
+    }
+    // A rental has no departures (ADR-0021).
+    if (service.kind === 'RENTAL') {
+      throw new DomainError('BAD_REQUEST', 'A rental has no departures to change.');
     }
     // A transfer has no open starts: its trips are scheduled and changed one by one (ADR-0020).
     if (service.kind === 'TRANSFER') {
