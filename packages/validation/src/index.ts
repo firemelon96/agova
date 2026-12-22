@@ -7,6 +7,7 @@ export * from './errors';
 export * from './health';
 export * from './organizations';
 export * from './services';
+export * from './rentals';
 export * from './service-forms';
 export * from './departures';
 export * from './departure-forms';

@@ -1,11 +1,13 @@
 import type { PrismaClient } from '@agova/db';
 import {
   closeDateRequestSchema,
+  createRentalRequestSchema,
   createServiceRequestSchema,
   listClosedDatesQuerySchema,
   localDateSchema,
   replaceServiceFeesRequestSchema,
   serviceIdSchema,
+  updateRentalRequestSchema,
   updateServiceRequestSchema,
   type ClosedDateResponse,
   type ClosedDatesResponse,
@@ -18,6 +20,7 @@ import { sendError } from '../errors';
 import { handle, parseBody, pathId } from '../http';
 import { getMembership, requirePermission } from '../organizations/membership';
 import { closeDate, listClosedDates, reopenDate } from './closed-dates';
+import { createRental, updateRental } from './rentals';
 import {
   createService,
   requireWebsitePlanForDetails,
@@ -82,6 +85,52 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
         'Service created',
       );
       send(res, service, 201);
+    }),
+  );
+
+  // Rentals (ADR-0021) have their own settings; they are read, published and archived as any
+  // service.
+  router.post(
+    '/rentals',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const input = parseBody(createRentalRequestSchema, req, res);
+      if (!input) return;
+      requireWebsitePlanForDetails(getMembership(res).organization.plan, input);
+      const service = await createRental(db, orgId(res), input);
+      req.log.info(
+        { event: 'service.created', organizationId: orgId(res), serviceId: service.id },
+        'Rental created',
+      );
+      send(res, service, 201);
+    }),
+  );
+
+  router.patch(
+    '/:serviceId/rental',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const input = parseBody(updateRentalRequestSchema, req, res);
+      if (!input) return;
+      const service = await updateRental(
+        db,
+        orgId(res),
+        serviceId,
+        input,
+        getMembership(res).organization.plan,
+      );
+      req.log.info(
+        {
+          event: 'service.updated',
+          organizationId: orgId(res),
+          serviceId,
+          fields: Object.keys(input),
+        },
+        'Rental updated',
+      );
+      send(res, service);
     }),
   );
 

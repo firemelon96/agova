@@ -8,6 +8,7 @@ import {
   storedDurationMinutes,
   tourConfigIssues,
   type OrganizationPlan,
+  type RentalSettings,
   type Service,
   type ServiceStatus,
   type createServiceRequestSchema,
@@ -21,7 +22,7 @@ import { DomainError } from '../http';
 // Service catalog (ADR-0004, booking slice 1). Every query is scoped by the organization id of
 // the caller's membership, never by an id from the request (SAD §10.2, ADR-0012).
 
-const SELECT = {
+export const SELECT = {
   id: true,
   name: true,
   description: true,
@@ -46,6 +47,15 @@ const SELECT = {
   privatePrice: true,
   privateTiers: true,
   depositPercent: true,
+  guestsPerUnit: true,
+  hourlyPrice: true,
+  dailyPrice: true,
+  minHours: true,
+  minDays: true,
+  opensAtMinute: true,
+  closesAtMinute: true,
+  rentalPlace: true,
+  heldAtPickup: true,
   createdAt: true,
   updatedAt: true,
   fees: {
@@ -56,8 +66,23 @@ const SELECT = {
 
 type ServiceRow = Omit<
   Service,
-  'createdAt' | 'updatedAt' | 'departurePeriods' | 'itinerary' | 'inclusions' | 'privateTiers'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'departurePeriods'
+  | 'itinerary'
+  | 'inclusions'
+  | 'privateTiers'
+  | 'rental'
 > & {
+  guestsPerUnit: number | null;
+  hourlyPrice: number | null;
+  dailyPrice: number | null;
+  minHours: number | null;
+  minDays: number | null;
+  opensAtMinute: number | null;
+  closesAtMinute: number | null;
+  rentalPlace: string | null;
+  heldAtPickup: string | null;
   createdAt: Date;
   updatedAt: Date;
   departurePeriods: unknown;
@@ -73,10 +98,48 @@ const details = {
   privateTiers: privateTiersSchema,
 };
 
-/** The stored JSON details, checked: they were written by this API from validated input. */
-function toService(row: ServiceRow): Service {
+/** A rental's settings from its columns (ADR-0021), all set on a rental (service_rental_check). */
+function rentalOf(row: ServiceRow): RentalSettings | null {
+  if (
+    row.kind !== 'RENTAL' ||
+    row.guestsPerUnit === null ||
+    row.opensAtMinute === null ||
+    row.closesAtMinute === null ||
+    row.rentalPlace === null
+  ) {
+    return null;
+  }
   return {
-    ...row,
+    itemCount: row.defaultCapacity,
+    guestsPerUnit: row.guestsPerUnit,
+    hourlyPrice: row.hourlyPrice,
+    dailyPrice: row.dailyPrice,
+    minHours: row.minHours,
+    minDays: row.minDays,
+    opensAtMinute: row.opensAtMinute,
+    closesAtMinute: row.closesAtMinute,
+    place: row.rentalPlace,
+    heldAtPickup: row.heldAtPickup,
+  };
+}
+
+/** The stored JSON details, checked: they were written by this API from validated input. */
+export function toService(row: ServiceRow): Service {
+  const {
+    guestsPerUnit: _guests,
+    hourlyPrice: _hourly,
+    dailyPrice: _daily,
+    minHours: _minHours,
+    minDays: _minDays,
+    opensAtMinute: _opens,
+    closesAtMinute: _closes,
+    rentalPlace: _place,
+    heldAtPickup: _held,
+    ...rest
+  } = row;
+  return {
+    ...rest,
+    rental: rentalOf(row),
     departurePeriods: details.departurePeriods.parse(row.departurePeriods),
     itinerary: details.itinerary.parse(row.itinerary),
     inclusions: details.inclusions.parse(row.inclusions),
@@ -86,7 +149,7 @@ function toService(row: ServiceRow): Service {
   };
 }
 
-const NOT_FOUND = 'Service not found';
+export const NOT_FOUND = 'Service not found';
 
 /** Every service of the organization, archived ones included, by name. */
 export async function listServices(db: PrismaClient, organizationId: string): Promise<Service[]> {
@@ -138,11 +201,22 @@ export async function getService(
   return toService(row);
 }
 
-type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
+export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0];
 
 /** Serialises the service limit checks of one organization (create, publish again). */
-async function lockServices(tx: Tx, organizationId: string): Promise<void> {
+export async function lockServices(tx: Tx, organizationId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`service:${organizationId}`}, 0))`;
+}
+
+/** Every organization has at most SERVICES_PER_ORGANIZATION_MAX, archived ones included. */
+export async function requireBelowServicesMax(tx: Tx, organizationId: string): Promise<void> {
+  const count = await tx.service.count({ where: { organizationId } });
+  if (count >= SERVICES_PER_ORGANIZATION_MAX) {
+    throw new DomainError(
+      'CONFLICT',
+      `An organization can have at most ${SERVICES_PER_ORGANIZATION_MAX} services. Archived ones count too.`,
+    );
+  }
 }
 
 export function serviceLimitReached(limit: number): string {
@@ -154,7 +228,7 @@ export function serviceLimitReached(limit: number): string {
  * (organization.serviceLimit, owner decision 2026-12-19); archived ones do not count. Run under
  * lockServices.
  */
-async function requireRoomForService(tx: Tx, organizationId: string): Promise<void> {
+export async function requireRoomForService(tx: Tx, organizationId: string): Promise<void> {
   const organization = await tx.organization.findUniqueOrThrow({
     where: { id: organizationId },
     select: { serviceLimit: true },
@@ -189,13 +263,7 @@ export async function createService(
   const id = await db.$transaction(async (tx) => {
     await lockServices(tx, organizationId);
     await requireRoomForService(tx, organizationId);
-    const count = await tx.service.count({ where: { organizationId } });
-    if (count >= SERVICES_PER_ORGANIZATION_MAX) {
-      throw new DomainError(
-        'CONFLICT',
-        `An organization can have at most ${SERVICES_PER_ORGANIZATION_MAX} services. Archived ones count too.`,
-      );
-    }
+    await requireBelowServicesMax(tx, organizationId);
     // The schema checked the tour rules; a package's minutes come from its days (ADR-0014).
     const durationMinutes = storedDurationMinutes(input);
     if (durationMinutes === null) throw new DomainError('BAD_REQUEST', 'Enter the duration.');
@@ -227,6 +295,10 @@ export function requireWebsitePlanForDetails(
     (input.inclusions?.length ?? 0) > 0;
   if (writes) throw new DomainError('FORBIDDEN', NEEDS_WEBSITE_PLAN_FOR_DETAILS);
 }
+
+export const RENTAL_OWN_FORM = 'A rental is changed with its own settings.';
+
+export const RENTAL_NO_FEES = 'A rental has no per-person fees.';
 
 export const KIND_LOCKED =
   'This service has bookings, so it cannot change between tour and transfer. Create a new service instead.';
@@ -260,6 +332,8 @@ export async function updateService(
     const current = toService(
       await tx.service.findUniqueOrThrow({ where: { id: serviceId }, select: SELECT }),
     );
+    // A rental has its own settings and endpoint (ADR-0021).
+    if (current.kind === 'RENTAL') throw new DomainError('BAD_REQUEST', RENTAL_OWN_FORM);
     // A package's stored minutes are derived: turning it into a day tour needs its own minutes.
     if (
       current.tourType === 'PACKAGE' &&
@@ -389,6 +463,11 @@ export async function replaceServiceFees(
       SELECT id FROM service WHERE id = ${serviceId}::uuid AND "organizationId" = ${organizationId}::uuid
       FOR UPDATE`;
     if (locked.length === 0) throw new DomainError('NOT_FOUND', NOT_FOUND);
+    const { kind } = await tx.service.findUniqueOrThrow({
+      where: { id: serviceId },
+      select: { kind: true },
+    });
+    if (kind === 'RENTAL') throw new DomainError('BAD_REQUEST', RENTAL_NO_FEES);
     await tx.serviceFee.deleteMany({ where: { serviceId, organizationId } });
     if (fees.length > 0) {
       await tx.serviceFee.createMany({

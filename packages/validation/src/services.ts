@@ -568,6 +568,29 @@ export type ReplaceServiceFeesRequest = z.input<typeof replaceServiceFeesRequest
 export const serviceFeeSchema = serviceFeeInputSchema.extend({ id: z.uuid() });
 export type ServiceFee = z.infer<typeof serviceFeeSchema>;
 
+/**
+ * A rental's settings (ADR-0021 decision 5); null on tours and transfers. Times are minutes after
+ * local midnight in the organization's timezone, on the half hour.
+ */
+export const rentalSettingsSchema = z.object({
+  /** How many items it has. */
+  itemCount: z.int(),
+  /** Guests per item. */
+  guestsPerUnit: z.int(),
+  /** Null: not rented by the hour; likewise by the day. */
+  hourlyPrice: z.int().nullable(),
+  dailyPrice: z.int().nullable(),
+  minHours: z.int().nullable(),
+  minDays: z.int().nullable(),
+  opensAtMinute: z.int(),
+  closesAtMinute: z.int(),
+  /** Where guests pick up and bring back the items. */
+  place: z.string(),
+  /** What staff hold at pick-up, shown to guests and on bookings; never tracked (decision 2). */
+  heldAtPickup: z.string().nullable(),
+});
+export type RentalSettings = z.infer<typeof rentalSettingsSchema>;
+
 export const serviceSchema = z.object({
   id: serviceIdSchema,
   name: z.string(),
@@ -596,6 +619,7 @@ export const serviceSchema = z.object({
   inclusions: z.array(inclusionSchema),
   operatingWeekdays: z.array(isoWeekdaySchema),
   fees: z.array(serviceFeeSchema),
+  rental: rentalSettingsSchema.nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
 });
