@@ -35,6 +35,7 @@ export function CalendarFilters({
   services,
   serviceId,
   status,
+  statusMenu = true,
 }: {
   /** The bookings page's path. */
   base: string;
@@ -42,7 +43,10 @@ export function CalendarFilters({
   params: Record<string, string>;
   services: { id: string; name: string }[];
   serviceId: string | null;
+  /** Kept in the address for the List even where the menu is not shown. */
   status: StatusFilter;
+  /** Month and Week by type show what runs, so they have no status menu (2026-12-22). */
+  statusMenu?: boolean;
 }) {
   const router = useRouter();
   function open(next: { service: string | null; status: StatusFilter }) {
@@ -84,29 +88,34 @@ export function CalendarFilters({
           </SelectContent>
         </Select>
       </div>
-      <div className="flex w-full items-center gap-1.5 sm:w-auto">
-        <Label htmlFor="calendar-status" className="text-[13px] font-normal text-muted-foreground">
-          Status
-        </Label>
-        <Select
-          value={status}
-          onValueChange={(value) => open({ service: serviceId, status: value as StatusFilter })}
-        >
-          <SelectTrigger id="calendar-status" className="w-full bg-card font-medium sm:w-auto">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="active">Active (pending, confirmed)</SelectItem>
-            <SelectItem value="all">All statuses</SelectItem>
-            <SelectSeparator />
-            {STATUSES.map((s) => (
-              <SelectItem key={s} value={s}>
-                {bookingStatusLabel(s)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {statusMenu && (
+        <div className="flex w-full items-center gap-1.5 sm:w-auto">
+          <Label
+            htmlFor="calendar-status"
+            className="text-[13px] font-normal text-muted-foreground"
+          >
+            Status
+          </Label>
+          <Select
+            value={status}
+            onValueChange={(value) => open({ service: serviceId, status: value as StatusFilter })}
+          >
+            <SelectTrigger id="calendar-status" className="w-full bg-card font-medium sm:w-auto">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="active">Active (pending, confirmed)</SelectItem>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectSeparator />
+              {STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {bookingStatusLabel(s)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,9 @@
-import { BOOKINGS_LIST_MAX, type Service, type ServiceKind } from '@agova/validation';
+import {
+  BOOKINGS_LIST_MAX,
+  DEPARTURES_LIST_MAX,
+  type Service,
+  type ServiceKind,
+} from '@agova/validation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -9,7 +14,6 @@ import { Button } from '@/components/ui/button';
 import { getBookings } from '@/lib/bookings';
 import {
   addMonths,
-  closedDayNotes,
   formatMonth,
   formatWeek,
   localNow,
@@ -21,14 +25,16 @@ import {
 import { addDays, getDepartures } from '@/lib/departures';
 import { SERVICE_TYPES, serviceTypeOf } from '@/lib/service-types';
 import { getClosedDates } from '@/lib/services';
-import { BookingsCalendar } from './bookings-calendar';
+import { toSlots, weekGroups, type ClosedByService } from '@/lib/calendar-by-type';
 import { CalendarFilters } from './calendar-filters';
+import { TypeCalendar } from './type-calendar';
 
 /**
- * The bookings month or week calendar (owner decisions, 2026-12-07 and 2026-12-09). The page's
- * URL picks the range (`?view=month&month=YYYY-MM` or `?view=week&date=YYYY-MM-DD`, with
- * `&service=<id>` and `&status=all|<STATUS>`); the bookings are read here, on the server, and
- * drawn by FullCalendar.
+ * The bookings month or week calendar, by type (owner decisions, 2026-12-22). The page's URL picks
+ * the range (`?view=month&month=YYYY-MM` or `?view=week&date=YYYY-MM-DD`, with `&type=` and
+ * `&service=<id>`). Departures and bookings are read here, on the server, and grouped into slots
+ * that TypeCalendar draws: one row a service in the week, a summary a type in the month, and a day
+ * panel with each departure's guests. There is no status filter here; the List keeps it.
  */
 export async function CalendarView({
   apiBaseUrl,
@@ -89,7 +95,10 @@ export async function CalendarView({
   const longest = Math.max(1, ...Object.values(packageDays));
   // Closed dates of the tours shown (ADR-0015): the one filtered, or every tour not archived.
   // A tour whose dates cannot be read is left unmarked; the API still refuses bookings on them.
-  const closedFor = all.filter((s) => (serviceId ? s.id === serviceId : s.status !== 'ARCHIVED'));
+  // Transfers have no closed dates (ADR-0020).
+  const closedFor = all.filter(
+    (s) => s.kind === 'TOUR' && (serviceId ? s.id === serviceId : s.status !== 'ARCHIVED'),
+  );
   const from = addDays(range.from, 1 - longest);
   const [bookings, closed, departures] = await Promise.all([
     getBookings(apiBaseUrl, cookieHeader, organization.id, {
@@ -101,7 +110,11 @@ export async function CalendarView({
     Promise.all(
       closedFor.map(async (s) => {
         const r = await getClosedDates(apiBaseUrl, cookieHeader, organization.id, s.id, range);
-        return { serviceName: s.name, closedDates: r.state === 'ok' ? r.closedDates : [] };
+        return {
+          serviceId: s.id,
+          kind: s.kind,
+          closedDates: r.state === 'ok' ? r.closedDates : [],
+        };
       }),
     ),
     // Seats of the departures, for the booking preview; left out if they cannot be read.
@@ -111,8 +124,44 @@ export async function CalendarView({
       ...(serviceId ? { serviceId } : {}),
     }),
   ]);
-  if (bookings.state === 'signed-out') redirect('/sign-in');
-  const closedDays = Object.fromEntries(closedDayNotes(closed, serviceId !== null));
+  if (bookings.state === 'signed-out' || departures.state === 'signed-out') {
+    redirect('/sign-in');
+  }
+  // What runs, by type (owner decisions, 2026-12-22): departures of the tab's type and service,
+  // with the bookings that hold their seats.
+  const days =
+    view === 'month'
+      ? monthGrid(monthOf(date))
+      : Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i));
+  const loaded = bookings.state === 'ok' && departures.state === 'ok';
+  const slots = loaded
+    ? toSlots(
+        departures.departures.filter(
+          // A package that set off before the first day still shows on its days in the range.
+          (d) =>
+            (kind === null || d.serviceKind === kind) &&
+            addDays(d.localDate, (packageDays[d.serviceId] ?? 1) - 1) >= range.from,
+        ),
+        bookings.bookings,
+        packageDays,
+      )
+    : [];
+  const closedByService: ClosedByService = Object.fromEntries(
+    closed.map((c) => [
+      c.serviceId,
+      Object.fromEntries(c.closedDates.map((d) => [d.date, d.note ?? ''])),
+    ]),
+  );
+  const closedKinds: Record<string, ServiceKind[]> = {};
+  for (const c of closed) {
+    for (const d of c.closedDates) {
+      const list = closedKinds[d.date] ?? [];
+      if (!list.includes(c.kind)) list.push(c.kind);
+      closedKinds[d.date] = list;
+    }
+  }
+  const rows = all.filter((s) => serviceId === null || s.id === serviceId);
+  const groups = view === 'week' ? weekGroups(rows, slots, days, closedByService) : [];
   const seats = Object.fromEntries(
     departures.state === 'ok'
       ? departures.departures.flatMap((d) =>
@@ -154,22 +203,25 @@ export async function CalendarView({
   const unit = view === 'month' ? 'month' : 'week';
 
   return (
-    <BookingsCalendar
+    <TypeCalendar
+      key={`${view}-${days[0]}`}
       organizationId={organization.id}
       currency={organization.currency}
       view={view}
-      date={view === 'month' ? `${month}-01` : weekStart(date)}
+      days={days}
+      month={view === 'month' ? month : null}
       today={today}
       latest={latest}
       now={localNow(organization.timezone)}
-      bookings={bookings.state === 'ok' ? bookings.bookings : null}
-      status={status}
-      packageDays={packageDays}
-      closedDays={closedDays}
-      seats={seats}
       timezone={organization.timezone}
+      slots={slots}
+      groups={groups}
+      closedKinds={closedKinds}
+      bookings={loaded ? bookings.bookings : null}
+      packageDays={packageDays}
+      seats={seats}
       rangeLabel={view === 'month' ? formatMonth(month) : formatWeek(weekStart(date))}
-      filtered={serviceId !== null || status !== 'active'}
+      filtered={serviceId !== null}
       clearHref={link(date, false)}
       heading={heading}
       requests={requests}
@@ -222,6 +274,7 @@ export async function CalendarView({
           services={serviceList}
           serviceId={serviceId}
           status={status}
+          statusMenu={false}
         />
       }
     >
@@ -230,7 +283,13 @@ export async function CalendarView({
           Showing the first {BOOKINGS_LIST_MAX} bookings of these weeks. The list shows them all.
         </Notice>
       )}
-    </BookingsCalendar>
+      {departures.state === 'ok' && departures.truncated && (
+        <Notice tone="info">
+          Showing the first {DEPARTURES_LIST_MAX} departures of these weeks. Pick a service to see
+          the rest.
+        </Notice>
+      )}
+    </TypeCalendar>
   );
 }
 

@@ -1,14 +1,9 @@
-import {
-  bookingStatusSchema,
-  type Booking,
-  type BookingStatus,
-  type ClosedDate,
-} from '@agova/validation';
+import { bookingStatusSchema, type BookingStatus } from '@agova/validation';
 import { addDays } from './departures';
 
-// The bookings month calendar (owner decisions, 2026-12-07): each booking is an event on its
-// departure's local day; weeks start on Sunday (kept, owner decision 2026-12-12); a status filter shows
-// active bookings (pending, confirmed) unless asked for more. Pure functions.
+// Dates and the status filter for the bookings views. Weeks start on Sunday (owner decision
+// 2026-12-12). The status filter shows active bookings (pending, confirmed) unless asked for more;
+// only the List has it (owner decision 2026-12-22). Pure functions.
 
 /** Days in the grid: six weeks always, so the page does not change height between months. */
 export const CALENDAR_DAYS = 42;
@@ -76,45 +71,11 @@ export function statusFilterFrom(
   return cancelled === '1' ? 'all' : 'active';
 }
 
-/** Whether a booking with `status` passes the filter. */
-export function matchesStatus(status: BookingStatus, filter: StatusFilter): boolean {
-  if (filter === 'all') return true;
-  if (filter === 'active') return status === 'PENDING' || status === 'CONFIRMED';
-  return status === filter;
-}
-
 /** The statuses to ask the API for; undefined for every status. */
 export function statusesOf(filter: StatusFilter): BookingStatus[] | undefined {
   if (filter === 'all') return undefined;
   if (filter === 'active') return ['PENDING', 'CONFIRMED'];
   return [filter];
-}
-
-/** Whether the filter can show cancelled or expired bookings. */
-export function showsCancelled(filter: StatusFilter): boolean {
-  return filter === 'all' || filter === 'CANCELLED' || filter === 'EXPIRED';
-}
-
-/** Bookings by local date that pass the filter, each day in departure-time order. */
-export function bookingsByDay(
-  bookings: readonly Booking[],
-  filter: StatusFilter,
-): Map<string, Booking[]> {
-  const days = new Map<string, Booking[]>();
-  for (const b of bookings) {
-    if (!matchesStatus(b.status, filter)) continue;
-    const list = days.get(b.departure.localDate);
-    if (list) list.push(b);
-    else days.set(b.departure.localDate, [b]);
-  }
-  for (const list of days.values()) {
-    list.sort(
-      (a, b) =>
-        a.departure.localTime.localeCompare(b.departure.localTime) ||
-        a.createdAt.localeCompare(b.createdAt),
-    );
-  }
-  return days;
 }
 
 export type EventTone = 'confirmed' | 'pending' | 'done' | 'cancelled';
@@ -134,15 +95,6 @@ export function eventTone(status: BookingStatus): EventTone {
       return 'cancelled';
   }
 }
-
-/** Everyone aboard, or the seats a private booking holds. */
-export function eventPeople(b: Pick<Booking, 'adults' | 'children' | 'infants'>): number {
-  return b.adults + b.children + b.infants;
-}
-
-// The FullCalendar views (owner decision, 2026-12-09): month and week grids drawn by FullCalendar,
-// in its UTC mode with each booking at its departure's local date and time, so the browser's own
-// timezone never moves an event.
 
 /** The Sunday on or before `date`. */
 export function weekStart(date: string): string {
@@ -185,100 +137,7 @@ export function localNow(timeZone: string, now: Date = new Date()): string {
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}`;
 }
 
-export interface CalendarEvent {
-  /** The booking's id. */
-  id: string;
-  title: string;
-  /**
-   * A day tour: the local date and time, `YYYY-MM-DDTHH:mm:00`, for FullCalendar's UTC mode. A
-   * package: its first date, `YYYY-MM-DD`.
-   */
-  start: string;
-  /** A package only: the day after its last day (FullCalendar's end is exclusive). */
-  end?: string;
-  /** A package is drawn as one bar across its days, not at a time. */
-  allDay?: boolean;
-  extendedProps: {
-    bookingId: string;
-    /** The trip's days: 1 for a day tour. */
-    days: number;
-  };
-}
-
 /** The last day of a trip of `days` days that starts on `date`. */
 export function tripEnd(date: string, days: number): string {
   return addDays(date, Math.max(1, days) - 1);
-}
-
-/**
- * FullCalendar events for the bookings that pass the filter, in departure-time order. A day tour
- * is an event at its departure's time; a package booking (ADR-0014) is one bar from its first to
- * its last day, so it reads as a date range beside the day tours. `packageDays` gives the days
- * of each package service by id.
- */
-export function toCalendarEvents(
-  bookings: readonly Booking[],
-  filter: StatusFilter,
-  packageDays: Readonly<Record<string, number>> = {},
-): CalendarEvent[] {
-  return [...bookingsByDay(bookings, filter).values()].flat().map((b): CalendarEvent => {
-    const days = packageDays[b.departure.serviceId] ?? 1;
-    const extendedProps = { bookingId: b.id, days };
-    return days > 1
-      ? {
-          id: b.id,
-          title: b.guest.name,
-          start: b.departure.localDate,
-          end: addDays(b.departure.localDate, days),
-          allDay: true,
-          extendedProps,
-        }
-      : {
-          id: b.id,
-          title: b.guest.name,
-          start: `${b.departure.localDate}T${b.departure.localTime}:00`,
-          extendedProps,
-        };
-  });
-}
-
-/** One service's closed dates in the range shown. */
-export interface ServiceClosedDates {
-  serviceName: string;
-  closedDates: readonly ClosedDate[];
-}
-
-/** What a day says when a tour is closed on it (ADR-0015). */
-export interface ClosedDayNote {
-  /** "Typhoon" for the one service shown; the services' names with all services. */
-  text: string;
-  /** Shade the whole day: only when one service is shown (owner decision, 2026-12-12). */
-  shaded: boolean;
-}
-
-/**
- * Closed dates by day. With one service shown the day is shaded and gives the closure's note;
- * with all services it only names the services closed that day, since the others still run.
- */
-export function closedDayNotes(
-  services: readonly ServiceClosedDates[],
-  oneService: boolean,
-): Map<string, ClosedDayNote> {
-  const byDay = new Map<string, { names: string[]; notes: string[] }>();
-  for (const s of services) {
-    for (const c of s.closedDates) {
-      const day = byDay.get(c.date) ?? { names: [], notes: [] };
-      day.names.push(s.serviceName);
-      if (c.note) day.notes.push(c.note);
-      byDay.set(c.date, day);
-    }
-  }
-  return new Map(
-    [...byDay].map(([date, d]) => [
-      date,
-      oneService
-        ? { text: d.notes.join(', '), shaded: true }
-        : { text: [...d.names].sort((a, b) => a.localeCompare(b)).join(', '), shaded: false },
-    ]),
-  );
 }
