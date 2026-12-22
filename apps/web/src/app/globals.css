@@ -51,6 +51,13 @@
   --info: oklch(0.685 0.148 237.32); /* #0EA5E9 */
   --info-subtle: oklch(0.977 0.012 236.62); /* #F0F9FF */
   --info-text: oklch(0.443 0.1 240.79); /* #075985 */
+  /* Service types (Services by type board): a tour's badge is blue, a transfer's teal. */
+  --tour-subtle: oklch(0.97 0.014 254.6); /* #EFF6FF */
+  --tour-border: oklch(0.882 0.059 254.13); /* #BFDBFE */
+  --tour-text: oklch(0.488 0.243 264.38); /* #1D4ED8 */
+  --transfer-subtle: oklch(0.984 0.014 180.72); /* #F0FDFA */
+  --transfer-border: oklch(0.91 0.096 180.43); /* #99F6E4 */
+  --transfer-text: oklch(0.511 0.096 186.39); /* #0F766E */
   --destructive-subtle: oklch(0.971 0.013 17.38); /* #FEF2F2 */
   --destructive-text: oklch(0.444 0.161 26.9); /* #991B1B */
 
@@ -102,6 +109,12 @@
   --info: oklch(0.685 0.148 237.32); /* #0EA5E9 */
   --info-subtle: oklch(0.293 0.063 243.16); /* #082F49 */
   --info-text: oklch(0.828 0.101 230.32); /* #7DD3FC */
+  --tour-subtle: oklch(0.282 0.091 267.94); /* #172554 */
+  --tour-border: oklch(0.379 0.146 265.52); /* #1E3A8A */
+  --tour-text: oklch(0.809 0.105 251.81); /* #93C5FD */
+  --transfer-subtle: oklch(0.277 0.046 192.52); /* #042F2E */
+  --transfer-border: oklch(0.386 0.063 188.42); /* #134E4A */
+  --transfer-text: oklch(0.855 0.138 181.07); /* #5EEAD4 */
   --destructive-subtle: oklch(0.258 0.089 26.04); /* #450A0A */
   --destructive-text: oklch(0.808 0.103 19.57); /* #FCA5A5 */
 }
@@ -160,6 +173,12 @@
   --color-info: var(--info);
   --color-info-subtle: var(--info-subtle);
   --color-info-text: var(--info-text);
+  --color-tour-subtle: var(--tour-subtle);
+  --color-tour-border: var(--tour-border);
+  --color-tour-text: var(--tour-text);
+  --color-transfer-subtle: var(--transfer-subtle);
+  --color-transfer-border: var(--transfer-border);
+  --color-transfer-text: var(--transfer-text);
   --color-destructive-subtle: var(--destructive-subtle);
   --color-destructive-text: var(--destructive-text);
 }

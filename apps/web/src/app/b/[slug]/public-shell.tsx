@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Notice } from '@/components/notice';
 import { loadCatalog, loadWebsite } from './data';
+import { bookLinkLabel } from '@/lib/service-types';
 import { cn } from '@/lib/utils';
 import { getServerEnv } from '@/env';
 import { BusinessFooter, SiteFrame, SiteHeader } from './site-chrome';
@@ -30,7 +31,7 @@ export async function PublicShell({ slug, children }: { slug: string; children: 
         <SiteHeader
           slug={slug}
           name={catalog.organization.name}
-          trips={content.trips.enabled}
+          book={content.trips.enabled ? bookLinkLabel(catalog.services) : null}
           faq={content.faq.enabled && content.faq.items.length > 0}
           logo={website.images.logo}
           mediaOrigin={getServerEnv().MEDIA_PUBLIC_URL}

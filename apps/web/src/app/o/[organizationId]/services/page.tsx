@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
+import { ServiceTypeBadge, ServiceTypeIcon } from '@/components/service-type-badge';
 import { PageHeader } from '@/components/page-header';
 import { Pager } from '@/components/pager';
 import { Badge } from '@/components/ui/badge';
@@ -31,7 +32,14 @@ import {
   priceColumn,
   runsOnColumn,
   serviceListHref,
+  shownTab,
+  tabHref,
+  tripsThroughLabel,
+  type ServiceListFilters,
+  type TypeTab,
 } from '@/lib/service-list';
+import { groupByType } from '@/lib/service-types';
+import { cn } from '@/lib/utils';
 import {
   bookingModesLabel,
   confirmationModeLabel,
@@ -62,9 +70,10 @@ const STATUS_VARIANTS: Record<ServiceStatus, 'success' | 'outline' | 'warning'> 
 };
 
 /**
- * The organization's services (ADR-0004), as the "Services" board's table: search, filters and
- * pages, each in the address (`?q=&type=&who=&booking=&status=&page=`). Every member sees them;
- * owners and admins change them.
+ * The organization's services (ADR-0004), as the "Services" and "Services by type" boards' table:
+ * type tabs for the types the business has, search, each tab's filters and pages, each in the
+ * address (`?type=&q=&tour=&who=&booking=&status=&page=`). Every member sees them; owners and
+ * admins change them.
  */
 export default async function ServicesPage({ params, searchParams }: ServicesPageProps) {
   // Read the request first: it marks the page dynamic, so the build never prerenders it.
@@ -94,8 +103,13 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
   const canManage = current.permissions.includes('services:manage');
   const { currency } = current.organization;
   const base = `/o/${current.organization.id}/services`;
-  const { filters, page } = parseServiceListQuery(await searchParams);
+  const asked = parseServiceListQuery(await searchParams);
+  const page = asked.page;
   const all = services.state === 'ok' ? services.services : [];
+  const tripsThrough = services.state === 'ok' ? services.tripsThrough : {};
+  // Tabs only for the types the business has; one type, no tabs (owner decision, 2026-12-22).
+  const groups = groupByType(all);
+  const filters: ServiceListFilters = { ...asked.filters, type: shownTab(asked.filters.type, all) };
   const shown = filterServices(all, filters);
   const count = pageCount(shown.length, SERVICES_PAGE_SIZE);
   // A page past the last, after a filter changed: the last page.
@@ -108,7 +122,7 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
     <PageMain>
       <PageHeader
         title="Services"
-        description="The tours and activities guests can book. A draft stays hidden until you publish it."
+        description="Everything guests can book, by type. A draft stays hidden until you publish it."
         actions={
           canManage && (
             <NewServiceDrawer
@@ -140,11 +154,30 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
       ) : all.length === 0 ? (
         <Notice tone="info">
           {canManage
-            ? 'No services yet. Create your first tour or activity.'
+            ? 'No services yet. Create your first tour or transfer.'
             : 'No services yet. Owners and admins add them.'}
         </Notice>
       ) : (
         <>
+          {groups.length > 1 && (
+            <nav aria-label="Service type" className="flex flex-wrap gap-2" data-testid="type-tabs">
+              <TypeTabLink href={tabHref(base, filters, 'all')} current={filters.type === 'all'}>
+                All
+                <TabCount n={all.length} />
+              </TypeTabLink>
+              {groups.map(({ type, services: ofType }) => (
+                <TypeTabLink
+                  key={type.slug}
+                  href={tabHref(base, filters, type.slug as TypeTab)}
+                  current={filters.type === type.slug}
+                >
+                  <ServiceTypeIcon kind={type.kind} />
+                  {type.plural}
+                  <TabCount n={ofType.length} />
+                </TypeTabLink>
+              ))}
+            </nav>
+          )}
           <div className="flex flex-wrap items-end gap-3">
             <form
               method="get"
@@ -154,8 +187,13 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
             >
               <Label htmlFor="services-search">Search</Label>
               {filters.type !== 'all' && <input type="hidden" name="type" value={filters.type} />}
-              {filters.who !== 'all' && <input type="hidden" name="who" value={filters.who} />}
-              {filters.booking !== 'all' && (
+              {filters.type === 'tours' && filters.tour !== 'all' && (
+                <input type="hidden" name="tour" value={filters.tour} />
+              )}
+              {filters.type !== 'all' && filters.who !== 'all' && (
+                <input type="hidden" name="who" value={filters.who} />
+              )}
+              {filters.type !== 'all' && filters.booking !== 'all' && (
                 <input type="hidden" name="booking" value={filters.booking} />
               )}
               {filters.status !== 'all' && (
@@ -187,7 +225,10 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
             </p>
             {filtered && (
               <Button asChild variant="outline" size="sm">
-                <Link href={serviceListHref(base, NO_SERVICE_FILTERS)} scroll={false}>
+                <Link
+                  href={serviceListHref(base, { ...NO_SERVICE_FILTERS, type: filters.type })}
+                  scroll={false}
+                >
                   Clear filters
                 </Link>
               </Button>
@@ -200,36 +241,67 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
             <div className="overflow-hidden rounded-lg border bg-card">
               <Table data-testid="services-table">
                 <TableHeader>
-                  <TableRow>
-                    <TableHead>Service</TableHead>
-                    <TableHead className="hidden lg:table-cell">Departures</TableHead>
-                    <TableHead className="hidden xl:table-cell">Who can book</TableHead>
-                    <TableHead className="hidden md:table-cell">Price</TableHead>
-                    <TableHead className="hidden xl:table-cell">Deposit</TableHead>
-                    <TableHead className="hidden md:table-cell">Booking</TableHead>
-                    <TableHead className="w-28">Status</TableHead>
-                    <TableHead className="w-12">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
+                  {filters.type === 'all' ? (
+                    <TableRow>
+                      <TableHead>Service</TableHead>
+                      <TableHead className="hidden md:table-cell">Type</TableHead>
+                      <TableHead className="hidden lg:table-cell">When or where</TableHead>
+                      <TableHead className="hidden md:table-cell">From</TableHead>
+                      <TableHead className="w-28">Status</TableHead>
+                      <TableHead className="w-12">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    </TableRow>
+                  ) : filters.type === 'transfers' ? (
+                    <TableRow>
+                      <TableHead>Service</TableHead>
+                      <TableHead className="hidden lg:table-cell">Trips</TableHead>
+                      <TableHead className="hidden xl:table-cell">How guests travel</TableHead>
+                      <TableHead className="hidden md:table-cell">Price</TableHead>
+                      <TableHead className="hidden xl:table-cell">Deposit</TableHead>
+                      <TableHead className="hidden md:table-cell">Booking</TableHead>
+                      <TableHead className="w-28">Status</TableHead>
+                      <TableHead className="w-12">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    </TableRow>
+                  ) : (
+                    <TableRow>
+                      <TableHead>Service</TableHead>
+                      <TableHead className="hidden lg:table-cell">Departures</TableHead>
+                      <TableHead className="hidden xl:table-cell">Who can book</TableHead>
+                      <TableHead className="hidden md:table-cell">Price</TableHead>
+                      <TableHead className="hidden xl:table-cell">Deposit</TableHead>
+                      <TableHead className="hidden md:table-cell">Booking</TableHead>
+                      <TableHead className="w-28">Status</TableHead>
+                      <TableHead className="w-12">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    </TableRow>
+                  )}
                 </TableHeader>
                 <TableBody>
-                  {rows.map((service) => (
-                    <ServiceRow
-                      key={service.id}
-                      service={service}
-                      currency={currency}
-                      href={`${base}/${service.id}`}
-                      actions={
+                  {rows.map((service) => {
+                    const props = {
+                      service,
+                      currency,
+                      href: `${base}/${service.id}`,
+                      tripsThrough: tripsThrough[service.id],
+                      actions: (
                         <ServiceRowActions
                           organizationId={current.organization.id}
                           service={service}
                           slug={current.organization.slug}
                           canManage={canManage}
                         />
-                      }
-                    />
-                  ))}
+                      ),
+                    };
+                    return filters.type === 'all' ? (
+                      <AllRow key={service.id} {...props} />
+                    ) : (
+                      <ServiceRow key={service.id} {...props} />
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
@@ -247,17 +319,117 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
 }
 
 /** One service in the table. Smaller screens show the hidden columns under its name. */
-function ServiceRow({
-  service,
-  currency,
-  href,
-  actions,
-}: {
+interface RowProps {
   service: Service;
   currency: string;
   href: string;
+  /** A transfer's last scheduled trip (local date), if any. */
+  tripsThrough: string | undefined;
   actions: ReactNode;
+}
+
+/** One type tab: a pill link, dark when current (Services by type board). */
+function TypeTabLink({
+  href,
+  current,
+  children,
+}: {
+  href: string;
+  current: boolean;
+  children: ReactNode;
 }) {
+  return (
+    <Link
+      href={href}
+      scroll={false}
+      aria-current={current ? 'page' : undefined}
+      className={cn(
+        'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+        current
+          ? 'border-foreground bg-foreground text-background'
+          : 'bg-card text-foreground hover:bg-accent',
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
+
+function TabCount({ n }: { n: number }) {
+  return <span className="text-xs opacity-75">{n}</span>;
+}
+
+/** What a service's first column says under its name. */
+function serviceLine(service: Service): string {
+  return `${serviceTypeLabel(service)} · ${formatTourDuration(service)} · ${service.defaultCapacity} seats`;
+}
+
+/** "When or where" on the All tab: a tour's start times, a transfer's trips. */
+function whenColumn(service: Service, tripsThrough: string | undefined): string {
+  return service.kind === 'TRANSFER' ? tripsThroughLabel(tripsThrough) : periodsLabel(service);
+}
+
+/** One service on the All tab: name, type, when, price from and status (Services by type board). */
+function AllRow({ service, currency, href, tripsThrough, actions }: RowProps) {
+  const price = priceColumn(service, currency);
+  const priceText = price ? `${price.amount} ${price.unit}` : 'No price yet';
+  return (
+    <TableRow data-testid="services-row">
+      <TableCell className="align-top whitespace-normal">
+        <Link
+          href={href}
+          className="font-medium break-words hover:underline focus-visible:underline focus-visible:outline-none"
+        >
+          {service.name}
+        </Link>
+        <span className="block text-xs text-muted-foreground">{serviceLine(service)}</span>
+        <span className="mt-1 block md:hidden">
+          <ServiceTypeBadge kind={service.kind} />
+        </span>
+        <span className="mt-1 block text-xs text-muted-foreground lg:hidden">
+          {whenColumn(service, tripsThrough)}
+          <span className="md:hidden"> · {priceText}</span>
+        </span>
+      </TableCell>
+      <TableCell className="hidden align-top md:table-cell">
+        <ServiceTypeBadge kind={service.kind} />
+      </TableCell>
+      <TableCell className="hidden align-top whitespace-normal lg:table-cell">
+        {whenColumn(service, tripsThrough)}
+      </TableCell>
+      <TableCell className="hidden align-top md:table-cell">
+        {price ? (
+          <>
+            <span className="block tabular-nums">{price.amount}</span>
+            <span className="block text-xs text-muted-foreground">{price.unit}</span>
+          </>
+        ) : (
+          <span className="text-muted-foreground">No price yet</span>
+        )}
+      </TableCell>
+      <TableCell className="align-top">
+        <Badge variant={STATUS_VARIANTS[service.status]}>
+          {serviceStatusLabel(service.status)}
+        </Badge>
+      </TableCell>
+      <TableCell className="py-1 pr-2 text-right align-top">{actions}</TableCell>
+    </TableRow>
+  );
+}
+
+/** How guests travel on a transfer, as its tab says it (ADR-0020). */
+function travelLabel(service: Service): string {
+  const label = bookingModesLabel(service);
+  if (label === 'Private groups only') return 'Whole vehicle only';
+  if (label === 'Joiners and private groups') return 'Shared seats and whole vehicle';
+  return 'Shared seats';
+}
+
+/** One service on a type's tab: a tour's columns, or a transfer's (Services by type board). */
+function ServiceRow({ service, currency, href, tripsThrough, actions }: RowProps) {
+  const transfer = service.kind === 'TRANSFER';
+  const who = transfer ? travelLabel(service) : bookingModesLabel(service);
+  const schedule = transfer ? tripsThroughLabel(tripsThrough) : periodsLabel(service);
   const price = priceColumn(service, currency);
   const deposit = service.depositPercent === null ? 'None' : `${service.depositPercent}%`;
   const booking = (
@@ -274,16 +446,18 @@ function ServiceRow({
         >
           {service.name}
         </Link>
-        <span className="block text-xs text-muted-foreground">
-          {serviceTypeLabel(service)} · {formatTourDuration(service)} · {service.defaultCapacity}{' '}
-          seats
-        </span>
+        <span className="block text-xs text-muted-foreground">{serviceLine(service)}</span>
+        {transfer && service.routeFrom && service.routeTo && (
+          <span className="block text-xs text-muted-foreground">
+            {service.routeFrom} to {service.routeTo}
+          </span>
+        )}
         <span className="mt-1 block text-xs text-muted-foreground lg:hidden">
-          {periodsLabel(service)}
-          {service.kind !== 'TRANSFER' && ` · ${runsOnColumn(service.operatingWeekdays)}`}
+          {schedule}
+          {!transfer && ` · ${runsOnColumn(service.operatingWeekdays)}`}
         </span>
         <span className="block text-xs text-muted-foreground xl:hidden">
-          {bookingModesLabel(service)} · Deposit {deposit}
+          {who} · Deposit {deposit}
           <span className="md:hidden">
             {' · '}
             {price ? `${price.amount} ${price.unit}` : 'No price yet'}
@@ -292,16 +466,14 @@ function ServiceRow({
         <span className="mt-2 block md:hidden">{booking}</span>
       </TableCell>
       <TableCell className="hidden align-top whitespace-normal lg:table-cell">
-        <span className="block">{periodsLabel(service)}</span>
-        {service.kind !== 'TRANSFER' && (
+        <span className="block">{schedule}</span>
+        {!transfer && (
           <span className="block text-xs text-muted-foreground">
             {runsOnColumn(service.operatingWeekdays)}
           </span>
         )}
       </TableCell>
-      <TableCell className="hidden align-top whitespace-normal xl:table-cell">
-        {bookingModesLabel(service)}
-      </TableCell>
+      <TableCell className="hidden align-top whitespace-normal xl:table-cell">{who}</TableCell>
       <TableCell className="hidden align-top md:table-cell">
         {price ? (
           <>

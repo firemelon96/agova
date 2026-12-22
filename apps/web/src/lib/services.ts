@@ -16,7 +16,13 @@ import {
 import { getJson } from './organizations';
 
 export type ServicesResult =
-  | { state: 'ok'; services: Service[]; serviceLimit: number }
+  | {
+      state: 'ok';
+      services: Service[];
+      serviceLimit: number;
+      /** A transfer's last scheduled trip, by service id (local date). */
+      tripsThrough: Record<string, string>;
+    }
   | { state: 'not-found' }
   | { state: 'signed-out' }
   | { state: 'unavailable' };
@@ -46,7 +52,12 @@ export async function getServices(
   if (result.status === 404) return { state: 'not-found' };
   const parsed = servicesResponseSchema.safeParse(result.body);
   return parsed.success
-    ? { state: 'ok', services: parsed.data.services, serviceLimit: parsed.data.serviceLimit }
+    ? {
+        state: 'ok',
+        services: parsed.data.services,
+        serviceLimit: parsed.data.serviceLimit,
+        tripsThrough: parsed.data.tripsThrough,
+      }
     : { state: 'unavailable' };
 }
 

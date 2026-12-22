@@ -585,6 +585,11 @@ export const servicesResponseSchema = z.object({
    * Set per business by the Kumpas team (org:set-service-limit).
    */
   serviceLimit: z.int().min(0).max(SERVICES_PER_ORGANIZATION_MAX),
+  /**
+   * For each transfer with upcoming scheduled trips, the local date of its last one (Services by
+   * type board: "Trips through 31 Jan 2027"). Transfers without one are left out.
+   */
+  tripsThrough: z.record(serviceIdSchema, z.iso.date()),
 });
 export type ServicesResponse = z.infer<typeof servicesResponseSchema>;
 

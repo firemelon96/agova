@@ -15,6 +15,7 @@ import {
   type updateServiceRequestSchema,
 } from '@agova/validation';
 import { z } from 'zod';
+import { toLocal } from '../departures/local-time';
 import { DomainError } from '../http';
 
 // Service catalog (ADR-0004, booking slice 1). Every query is scoped by the organization id of
@@ -95,6 +96,33 @@ export async function listServices(db: PrismaClient, organizationId: string): Pr
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   });
   return rows.map(toService);
+}
+
+/**
+ * For each transfer of the organization with upcoming scheduled trips, the local date of its last
+ * trip (ADR-0020: staff schedule each trip, so the list says how far ahead they have).
+ */
+export async function transferTripsThrough(
+  db: PrismaClient,
+  organization: { id: string; timezone: string },
+  now: Date = new Date(),
+): Promise<Record<string, string>> {
+  const rows = await db.departure.groupBy({
+    by: ['serviceId'],
+    where: {
+      organizationId: organization.id,
+      status: 'SCHEDULED',
+      startsAt: { gt: now },
+      service: { kind: 'TRANSFER' },
+    },
+    _max: { startsAt: true },
+  });
+  const through: Record<string, string> = {};
+  for (const row of rows) {
+    if (row._max.startsAt)
+      through[row.serviceId] = toLocal(row._max.startsAt, organization.timezone).date;
+  }
+  return through;
 }
 
 export async function getService(

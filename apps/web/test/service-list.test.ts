@@ -8,6 +8,9 @@ import {
   priceColumn,
   runsOnColumn,
   serviceListHref,
+  shownTab,
+  tabHref,
+  tripsThroughLabel,
   whoCanBook,
   type ServiceListFilters,
 } from '../src/lib/service-list';
@@ -55,31 +58,41 @@ describe('filterServices', () => {
     expect(names({ q: 'nothing like it' })).toEqual([]);
   });
 
-  it('filters by tour type, who can book, booking and status', () => {
-    expect(names({ type: 'package' })).toEqual(['Coron 3-day package']);
-    expect(names({ type: 'day' })).not.toContain('Coron 3-day package');
-    // A transfer is its own type (ADR-0020).
+  it('filters by tab, tour type, who can book, booking and status', () => {
+    expect(names({ type: 'tours', tour: 'package' })).toEqual(['Coron 3-day package']);
+    expect(names({ type: 'tours', tour: 'day' })).not.toContain('Coron 3-day package');
+    // A transfer has its own tab (Services by type board).
     const mixed = [row('Tour A'), row('Puerto Princesa to El Nido', { kind: 'TRANSFER' })];
-    const pick = (type: ServiceListFilters['type']) =>
-      filterServices(mixed, { ...NO_SERVICE_FILTERS, type }).map((s) => s.name);
-    expect(pick('transfer')).toEqual(['Puerto Princesa to El Nido']);
-    expect(pick('day')).toEqual(['Tour A']);
-    expect(names({ who: 'private' })).toEqual(['Private island trip']);
-    expect(names({ who: 'both' })).toEqual(['Island hopping Tour A']);
-    expect(names({ who: 'joiners' })).toEqual([
+    const pick = (filters: Partial<ServiceListFilters>) =>
+      filterServices(mixed, { ...NO_SERVICE_FILTERS, ...filters }).map((s) => s.name);
+    expect(pick({ type: 'transfers' })).toEqual(['Puerto Princesa to El Nido']);
+    expect(pick({ type: 'tours' })).toEqual(['Tour A']);
+    expect(pick({})).toHaveLength(2);
+    // The tour type applies on the Tours tab only.
+    expect(pick({ type: 'transfers', tour: 'package' })).toEqual(['Puerto Princesa to El Nido']);
+    expect(names({ type: 'tours', who: 'private' })).toEqual(['Private island trip']);
+    expect(names({ type: 'tours', who: 'both' })).toEqual(['Island hopping Tour A']);
+    // All has the search and status only: a type's filters don't apply there.
+    expect(names({ who: 'private' })).toHaveLength(names({}).length);
+    expect(names({ type: 'tours', who: 'joiners' })).toEqual([
       'Coron 3-day package',
       'Sunrise kayak',
       'Sunset cruise',
       'Firefly watching',
     ]);
-    expect(names({ booking: 'request' })).toEqual(['Sunrise kayak', 'Firefly watching']);
+    expect(names({ type: 'tours', booking: 'request' })).toEqual([
+      'Sunrise kayak',
+      'Firefly watching',
+    ]);
     expect(names({ status: 'draft' })).toEqual(['Sunset cruise']);
     expect(names({ status: 'archived' })).toEqual(['Firefly watching']);
   });
 
   it('combines filters', () => {
-    expect(names({ q: 'sun', booking: 'instant' })).toEqual(['Sunset cruise']);
-    expect(names({ booking: 'request', status: 'published' })).toEqual(['Sunrise kayak']);
+    expect(names({ type: 'tours', q: 'sun', booking: 'instant' })).toEqual(['Sunset cruise']);
+    expect(names({ type: 'tours', booking: 'request', status: 'published' })).toEqual([
+      'Sunrise kayak',
+    ]);
   });
 });
 
@@ -88,16 +101,36 @@ describe('parseServiceListQuery', () => {
     expect(
       parseServiceListQuery({
         q: '  kayak ',
-        type: 'package',
+        type: 'tours',
+        tour: 'package',
         who: 'both',
         booking: 'request',
         status: 'draft',
         page: '3',
       }),
     ).toEqual({
-      filters: { q: 'kayak', type: 'package', who: 'both', booking: 'request', status: 'draft' },
+      filters: {
+        q: 'kayak',
+        type: 'tours',
+        tour: 'package',
+        who: 'both',
+        booking: 'request',
+        status: 'draft',
+      },
       page: 3,
     });
+  });
+
+  it('opens links from before the tabs on the matching tab', () => {
+    expect(parseServiceListQuery({ type: 'package' }).filters).toMatchObject({
+      type: 'tours',
+      tour: 'package',
+    });
+    expect(parseServiceListQuery({ type: 'day' }).filters).toMatchObject({
+      type: 'tours',
+      tour: 'day',
+    });
+    expect(parseServiceListQuery({ type: 'transfer' }).filters.type).toBe('transfers');
   });
 
   it('treats anything unknown as no filter and page 1', () => {
@@ -118,7 +151,8 @@ describe('parseServiceListQuery', () => {
     expect(serviceListHref(base, NO_SERVICE_FILTERS)).toBe(base);
     const filters: ServiceListFilters = {
       q: 'tour a',
-      type: 'day',
+      type: 'tours',
+      tour: 'day',
       who: 'joiners',
       booking: 'instant',
       status: 'published',
@@ -128,6 +162,49 @@ describe('parseServiceListQuery', () => {
     expect(parseServiceListQuery(params)).toEqual({ filters, page: 2 });
     expect(isFiltered(NO_SERVICE_FILTERS)).toBe(false);
     expect(isFiltered({ ...NO_SERVICE_FILTERS, status: 'draft' })).toBe(true);
+    // A tab alone is not a filter; a type's filter on All doesn't count.
+    expect(isFiltered({ ...NO_SERVICE_FILTERS, type: 'transfers' })).toBe(false);
+    expect(isFiltered({ ...NO_SERVICE_FILTERS, who: 'private' })).toBe(false);
+    // On All, a type's filters stay out of the address.
+    expect(serviceListHref(base, { ...NO_SERVICE_FILTERS, who: 'private', tour: 'day' })).toBe(
+      base,
+    );
+  });
+});
+
+describe('type tabs (Services by type board)', () => {
+  const tours = [row('Tour A'), row('Tour B')];
+  const both = [...tours, row('Van', { kind: 'TRANSFER' })];
+
+  it("shows a one-type business that type's table, whatever was asked", () => {
+    expect(shownTab('all', tours)).toBe('tours');
+    expect(shownTab('transfers', tours)).toBe('tours');
+    expect(shownTab('all', [row('Van', { kind: 'TRANSFER' })])).toBe('transfers');
+  });
+
+  it('shows the tab asked for when the business has that type, else All', () => {
+    expect(shownTab('transfers', both)).toBe('transfers');
+    expect(shownTab('tours', both)).toBe('tours');
+    expect(shownTab('all', both)).toBe('all');
+  });
+
+  it("keeps the search and status on a tab's link, and drops the other tab's filters", () => {
+    const base = '/o/1/services';
+    const filters: ServiceListFilters = {
+      ...NO_SERVICE_FILTERS,
+      q: 'van',
+      type: 'tours',
+      tour: 'package',
+      who: 'private',
+      status: 'draft',
+    };
+    expect(tabHref(base, filters, 'transfers')).toBe(`${base}?q=van&type=transfers&status=draft`);
+    expect(tabHref(base, filters, 'all')).toBe(`${base}?q=van&status=draft`);
+  });
+
+  it("says how far a transfer's trips are scheduled", () => {
+    expect(tripsThroughLabel('2027-01-31')).toBe('Trips through 31 Jan 2027');
+    expect(tripsThroughLabel(undefined)).toBe('No trips scheduled');
   });
 });
 
@@ -165,21 +242,64 @@ describe('the table columns', () => {
   it('prices joiners per adult, else per private trip', () => {
     expect(
       priceColumn(
-        { joinerEnabled: true, adultPrice: 160000, privatePrice: 1200000, privateTiers: [] },
+        {
+          kind: 'TOUR',
+          joinerEnabled: true,
+          adultPrice: 160000,
+          privatePrice: 1200000,
+          privateTiers: [],
+        },
         'PHP',
       ),
     ).toMatchObject({ unit: 'per adult' });
     expect(
       priceColumn(
-        { joinerEnabled: false, adultPrice: null, privatePrice: 1200000, privateTiers: [] },
+        {
+          kind: 'TOUR',
+          joinerEnabled: false,
+          adultPrice: null,
+          privatePrice: 1200000,
+          privateTiers: [],
+        },
         'PHP',
       ),
     ).toMatchObject({ unit: 'per private trip' });
     expect(
       priceColumn(
-        { joinerEnabled: true, adultPrice: null, privatePrice: null, privateTiers: [] },
+        {
+          kind: 'TOUR',
+          joinerEnabled: true,
+          adultPrice: null,
+          privatePrice: null,
+          privateTiers: [],
+        },
         'PHP',
       ),
     ).toBe(null);
+    // A transfer sells seats and the whole vehicle (ADR-0020).
+    expect(
+      priceColumn(
+        {
+          kind: 'TRANSFER',
+          joinerEnabled: true,
+          adultPrice: 70000,
+          privatePrice: null,
+          privateTiers: [],
+        },
+        'PHP',
+      ),
+    ).toMatchObject({ unit: 'per seat' });
+    expect(
+      priceColumn(
+        {
+          kind: 'TRANSFER',
+          joinerEnabled: false,
+          adultPrice: null,
+          privatePrice: 600000,
+          privateTiers: [],
+        },
+        'PHP',
+      ),
+    ).toMatchObject({ unit: 'whole vehicle' });
   });
 });

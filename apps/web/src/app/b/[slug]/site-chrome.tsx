@@ -65,15 +65,18 @@ export function SiteFrame({
 export function SiteHeader({
   slug,
   name,
-  trips,
+  book,
   faq,
   logo = null,
   mediaOrigin,
 }: {
   slug: string;
   name: string;
-  /** Whether the site shows its Trips and FAQ sections, to link to them. */
-  trips: boolean;
+  /**
+   * The link to what guests can book, when the site shows it: the type's name, or "Book" for
+   * several types (owner decision, 2026-12-22); null hides it. FAQ: whether to link to it.
+   */
+  book: string | null;
   faq: boolean;
   logo?: StoredImage | null;
   /** The bucket's public origin, whose photos Next.js may resize (ADR-0018). */
@@ -105,9 +108,9 @@ export function SiteHeader({
           <span className="min-w-0">{name}</span>
         </Link>
         <nav aria-label={name} className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          {trips && (
+          {book && (
             <Link href={`${home}#trips`} className="underline-offset-4 hover:underline">
-              Trips
+              {book}
             </Link>
           )}
           {faq && (

@@ -9,16 +9,23 @@ import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../../env';
 import { ServiceForm } from '../service-form';
 import { PageMain } from '@/components/page-main';
+import { SERVICE_TYPES } from '@/lib/service-types';
 
 export const metadata = { title: 'New service · Kumpas' };
 
 interface NewServicePageProps {
   params: Promise<{ organizationId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-/** Creates a draft service, for owners and admins (ADR-0004). */
-export default async function NewServicePage({ params }: NewServicePageProps) {
+/**
+ * Creates a draft service, for owners and admins (ADR-0004). `?type=tours` or `?type=transfers`
+ * chooses its kind, as the New service menu does; without one the form asks.
+ */
+export default async function NewServicePage({ params, searchParams }: NewServicePageProps) {
   const cookieHeader = (await headers()).get('cookie');
+  const asked = (await searchParams)['type'];
+  const type = SERVICE_TYPES.find((t) => t.slug === asked);
   const apiBaseUrl = getServerEnv().API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
@@ -39,7 +46,7 @@ export default async function NewServicePage({ params }: NewServicePageProps) {
       ) : (
         <>
           <PageHeader
-            title="New service"
+            title={type ? `New ${type.name.toLowerCase()}` : 'New service'}
             description="It starts as a draft. Add fees and publish it on the next page."
           />
           {current.permissions.includes('services:manage') ? (
@@ -49,6 +56,7 @@ export default async function NewServicePage({ params }: NewServicePageProps) {
                   organizationId={current.organization.id}
                   currency={current.organization.currency}
                   plan={current.organization.plan}
+                  {...(type ? { kind: type.kind } : {})}
                 />
               </CardContent>
             </Card>

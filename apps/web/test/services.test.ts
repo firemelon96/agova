@@ -110,9 +110,9 @@ describe('getServices', () => {
         BASE,
         COOKIE,
         ORG_ID,
-        respondWith(url, 200, { services: [service], serviceLimit: 5 }),
+        respondWith(url, 200, { services: [service], serviceLimit: 5, tripsThrough: {} }),
       ),
-    ).toEqual({ state: 'ok', services: [service], serviceLimit: 5 });
+    ).toEqual({ state: 'ok', services: [service], serviceLimit: 5, tripsThrough: {} });
   });
 
   it('is unavailable when the answer has no service limit', async () => {

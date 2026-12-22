@@ -12,6 +12,7 @@ import {
   type Service,
   type ServiceFormOutput,
   type ServiceFormValues,
+  type ServiceKind,
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
@@ -55,6 +56,11 @@ interface ServiceFormProps {
    * sent. What is saved stays.
    */
   plan: OrganizationPlan;
+  /**
+   * A new service's kind, chosen in the New service menu (Services by type board): the form then
+   * asks no more. Without it, as on `/services/new` reached from elsewhere, the form asks.
+   */
+  kind?: ServiceKind;
 }
 
 /** A titled block of the page layout; in the stack layout only its fields show, as before. */
@@ -340,13 +346,17 @@ export function ServiceForm({
   layout = 'stack',
   photos,
   plan,
+  kind: newKind,
 }: ServiceFormProps) {
   const full = plan === 'WEBSITE';
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const form = useForm<ServiceFormValues, unknown, ServiceFormOutput>({
     resolver: zodResolver(serviceFormSchema),
-    defaultValues: serviceFormValuesFor(service, full),
+    defaultValues: {
+      ...serviceFormValuesFor(service, full),
+      ...(!service && newKind ? { kind: newKind } : {}),
+    },
   });
   const pending = form.formState.isSubmitting;
   const base = `/api/v1/organizations/${organizationId}/services` as const;
@@ -408,7 +418,7 @@ export function ServiceForm({
       description="Changes apply to new bookings. Existing bookings keep what they were sold."
     >
       {/* Chosen when the service is made; a transfer's page shows it too (TransferService board). */}
-      {(!service || service.kind === 'TRANSFER') && (
+      {((!service && !newKind) || service?.kind === 'TRANSFER') && (
         <div className="grid gap-2">
           <ChoiceField
             control={form.control}

@@ -8,6 +8,7 @@ import {
   publicCatalogResponseSchema,
   publicDeparturesResponseSchema,
   serviceResponseSchema,
+  servicesResponseSchema,
   SERVICES_PER_ORGANIZATION_MAX,
 } from '@agova/validation';
 import request from 'supertest';
@@ -296,6 +297,34 @@ describe('scheduling transfer trips', () => {
     // Org B's owner, in their own organization, cannot reach org A's transfer.
     expect((await send('post', ownerB, orgB, '/departures', body)).status).toBe(404);
     expect(await db.departure.count({ where: { serviceId } })).toBe(2);
+  });
+
+  it("lists each transfer's last upcoming trip, in this organization only", async () => {
+    const serviceId = await transfer();
+    const unscheduled = await transfer();
+    await trip(serviceId, dateIn(20));
+    await trip(serviceId, dateIn(25));
+    const tourService = await db.service.findFirst({
+      where: { organizationId: orgA, kind: 'TOUR' },
+      select: { id: true },
+    });
+
+    const list = await request(app)
+      .get(api(orgA, '/services'))
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', staff.cookie);
+    expect(list.status).toBe(200);
+    const { tripsThrough } = servicesResponseSchema.parse(list.body);
+    expect(tripsThrough[serviceId]).toBe(dateIn(25));
+    expect(tripsThrough).not.toHaveProperty(unscheduled);
+    if (tourService) expect(tripsThrough).not.toHaveProperty(tourService.id);
+
+    // Another organization's list says nothing of org A's trips.
+    const other = await request(app)
+      .get(api(orgB, '/services'))
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', ownerB.cookie);
+    expect(servicesResponseSchema.parse(other.body).tripsThrough).not.toHaveProperty(serviceId);
   });
 
   it('refuses closed dates and open-start seats for a transfer', async () => {
