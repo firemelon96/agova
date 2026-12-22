@@ -157,6 +157,26 @@ export interface WeekRow {
   closed: (string | null)[];
 }
 
+/**
+ * The days a slot shows on: each day of a package that people are booked on, so the month and
+ * the phone week show the trip on every day it runs. A package date nobody has booked shows on its
+ * first day only, so a package open every day does not fill each day with empty trips.
+ */
+export function runDays(slot: Slot): number {
+  return slot.seatsTaken > 0 || slot.bookings.length > 0 ? Math.max(1, slot.days) : 1;
+}
+
+/** The trip's days on `day`: "3 days" on its first day, "Day 2 of 3" after; '' for one day. */
+export function tripDayText(slot: Slot, day: string): string {
+  if (slot.days <= 1) return '';
+  if (day <= slot.localDate) return `${slot.days} days`;
+  const nth =
+    Math.round(
+      (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${slot.localDate}T00:00:00Z`)) / 86_400_000,
+    ) + 1;
+  return `Day ${nth} of ${slot.days}`;
+}
+
 /** A slot drawn across the week's columns: a package spans its days, as far as the week goes. */
 export interface WeekBar {
   slot: Slot;
@@ -179,7 +199,7 @@ export function weekBars(slots: readonly Slot[], days: readonly string[]): WeekB
   const last = days.at(-1);
   if (first === undefined || last === undefined) return [];
   return slots.flatMap((slot): WeekBar[] => {
-    const end = addDays(slot.localDate, Math.max(1, slot.days) - 1);
+    const end = addDays(slot.localDate, runDays(slot) - 1);
     if (end < first || slot.localDate > last) return [];
     const start = slot.localDate < first ? 0 : days.indexOf(slot.localDate);
     const stop = end > last ? days.length - 1 : days.indexOf(end);
@@ -295,13 +315,19 @@ export function summaryText(summary: DayTypeSummary): string {
   return `${summary.count} · ${summary.guests} ${summary.guests === 1 ? 'guest' : 'guests'}`;
 }
 
-/** The slots of each date, by date. */
+/**
+ * The slots of each date, by date: a booked package on each day it runs (see runDays), each day's
+ * slots in date and time order.
+ */
 export function slotsByDay(slots: readonly Slot[]): Map<string, Slot[]> {
   const byDay = new Map<string, Slot[]>();
   for (const slot of slots) {
-    const list = byDay.get(slot.localDate) ?? [];
-    list.push(slot);
-    byDay.set(slot.localDate, list);
+    for (let i = 0; i < runDays(slot); i++) {
+      const day = addDays(slot.localDate, i);
+      const list = byDay.get(day) ?? [];
+      list.push(slot);
+      byDay.set(day, list);
+    }
   }
   return byDay;
 }

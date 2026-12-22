@@ -6,8 +6,10 @@ import {
   daySummary,
   slotLabel,
   slotSeats,
+  runDays,
   slotsByDay,
   summaryText,
+  tripDayText,
   toSlots,
   weekBars,
   weekGroups,
@@ -291,12 +293,14 @@ describe('day summaries and the day panel', () => {
 describe('weekBars', () => {
   const days = ['2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16'];
   const PKG = '01a24b82-a828-762d-a6e7-000000000004';
+  const BOOKED = { seatsTaken: 4, seatsLeft: 16 };
   const slots = toSlots(
     [
-      departure({ id: 'before', serviceId: PKG, localDate: '2026-12-12' }),
-      departure({ id: 'inside', serviceId: PKG, localDate: '2026-12-14' }),
-      departure({ id: 'after', serviceId: PKG, localDate: '2026-12-15' }),
-      departure({ id: 'gone', serviceId: PKG, localDate: '2026-12-10' }),
+      departure({ id: 'before', serviceId: PKG, localDate: '2026-12-12', ...BOOKED }),
+      departure({ id: 'inside', serviceId: PKG, localDate: '2026-12-14', ...BOOKED }),
+      departure({ id: 'after', serviceId: PKG, localDate: '2026-12-15', ...BOOKED }),
+      departure({ id: 'gone', serviceId: PKG, localDate: '2026-12-10', ...BOOKED }),
+      departure({ id: 'empty', serviceId: PKG, localDate: '2026-12-13' }),
       departure({ id: 'day', serviceId: TOUR, localDate: '2026-12-16' }),
     ],
     [],
@@ -313,9 +317,29 @@ describe('weekBars', () => {
     }));
     expect(bars).toEqual([
       { key: 'before', start: 0, span: 2, fromBefore: true, goesOn: false },
+      { key: 'empty', start: 0, span: 1, fromBefore: false, goesOn: false },
       { key: 'inside', start: 1, span: 3, fromBefore: false, goesOn: false },
       { key: 'after', start: 2, span: 2, fromBefore: false, goesOn: true },
       { key: 'day', start: 3, span: 1, fromBefore: false, goesOn: false },
     ]);
+  });
+
+  it('puts a booked package on each day it runs, an empty one on its first day', () => {
+    const byDay = slotsByDay(slots);
+    expect(byDay.get('2026-12-13')?.map((s) => s.key)).toEqual(['before', 'empty']);
+    expect(byDay.get('2026-12-16')?.map((s) => s.key)).toEqual(['inside', 'after', 'day']);
+    expect(byDay.has('2026-12-11')).toBe(true);
+    const empty = slots.find((s) => s.key === 'empty')!;
+    expect(runDays(empty)).toBe(1);
+    const inside = slots.find((s) => s.key === 'inside')!;
+    expect(runDays(inside)).toBe(3);
+    expect(tripDayText(inside, '2026-12-14')).toBe('3 days');
+    expect(tripDayText(inside, '2026-12-16')).toBe('Day 3 of 3');
+    expect(
+      tripDayText(
+        slots.find((s) => s.key === 'day')!,
+        '2026-12-16',
+      ),
+    ).toBe('');
   });
 });

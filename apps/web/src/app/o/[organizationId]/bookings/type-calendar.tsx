@@ -17,6 +17,7 @@ import {
   slotLabel,
   slotSeats,
   slotsByDay,
+  tripDayText,
   summaryText,
   type DayTypeSummary,
   type Slot,
@@ -549,7 +550,12 @@ function WeekByDay({
               <div key={type.kind} className="grid gap-2">
                 <TypeLabel kind={type.kind} />
                 {ofType.map((slot) => (
-                  <SlotRow key={slot.key} slot={slot} onClick={() => onOpen(day, slot.key)} />
+                  <SlotRow
+                    key={slot.key}
+                    slot={slot}
+                    day={day}
+                    onClick={() => onOpen(day, slot.key)}
+                  />
                 ))}
                 {closed
                   .filter((c) => c.kind === type.kind)
@@ -588,7 +594,8 @@ function TypeLabel({ kind }: { kind: ServiceKind }) {
 }
 
 /** A departure on a phone: time, service, seats and a bar. */
-function SlotRow({ slot, onClick }: { slot: Slot; onClick: () => void }) {
+function SlotRow({ slot, day, onClick }: { slot: Slot; day: string; onClick: () => void }) {
+  const tripDay = tripDayText(slot, day);
   const percent = slot.capacity > 0 ? Math.round((slot.seatsTaken / slot.capacity) * 100) : 0;
   const strong = slot.state === 'full' || slot.state === 'whole';
   const only = slot.bookings.length === 1 ? slot.bookings[0]?.guestName : undefined;
@@ -608,7 +615,7 @@ function SlotRow({ slot, onClick }: { slot: Slot; onClick: () => void }) {
       <span className="grid min-w-0 flex-1 gap-1">
         <span className="truncate font-medium">
           {slot.serviceName}
-          {slot.days > 1 ? ` · ${slot.days} days` : ''}
+          {tripDay ? ` · ${tripDay}` : ''}
         </span>
         <span
           className={cn(
@@ -847,7 +854,7 @@ function DayPanel({
                 <span className="shrink-0 font-semibold tabular-nums">{slot.localTime}</span>
                 <span className="min-w-0 flex-1 font-medium break-words">
                   {slot.serviceName}
-                  {slot.days > 1 ? ` · ${slot.days} days` : ''}
+                  {tripDayText(slot, day) ? ` · ${tripDayText(slot, day)}` : ''}
                 </span>
                 <span
                   className={cn(
