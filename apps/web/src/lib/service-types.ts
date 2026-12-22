@@ -2,11 +2,11 @@ import type { DepartureServiceKind, ServiceKind } from '@agova/validation';
 
 // Services by type (Services by type board, owner decisions 2026-12-22): every place that groups
 // services by type (the dashboard's tabs, the New service menu, the public page's sections) uses
-// these types, names and order. Rentals (ADR-0021) join when they have their own form;
-// accommodation comes later.
+// these types, names and order. Rentals (ADR-0021) are services like the others, but staff book
+// them later (tasks 6 to 8), so Bookings shows BOOKING_TYPES only; accommodation comes later.
 
 export interface ServiceTypeInfo {
-  kind: DepartureServiceKind;
+  kind: ServiceKind;
   /** In addresses and anchors: `?type=tours`, `#transfers`. */
   slug: string;
   /** "Tour". */
@@ -36,7 +36,25 @@ export const SERVICE_TYPES: readonly ServiceTypeInfo[] = [
     hint: 'A van or boat ride from one place to another, on trips you schedule.',
     bookingHint: 'Seats on a scheduled trip, or the whole vehicle.',
   },
+  {
+    kind: 'RENTAL',
+    slug: 'rentals',
+    name: 'Rental',
+    plural: 'Rentals',
+    hint: 'Scooters, kayaks or gear, rented by the hour or the day.',
+    bookingHint: 'Items for some hours or days, picked up and brought back.',
+  },
 ];
+
+/** A type Bookings shows: one booked on a departure or trip. */
+export interface BookingTypeInfo extends ServiceTypeInfo {
+  kind: DepartureServiceKind;
+}
+
+/** The types Bookings shows, in the same order: rentals join with their bookings. */
+export const BOOKING_TYPES: readonly BookingTypeInfo[] = SERVICE_TYPES.filter(
+  (t): t is BookingTypeInfo => t.kind !== 'RENTAL',
+);
 
 export function serviceTypeOf(kind: ServiceKind): ServiceTypeInfo {
   const found = SERVICE_TYPES.find((t) => t.kind === kind);
@@ -79,9 +97,9 @@ export function typeFromSlug(slug: string | undefined): ServiceTypeInfo | null {
   return SERVICE_TYPES.find((t) => t.slug === slug) ?? null;
 }
 
-/** The kinds these services have, in the types' order. */
-export function kindsOf(services: readonly { kind: ServiceKind }[]): ServiceKind[] {
-  return groupByType(services).map((group) => group.type.kind);
+/** The kinds Bookings shows for these services, in the types' order. */
+export function kindsOf(services: readonly { kind: ServiceKind }[]): DepartureServiceKind[] {
+  return BOOKING_TYPES.filter((t) => services.some((s) => s.kind === t.kind)).map((t) => t.kind);
 }
 
 /**

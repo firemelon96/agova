@@ -7,6 +7,7 @@ import { TextLink } from '@/components/text-link';
 import { Card, CardContent } from '@/components/ui/card';
 import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../../env';
+import { RentalForm } from '../rental-form';
 import { ServiceForm } from '../service-form';
 import { PageMain } from '@/components/page-main';
 import { SERVICE_TYPES } from '@/lib/service-types';
@@ -19,8 +20,9 @@ interface NewServicePageProps {
 }
 
 /**
- * Creates a draft service, for owners and admins (ADR-0004). `?type=tours` or `?type=transfers`
- * chooses its kind, as the New service menu does; without one the form asks.
+ * Creates a draft service, for owners and admins (ADR-0004). `?type=tours`, `?type=transfers` or
+ * `?type=rentals` chooses its kind, as the New service menu does; without one the form asks
+ * between a tour and a transfer.
  */
 export default async function NewServicePage({ params, searchParams }: NewServicePageProps) {
   const cookieHeader = (await headers()).get('cookie');
@@ -47,17 +49,29 @@ export default async function NewServicePage({ params, searchParams }: NewServic
         <>
           <PageHeader
             title={type ? `New ${type.name.toLowerCase()}` : 'New service'}
-            description="It starts as a draft. Add fees and publish it on the next page."
+            description={
+              type?.kind === 'RENTAL'
+                ? 'Items guests take and bring back. It starts as a draft.'
+                : 'It starts as a draft. Add fees and publish it on the next page.'
+            }
           />
           {current.permissions.includes('services:manage') ? (
             <Card>
               <CardContent>
-                <ServiceForm
-                  organizationId={current.organization.id}
-                  currency={current.organization.currency}
-                  plan={current.organization.plan}
-                  {...(type ? { kind: type.kind } : {})}
-                />
+                {type?.kind === 'RENTAL' ? (
+                  <RentalForm
+                    organizationId={current.organization.id}
+                    currency={current.organization.currency}
+                    plan={current.organization.plan}
+                  />
+                ) : (
+                  <ServiceForm
+                    organizationId={current.organization.id}
+                    currency={current.organization.currency}
+                    plan={current.organization.plan}
+                    {...(type ? { kind: type.kind } : {})}
+                  />
+                )}
               </CardContent>
             </Card>
           ) : (

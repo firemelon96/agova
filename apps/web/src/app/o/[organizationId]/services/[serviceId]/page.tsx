@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/page-header';
 import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ServiceTypeBadge } from '@/components/service-type-badge';
 import { TourDetails } from '@/components/tour-details';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { getOrganization } from '@/lib/organizations';
@@ -30,7 +31,9 @@ import {
   serviceStatusLabel,
 } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
+import { RentalForm } from '../rental-form';
 import { ServiceForm } from '../service-form';
+import { openingHoursLabel, rentedByLabel } from '@/lib/service-list';
 import { addDays, getDepartures, todayIn } from '@/lib/departures';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ServiceFeesForm } from './service-fees-form';
@@ -112,6 +115,85 @@ export default async function ServicePage({ params }: ServicePageProps) {
   const tripsSection = transfer && (
     <TransferTrips trips={trips} departuresHref={departuresHref} scheduleHref={scheduleHref} />
   );
+
+  if (service.kind === 'RENTAL' && service.rental) {
+    const rental = service.rental;
+    const closedDatesCard = canManage && service.status !== 'ARCHIVED' && (
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Closed dates</h2>
+          </CardTitle>
+          <CardDescription>
+            No pick-ups or returns on these days, as for tours. Bookings already made stay.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {closed?.state === 'ok' ? (
+            <ClosedDatesCalendar
+              organizationId={current.organization.id}
+              serviceId={service.id}
+              today={today}
+              last={lastClosable}
+              operatingWeekdays={service.operatingWeekdays}
+              closedDates={closed.closedDates}
+            />
+          ) : (
+            <Notice tone="error">
+              We could not load the closed dates right now. Please try again shortly.
+            </Notice>
+          )}
+        </CardContent>
+      </Card>
+    );
+    return (
+      <PageMain>
+        <p className="text-sm">
+          <TextLink href={`/o/${current.organization.id}/services`}>← Services</TextLink>
+        </p>
+        <PageHeader
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              <span data-testid="service-name">{service.name}</span>
+              <Badge
+                data-testid="service-status"
+                variant={service.status === 'PUBLISHED' ? 'success' : 'outline'}
+              >
+                {serviceStatusLabel(service.status)}
+              </Badge>
+              <ServiceTypeBadge kind="RENTAL" />
+            </span>
+          }
+          description={rentalSummary(rental)}
+          actions={
+            canManage && (
+              <ServiceStatusActions
+                organizationId={current.organization.id}
+                serviceId={service.id}
+                serviceName={service.name}
+                status={service.status}
+              />
+            )
+          }
+        />
+        {canManage ? (
+          <RentalForm
+            organizationId={current.organization.id}
+            currency={currency}
+            service={service}
+            layout="page"
+            plan={current.organization.plan}
+          />
+        ) : (
+          <RentalDetails service={service} currency={currency} />
+        )}
+        {closedDatesCard}
+        <p className="text-sm">
+          <TextLink href={`/o/${current.organization.id}/services`}>Back to services</TextLink>
+        </p>
+      </PageMain>
+    );
+  }
 
   // Photos come with the Website plan (ADR-0017, amended 2026-12-15); elsewhere saved ones are
   // listed so they can be removed, and nothing shows when there are none.
@@ -275,6 +357,72 @@ export default async function ServicePage({ params }: ServicePageProps) {
         <TextLink href={`/o/${current.organization.id}/services`}>Back to services</TextLink>
       </p>
     </PageMain>
+  );
+}
+
+/**
+ * The line under a rental's name (RentalService board): "6 items, rented by the day from Front
+ * desk. Staff book them for now; online booking comes later." (ADR-0021 decision 4).
+ */
+function rentalSummary(rental: NonNullable<Service['rental']>): string {
+  const items = `${rental.itemCount} ${rental.itemCount === 1 ? 'item' : 'items'}`;
+  const by =
+    rental.hourlyPrice !== null && rental.dailyPrice !== null
+      ? 'by the hour or the day'
+      : rental.hourlyPrice !== null
+        ? 'by the hour'
+        : 'by the day';
+  return `${items}, rented ${by} from ${rental.place}. Staff book them for now; online booking comes later.`;
+}
+
+/** A rental's settings, read-only, for staff. */
+function RentalDetails({ service, currency }: { service: Service; currency: string }) {
+  const rental = service.rental;
+  if (!rental) return null;
+  const rows: [string, string][] = [
+    ['How many you have', String(rental.itemCount)],
+    ['Each takes', `${rental.guestsPerUnit} ${rental.guestsPerUnit === 1 ? 'guest' : 'guests'}`],
+    ['Rented by', rentedByLabel(rental)],
+    ...(rental.hourlyPrice !== null
+      ? ([
+          ['Per hour', formatMoney(rental.hourlyPrice, currency)],
+          ['Shortest by the hour', `${rental.minHours ?? 1} h`],
+        ] as [string, string][])
+      : []),
+    ...(rental.dailyPrice !== null
+      ? ([
+          ['Per day', formatMoney(rental.dailyPrice, currency)],
+          [
+            'Shortest by the day',
+            `${rental.minDays ?? 1} ${(rental.minDays ?? 1) === 1 ? 'day' : 'days'}`,
+          ],
+        ] as [string, string][])
+      : []),
+    [
+      'Deposit',
+      service.depositPercent === null
+        ? 'None: paid on the day'
+        : `${service.depositPercent}% of the price, paid when booking`,
+    ],
+    ['Held at pick-up', rental.heldAtPickup ?? 'Nothing'],
+    ['Pick-up and return', `${rental.place} · ${openingHoursLabel(rental)}`],
+  ];
+  return (
+    <Card>
+      <CardContent className="grid gap-4">
+        {service.description && (
+          <p className="text-sm break-words whitespace-pre-line">{service.description}</p>
+        )}
+        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+          {rows.map(([label, value]) => (
+            <div key={label} className="grid gap-0.5">
+              <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+              <dd className="font-medium break-words">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </CardContent>
+    </Card>
   );
 }
 

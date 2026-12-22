@@ -1,6 +1,6 @@
 'use client';
 
-import type { DepartureServiceKind, OrganizationPlan } from '@agova/validation';
+import type { OrganizationPlan, ServiceKind } from '@agova/validation';
 import { ChevronDown, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { ServiceTypeTile } from '@/components/service-type-badge';
@@ -21,11 +21,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SERVICE_TYPES, serviceTypeOf } from '@/lib/service-types';
+import { RentalForm } from './rental-form';
 import { ServiceForm } from './service-form';
 
 /**
- * "New service" asks what is being added, Tour or Transfer (Services by type board, owner
- * decision 2026-12-22), then opens that type's create form in a drawer over the list (owner
+ * "New service" asks what is being added, Tour, Transfer or Rental (Services by type board, owner
+ * decision 2026-12-22; ADR-0021), then opens that type's create form in a drawer over the list (owner
  * decision, 2026-12-13); saving it goes on to the new service's page. The Overview opens it too,
  * as "Add service". `/services/new` stays for links from elsewhere.
  */
@@ -79,13 +80,16 @@ function NewServiceMenu({
   size: 'default' | 'lg';
 }) {
   // The type chosen in the menu, whose drawer is open; null while closed.
-  const [kind, setKind] = useState<DepartureServiceKind | null>(null);
+  const [kind, setKind] = useState<ServiceKind | null>(null);
   // Kept while the drawer closes, so its title doesn't change as it slides away.
-  const [shown, setShown] = useState<DepartureServiceKind>('TOUR');
+  const [shown, setShown] = useState<ServiceKind>('TOUR');
+  // "Change type" in a rental's drawer closes it and opens the menu again (NewRental board).
+  const [menuOpen, setMenuOpen] = useState(false);
   const type = serviceTypeOf(shown);
+  const rental = shown === 'RENTAL';
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <Button data-testid="new-service" variant={variant} size={size}>
             <Plus aria-hidden /> {label}
@@ -122,24 +126,54 @@ function NewServiceMenu({
               <div className="grid gap-1 text-left">
                 <DrawerTitle>New {type.name.toLowerCase()}</DrawerTitle>
                 <DrawerDescription>
-                  It starts as a draft. Add fees and publish it on the next page.
+                  {rental
+                    ? 'Items guests take and bring back. It starts as a draft.'
+                    : 'It starts as a draft. Add fees and publish it on the next page.'}
                 </DrawerDescription>
               </div>
-              <DrawerClose asChild>
-                <Button variant="ghost" size="sm">
-                  Cancel
+              {rental ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setKind(null);
+                    setMenuOpen(true);
+                  }}
+                >
+                  Change type
                 </Button>
-              </DrawerClose>
+              ) : (
+                <DrawerClose asChild>
+                  <Button variant="ghost" size="sm">
+                    Cancel
+                  </Button>
+                </DrawerClose>
+              )}
             </DrawerHeader>
             <div className="overflow-y-auto px-4 pb-8" data-vaul-no-drag>
               {/* A new form for each type chosen. */}
-              <ServiceForm
-                key={shown}
-                organizationId={organizationId}
-                currency={currency}
-                plan={plan}
-                kind={shown}
-              />
+              {shown === 'RENTAL' ? (
+                <RentalForm
+                  organizationId={organizationId}
+                  currency={currency}
+                  plan={plan}
+                  cancel={
+                    <DrawerClose asChild>
+                      <Button type="button" variant="outline">
+                        Cancel
+                      </Button>
+                    </DrawerClose>
+                  }
+                />
+              ) : (
+                <ServiceForm
+                  key={shown}
+                  organizationId={organizationId}
+                  currency={currency}
+                  plan={plan}
+                  kind={shown}
+                />
+              )}
             </div>
           </div>
         </DrawerContent>

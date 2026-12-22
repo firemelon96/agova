@@ -32,7 +32,7 @@ import { partyText, routeText, statusText, whenText } from '@/lib/booking-rows';
 import { statusesOf, type StatusFilter } from '@/lib/calendar';
 import { formatDateRange } from '@/lib/departures';
 import { pageCount, pageRange } from '@/lib/pagination';
-import { SERVICE_TYPES, serviceTypeOf } from '@/lib/service-types';
+import { BOOKING_TYPES, serviceTypeOf } from '@/lib/service-types';
 import { formatMoney } from '@/lib/services';
 import { CalendarFilters } from './calendar-filters';
 
@@ -184,7 +184,7 @@ export async function ListView({
               current: kind === null,
               ...countProp(countOf.get('all')),
             },
-            ...SERVICE_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => ({
+            ...BOOKING_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => ({
               key: t.slug,
               label: t.plural,
               href: tabLink(t.kind),

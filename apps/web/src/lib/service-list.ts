@@ -1,4 +1,10 @@
-import { hasPrivateOption, type Service, type ServiceStatus } from '@agova/validation';
+import {
+  hasPrivateOption,
+  type RentalSettings,
+  type Service,
+  type ServiceKind,
+  type ServiceStatus,
+} from '@agova/validation';
 import { formatMoney, privatePriceLabel, runsOnLabel } from './services';
 
 // The Services page's table (wireframes canvas, "Services" board; owner request 2026-12-15):
@@ -9,8 +15,10 @@ import { formatMoney, privatePriceLabel, runsOnLabel } from './services';
 /** Services on one page of the table. */
 export const SERVICES_PAGE_SIZE = 10;
 
-/** The type tab: every service, tours or transfers. Shown only for the types a business has. */
-export type TypeTab = 'all' | 'tours' | 'transfers';
+/** The type tab: every service, or one type's. Shown only for the types a business has. */
+export type TypeTab = 'all' | 'tours' | 'transfers' | 'rentals';
+/** How a rental can be rented, on the Rentals tab (ServicesRentals board). */
+export type RentedByFilter = 'all' | 'hour' | 'day';
 /** Day or package, on the Tours tab. */
 export type TourTypeFilter = 'all' | 'day' | 'package';
 export type WhoFilter = 'all' | 'joiners' | 'private' | 'both';
@@ -24,8 +32,10 @@ export interface ServiceListFilters {
   tour: TourTypeFilter;
   /** Only on a type's tab: All shows search and status (Services by type board). */
   who: WhoFilter;
-  /** Only on a type's tab. */
+  /** On the Tours and Transfers tabs. */
   booking: BookingFilter;
+  /** Only on the Rentals tab. */
+  by: RentedByFilter;
   status: StatusFilter;
 }
 
@@ -35,6 +45,7 @@ export const NO_SERVICE_FILTERS: ServiceListFilters = {
   tour: 'all',
   who: 'all',
   booking: 'all',
+  by: 'all',
   status: 'all',
 };
 
@@ -65,10 +76,11 @@ export function parseServiceListQuery(params: Record<string, string | string[] |
         ? 'tours'
         : asked === 'transfer'
           ? 'transfers'
-          : pick(asked, ['tours', 'transfers'], 'all'),
+          : pick(asked, ['tours', 'transfers', 'rentals'], 'all'),
       tour: legacyTour ?? pick(first(params.tour), ['day', 'package'], 'all'),
       who: pick(first(params.who), ['joiners', 'private', 'both'], 'all'),
       booking: pick(first(params.booking), ['instant', 'request'], 'all'),
+      by: pick(first(params.by), ['hour', 'day'], 'all'),
       status: pick(first(params.status), ['published', 'draft', 'archived'], 'all'),
     },
     page: Number.isInteger(page) && page >= 1 ? page : 1,
@@ -81,12 +93,20 @@ export function serviceListHref(base: string, filters: ServiceListFilters, page 
   if (filters.q) query.set('q', filters.q);
   if (filters.type !== 'all') query.set('type', filters.type);
   if (filters.type === 'tours' && filters.tour !== 'all') query.set('tour', filters.tour);
-  if (filters.type !== 'all' && filters.who !== 'all') query.set('who', filters.who);
-  if (filters.type !== 'all' && filters.booking !== 'all') query.set('booking', filters.booking);
+  if (departureTab(filters.type) && filters.who !== 'all') query.set('who', filters.who);
+  if (departureTab(filters.type) && filters.booking !== 'all') {
+    query.set('booking', filters.booking);
+  }
+  if (filters.type === 'rentals' && filters.by !== 'all') query.set('by', filters.by);
   if (filters.status !== 'all') query.set('status', filters.status);
   if (page > 1) query.set('page', String(page));
   const search = query.toString();
   return search ? `${base}?${search}` : base;
+}
+
+/** The Tours and Transfers tabs, whose filters say who can book and how. */
+function departureTab(type: TypeTab): boolean {
+  return type === 'tours' || type === 'transfers';
 }
 
 /** Whether any filter or the search is set; the tab is not a filter. */
@@ -94,7 +114,8 @@ export function isFiltered(filters: ServiceListFilters): boolean {
   return (
     filters.q !== '' ||
     (filters.type === 'tours' && filters.tour !== 'all') ||
-    (filters.type !== 'all' && (filters.who !== 'all' || filters.booking !== 'all')) ||
+    (departureTab(filters.type) && (filters.who !== 'all' || filters.booking !== 'all')) ||
+    (filters.type === 'rentals' && filters.by !== 'all') ||
     filters.status !== 'all'
   );
 }
@@ -108,11 +129,17 @@ export function shownTab(
   services: readonly Pick<Service, 'kind'>[],
 ): Exclude<TypeTab, 'all'> | 'all' {
   const kinds = new Set(services.map((s) => s.kind));
-  if (kinds.size === 1) return kinds.has('TRANSFER') ? 'transfers' : 'tours';
-  if (asked === 'tours' && kinds.has('TOUR')) return 'tours';
-  if (asked === 'transfers' && kinds.has('TRANSFER')) return 'transfers';
-  return 'all';
+  const [only] = kinds;
+  if (kinds.size === 1 && only) return TAB_OF[only];
+  const kind = (Object.keys(TAB_OF) as ServiceKind[]).find((k) => TAB_OF[k] === asked);
+  return kind && kinds.has(kind) ? TAB_OF[kind] : 'all';
 }
+
+const TAB_OF: Record<ServiceKind, Exclude<TypeTab, 'all'>> = {
+  TOUR: 'tours',
+  TRANSFER: 'transfers',
+  RENTAL: 'rentals',
+};
 
 /** A tab's address: the search and status stay, the other tab's filters go. */
 export function tabHref(base: string, filters: ServiceListFilters, type: TypeTab): string {
@@ -154,26 +181,34 @@ export function filterServices<
     | 'privateTiers'
     | 'confirmationMode'
     | 'status'
-  >,
+  > & { rental?: Service['rental'] },
 >(services: readonly T[], filters: ServiceListFilters): T[] {
   const q = filters.q.toLocaleLowerCase();
   return services
     .filter(
       (s) =>
         (q === '' || s.name.toLocaleLowerCase().includes(q)) &&
-        (filters.type === 'all' || (s.kind === 'TRANSFER') === (filters.type === 'transfers')) &&
+        (filters.type === 'all' || TAB_OF[s.kind] === filters.type) &&
         (filters.type !== 'tours' ||
           filters.tour === 'all' ||
           (s.tourType === 'PACKAGE' ? 'package' : 'day') === filters.tour) &&
-        (filters.type === 'all' || filters.who === 'all' || whoCanBook(s) === filters.who) &&
-        (filters.type === 'all' ||
+        (!departureTab(filters.type) || filters.who === 'all' || whoCanBook(s) === filters.who) &&
+        (!departureTab(filters.type) ||
           filters.booking === 'all' ||
           s.confirmationMode === (filters.booking === 'instant' ? 'INSTANT' : 'ON_REQUEST')) &&
+        (filters.type !== 'rentals' || filters.by === 'all' || rentedBy(s, filters.by)) &&
         (filters.status === 'all' || STATUS_FILTER[s.status] === filters.status),
     )
     .map((s, i) => ({ s, i }))
     .sort((a, b) => STATUS_ORDER[a.s.status] - STATUS_ORDER[b.s.status] || a.i - b.i)
     .map(({ s }) => s);
+}
+
+/** Whether a rental can be rented by the hour, or by the day. */
+function rentedBy(service: { rental?: Service['rental'] }, by: 'hour' | 'day'): boolean {
+  const rental = service.rental;
+  if (!rental) return false;
+  return (by === 'hour' ? rental.hourlyPrice : rental.dailyPrice) !== null;
 }
 
 /** The Schedule column's first line; a transfer runs on the trips staff schedule (ADR-0020). */
@@ -195,9 +230,23 @@ export function runsOnColumn(weekdays: readonly number[]): string {
  * trip's ("whole vehicle" on a transfer, ADR-0020).
  */
 export function priceColumn(
-  service: Pick<Service, 'kind' | 'joinerEnabled' | 'adultPrice' | 'privatePrice' | 'privateTiers'>,
+  service: Pick<
+    Service,
+    'kind' | 'joinerEnabled' | 'adultPrice' | 'privatePrice' | 'privateTiers'
+  > & {
+    rental?: Service['rental'];
+  },
   currency: string,
 ): { amount: string; unit: string } | null {
+  // A rental's from-price: per hour when it is rented by the hour (Services by type board).
+  if (service.rental) {
+    const { hourlyPrice, dailyPrice } = service.rental;
+    if (hourlyPrice !== null)
+      return { amount: formatMoney(hourlyPrice, currency), unit: 'per hour' };
+    return dailyPrice === null
+      ? null
+      : { amount: formatMoney(dailyPrice, currency), unit: 'per day' };
+  }
   const transfer = service.kind === 'TRANSFER';
   if (service.joinerEnabled && service.adultPrice !== null) {
     return {
@@ -220,4 +269,35 @@ export function tripsThroughLabel(lastTripDate: string | undefined): string {
     year: 'numeric',
   }).format(new Date(Date.UTC(y, m - 1, d)));
   return `Trips through ${date}`;
+}
+
+/** "By the hour", "By the day" or "Hour or day": how a rental is rented (ServicesRentals board). */
+export function rentedByLabel(rental: Pick<RentalSettings, 'hourlyPrice' | 'dailyPrice'>): string {
+  if (rental.hourlyPrice !== null && rental.dailyPrice !== null) return 'Hour or day';
+  return rental.hourlyPrice !== null ? 'By the hour' : 'By the day';
+}
+
+/** A rental's prices, "₱200.00 / h · ₱900.00 / day" (ServicesRentals board). */
+export function rentalPriceLabel(
+  rental: Pick<RentalSettings, 'hourlyPrice' | 'dailyPrice'>,
+  currency: string,
+): string {
+  return [
+    rental.hourlyPrice !== null && `${formatMoney(rental.hourlyPrice, currency)} / h`,
+    rental.dailyPrice !== null && `${formatMoney(rental.dailyPrice, currency)} / day`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Minutes after midnight as "07:00"; closing at midnight is "24:00". */
+export function minuteLabel(minute: number): string {
+  return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+}
+
+/** Opening hours, "07:00 – 19:00". */
+export function openingHoursLabel(
+  rental: Pick<RentalSettings, 'opensAtMinute' | 'closesAtMinute'>,
+): string {
+  return `${minuteLabel(rental.opensAtMinute)} – ${minuteLabel(rental.closesAtMinute)}`;
 }

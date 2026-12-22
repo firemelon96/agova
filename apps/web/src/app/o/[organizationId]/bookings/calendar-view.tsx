@@ -23,7 +23,7 @@ import {
   weekStart,
 } from '@/lib/calendar';
 import { addDays, getDepartures } from '@/lib/departures';
-import { SERVICE_TYPES, serviceTypeOf } from '@/lib/service-types';
+import { BOOKING_TYPES, serviceTypeOf } from '@/lib/service-types';
 import { getClosedDates } from '@/lib/services';
 import { toSlots, weekGroups, type ClosedByService } from '@/lib/calendar-by-type';
 import { CalendarFilters } from './calendar-filters';
@@ -230,7 +230,7 @@ export async function CalendarView({
             label="Booking type"
             tabs={[
               { key: 'all', label: 'All', href: tabHref(null), current: kind === null },
-              ...SERVICE_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => ({
+              ...BOOKING_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => ({
                 key: t.slug,
                 label: t.plural,
                 href: tabHref(t.kind),

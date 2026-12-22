@@ -28,7 +28,10 @@ import {
   SERVICES_PAGE_SIZE,
   filterServices,
   isFiltered,
+  openingHoursLabel,
   parseServiceListQuery,
+  rentalPriceLabel,
+  rentedByLabel,
   periodsLabel,
   priceColumn,
   runsOnColumn,
@@ -72,7 +75,7 @@ const STATUS_VARIANTS: Record<ServiceStatus, 'success' | 'outline' | 'warning'> 
 /**
  * The organization's services (ADR-0004), as the "Services" and "Services by type" boards' table:
  * type tabs for the types the business has, search, each tab's filters and pages, each in the
- * address (`?type=&q=&tour=&who=&booking=&status=&page=`). Every member sees them; owners and
+ * address (`?type=&q=&tour=&who=&booking=&by=&status=&page=`). Every member sees them; owners and
  * admins change them.
  */
 export default async function ServicesPage({ params, searchParams }: ServicesPageProps) {
@@ -122,7 +125,11 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
     <PageMain>
       <PageHeader
         title="Services"
-        description="Everything guests can book, by type. A draft stays hidden until you publish it."
+        description={
+          filters.type === 'rentals'
+            ? 'Rentals: items guests take and bring back. A draft stays hidden until you publish it.'
+            : 'Everything guests can book, by type. A draft stays hidden until you publish it.'
+        }
         actions={
           canManage && (
             <NewServiceDrawer
@@ -154,7 +161,7 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
       ) : all.length === 0 ? (
         <Notice tone="info">
           {canManage
-            ? 'No services yet. Create your first tour or transfer.'
+            ? 'No services yet. Create your first tour, transfer or rental.'
             : 'No services yet. Owners and admins add them.'}
         </Notice>
       ) : (
@@ -193,11 +200,14 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
               {filters.type === 'tours' && filters.tour !== 'all' && (
                 <input type="hidden" name="tour" value={filters.tour} />
               )}
-              {filters.type !== 'all' && filters.who !== 'all' && (
-                <input type="hidden" name="who" value={filters.who} />
-              )}
-              {filters.type !== 'all' && filters.booking !== 'all' && (
-                <input type="hidden" name="booking" value={filters.booking} />
+              {(filters.type === 'tours' || filters.type === 'transfers') &&
+                filters.who !== 'all' && <input type="hidden" name="who" value={filters.who} />}
+              {(filters.type === 'tours' || filters.type === 'transfers') &&
+                filters.booking !== 'all' && (
+                  <input type="hidden" name="booking" value={filters.booking} />
+                )}
+              {filters.type === 'rentals' && filters.by !== 'all' && (
+                <input type="hidden" name="by" value={filters.by} />
               )}
               {filters.status !== 'all' && (
                 <input type="hidden" name="status" value={filters.status} />
@@ -255,6 +265,18 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
                         <span className="sr-only">Actions</span>
                       </TableHead>
                     </TableRow>
+                  ) : filters.type === 'rentals' ? (
+                    <TableRow>
+                      <TableHead>Item</TableHead>
+                      <TableHead className="hidden md:table-cell">You have</TableHead>
+                      <TableHead className="hidden lg:table-cell">Rented by</TableHead>
+                      <TableHead className="hidden md:table-cell">Price</TableHead>
+                      <TableHead className="hidden xl:table-cell">Pick-up and return</TableHead>
+                      <TableHead className="w-28">Status</TableHead>
+                      <TableHead className="w-12">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    </TableRow>
                   ) : filters.type === 'transfers' ? (
                     <TableRow>
                       <TableHead>Service</TableHead>
@@ -301,6 +323,8 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
                     };
                     return filters.type === 'all' ? (
                       <AllRow key={service.id} {...props} />
+                    ) : filters.type === 'rentals' ? (
+                      <RentalRow key={service.id} {...props} />
                     ) : (
                       <ServiceRow key={service.id} {...props} />
                     );
@@ -333,11 +357,16 @@ interface RowProps {
 
 /** What a service's first column says under its name. */
 function serviceLine(service: Service): string {
+  if (service.rental) {
+    const { itemCount } = service.rental;
+    return `${itemCount} ${itemCount === 1 ? 'item' : 'items'} · ${rentedByLabel(service.rental).toLowerCase()}`;
+  }
   return `${serviceTypeLabel(service)} · ${formatTourDuration(service)} · ${service.defaultCapacity} seats`;
 }
 
 /** "When or where" on the All tab: a tour's start times, a transfer's trips. */
 function whenColumn(service: Service, tripsThrough: string | undefined): string {
+  if (service.rental) return `${service.rental.place}, ${openingHoursLabel(service.rental)}`;
   return service.kind === 'TRANSFER' ? tripsThroughLabel(tripsThrough) : periodsLabel(service);
 }
 
@@ -379,6 +408,47 @@ function AllRow({ service, currency, href, tripsThrough, actions }: RowProps) {
           <span className="text-muted-foreground">No price yet</span>
         )}
       </TableCell>
+      <TableCell className="align-top">
+        <Badge variant={STATUS_VARIANTS[service.status]}>
+          {serviceStatusLabel(service.status)}
+        </Badge>
+      </TableCell>
+      <TableCell className="py-1 pr-2 text-right align-top">{actions}</TableCell>
+    </TableRow>
+  );
+}
+
+/** One rental on the Rentals tab (ServicesRentals board). */
+function RentalRow({ service, currency, href, actions }: RowProps) {
+  const rental = service.rental;
+  if (!rental) return null;
+  const price = rentalPriceLabel(rental, currency);
+  const pickup = `${rental.place} · ${openingHoursLabel(rental)}`;
+  return (
+    <TableRow data-testid="services-row">
+      <TableCell className="align-top whitespace-normal">
+        <Link
+          href={href}
+          className="font-medium break-words hover:underline focus-visible:underline focus-visible:outline-none"
+        >
+          {service.name}
+        </Link>
+        <span className="block text-xs text-muted-foreground md:hidden">
+          {rental.itemCount} {rental.itemCount === 1 ? 'item' : 'items'} · {price}
+        </span>
+        <span className="block text-xs text-muted-foreground lg:hidden">
+          {rentedByLabel(rental)}
+        </span>
+        <span className="block text-xs break-words text-muted-foreground xl:hidden">{pickup}</span>
+      </TableCell>
+      <TableCell className="hidden align-top tabular-nums md:table-cell">
+        {rental.itemCount}
+      </TableCell>
+      <TableCell className="hidden align-top lg:table-cell">{rentedByLabel(rental)}</TableCell>
+      <TableCell className="hidden align-top whitespace-normal tabular-nums md:table-cell">
+        {price}
+      </TableCell>
+      <TableCell className="hidden align-top whitespace-normal xl:table-cell">{pickup}</TableCell>
       <TableCell className="align-top">
         <Badge variant={STATUS_VARIANTS[service.status]}>
           {serviceStatusLabel(service.status)}

@@ -1,6 +1,6 @@
 'use client';
 
-import type { ServiceStatus } from '@agova/validation';
+import type { ServiceKind, ServiceStatus } from '@agova/validation';
 import { Archive, Code, ExternalLink, MoreHorizontal, Pencil, Send } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -19,7 +19,7 @@ import { ArchiveServiceDialog, useServiceStatusChange } from './[serviceId]/serv
 
 interface ServiceRowActionsProps {
   organizationId: string;
-  service: { id: string; name: string; status: ServiceStatus };
+  service: { id: string; name: string; status: ServiceStatus; kind: ServiceKind };
   /** The business's public address; null before the Kumpas team sets one. */
   slug: string | null;
   /** Owners and admins (`services:manage`) publish and archive; everyone else edits nothing. */
@@ -43,6 +43,8 @@ export function ServiceRowActions({
     serviceName: service.name,
   });
   const published = service.status === 'PUBLISHED';
+  // Guests book rentals online in a later slice (ADR-0021 decision 4): no page or button yet.
+  const shareable = published && service.kind !== 'RENTAL';
   const href = `/o/${organizationId}/services/${service.id}`;
 
   // A refused publish shows as a toast; a refused archive stays in its dialog.
@@ -76,7 +78,7 @@ export function ServiceRowActions({
               {canManage ? 'Edit' : 'View'}
             </Link>
           </DropdownMenuItem>
-          {published && (
+          {shareable && (
             <>
               <DropdownMenuItem onSelect={() => setSharing(true)}>
                 <Code aria-hidden="true" />
@@ -118,7 +120,7 @@ export function ServiceRowActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {published && (
+      {shareable && (
         <BookButtonDialog
           slug={slug}
           serviceId={service.id}

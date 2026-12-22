@@ -34,6 +34,13 @@ import {
   type Service,
   type TourConfig,
 } from './services';
+import {
+  RENTAL_TIME_STEP_MINUTES,
+  rentalConfigIssues,
+  rentalFieldsSchema,
+  type CreateRentalRequest,
+  type RentalConfig,
+} from './rentals';
 
 // Form schemas for the service pages. People type amounts in pesos ("1,400.50"), a day tour's
 // duration in hours and minutes and a package's in days and nights; these schemas turn them into
@@ -88,6 +95,23 @@ function wholeNumber(message: string) {
 }
 
 const DEPOSIT_HINT = `Enter a whole percentage from ${DEPOSIT_PERCENT_MIN} to ${DEPOSIT_PERCENT_MAX}, or leave it empty.`;
+
+/** Empty: no deposit. "30" or "30%": 30 percent. */
+function depositField() {
+  return z
+    .string()
+    .trim()
+    .transform((value, ctx) => {
+      const text = value.replace(/\s*%$/, '');
+      if (text === '') return null;
+      if (!/^\d{1,3}$/.test(text)) {
+        ctx.addIssue({ code: 'custom', message: DEPOSIT_HINT });
+        return z.NEVER;
+      }
+      return Number(text);
+    })
+    .pipe(depositPercentSchema);
+}
 
 const durationMessage = `Use between 1 minute and ${SERVICE_DURATION_MAX_MINUTES / 60} hours.`;
 
@@ -182,20 +206,7 @@ const serviceFormFields = z.object({
     )
     .max(PRIVATE_TIERS_MAX, `Use at most ${PRIVATE_TIERS_MAX} rates.`),
   confirmationMode: confirmationModeSchema,
-  /** Empty: no deposit. "30" or "30%": 30 percent. */
-  depositPercent: z
-    .string()
-    .trim()
-    .transform((value, ctx) => {
-      const text = value.replace(/\s*%$/, '');
-      if (text === '') return null;
-      if (!/^\d{1,3}$/.test(text)) {
-        ctx.addIssue({ code: 'custom', message: DEPOSIT_HINT });
-        return z.NEVER;
-      }
-      return Number(text);
-    })
-    .pipe(depositPercentSchema),
+  depositPercent: depositField(),
   departurePeriods: z
     .array(departurePeriodSchema)
     .max(DEPARTURE_PERIODS_MAX, `Use at most ${DEPARTURE_PERIODS_MAX} departure periods.`),
@@ -407,5 +418,156 @@ export function feesToFormValues(service: Service): ServiceFeesFormValues {
       amount: formatMoneyInput(amount),
       collection,
     })),
+  };
+}
+
+// The rental form (ADR-0021 decision 5; NewRental and RentalService boards). Prices are typed in
+// pesos and times as HH:MM; its output is the body of POST .../services/rentals, and of PATCH
+// .../services/:serviceId/rental with every field.
+
+/** How a rental is rented: by the hour, the day or both (decision 5). */
+export const rentedBySchema = z.enum(['HOUR', 'DAY', 'BOTH']);
+export type RentedBy = z.infer<typeof rentedBySchema>;
+
+const RENTAL_TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** "07:30" as 450 minutes after midnight. */
+function timeInput() {
+  return z
+    .string()
+    .trim()
+    .regex(RENTAL_TIME, 'Pick a time.')
+    .transform((value) => {
+      const [h = 0, m = 0] = value.split(':').map(Number);
+      return h * 60 + m;
+    })
+    .refine((m) => m % RENTAL_TIME_STEP_MINUTES === 0, 'Use the hour or the half hour.');
+}
+
+/** Minutes after midnight as a time field's "HH:MM"; closing at midnight (1440) is "00:00". */
+export function minuteToTimeInput(minute: number): string {
+  const m = minute % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+const FORM_PATH: Record<keyof RentalConfig, string> = {
+  hourlyPrice: 'hourlyPrice',
+  dailyPrice: 'dailyPrice',
+  minHours: 'minHours',
+  minDays: 'minDays',
+  opensAtMinute: 'opensAt',
+  closesAtMinute: 'closesAt',
+};
+
+export const rentalFormSchema = z
+  .object({
+    name: z.string(),
+    description: z.string(),
+    itemCount: wholeNumber('Enter a whole number.'),
+    guestsPerUnit: wholeNumber('Enter a whole number.'),
+    rentedBy: rentedBySchema,
+    hourlyPrice: money(false),
+    dailyPrice: money(false),
+    minHours: optionalWhole('Enter whole hours.'),
+    minDays: optionalWhole('Enter whole days.'),
+    depositPercent: depositField(),
+    place: z.string(),
+    heldAtPickup: z.string(),
+    opensAt: timeInput(),
+    /** "00:00" closes at midnight. */
+    closesAt: timeInput().transform((minute) => (minute === 0 ? 1440 : minute)),
+  })
+  .superRefine((v, ctx) => {
+    const byHour = v.rentedBy !== 'DAY';
+    const byDay = v.rentedBy !== 'HOUR';
+    if (byHour && v.hourlyPrice === null) {
+      ctx.addIssue({ code: 'custom', path: ['hourlyPrice'], message: 'Enter the price per hour.' });
+    }
+    if (byHour && v.minHours === null) {
+      ctx.addIssue({ code: 'custom', path: ['minHours'], message: 'Enter the shortest rental.' });
+    }
+    if (byDay && v.dailyPrice === null) {
+      ctx.addIssue({ code: 'custom', path: ['dailyPrice'], message: 'Enter the price per day.' });
+    }
+    if (byDay && v.minDays === null) {
+      ctx.addIssue({ code: 'custom', path: ['minDays'], message: 'Enter the shortest rental.' });
+    }
+    if (!byHour || v.hourlyPrice === null || v.minHours === null) {
+      if (v.closesAt <= v.opensAt) {
+        ctx.addIssue({ code: 'custom', path: ['closesAt'], message: 'Close after it opens.' });
+      }
+      return;
+    }
+    for (const issue of rentalConfigIssues({
+      hourlyPrice: v.hourlyPrice,
+      dailyPrice: byDay ? v.dailyPrice : null,
+      minHours: v.minHours,
+      minDays: byDay ? v.minDays : null,
+      opensAtMinute: v.opensAt,
+      closesAtMinute: v.closesAt,
+    })) {
+      ctx.addIssue({ code: 'custom', path: [FORM_PATH[issue.path]], message: issue.message });
+    }
+  })
+  .transform((v): CreateRentalRequest => ({
+    name: v.name,
+    description: v.description,
+    itemCount: v.itemCount,
+    guestsPerUnit: v.guestsPerUnit,
+    hourlyPrice: v.rentedBy === 'DAY' ? null : v.hourlyPrice,
+    minHours: v.rentedBy === 'DAY' ? null : v.minHours,
+    dailyPrice: v.rentedBy === 'HOUR' ? null : v.dailyPrice,
+    minDays: v.rentedBy === 'HOUR' ? null : v.minDays,
+    depositPercent: v.depositPercent,
+    place: v.place,
+    heldAtPickup: v.heldAtPickup,
+    opensAtMinute: v.opensAt,
+    closesAtMinute: v.closesAt,
+  }))
+  .pipe(rentalFieldsSchema);
+export type RentalFormValues = z.input<typeof rentalFormSchema>;
+export type RentalFormOutput = z.output<typeof rentalFormSchema>;
+
+/** A new rental's form (NewRental board): by the day, opens 07:00, closes 19:00. */
+export const EMPTY_RENTAL_FORM: RentalFormValues = {
+  name: '',
+  description: '',
+  itemCount: '',
+  guestsPerUnit: '',
+  rentedBy: 'DAY',
+  hourlyPrice: '',
+  dailyPrice: '',
+  minHours: '1',
+  minDays: '1',
+  depositPercent: '',
+  place: '',
+  heldAtPickup: '',
+  opensAt: '07:00',
+  closesAt: '19:00',
+};
+
+/** A rental's saved settings as its form shows them. */
+export function rentalToFormValues(service: Service): RentalFormValues {
+  const rental = service.rental;
+  if (service.kind !== 'RENTAL' || rental === null) {
+    throw new Error('rentalToFormValues takes a rental.');
+  }
+  const byHour = rental.hourlyPrice !== null;
+  const byDay = rental.dailyPrice !== null;
+  return {
+    name: service.name,
+    description: service.description,
+    itemCount: String(rental.itemCount),
+    guestsPerUnit: String(rental.guestsPerUnit),
+    rentedBy: byHour && byDay ? 'BOTH' : byHour ? 'HOUR' : 'DAY',
+    hourlyPrice: formatMoneyInput(rental.hourlyPrice),
+    dailyPrice: formatMoneyInput(rental.dailyPrice),
+    minHours: rental.minHours === null ? '1' : String(rental.minHours),
+    minDays: rental.minDays === null ? '1' : String(rental.minDays),
+    depositPercent: service.depositPercent === null ? '' : String(service.depositPercent),
+    place: rental.place,
+    heldAtPickup: rental.heldAtPickup ?? '',
+    opensAt: minuteToTimeInput(rental.opensAtMinute),
+    closesAt: minuteToTimeInput(rental.closesAtMinute),
   };
 }

@@ -75,6 +75,18 @@ const MENUS: Record<TypeTab, Menu[]> = {
     BOOKING,
     STATUS,
   ],
+  rentals: [
+    {
+      key: 'by',
+      label: 'Rented by',
+      options: [
+        ['all', 'Hour or day'],
+        ['hour', 'By the hour'],
+        ['day', 'By the day'],
+      ],
+    },
+    STATUS,
+  ],
 };
 
 /**

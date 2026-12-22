@@ -11,7 +11,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { SERVICE_TYPES } from '@/lib/service-types';
+import { BOOKING_TYPES } from '@/lib/service-types';
 
 /**
  * "New booking" (bookings by type, owner decision 2026-12-22): with more than one type and no
@@ -59,7 +59,7 @@ export function NewBookingTrigger({
         <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
           What are you booking?
         </DropdownMenuLabel>
-        {SERVICE_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => (
+        {BOOKING_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => (
           <DropdownMenuItem
             key={t.kind}
             data-testid={`new-booking-${t.slug}`}

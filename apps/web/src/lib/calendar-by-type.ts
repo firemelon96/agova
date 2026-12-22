@@ -1,7 +1,7 @@
 import type { Booking, BookingStatus, Departure, Service, ServiceKind } from '@agova/validation';
 import { holdsSeats } from './calendar';
 import { addDays } from './departures';
-import { SERVICE_TYPES, type ServiceTypeInfo } from './service-types';
+import { BOOKING_TYPES, type ServiceTypeInfo } from './service-types';
 
 // Bookings Week and Month by type (owner decisions, 2026-12-22; boards TypeBookingsWeek,
 // TypeBookingsMonth and their phone boards): the calendar shows what runs, each tour departure
@@ -240,7 +240,7 @@ export function weekGroups(
   const shown = services.filter(
     (s) => s.status !== 'ARCHIVED' || slots.some((slot) => slot.serviceId === s.id),
   );
-  return SERVICE_TYPES.map((type) => ({
+  return BOOKING_TYPES.map((type) => ({
     type,
     rows: shown
       .filter((s) => s.kind === type.kind)
@@ -285,7 +285,7 @@ export function daySummary(
   slots: readonly Slot[],
   closedKinds: readonly ServiceKind[] = [],
 ): DayTypeSummary[] {
-  return SERVICE_TYPES.flatMap((type) => {
+  return BOOKING_TYPES.flatMap((type) => {
     const ofType = slots.filter((s) => s.kind === type.kind);
     if (ofType.length === 0) {
       return closedKinds.includes(type.kind)
@@ -340,7 +340,7 @@ export function dayPanel(
   slots: readonly Slot[],
   first: string | null = null,
 ): { type: ServiceTypeInfo; slots: Slot[] }[] {
-  return SERVICE_TYPES.map((type) => ({
+  return BOOKING_TYPES.map((type) => ({
     type,
     slots: slots
       .filter((s) => s.kind === type.kind)

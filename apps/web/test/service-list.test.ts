@@ -4,8 +4,12 @@ import {
   filterServices,
   isFiltered,
   parseServiceListQuery,
+  minuteLabel,
+  openingHoursLabel,
   periodsLabel,
   priceColumn,
+  rentalPriceLabel,
+  rentedByLabel,
   runsOnColumn,
   serviceListHref,
   shownTab,
@@ -115,6 +119,7 @@ describe('parseServiceListQuery', () => {
         tour: 'package',
         who: 'both',
         booking: 'request',
+        by: 'all',
         status: 'draft',
       },
       page: 3,
@@ -155,6 +160,7 @@ describe('parseServiceListQuery', () => {
       tour: 'day',
       who: 'joiners',
       booking: 'instant',
+      by: 'all',
       status: 'published',
     };
     const href = serviceListHref(base, filters, 2);
@@ -301,5 +307,70 @@ describe('the table columns', () => {
         'PHP',
       ),
     ).toMatchObject({ unit: 'whole vehicle' });
+  });
+});
+
+describe('rentals on the Services page (ADR-0021, ServicesRentals board)', () => {
+  const settings = {
+    itemCount: 6,
+    guestsPerUnit: 2,
+    hourlyPrice: null,
+    dailyPrice: 50000,
+    minHours: null,
+    minDays: 1,
+    opensAtMinute: 420,
+    closesAtMinute: 1140,
+    place: 'Front desk',
+    heldAtPickup: null,
+  };
+  const kayak = { ...settings, hourlyPrice: 20000, minHours: 1, dailyPrice: 90000 };
+  const rentals: Row[] = [
+    row('Scooter', { kind: 'RENTAL', rental: settings }),
+    row('Kayak', { kind: 'RENTAL', rental: kayak, status: 'DRAFT' }),
+    row('Bike', { kind: 'RENTAL', rental: { ...settings, dailyPrice: null, hourlyPrice: 10000 } }),
+    row('Tour A'),
+  ];
+  const shownNames = (filters: Partial<ServiceListFilters>) =>
+    filterServices(rentals, { ...NO_SERVICE_FILTERS, ...filters }).map((s) => s.name);
+
+  it('has a Rentals tab, filtered by how each is rented', () => {
+    expect(parseServiceListQuery({ type: 'rentals', by: 'hour' }).filters).toMatchObject({
+      type: 'rentals',
+      by: 'hour',
+    });
+    expect(shownNames({ type: 'rentals' })).toEqual(['Scooter', 'Bike', 'Kayak']);
+    expect(shownNames({ type: 'rentals', by: 'hour' })).toEqual(['Bike', 'Kayak']);
+    expect(shownNames({ type: 'rentals', by: 'day' })).toEqual(['Scooter', 'Kayak']);
+    expect(shownTab('rentals', rentals)).toBe('rentals');
+    expect(shownTab('all', [row('Scooter', { kind: 'RENTAL', rental: settings })])).toBe('rentals');
+  });
+
+  it('keeps the Rented by filter to the Rentals tab', () => {
+    const filters = { ...NO_SERVICE_FILTERS, type: 'rentals' as const, by: 'day' as const };
+    expect(serviceListHref('/s', filters)).toBe('/s?type=rentals&by=day');
+    expect(isFiltered(filters)).toBe(true);
+    expect(serviceListHref('/s', { ...filters, type: 'tours' })).toBe('/s?type=tours');
+    expect(serviceListHref('/s', { ...filters, who: 'private' })).toBe('/s?type=rentals&by=day');
+    expect(tabHref('/s', filters, 'all')).toBe('/s');
+  });
+
+  it('says how it is rented, its prices and its hours', () => {
+    expect(rentedByLabel(settings)).toBe('By the day');
+    expect(rentedByLabel(kayak)).toBe('Hour or day');
+    expect(rentalPriceLabel(settings, 'PHP')).toBe('₱500.00 / day');
+    expect(rentalPriceLabel(kayak, 'PHP')).toBe('₱200.00 / h · ₱900.00 / day');
+    expect(openingHoursLabel(settings)).toBe('07:00 – 19:00');
+    expect(minuteLabel(1440)).toBe('24:00');
+  });
+
+  it('prices from the hour, else the day, on the All tab', () => {
+    expect(priceColumn({ ...rentals[1]!, adultPrice: null }, 'PHP')).toEqual({
+      amount: '₱200.00',
+      unit: 'per hour',
+    });
+    expect(priceColumn({ ...rentals[0]!, adultPrice: null }, 'PHP')).toEqual({
+      amount: '₱500.00',
+      unit: 'per day',
+    });
   });
 });

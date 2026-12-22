@@ -85,7 +85,9 @@ export default async function DeparturesPage({ params, searchParams }: Departure
   if (departures.state === 'signed-out') redirect('/sign-in');
 
   const base = `/o/${current.organization.id}/departures`;
-  const serviceList = services.state === 'ok' ? services.services : [];
+  // A rental has no departures (ADR-0021).
+  const serviceList =
+    services.state === 'ok' ? services.services.filter((s) => s.kind !== 'RENTAL') : [];
   const canManage = current.permissions.includes('services:manage');
 
   return (

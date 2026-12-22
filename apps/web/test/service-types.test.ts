@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BOOKING_TYPES,
   SERVICE_TYPES,
   bookLinkLabel,
   bookingTypeTab,
@@ -14,6 +15,7 @@ import {
 
 const tour = (name: string) => ({ name, kind: 'TOUR' as const });
 const transfer = (name: string) => ({ name, kind: 'TRANSFER' as const });
+const rental = (name: string) => ({ name, kind: 'RENTAL' as const });
 
 describe('groupByType', () => {
   it('groups in the types’ order, leaving out types with no services', () => {
@@ -25,8 +27,16 @@ describe('groupByType', () => {
   });
 
   it('names each type for addresses and anchors', () => {
-    expect(SERVICE_TYPES.map((t) => t.slug)).toEqual(['tours', 'transfers']);
+    expect(SERVICE_TYPES.map((t) => t.slug)).toEqual(['tours', 'transfers', 'rentals']);
     expect(serviceTypeOf('TRANSFER').name).toBe('Transfer');
+    expect(serviceTypeOf('RENTAL').plural).toBe('Rentals');
+  });
+
+  it('puts rentals after tours and transfers (ADR-0021)', () => {
+    expect(groupByType([rental('Scooter'), tour('Tour A')]).map((g) => g.type.slug)).toEqual([
+      'tours',
+      'rentals',
+    ]);
   });
 });
 
@@ -48,7 +58,7 @@ describe('the bookings type tabs', () => {
     expect(kindsOf([transfer('Van'), tour('Tour A')])).toEqual(['TOUR', 'TRANSFER']);
     expect(kindsOf([])).toEqual([]);
     expect(typeFromSlug('transfers')?.kind).toBe('TRANSFER');
-    expect(typeFromSlug('rentals')).toBeNull();
+    expect(typeFromSlug('rentals')?.kind).toBe('RENTAL');
     expect(typeFromSlug(undefined)).toBeNull();
   });
 
@@ -61,8 +71,15 @@ describe('the bookings type tabs', () => {
     expect(bookingTypeTab('tours', ['TRANSFER'])).toBeNull();
   });
 
+  it('leaves rentals out until staff can book them (ADR-0021 tasks 6 to 8)', () => {
+    expect(kindsOf([rental('Scooter'), tour('Tour A')])).toEqual(['TOUR']);
+    expect(kindsOf([rental('Scooter')])).toEqual([]);
+    expect(bookingTypeTab('rentals', kindsOf([rental('Scooter'), tour('Tour A')]))).toBeNull();
+    expect(BOOKING_TYPES.map((t) => t.kind)).toEqual(['TOUR', 'TRANSFER']);
+  });
+
   it('says what each type books in the New booking menu', () => {
-    expect(SERVICE_TYPES.map((t) => t.bookingHint)).toEqual([
+    expect(BOOKING_TYPES.map((t) => t.bookingHint)).toEqual([
       'Seats on a departure, for one day or a package.',
       'Seats on a scheduled trip, or the whole vehicle.',
     ]);

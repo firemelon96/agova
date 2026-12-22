@@ -64,6 +64,9 @@ const rentalFields = {
   depositPercent: depositPercentSchema,
 };
 
+/** A rental's settings, each checked alone; the rules across them are rentalConfigIssues. */
+export const rentalFieldsSchema = z.object(rentalFields);
+
 export interface RentalConfig {
   hourlyPrice: number | null;
   dailyPrice: number | null;
