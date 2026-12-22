@@ -146,7 +146,7 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
 - [x] Schema and migration: `RENTAL`, rental settings, units, rental periods, holds, `btree_gist`,
       the exclusion and check constraints; database review (2026-12-22, `feat/rentals`; triggers
       also keep holds complete and periods fixed, see PROGRESS entry 82)
-- [ ] Price and limits in `packages/booking`, with tests
+- [x] Price and limits in `packages/booking`, with tests (2026-12-22, `feat/rentals`)
 - [ ] Services API and dashboard: the Rentals tab, New rental drawer and the rental's page
 - [ ] Allocation and the staff booking API, with concurrency tests on a real database and
       tenant-isolation tests: lock the rental's service row `FOR NO KEY UPDATE` on every path that

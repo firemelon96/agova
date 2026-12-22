@@ -171,7 +171,8 @@ export const createBookingRequestSchema = z
 export type CreateBookingRequest = z.input<typeof createBookingRequestSchema>;
 
 export const bookingPriceLineSchema = z.object({
-  kind: z.enum(['ADULT', 'CHILD', 'INFANT', 'PRIVATE', 'FEE']),
+  /** RENTAL: items × hours or days × the rate (ADR-0021). */
+  kind: z.enum(['ADULT', 'CHILD', 'INFANT', 'PRIVATE', 'FEE', 'RENTAL']),
   label: z.string(),
   quantity: z.int(),
   unitAmount: z.int(),
