@@ -90,7 +90,7 @@ export async function getBookings(
 }
 
 /** Guests' requests waiting for an answer (ADR-0004 decision 3), soonest to expire first. */
-// Cached per request: the sidebar's badge and the Bookings page both use it.
+// Cached per request: the frame's sidebar badge and top bar bell both use it.
 export const getRequests = cache(async function getRequests(
   apiBaseUrl: string,
   cookieHeader: string | null,

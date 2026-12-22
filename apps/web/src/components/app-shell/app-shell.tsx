@@ -34,7 +34,7 @@ export async function AppShell({
             <TopBarActions
               organizationId={sidebar.current.organization.id}
               plan={sidebar.current.organization.plan}
-              waitingRequests={sidebar.waitingRequests ?? null}
+              requestList={sidebar.requestList ?? null}
               publicPage={publicPage}
             />
           )}

@@ -8,6 +8,7 @@ import { getOrganization, getOrganizations } from '@/lib/organizations';
 import { publicPageLive } from '@/lib/public-page-status';
 import { getServices } from '@/lib/services';
 import { isResizable } from '@/lib/photos';
+import { requestItems } from '@/lib/waiting-requests';
 import { getWebsite } from '@/lib/website';
 import type { AppSidebarProps } from './app-sidebar';
 
@@ -51,8 +52,8 @@ export async function loadShell(
         }
       : null;
   const slug = current?.state === 'ok' ? current.organization.slug : null;
-  // Guests' requests waiting for an answer, for the badge on Bookings and the top bar's bell
-  // (staff who answer them). The website and services, which every member may read, say whether
+  // Guests' requests waiting for an answer, for the badge on Bookings and the top bar's bell,
+  // which lists them (staff who answer them). The website and services, which every member may read, say whether
   // the public page takes bookings yet.
   const [requests, website, services] = viewed
     ? await Promise.all([
@@ -68,6 +69,17 @@ export async function loadShell(
     organizations,
     current: viewed,
     waitingRequests: requests?.state === 'ok' ? requests.bookings.length : null,
+    // The requests themselves, for the top bar's bell; null for members who don't answer them.
+    requestList:
+      requests === null || current?.state !== 'ok'
+        ? null
+        : requests.state === 'ok'
+          ? {
+              state: 'ok',
+              items: requestItems(requests.bookings, current.organization.timezone),
+              truncated: requests.truncated,
+            }
+          : { state: 'unavailable' },
     publicPage: slug
       ? {
           slug,

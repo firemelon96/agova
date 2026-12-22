@@ -82,7 +82,6 @@ export function TypeCalendar({
   filtered,
   clearHref,
   heading,
-  requests,
   tabs,
   navigation,
   filters,
@@ -123,7 +122,6 @@ export function TypeCalendar({
   /** The same month or week without the service. */
   clearHref: string;
   heading: { title: string; description: string };
-  requests: ReactNode;
   tabs: ReactNode;
   navigation: ReactNode;
   filters: ReactNode;
@@ -180,7 +178,6 @@ export function TypeCalendar({
           />
         }
       />
-      {requests}
       {/* On a phone the view switch sits above the tabs (TypeBookingsWeekPhone, MonthPhone). */}
       <div className="sm:hidden">{toolbar}</div>
       {tabs}

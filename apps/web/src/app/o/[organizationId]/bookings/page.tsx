@@ -20,7 +20,6 @@ import { CalendarView } from './calendar-view';
 import { ListView } from './list-view';
 import { NewBookingButton } from './new-booking-button';
 import { ViewToggle } from './view-toggle';
-import { WaitingRequests } from './waiting-requests';
 import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Bookings · Kumpas' };
@@ -85,13 +84,6 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
   const latest = addDays(today, SCHEDULE_AHEAD_MAX_DAYS);
   const base = `/o/${current.organization.id}/bookings`;
   const shared = { apiBaseUrl, cookieHeader, organization: current.organization, today };
-  const requests = (
-    <WaitingRequests
-      apiBaseUrl={apiBaseUrl}
-      cookieHeader={cookieHeader}
-      organization={current.organization}
-    />
-  );
 
   const inRange = (d: string) => d >= earliest && d <= latest;
   const dateParam = localDateSchema.safeParse(single(query['date']));
@@ -146,7 +138,6 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
             />
           }
         />
-        {requests}
         <ListView
           {...shared}
           earliest={earliest}
@@ -199,7 +190,6 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
         serviceParam={service}
         status={status}
         heading={HEADING}
-        requests={requests}
         toolbar={<ViewToggle current={view} {...hrefs(focus, list)} />}
       />
     </PageMain>
@@ -209,5 +199,5 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
 const HEADING = {
   title: 'Bookings',
   description:
-    "Bookings by month, by week or as a list, and guests' requests waiting for your answer.",
+    "Bookings by month, by week or as a list. Guests' requests waiting for your answer are under the bell at the top.",
 };

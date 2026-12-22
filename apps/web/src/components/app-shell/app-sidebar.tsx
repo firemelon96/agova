@@ -61,6 +61,7 @@ import {
 } from '@/lib/organization-sections';
 import { roleLabel } from '@/lib/organizations';
 import { ThemeMenuItems } from '@/components/theme-menu';
+import type { WaitingRequestList } from '@/lib/waiting-requests';
 
 const SECTION_ICONS: Record<OrganizationSectionKey, LucideIcon> = {
   overview: LayoutDashboard,
@@ -84,6 +85,8 @@ export interface AppSidebarProps {
   } | null;
   /** Guests' requests waiting for an answer, shown on Bookings; null when not known. */
   waitingRequests?: number | null;
+  /** The requests for the top bar's bell; null for members who don't answer them. */
+  requestList?: WaitingRequestList | null;
   /** The public booking page: its slug, and whether it takes bookings (null: not known). */
   publicPage?: { slug: string; live: boolean | null } | null;
   /**

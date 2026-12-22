@@ -51,7 +51,6 @@ export async function CalendarView({
   serviceParam,
   status,
   heading,
-  requests,
   toolbar,
 }: {
   apiBaseUrl: string;
@@ -73,7 +72,6 @@ export async function CalendarView({
   serviceParam: string | undefined;
   status: StatusFilter;
   heading: { title: string; description: string };
-  requests: ReactNode;
   toolbar: ReactNode;
 }) {
   const range =
@@ -224,7 +222,6 @@ export async function CalendarView({
       filtered={serviceId !== null}
       clearHref={link(date, false)}
       heading={heading}
-      requests={requests}
       kinds={kinds}
       kind={kind}
       tabs={
