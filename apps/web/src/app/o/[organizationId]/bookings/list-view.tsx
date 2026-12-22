@@ -1,7 +1,6 @@
 import {
   BOOKINGS_PAGE_SIZE_DEFAULT,
   DEPARTURE_RANGE_MAX_DAYS,
-  type Booking,
   type BookingStatus,
   type Service,
   type ServiceKind,
@@ -28,17 +27,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  bookingStatusLabel,
-  bookingsExportPath,
-  getBookings,
-  partyLabel,
-  paymentLabel,
-  privateWord,
-  sourceLabel,
-} from '@/lib/bookings';
+import { bookingsExportPath, getBookings, paymentLabel } from '@/lib/bookings';
+import { partyText, routeText, statusText, whenText } from '@/lib/booking-rows';
 import { statusesOf, type StatusFilter } from '@/lib/calendar';
-import { departureTimeLabel, formatDateRange, formatLocalDate } from '@/lib/departures';
+import { formatDateRange } from '@/lib/departures';
 import { pageCount, pageRange } from '@/lib/pagination';
 import { SERVICE_TYPES, serviceTypeOf } from '@/lib/service-types';
 import { formatMoney } from '@/lib/services';
@@ -168,6 +160,14 @@ export async function ListView({
       ...(q ? { q } : {}),
     });
   const bookings = result.state === 'ok' ? result.bookings : [];
+  // A package's days by service, for its When (ADR-0014); anything else is one day.
+  const packageDays = new Map(
+    services.flatMap((s) =>
+      s.tourType === 'PACKAGE' && s.durationDays ? [[s.id, s.durationDays] as const] : [],
+    ),
+  );
+  // The Type column on All only: a type tab already says the type.
+  const showType = tabbed && kind === null;
 
   return (
     <>
@@ -273,7 +273,8 @@ export async function ListView({
         <div className="grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
             <p aria-live="polite" data-testid="bookings-list-count">
-              {pageRange(page, size, total)} {total === 1 ? 'booking' : 'bookings'}
+              {pageRange(page, size, total)} {total === 1 ? 'booking' : 'bookings'} · sorted by trip
+              date
             </p>
             {q && (
               <Link
@@ -301,84 +302,95 @@ export async function ListView({
             <Table data-testid="bookings-table">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-32 sm:w-44">Trip date</TableHead>
                   <TableHead>Guest</TableHead>
-                  <TableHead className="hidden md:table-cell">Trip</TableHead>
+                  {showType && <TableHead className="hidden w-28 md:table-cell">Type</TableHead>}
+                  <TableHead className="hidden md:table-cell">What</TableHead>
+                  <TableHead className="hidden w-44 sm:table-cell">When</TableHead>
+                  <TableHead className="hidden w-36 md:table-cell">Party</TableHead>
                   <TableHead className="hidden w-28 sm:table-cell">Status</TableHead>
-                  <TableHead className="hidden w-40 text-right lg:table-cell">Payment</TableHead>
+                  <TableHead className="hidden w-36 text-right lg:table-cell">Total</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {bookings.map((b) => {
                   const money = paymentLabel(b.payment);
+                  const when = whenText(b, packageDays.get(b.departure.serviceId) ?? 1);
+                  const route = routeText(b);
+                  const party = partyText(b);
+                  const total = (
+                    <>
+                      <span className="font-medium tabular-nums">
+                        {formatMoney(b.price.totalAmount, b.currency)}
+                      </span>
+                      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 lg:justify-end">
+                        <Badge variant={money.tone}>{money.label}</Badge>
+                        {b.payment.balanceAmount > 0 && (
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {formatMoney(b.payment.balanceAmount, b.currency)} due
+                          </span>
+                        )}
+                      </span>
+                    </>
+                  );
                   return (
                     <TableRow key={b.id} data-testid="bookings-row">
-                      <TableCell className="align-top whitespace-normal">
-                        <span className="font-medium">
-                          {formatLocalDate(b.departure.localDate)}
-                        </span>
-                        <span className="block text-xs text-muted-foreground tabular-nums">
-                          {departureTimeLabel(b.departure)}
-                        </span>
-                      </TableCell>
                       <TableCell className="align-top whitespace-normal">
                         <Link
                           href={`${base}/${b.id}`}
                           className="font-medium break-words hover:underline focus-visible:underline focus-visible:outline-none"
                         >
                           {b.guest.name}
-                        </Link>{' '}
-                        <span className="font-mono text-xs text-muted-foreground">
+                        </Link>
+                        <span className="block font-mono text-xs text-muted-foreground">
                           {b.reference}
                         </span>
-                        <span className="block text-xs text-muted-foreground">
-                          {partyLabel(b)}
-                          {b.isPrivate ? ` · ${privateWord(b)}` : ''} · {sourceLabel(b.source)}
-                        </span>
-                        {/* Smaller screens: the trip, status and payment go under the guest. */}
-                        <span className="mt-1 block text-xs break-words md:hidden">
-                          {b.departure.serviceName}
-                          {routeLine(b) && (
-                            <span className="block text-muted-foreground">{routeLine(b)}</span>
+                        {/* Smaller screens: the other columns fold in under the guest. */}
+                        <span className="mt-1.5 grid gap-0.5 text-xs md:hidden">
+                          <span className="break-words">
+                            {showType && (
+                              <span className="mr-1.5 inline-block align-middle">
+                                <ServiceTypeBadge kind={b.departure.serviceKind} />
+                              </span>
+                            )}
+                            {b.departure.serviceName}
+                          </span>
+                          {route && (
+                            <span className="break-words text-muted-foreground">{route}</span>
                           )}
+                          <span className="text-muted-foreground tabular-nums sm:hidden">
+                            {when}
+                          </span>
+                          <span className="text-muted-foreground">{party}</span>
                         </span>
-                        <span className="mt-2 flex flex-wrap items-center gap-2 lg:hidden">
-                          <Badge variant={STATUS_BADGE[b.status]} className="sm:hidden">
-                            {bookingStatusLabel(b.status)}
-                          </Badge>
-                          <Badge variant={money.tone}>{money.label}</Badge>
-                          {b.payment.balanceAmount > 0 && (
-                            <span className="text-xs tabular-nums">
-                              {formatMoney(b.payment.balanceAmount, b.currency)} due
-                            </span>
-                          )}
+                        <span className="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
+                          <Badge variant={STATUS_BADGE[b.status]}>{statusText(b)}</Badge>
                         </span>
+                        <span className="mt-2 block lg:hidden">{total}</span>
+                      </TableCell>
+                      {showType && (
+                        <TableCell className="hidden align-top md:table-cell">
+                          <ServiceTypeBadge kind={b.departure.serviceKind} />
+                        </TableCell>
+                      )}
+                      <TableCell className="hidden align-top whitespace-normal md:table-cell">
+                        <span className="break-words">{b.departure.serviceName}</span>
+                        {route && (
+                          <span className="block text-xs break-words text-muted-foreground">
+                            {route}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden align-top whitespace-normal tabular-nums sm:table-cell">
+                        {when}
                       </TableCell>
                       <TableCell className="hidden align-top whitespace-normal md:table-cell">
-                        {tabbed && kind === null && (
-                          <span className="mb-1 block">
-                            <ServiceTypeBadge kind={b.departure.serviceKind} />
-                          </span>
-                        )}
-                        <span className="break-words">{b.departure.serviceName}</span>
-                        {routeLine(b) && (
-                          <span className="block text-xs text-muted-foreground">
-                            {routeLine(b)}
-                          </span>
-                        )}
+                        {party}
                       </TableCell>
                       <TableCell className="hidden align-top sm:table-cell">
-                        <Badge variant={STATUS_BADGE[b.status]}>
-                          {bookingStatusLabel(b.status)}
-                        </Badge>
+                        <Badge variant={STATUS_BADGE[b.status]}>{statusText(b)}</Badge>
                       </TableCell>
-                      <TableCell className="hidden align-top text-right lg:table-cell">
-                        <Badge variant={money.tone}>{money.label}</Badge>
-                        {b.payment.balanceAmount > 0 && (
-                          <span className="mt-1 block text-xs text-muted-foreground tabular-nums">
-                            {formatMoney(b.payment.balanceAmount, b.currency)} due
-                          </span>
-                        )}
+                      <TableCell className="hidden align-top text-right whitespace-normal lg:table-cell">
+                        {total}
                       </TableCell>
                     </TableRow>
                   );
@@ -401,10 +413,4 @@ export async function ListView({
 /** A tab's count, when it could be read. */
 function countProp(n: number | undefined): { count?: number } {
   return n === undefined ? {} : { count: n };
-}
-
-/** A transfer's route under its name: "Puerto Princesa to El Nido"; null for a tour. */
-function routeLine(b: Booking): string | null {
-  const { routeFrom, routeTo } = b.departure;
-  return routeFrom !== null && routeTo !== null ? `${routeFrom} to ${routeTo}` : null;
 }
