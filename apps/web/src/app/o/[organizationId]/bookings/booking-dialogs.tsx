@@ -21,6 +21,7 @@ import {
   formatInstant,
   partyLabel,
   paymentLabel,
+  privateWord,
   sourceLabel,
 } from '@/lib/bookings';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
@@ -278,7 +279,7 @@ function BookingSummary({
             `${formatLocalDate(booking.departure.localDate)}, ${departureTimeLabel(booking.departure)}`,
           ],
         ]) as [string, ReactNode][]),
-    ['Party', `${partyLabel(booking)}${booking.isPrivate ? ' · private' : ''}`],
+    ['Party', `${partyLabel(booking)}${booking.isPrivate ? ` · ${privateWord(booking)}` : ''}`],
     [
       'Total',
       `${formatMoney(booking.price.totalAmount, booking.currency)} · ${payment.label.toLowerCase()}`,

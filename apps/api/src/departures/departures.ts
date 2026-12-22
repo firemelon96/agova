@@ -93,6 +93,7 @@ function toDeparture(
     id: row.open ? null : row.id,
     serviceId: row.serviceId,
     serviceName: row.service.name,
+    serviceKind: row.service.kind,
     startsAt: row.startsAt.toISOString(),
     localDate: local.date,
     localTime: local.time,

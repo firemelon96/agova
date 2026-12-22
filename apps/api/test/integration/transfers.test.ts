@@ -5,6 +5,7 @@ import {
   createDeparturesResponseSchema,
   errorResponseSchema,
   guestBookingResponseSchema,
+  overviewReportSchema,
   publicCatalogResponseSchema,
   publicDeparturesResponseSchema,
   serviceResponseSchema,
@@ -154,6 +155,7 @@ async function trip(serviceId: string, date = dateIn(10)): Promise<string> {
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   const [departure] = createDeparturesResponseSchema.parse(res.body).departures;
   if (!departure?.id) throw new Error('No trip scheduled');
+  expect(departure.serviceKind).toBe('TRANSFER');
   return departure.id;
 }
 
@@ -431,7 +433,7 @@ describe('booking a transfer', () => {
 
   it('offers the whole vehicle only on a trip with no seats taken', async () => {
     const serviceId = await transfer();
-    const empty = await trip(serviceId, dateIn(14));
+    const empty = await trip(serviceId, dateIn(5));
     const whole = await send(
       'post',
       owner,
@@ -444,6 +446,18 @@ describe('booking a transfer', () => {
       isPrivate: true,
       seatsTaken: 12,
     });
+    // Saved, listed and reported as the whole vehicle, not a private trip.
+    const { booking } = bookingResponseSchema.parse(whole.body);
+    expect(booking.price.lines.find((l) => l.kind === 'PRIVATE')?.label).toBe('Whole vehicle');
+    const overview = await request(app)
+      .get(api(orgA, '/reports/overview'))
+      .set('cookie', owner.cookie);
+    expect(overview.status).toBe(200);
+    const report = overviewReportSchema.parse(overview.body);
+    expect(report.nextDepartures.find((d) => d.departureId === empty)?.serviceKind).toBe(
+      'TRANSFER',
+    );
+    expect(report.recentBookings.find((r) => r.id === booking.id)?.serviceKind).toBe('TRANSFER');
 
     const shared = await trip(serviceId, dateIn(15));
     expect((await send('post', owner, orgA, '/bookings', staffBooking(shared))).status).toBe(201);

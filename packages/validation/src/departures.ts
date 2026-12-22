@@ -4,6 +4,7 @@ import {
   DEPARTURE_PERIODS_MAX,
   departurePeriodSchema,
   serviceIdSchema,
+  serviceKindSchema,
 } from './services';
 
 // Departures (ADR-0004, booking slice 1): dated trips of a service. Dates and times are the
@@ -121,6 +122,8 @@ export const departureSchema = z.object({
   id: departureIdSchema.nullable(),
   serviceId: serviceIdSchema,
   serviceName: z.string(),
+  /** A transfer's private trip is the whole vehicle (ADR-0020). */
+  serviceKind: serviceKindSchema,
   /** UTC, with a Z, so starts compare as strings. */
   startsAt: z.iso.datetime(),
   /** The start in the organization's timezone. */

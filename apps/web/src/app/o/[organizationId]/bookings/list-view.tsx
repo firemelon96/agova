@@ -29,6 +29,7 @@ import {
   getBookings,
   partyLabel,
   paymentLabel,
+  privateWord,
   sourceLabel,
 } from '@/lib/bookings';
 import { statusesOf, type StatusFilter } from '@/lib/calendar';
@@ -262,7 +263,7 @@ export async function ListView({
                         </span>
                         <span className="block text-xs text-muted-foreground">
                           {partyLabel(b)}
-                          {b.isPrivate ? ' · private' : ''} · {sourceLabel(b.source)}
+                          {b.isPrivate ? ` · ${privateWord(b)}` : ''} · {sourceLabel(b.source)}
                         </span>
                         {/* Smaller screens: the trip, status and payment go under the guest. */}
                         <span className="mt-1 block text-xs break-words md:hidden">

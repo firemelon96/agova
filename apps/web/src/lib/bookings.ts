@@ -273,12 +273,23 @@ export function bookingStatusLine(
   return bookingStatusLabel(b.status);
 }
 
+/**
+ * How a private booking is named beside the party: a transfer's is the whole vehicle (ADR-0020),
+ * told by its route, which only a transfer has.
+ */
+export function privateWord(b: { departure: { routeFrom: string | null } }): string {
+  return b.departure.routeFrom !== null ? 'whole vehicle' : 'private';
+}
+
 /** The departure's seats as the preview gives them: "18 of 20 seats taken, this booking included". */
 export function departureSeatsLine(
   seats: { capacity: number; seatsTaken: number },
-  b: Pick<Booking, 'status' | 'isPrivate'>,
+  b: Pick<Booking, 'status' | 'isPrivate'> & { departure: { routeFrom: string | null } },
 ): string {
-  if (b.isPrivate) return `Private: the group has all ${seats.capacity} seats`;
+  if (b.isPrivate) {
+    const word = privateWord(b);
+    return `${word[0]?.toUpperCase()}${word.slice(1)}: the group has all ${seats.capacity} seats`;
+  }
   const taken = `${seats.seatsTaken} of ${seats.capacity} seats taken`;
   const holds = b.status !== 'CANCELLED' && b.status !== 'EXPIRED';
   return holds ? `${taken}, this booking included` : taken;

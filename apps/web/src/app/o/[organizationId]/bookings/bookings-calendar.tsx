@@ -16,7 +16,7 @@ import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Notice } from '@/components/notice';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
-import { bookingStatusLabel, sourceLabel } from '@/lib/bookings';
+import { bookingStatusLabel, privateWord, sourceLabel } from '@/lib/bookings';
 import {
   eventPeople,
   eventTone,
@@ -83,7 +83,7 @@ function eventLabel(b: Booking, days = 1): string {
     departureTimeLabel(b.departure),
     b.departure.serviceName,
     b.guest.name,
-    `${people} ${people === 1 ? 'person' : 'people'}${b.isPrivate ? ', private' : ''}`,
+    `${people} ${people === 1 ? 'person' : 'people'}${b.isPrivate ? `, ${privateWord(b)}` : ''}`,
     bookingStatusLabel(b.status),
     sourceLabel(b.source),
   ].join(', ');

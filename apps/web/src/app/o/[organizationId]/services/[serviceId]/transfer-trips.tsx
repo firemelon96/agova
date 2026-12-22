@@ -8,12 +8,9 @@ import { departureState, formatLocalDate, type DepartureState } from '@/lib/depa
 /** The trips shown on a transfer's page; the rest are in Departures. */
 export const TRANSFER_TRIPS_SHOWN = 10;
 
-/** A trip's state, worded for a vehicle: a private trip is the whole vehicle (ADR-0020). */
+/** A trip's state; departureState words a private trip as the whole vehicle (ADR-0020). */
 export function tripState(trip: Departure): DepartureState {
-  const state = departureState(trip);
-  return trip.status === 'SCHEDULED' && trip.isPrivate
-    ? { ...state, label: 'Whole vehicle', title: 'Booked as the whole vehicle' }
-    : state;
+  return departureState(trip);
 }
 
 /**

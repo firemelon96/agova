@@ -121,7 +121,9 @@ export function departureChoice(d: Departure, now: string): DepartureChoice {
         : d.dateClosed
           ? 'Closed'
           : d.isPrivate
-            ? 'Private trip booked'
+            ? d.serviceKind === 'TRANSFER'
+              ? 'Whole vehicle booked'
+              : 'Private trip booked'
             : d.closedByPackage
               ? 'Closed (private trip booked)'
               : d.seatsLeft <= 0

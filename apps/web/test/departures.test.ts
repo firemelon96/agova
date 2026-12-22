@@ -29,6 +29,7 @@ function departure(localDate: string, localTime: string): Departure {
     id: `019a0000-0000-7000-8000-${localDate.replaceAll('-', '')}${localTime.replace(':', '')}`,
     serviceId: SERVICE_ID,
     serviceName: 'Tour A',
+    serviceKind: 'TOUR',
     startsAt: '2027-03-01T00:00:00.000Z',
     localDate,
     localTime,
@@ -158,6 +159,10 @@ describe('departureState', () => {
     expect(departureState({ ...base, isPrivate: true, closedByPackage: true }).label).toBe(
       'Private',
     );
+    expect(departureState({ ...base, serviceKind: 'TRANSFER', isPrivate: true })).toMatchObject({
+      label: 'Whole vehicle',
+      title: 'Booked as the whole vehicle',
+    });
     expect(departureState({ ...base, status: 'CANCELLED', isPrivate: true })).toMatchObject({
       label: 'Cancelled',
       variant: 'danger',

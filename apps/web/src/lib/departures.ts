@@ -115,7 +115,12 @@ export interface DepartureState {
  */
 export function departureState(d: Departure): DepartureState {
   if (d.status === 'CANCELLED') return { label: 'Cancelled', variant: 'danger' };
-  if (d.isPrivate) return { label: 'Private', variant: 'info', title: 'Booked as a private trip' };
+  if (d.isPrivate) {
+    // A transfer's private trip is the whole vehicle (ADR-0020).
+    return d.serviceKind === 'TRANSFER'
+      ? { label: 'Whole vehicle', variant: 'info', title: 'Booked as the whole vehicle' }
+      : { label: 'Private', variant: 'info', title: 'Booked as a private trip' };
+  }
   if (d.closedByPackage) {
     return {
       label: 'Closed: private package',

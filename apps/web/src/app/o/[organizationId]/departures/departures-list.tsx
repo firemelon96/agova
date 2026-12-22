@@ -361,7 +361,11 @@ function SeatsDialog({
 function Seats({ departure: d }: { departure: Departure }) {
   if (d.status === 'CANCELLED') return <span className="text-sm text-muted-foreground">—</span>;
   if (d.isPrivate) {
-    return <span className="text-sm text-muted-foreground">Whole trip, one group</span>;
+    return (
+      <span className="text-sm text-muted-foreground">
+        {d.serviceKind === 'TRANSFER' ? 'Whole vehicle, one group' : 'Whole trip, one group'}
+      </span>
+    );
   }
   // A private package of the tour holds these days (ADR-0014 decision 5): nothing is for sale.
   if (d.closedByPackage) return <span className="text-sm text-muted-foreground">None on sale</span>;

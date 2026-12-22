@@ -102,6 +102,7 @@ describe('departureSchema', () => {
     id: '019a0000-0000-7000-8000-000000000002',
     serviceId: SERVICE_ID,
     serviceName: 'Tour A',
+    serviceKind: 'TOUR',
     startsAt: '2027-03-01T00:00:00.000Z',
     localDate: '2027-03-01',
     localTime: '08:00',

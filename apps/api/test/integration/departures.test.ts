@@ -615,6 +615,7 @@ describe('open dates in the staff list (ADR-0015)', () => {
         id: null,
         serviceId: draft,
         serviceName: `Draft ${tag}`,
+        serviceKind: 'TOUR',
         startsAt: at8(date).toISOString(),
         localDate: date,
         localTime: '08:00',

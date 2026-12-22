@@ -417,13 +417,16 @@ export function ServiceForm({
       title="Details"
       description="Changes apply to new bookings. Existing bookings keep what they were sold."
     >
-      {/* Chosen when the service is made; a transfer's page shows it too (TransferService board). */}
-      {((!service && !newKind) || service?.kind === 'TRANSFER') && (
+      {/*
+        The type is chosen before the form, from the New service menu (Services by type), and is
+        not offered again when editing. Only a form opened without a type asks for it.
+      */}
+      {!service && !newKind && (
         <div className="grid gap-2">
           <ChoiceField
             control={form.control}
             name="kind"
-            legend={service ? 'What it is' : 'What are you selling?'}
+            legend="What are you selling?"
             options={KIND_OPTIONS}
           />
           <p className="text-xs text-muted-foreground">

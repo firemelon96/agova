@@ -291,12 +291,15 @@ export function NextDepartures({
                   <span className="text-xs text-muted-foreground">
                     {d.periodName ? `${d.periodName} · ` : ''}
                     {d.guests} {d.guests === 1 ? 'guest' : 'guests'}
-                    {d.isPrivate && ' · private'}
+                    {d.isPrivate &&
+                      (d.serviceKind === 'TRANSFER' ? ' · whole vehicle' : ' · private')}
                   </span>
                 </span>
                 <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                   {d.isPrivate
-                    ? 'Private'
+                    ? d.serviceKind === 'TRANSFER'
+                      ? 'Whole vehicle'
+                      : 'Private'
                     : d.seatsLeft === 0
                       ? 'Full'
                       : `${d.seatsLeft} of ${d.capacity} left`}
@@ -367,7 +370,8 @@ export function RecentBookings({
                 </TableCell>
                 <TableCell>
                   {partyLabel(b)}
-                  {b.isPrivate && ' · private'}
+                  {b.isPrivate &&
+                    (b.serviceKind === 'TRANSFER' ? ' · whole vehicle' : ' · private')}
                 </TableCell>
                 <TableCell>
                   <Badge variant={STATUS_TONES[b.status].badge}>

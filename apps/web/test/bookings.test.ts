@@ -297,14 +297,22 @@ describe('the calendar preview', () => {
 
   it("gives the departure's seats, counting this booking when it holds seats", () => {
     const seats = { capacity: 20, seatsTaken: 18 };
-    expect(departureSeatsLine(seats, { status: 'PENDING', isPrivate: false })).toBe(
-      '18 of 20 seats taken, this booking included',
-    );
-    expect(departureSeatsLine(seats, { status: 'CANCELLED', isPrivate: false })).toBe(
-      '18 of 20 seats taken',
-    );
-    expect(departureSeatsLine(seats, { status: 'CONFIRMED', isPrivate: true })).toBe(
-      'Private: the group has all 20 seats',
-    );
+    const tour = { routeFrom: null };
+    expect(
+      departureSeatsLine(seats, { status: 'PENDING', isPrivate: false, departure: tour }),
+    ).toBe('18 of 20 seats taken, this booking included');
+    expect(
+      departureSeatsLine(seats, { status: 'CANCELLED', isPrivate: false, departure: tour }),
+    ).toBe('18 of 20 seats taken');
+    expect(
+      departureSeatsLine(seats, { status: 'CONFIRMED', isPrivate: true, departure: tour }),
+    ).toBe('Private: the group has all 20 seats');
+    expect(
+      departureSeatsLine(seats, {
+        status: 'CONFIRMED',
+        isPrivate: true,
+        departure: { routeFrom: 'Puerto Princesa' },
+      }),
+    ).toBe('Whole vehicle: the group has all 20 seats');
   });
 });

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { bookingIdSchema, bookingSourceSchema, bookingStatusSchema } from './bookings';
 import { departureIdSchema, localDateSchema, localTimeSchema } from './departures';
-import { serviceIdSchema } from './services';
+import { serviceIdSchema, serviceKindSchema } from './services';
 
 // Basic dashboard reporting (ADR-0016). Shapes only: the definitions of each figure live in the
 // API's reports module, and are summarised on each field.
@@ -68,6 +68,8 @@ export const overviewReportSchema = z.object({
       departureId: departureIdSchema,
       serviceId: serviceIdSchema,
       serviceName: z.string(),
+      /** A transfer's private trip is the whole vehicle (ADR-0020). */
+      serviceKind: serviceKindSchema,
       startsAt: z.iso.datetime(),
       localDate: localDateSchema,
       localTime: localTimeSchema,
@@ -88,6 +90,8 @@ export const overviewReportSchema = z.object({
       status: bookingStatusSchema,
       createdAt: z.iso.datetime(),
       serviceName: z.string(),
+      /** A transfer's private trip is the whole vehicle (ADR-0020). */
+      serviceKind: serviceKindSchema,
       startsAt: z.iso.datetime(),
       localDate: localDateSchema,
       localTime: localTimeSchema,

@@ -4,6 +4,7 @@ import { priceBooking, seatsFor, type PricedService } from '../src';
 
 const tour: PricedService = {
   name: 'Tour A',
+  kind: 'TOUR',
   joinerEnabled: true,
   adultPrice: 140000,
   childPrice: 100000,
@@ -253,6 +254,53 @@ describe('priceBooking', () => {
     it('refuses a private trip when the tour has no private option', () => {
       expect(priceBooking({ ...tiered, privateTiers: [] }, party(2))).toMatchObject({
         refusal: 'NO_PRIVATE',
+      });
+    });
+  });
+
+  describe('a transfer (ADR-0020)', () => {
+    const transfer: PricedService = { ...tour, kind: 'TRANSFER', fees: [] };
+    const whole = { adults: 3, children: 0, infants: 0, isPrivate: true };
+
+    it('lists a private booking as the whole vehicle', () => {
+      expect(priced(priceBooking(transfer, whole)).lines).toEqual([
+        {
+          kind: 'PRIVATE',
+          label: 'Whole vehicle',
+          quantity: 1,
+          unitAmount: 900000,
+          amount: 900000,
+        },
+      ]);
+    });
+
+    it('words rates by group size and their refusals for the vehicle', () => {
+      const tiered: PricedService = {
+        ...transfer,
+        privatePrice: null,
+        privateTiers: [{ upTo: 4, amount: 350000 }],
+      };
+      expect(priced(priceBooking(tiered, whole)).lines[0]?.label).toBe(
+        'Whole vehicle, up to 4 guests',
+      );
+      expect(
+        priced(
+          priceBooking(tiered, { ...whole, adults: 6 }, { amount: 500000, reason: 'Big group' }),
+        ).lines[0]?.label,
+      ).toBe('Whole vehicle, 6 guests');
+      expect(priceBooking(tiered, { ...whole, adults: 6 })).toMatchObject({
+        refusal: 'PRIVATE_GROUP_TOO_LARGE',
+        message: 'Whole-vehicle rates go up to 4 guests. For a larger group, contact the business.',
+      });
+      expect(priceBooking({ ...tiered, privateTiers: [] }, whole)).toMatchObject({
+        refusal: 'NO_PRIVATE',
+        message: 'This transfer cannot be booked as the whole vehicle.',
+      });
+      expect(
+        priceBooking({ ...transfer, joinerEnabled: false }, { ...whole, isPrivate: false }),
+      ).toMatchObject({
+        refusal: 'NO_SHARED',
+        message: 'This transfer is whole vehicle only. Book the whole vehicle.',
       });
     });
   });

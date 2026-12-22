@@ -23,6 +23,7 @@ function departure(over: Partial<Departure> = {}): Departure {
     id: '01a24b82-0000-7000-8000-000000000001',
     serviceId: '01a24b82-a828-762d-a6e7-bbcad197f53b',
     serviceName: 'Tour A',
+    serviceKind: 'TOUR',
     startsAt: '2026-12-14T05:00:00.000Z',
     localDate: '2026-12-14',
     localTime: '13:00',
@@ -131,6 +132,7 @@ describe('dates', () => {
     expect(why({ seatsLeft: 0 })).toBe('Full');
     expect(why({ closedByPackage: true })).toBe('Closed (private trip booked)');
     expect(why({ isPrivate: true })).toBe('Private trip booked');
+    expect(why({ isPrivate: true, serviceKind: 'TRANSFER' })).toBe('Whole vehicle booked');
     expect(why({ dateClosed: true })).toBe('Closed');
     expect(why({ status: 'CANCELLED' })).toBe('Cancelled');
     expect(why({ startsAt: '2026-12-12T01:00:00.000Z' })).toBe('Already left');

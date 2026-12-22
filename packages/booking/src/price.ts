@@ -12,6 +12,8 @@ import {
 
 export interface PricedService {
   name: string;
+  /** A transfer's private booking is the whole vehicle, and its lines say so (ADR-0020). */
+  kind: 'TOUR' | 'TRANSFER';
   /** False: a private-only tour, which has no per-person prices and takes every age (ADR-0014). */
   joinerEnabled: boolean;
   /** Null only on a private-only tour. */
@@ -64,7 +66,14 @@ const REFUSALS: Record<PriceRefusal, string> = {
   TOO_LARGE: 'This booking is too large to total. Split it into smaller bookings.',
 };
 
-function refuse(refusal: PriceRefusal, message = REFUSALS[refusal]): PriceResult {
+/** The refusals worded for a vehicle (ADR-0020). */
+const TRANSFER_REFUSALS: Partial<Record<PriceRefusal, string>> = {
+  NO_PRIVATE: 'This transfer cannot be booked as the whole vehicle.',
+  NO_SHARED: 'This transfer is whole vehicle only. Book the whole vehicle.',
+  PRIVATE_GROUP_TOO_LARGE: 'This transfer has no whole-vehicle rate for a group this large.',
+};
+
+function refuseWith(refusal: PriceRefusal, message = REFUSALS[refusal]): PriceResult {
   return { ok: false, refusal, message };
 }
 
@@ -96,6 +105,10 @@ export function priceBooking(
   party: Party,
   override?: PriceOverride,
 ): PriceResult {
+  const transfer = service.kind === 'TRANSFER';
+  const refuse = (refusal: PriceRefusal, message?: string): PriceResult =>
+    refuseWith(refusal, message ?? (transfer ? TRANSFER_REFUSALS[refusal] : undefined));
+  const whole = transfer ? 'Whole vehicle' : 'Private trip';
   if (!party.isPrivate && (!service.joinerEnabled || service.adultPrice === null)) {
     return refuse('NO_SHARED');
   }
@@ -110,20 +123,20 @@ export function priceBooking(
     const guests = party.adults + party.children;
     const last = service.privateTiers.at(-1);
     if (service.privatePrice !== null) {
-      lines.push(line('PRIVATE', 'Private trip', 1, service.privatePrice));
+      lines.push(line('PRIVATE', whole, 1, service.privatePrice));
     } else if (last === undefined) {
       return refuse('NO_PRIVATE');
     } else {
       const tier = privateTierFor(service.privateTiers, guests);
       if (tier) {
-        lines.push(line('PRIVATE', `Private trip, up to ${guestsWord(tier.upTo)}`, 1, tier.amount));
+        lines.push(line('PRIVATE', `${whole}, up to ${guestsWord(tier.upTo)}`, 1, tier.amount));
       } else if (override) {
         // No rate for this size: the override is the price, listed as the group's.
-        lines.push(line('PRIVATE', `Private trip, ${guestsWord(guests)}`, 1, override.amount));
+        lines.push(line('PRIVATE', `${whole}, ${guestsWord(guests)}`, 1, override.amount));
       } else {
         return refuse(
           'PRIVATE_GROUP_TOO_LARGE',
-          `Private rates go up to ${guestsWord(last.upTo)}. For a larger group, contact the business.`,
+          `${transfer ? 'Whole-vehicle' : 'Private'} rates go up to ${guestsWord(last.upTo)}. For a larger group, contact the business.`,
         );
       }
     }
