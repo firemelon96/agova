@@ -132,7 +132,7 @@ AGOVA is a multi-tenant SaaS. Each business operates within an organization/work
 
 | Model | Typical use | Availability concept | Recommended treatment |
 |---|---|---|---|
-| Capacity-based | Tours, classes, group activities | A date/time departure with a maximum participant capacity | Candidate first model for Palawan tourism validation. |
+| Capacity-based | Tours, transfers, classes, group activities | A date/time departure with a maximum participant capacity | Candidate first model for Palawan tourism validation. Built for tours (ADR-0014, ADR-0015) and one-way transfers on scheduled trips (ADR-0020). |
 | Inventory / date range | Equipment, vehicles, rooms, rentals | A finite number of units over a start/end date range | Design for later; requires overlap and inventory allocation rules. |
 | Appointment / time slot | Consultations, services, appointments | Duration-based slots constrained by working hours and staff/resource schedules | Design for later; requires slot generation and staff/resource rules. |
 
@@ -335,12 +335,12 @@ agova/
 | Organization | Tenant/workspace owned by a business. |
 | Membership | User-to-organization relationship with role and status. |
 | OrganizationSettings | Timezone, currency, public profile, booking defaults. |
-| Service | Bookable offering owned by an organization. |
+| Service | Bookable offering owned by an organization. Its kind, tour or transfer, is chosen when it is made and locked once it has bookings; a transfer has one route, from and to (ADR-0020). |
 | ServiceMedia | Images and media associated with a service. |
 | AvailabilityRule | Recurring operating hours or schedule rules. |
 | AvailabilityException | Blocked dates, special hours, closures. |
 | Resource / Inventory | Optional staff, unit, or capacity resource depending on booking model. |
-| Booking | Customer reservation, organization, service, dates/slot, quantity, status. |
+| Booking | Customer reservation, organization, service, dates/slot, quantity, status. A transfer booking also holds the guest's pick-up place (required) and drop-off place (optional), shown on the booking and never in emails (ADR-0020). |
 | BookingGuest / Customer | Customer contact details associated with bookings. |
 | BookingStatusHistory | Audit trail of status transitions. |
 | Payment | Payment intent/transaction associated with a booking. |

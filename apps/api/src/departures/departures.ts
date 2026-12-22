@@ -192,7 +192,8 @@ export async function createDepartures(
   if (!service) throw new DomainError('NOT_FOUND', 'Service not found');
   // Tours are open every day they run (ADR-0015 decision 6); scheduling is kept for transfers.
   if (service.kind === 'TOUR') throw new DomainError('BAD_REQUEST', TOURS_OPEN_MESSAGE);
-  return scheduleDepartures(db, organization, input);
+  // Checked again under the service's lock: a kind change waits for this schedule, or this sees it.
+  return scheduleDepartures(db, organization, input, 'TRANSFER');
 }
 
 export const TOURS_OPEN_MESSAGE =
@@ -206,6 +207,8 @@ export async function scheduleDepartures(
   db: PrismaClient,
   organization: OrganizationContext,
   input: z.output<typeof createDeparturesRequestSchema>,
+  /** The kind the service must still have under the lock (ADR-0020: only transfers are scheduled). */
+  expectedKind?: 'TOUR' | 'TRANSFER',
 ): Promise<{ departures: Departure[]; skippedExisting: number; skippedPast: number }> {
   const service = await db.service.findFirst({
     where: { id: input.serviceId, organizationId: organization.id },
@@ -251,8 +254,11 @@ export async function scheduleDepartures(
     // One schedule at a time per service, so the upcoming count below cannot be raced past.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`departures:${service.id}`}, 0))`;
     // Re-read under a share lock: archiving waits for this schedule, or this sees it archived.
-    const [current] = await tx.$queryRaw<{ status: string }[]>`
-      SELECT status::text FROM service WHERE id = ${service.id}::uuid FOR SHARE`;
+    const [current] = await tx.$queryRaw<{ status: string; kind: string }[]>`
+      SELECT status::text, kind::text FROM service WHERE id = ${service.id}::uuid FOR SHARE`;
+    if (expectedKind !== undefined && current?.kind !== expectedKind) {
+      throw new DomainError('BAD_REQUEST', TOURS_OPEN_MESSAGE);
+    }
     if (current?.status === 'ARCHIVED') {
       throw new DomainError(
         'CONFLICT',

@@ -857,7 +857,9 @@ async function depositTarget(
       };
     }
   }
-  if (!target) return null;
+  // Guests only: an unpublished service's trips do not exist for them, so the insert answers
+  // not found before anything about its places (security review).
+  if (!target || target.service.status !== 'PUBLISHED') return null;
   checkPlaces(target.service.kind, input);
   await checkDateOpen(
     db,

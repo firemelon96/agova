@@ -18,7 +18,7 @@ import {
   TRANSFER_TRIP_MESSAGE,
 } from '../../src/bookings/bookings';
 import { TRANSFER_NOT_CLOSED } from '../../src/catalog/closed-dates';
-import { KIND_LOCKED } from '../../src/catalog/services';
+import { KIND_LOCKED, KIND_LOCKED_BY_TRIPS, ROUTE_LOCKED } from '../../src/catalog/services';
 import { toLocal, weekdayOf } from '../../src/departures/local-time';
 import { createOrganization } from '../../src/organizations/service';
 import { PLACE_HIDDEN } from '../../src/public/bookings';
@@ -227,6 +227,49 @@ describe('transfer services', () => {
       routeTo: 'El Nido town',
     });
     expect(renamed.status).toBe(200);
+  });
+
+  it('keeps the kind while the transfer has upcoming trips, booked or not', async () => {
+    const serviceId = await transfer();
+    const departureId = await trip(serviceId);
+    const toTour = { kind: 'TOUR', routeFrom: null, routeTo: null };
+    const res = await send('patch', owner, orgA, `/services/${serviceId}`, toTour);
+    expect(res.status).toBe(409);
+    expect(errorOf(res).message).toBe(KIND_LOCKED_BY_TRIPS);
+
+    // Once the trip is deleted, the kind can change.
+    const deleted = await request(app)
+      .delete(api(orgA, `/departures/${departureId}`))
+      .set('origin', WEB_ORIGIN)
+      .set('cookie', owner.cookie);
+    expect(deleted.status, JSON.stringify(deleted.body)).toBeLessThan(300);
+    const changed = await send('patch', owner, orgA, `/services/${serviceId}`, toTour);
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+  });
+
+  it('keeps the route while a booked trip is not over; other changes still save', async () => {
+    const serviceId = await transfer();
+    const departureId = await trip(serviceId);
+    const made = await send('post', owner, orgA, '/bookings', staffBooking(departureId));
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+
+    for (const change of [{ routeFrom: 'Roxas' }, { routeTo: 'Port Barton' }]) {
+      const res = await send('patch', owner, orgA, `/services/${serviceId}`, change);
+      expect(res.status).toBe(409);
+      expect(errorOf(res).message).toBe(ROUTE_LOCKED);
+    }
+    const priced = await send('patch', owner, orgA, `/services/${serviceId}`, {
+      adultPrice: 75000,
+    });
+    expect(priced.status, JSON.stringify(priced.body)).toBe(200);
+
+    // Once the booking is cancelled, the route can change.
+    const { booking } = bookingResponseSchema.parse(made.body);
+    await send('post', owner, orgA, `/bookings/${booking.id}/cancel`, { reason: 'Test' });
+    const moved = await send('patch', owner, orgA, `/services/${serviceId}`, {
+      routeTo: 'Port Barton',
+    });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
   });
 });
 

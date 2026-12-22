@@ -3,6 +3,7 @@ import type { PrismaClient } from '@agova/db';
 import type { BookingDetail, GuestBooking } from '@agova/validation';
 import { loadDetail } from '../bookings/bookings';
 import { looksLikeLink } from '../bookings/emails';
+import type { PublicOrganizationContext } from './catalog';
 
 export const GUEST_NAME_HIDDEN = '(name hidden)';
 export const PLACE_HIDDEN = '(place hidden)';
@@ -10,7 +11,6 @@ export const PLACE_HIDDEN = '(place hidden)';
 /** A place the guest typed, hidden on the page when it reads like a web address, as names are. */
 const shownPlace = (place: string | null) =>
   place !== null && looksLikeLink(place) ? PLACE_HIDDEN : place;
-import type { PublicOrganizationContext } from './catalog';
 
 // Guests' bookings on the public page (ADR-0004 slice 2): the signed booking link, what it shows,
 // and finding a booking again by its reference and the guest's phone or email.

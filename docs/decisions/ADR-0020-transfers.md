@@ -78,6 +78,10 @@ Owner decisions, 2026-12-22:
    show the route and say the pick-up place is on "Your booking", keeping the rule of 2026-12-08
    that a guest email carries nothing the booker wrote. The business's email says to open the
    booking. A place that reads like a web address is hidden on "Your booking", as names are.
+   *Amended 2026-12-22 (owner decision, after the security review):* text reads like a web
+   address only with "://", "www.", an IP address, a known web ending ("name.com", "name.ph")
+   or a path ("name.word/"), wide and ideographic dots counting as dots, so an address such as
+   "St.Monica" is shown. The same check hides names in emails.
 5. **One way only.** A return is a second transfer the other way, booked separately.
 
 Confirmed by the owner as drawn on the boards, 2026-12-22:
@@ -91,7 +95,11 @@ Confirmed by the owner as drawn on the boards, 2026-12-22:
    with them and can be changed in Departures, as today. The whole vehicle is offered only on a
    trip with no seats taken, as a private tour departure.
 9. **The kind is chosen when the service is created** ("What are you selling?" in New service)
-   and cannot change once the service has bookings.
+   and cannot change once the service has bookings. *Amended 2026-12-22 (owner decisions, after
+   the security review):* nor while a transfer has upcoming scheduled trips, which would stay on
+   a tour at times outside its periods; staff cancel or delete them first. A transfer's route
+   cannot change while it has pending or confirmed bookings on trips not yet over, as a tour's
+   type cannot.
 10. **Where guests see transfers:** beside tours on the booking page, the website and the
     widget. Pick-up and drop-off are kept and removed with the booking's other guest details; the
     privacy page names them.
@@ -126,10 +134,14 @@ Confirmed by the owner as drawn on the boards, 2026-12-22:
 - [x] API: services, scheduling for transfers, bookings (staff, public, late deposit), public
       catalog and emails; integration tests for both kinds and across tenants
 - [ ] Dashboard: New service choice, the transfer's page, Schedule trips, bookings, downloads,
-      guest list and New booking
+      guest list and New booking (built and tested, 2026-12-22; not yet looked at in a browser)
 - [ ] Public page and widget: the transfer page, booking form, confirmation and "Your booking";
-      checked on phone and desktop
-- [ ] SAD, privacy page and progress log; security review
+      checked on phone and desktop (built and tested, 2026-12-22; not yet looked at in a browser)
+- [ ] The Departures list, the Overview and the saved price lines in emails still say "Private"
+      or "Private trip" for a transfer's whole vehicle (needs the service kind in the departure
+      contract; the guest pages already say "Whole vehicle")
+- [x] SAD, privacy page and progress log; security review (2026-12-22: no Critical or High
+      findings; the three Low ones fixed by the owner decisions in 4 and 9)
 
 ## References
 

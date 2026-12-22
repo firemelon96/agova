@@ -66,8 +66,10 @@ export default function PrivacyPage() {
           <li>
             <strong>Bookings:</strong> the guest&apos;s name, phone number and email address (when
             given), the trip and date, how many adults, children and infants travel (numbers only,
-            no names), any notes, the price, payments and refunds, status changes, and which team
-            member made each change.
+            no names), for a transfer the pick-up place and, when given, the drop-off place (such as
+            a hotel or an address), any notes, the price, payments and refunds, status changes, and
+            which team member made each change. Pick-up and drop-off places are shown on the booking
+            and to the business, and are never put in emails.
           </li>
           <li>
             <strong>Online payments:</strong> card and e-wallet details are entered on

@@ -203,6 +203,12 @@ export function requireWebsitePlanForDetails(
 export const KIND_LOCKED =
   'This service has bookings, so it cannot change between tour and transfer. Create a new service instead.';
 
+export const KIND_LOCKED_BY_TRIPS =
+  'This transfer has trips scheduled, so it cannot become a tour. Cancel or delete its upcoming trips first.';
+
+export const ROUTE_LOCKED =
+  'This transfer has bookings for trips that are not over yet, so its route cannot change until they are cancelled or the trips end.';
+
 export const TOUR_SHAPE_LOCKED =
   'This tour has bookings for trips that are not over yet. Its tour type and number of days cannot change until they are cancelled or the trips end.';
 
@@ -257,6 +263,32 @@ export async function updateService(
         where: { organizationId, departure: { serviceId } },
       });
       if (booked > 0) throw new DomainError('CONFLICT', KIND_LOCKED);
+      // A transfer's scheduled trips would stay on a tour, at times outside its periods (security
+      // review, owner decision 2026-12-22): its upcoming trips are cancelled or deleted first. Scheduling takes
+      // the row shared, so none is added meanwhile.
+      const trips = await tx.departure.count({
+        where: { organizationId, serviceId, status: 'SCHEDULED', startsAt: { gt: new Date() } },
+      });
+      if (trips > 0) throw new DomainError('CONFLICT', KIND_LOCKED_BY_TRIPS);
+    }
+    // Bookings show their transfer's route, which guests booked on: it stays while any trip
+    // booked is not over (owner decision, 2026-12-22), as a tour's type does.
+    if (
+      current.kind === 'TRANSFER' &&
+      (merged.routeFrom !== current.routeFrom || merged.routeTo !== current.routeTo)
+    ) {
+      const booked = await tx.booking.count({
+        where: {
+          organizationId,
+          status: { in: ['PENDING', 'CONFIRMED'] },
+          departure: {
+            serviceId,
+            status: 'SCHEDULED',
+            startsAt: { gt: new Date(Date.now() - current.durationMinutes * 60_000) },
+          },
+        },
+      });
+      if (booked > 0) throw new DomainError('CONFLICT', ROUTE_LOCKED);
     }
     const reshaped =
       merged.tourType !== current.tourType ||

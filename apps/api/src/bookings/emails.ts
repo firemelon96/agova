@@ -18,19 +18,33 @@ function guestText(value: string): string {
     : flat;
 }
 
-// A web address or domain: "https://", "www." or "name.tld". Mail apps turn these into links, so
-// a guest could otherwise put a link in staff inboxes through the name field (security review).
-const LINK_LIKE = /:\/\/|www\.|[a-z0-9-]\.[a-z]{2,}\b/i;
+// A web address or domain: "https://", "www.", an IP address, a name with a common web ending
+// such as "name.com" or "name.ph", or any "name.word/" with a path. Mail apps turn these into
+// links, so a guest could otherwise put a link in staff inboxes through the name field, or on
+// "Your booking" through a pick-up place (security reviews). Only known endings count, so an
+// address such as "St.Monica" or "Brgy.San Jose" is not taken for one (owner decision,
+// 2026-12-22).
+const WEB_ENDINGS =
+  'com|net|org|info|biz|ph|io|co|me|app|dev|page|site|online|shop|store|xyz|link|click|live|top|club|ly|gl|to|cc|us|uk|de|ru|cn|jp|asia|gov|edu|tk|ml|ga|cf|gq|example|test';
+const LINK_LIKE = new RegExp(
+  `://|www\\.|\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b|[\\p{L}\\p{N}-]\\.(?:${WEB_ENDINGS})(?![\\p{L}\\p{N}])|[\\p{L}\\p{N}-]\\.\\p{L}{2,}/`,
+  'iu',
+);
+
+/** Wide and ideographic dots read as dots ("name．com"), as browsers would take them. */
+function withPlainDots(value: string): string {
+  return value.normalize('NFKC').replace(/[\u3002\uFF0E\uFF61]/g, '.');
+}
 
 /** Whether booker-written text looks like a web address or domain. */
 export function looksLikeLink(value: string): boolean {
-  return LINK_LIKE.test(value);
+  return LINK_LIKE.test(withPlainDots(value));
 }
 
 /** The guest's name, or a pointer to the booking when it looks like a link. */
 function guestName(value: string): string {
   const name = guestText(value);
-  return LINK_LIKE.test(name) ? '(open the booking to see the name)' : name;
+  return looksLikeLink(name) ? '(open the booking to see the name)' : name;
 }
 
 /** Whole minor units as, for example, "PHP 1,400.00" (two-decimal currencies, ADR-0004). */
