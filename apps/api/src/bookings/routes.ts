@@ -7,6 +7,7 @@ import {
   cancelBookingRequestSchema,
   createBookingRequestSchema,
   createRentalBookingRequestSchema,
+  rentalDaysQuerySchema,
   declineRequestSchema,
   listBookingsQuerySchema,
   paymentIdSchema,
@@ -17,6 +18,7 @@ import {
   type PaymentKind,
   type BookingResponse,
   type BookingsResponse,
+  type RentalDaysResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
 import { getSession } from '../auth/session';
@@ -36,7 +38,7 @@ import {
 } from './bookings';
 import { bookingsCsv, sendCsv } from './export';
 import { recordPayment, voidPayment } from './payments';
-import { createRentalBooking } from './rentals';
+import { createRentalBooking, rentalDays } from './rentals';
 import { notifyRequestAnswered, type BookingNotifier } from '../public/notify';
 import { approveRequest, declineRequest } from './requests';
 
@@ -122,6 +124,20 @@ export function bookingsRouter({
   );
 
   // A staff booking of a rental's items for a period (ADR-0021): confirmed, no deposit.
+  // Each rental's items day by day, for Week and Month (ADR-0021 task 8).
+  router.get(
+    '/rental-days',
+    handle(async (req, res) => {
+      const query = rentalDaysQuerySchema.safeParse(req.query);
+      if (!query.success) {
+        sendError(res, 400, 'BAD_REQUEST', query.error.issues[0]?.message ?? 'Invalid query');
+        return;
+      }
+      const body: RentalDaysResponse = { rentals: await rentalDays(db, org(res), query.data) };
+      res.json(body);
+    }),
+  );
+
   router.post(
     '/rentals',
     handle(async (req, res) => {

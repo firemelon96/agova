@@ -1345,52 +1345,68 @@ export async function listRequests(
   };
 }
 
-/** Bookings whose departure starts on the local dates `from` to `to`, earliest first. */
+/** A search for LIKE, with its wildcards escaped. */
+function likePattern(search: string): string {
+  return `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
+
+/**
+ * Bookings on the local dates `from` to `to`, earliest first: a tour or transfer booking whose
+ * departure starts then, and a rental booking out at some point then (ADR-0021 task 8, owner
+ * decision 2026-12-23), sorted together by when they start.
+ */
 export async function listBookings(
   db: PrismaClient,
   organization: BookingOrganization,
   query: z.output<typeof listBookingsQuerySchema>,
 ): Promise<{ bookings: Booking[]; truncated: boolean; total?: number }> {
-  const search = query.q;
-  const where = {
-    organizationId: organization.id,
-    departure: {
-      startsAt: localRange(query.from, query.to, organization.timezone),
-      ...(query.serviceId ? { serviceId: query.serviceId } : {}),
-      ...(query.kind ? { service: { kind: query.kind } } : {}),
-    },
-    ...(query.departureId ? { departureId: query.departureId } : {}),
-    ...(query.status ? { status: { in: query.status } } : {}),
-    ...(search
-      ? {
-          OR: [
-            { guestName: { contains: search, mode: 'insensitive' as const } },
-            { guestEmail: { contains: search, mode: 'insensitive' as const } },
-            { guestPhone: { contains: search } },
-            { reference: { contains: search.toUpperCase() } },
-          ],
-        }
-      : {}),
-  };
-  const orderBy = [
-    { departure: { startsAt: 'asc' as const } },
-    { createdAt: 'asc' as const },
-    { id: 'asc' as const },
-  ];
+  const range = localRange(query.from, query.to, organization.timezone);
+  const pattern = query.q ? likePattern(query.q) : null;
+  const reference = query.q ? likePattern(query.q.toUpperCase()) : null;
+  const statuses = query.status ?? null;
   // A page and the count of every page, or the first BOOKINGS_LIST_MAX for the calendar.
   const page = query.page;
   const size = query.pageSize ?? BOOKINGS_PAGE_SIZE_DEFAULT;
-  const [rows, total] = await Promise.all([
-    db.booking.findMany({
-      where,
-      select: SELECT,
-      orderBy,
-      ...(page !== undefined
-        ? { skip: (page - 1) * size, take: size }
-        : { take: BOOKINGS_LIST_MAX + 1 }),
-    }),
-    page !== undefined ? db.booking.count({ where }) : Promise.resolve(undefined),
-  ]);
+  const take = page !== undefined ? size : BOOKINGS_LIST_MAX + 1;
+  const skip = page !== undefined ? (page - 1) * size : 0;
+  // Ordered ids first: Prisma cannot sort by the departure's start or the rental's pick-up.
+  const orderedIds = (limit: number, offset: number) => db.$queryRaw<
+    { id: string; total: bigint }[]
+  >`
+    SELECT b.id, count(*) OVER () AS total
+    FROM booking b
+    LEFT JOIN departure d ON d.id = b."departureId"
+    JOIN service s ON s.id = COALESCE(d."serviceId", b."rentalServiceId")
+    WHERE b."organizationId" = ${organization.id}::uuid
+      AND (
+        (d.id IS NOT NULL AND d."startsAt" >= ${range.gte} AND d."startsAt" < ${range.lt})
+        OR (b."rentalStartsAt" < ${range.lt} AND b."rentalEndsAt" > ${range.gte})
+      )
+      AND (${query.serviceId ?? null}::uuid IS NULL OR s.id = ${query.serviceId ?? null}::uuid)
+      AND (${query.kind ?? null}::text IS NULL OR s.kind::text = ${query.kind ?? null}::text)
+      AND (${query.departureId ?? null}::uuid IS NULL
+        OR b."departureId" = ${query.departureId ?? null}::uuid)
+      AND (${statuses}::text[] IS NULL OR b.status::text = ANY(${statuses}::text[]))
+      AND (${pattern}::text IS NULL
+        OR b."guestName" ILIKE ${pattern}
+        OR b."guestEmail" ILIKE ${pattern}
+        OR b."guestPhone" LIKE ${pattern}
+        OR b.reference LIKE ${reference})
+    ORDER BY COALESCE(d."startsAt", b."rentalStartsAt"), b."createdAt", b.id
+    LIMIT ${limit} OFFSET ${offset}`;
+  const ordered = await orderedIds(take, skip);
+  // A page past the last still says how many there are.
+  const counted = ordered.length === 0 && skip > 0 ? await orderedIds(1, 0) : ordered;
+  const total = page !== undefined ? Number(counted[0]?.total ?? 0) : undefined;
+  const found = await db.booking.findMany({
+    where: { organizationId: organization.id, id: { in: ordered.map((row) => row.id) } },
+    select: SELECT,
+  });
+  const byId = new Map(found.map((row) => [row.id, row]));
+  const rows = ordered.flatMap((row) => {
+    const hit = byId.get(row.id);
+    return hit ? [hit] : [];
+  });
   const shown = page !== undefined ? rows : rows.slice(0, BOOKINGS_LIST_MAX);
   const groups = await db.payment.groupBy({
     by: ['bookingId', 'kind'],

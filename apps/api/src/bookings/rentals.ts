@@ -5,8 +5,10 @@ import {
   SCHEDULE_AHEAD_MAX_DAYS,
   type BookingDetail,
   type RentalAvailability,
+  type RentalDays,
   type RentalPeriodUnit,
   type createRentalBookingRequestSchema,
+  type rentalDaysQuerySchema,
   type rentalAvailabilityQuerySchema,
 } from '@agova/validation';
 import type { z } from 'zod';
@@ -425,4 +427,111 @@ export async function createRentalBooking(
       throw err;
     }
   }
+}
+
+/** The most intervals open at once (half-open: one ending as another starts is not both). */
+function busiest(intervals: { from: number; to: number }[]): number {
+  const events = intervals.flatMap((i) => [
+    { at: i.from, step: 1 },
+    { at: i.to, step: -1 },
+  ]);
+  events.sort((a, b) => a.at - b.at || a.step - b.step);
+  let open = 0;
+  let most = 0;
+  for (const e of events) {
+    open += e.step;
+    most = Math.max(most, open);
+  }
+  return most;
+}
+
+/**
+ * Each rental's items day by day from `from` to `to` (ADR-0021 task 8): the fewest free at any
+ * moment that day, the items held at some point that day, and whether the day is closed for
+ * pick-ups. Archived rentals are left out. Holds exist only for pending and confirmed bookings,
+ * and completed ones, so cancelled and expired bookings free their items here too.
+ */
+export async function rentalDays(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  query: z.output<typeof rentalDaysQuerySchema>,
+): Promise<RentalDays[]> {
+  const services = await db.service.findMany({
+    where: {
+      organizationId: organization.id,
+      kind: 'RENTAL',
+      status: { not: 'ARCHIVED' },
+      ...(query.serviceId ? { id: query.serviceId } : {}),
+    },
+    select: {
+      id: true,
+      name: true,
+      guestsPerUnit: true,
+      hourlyPrice: true,
+      dailyPrice: true,
+    },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+  });
+  if (services.length === 0) return [];
+  const ids = services.map((s) => s.id);
+  const dates = datesBetween(query.from, query.to);
+  const rangeStart = localInstant(query.from, 0, organization.timezone);
+  const rangeEnd = localInstant(query.to, 1440, organization.timezone);
+  const [units, holds, closed] = await Promise.all([
+    db.rentalUnit.groupBy({
+      by: ['serviceId'],
+      where: { organizationId: organization.id, serviceId: { in: ids }, removedAt: null },
+      _count: { _all: true },
+    }),
+    db.$queryRaw<{ serviceId: string; unitId: string; startsAt: Date; endsAt: Date }[]>`
+      SELECT h."serviceId", h."unitId", lower(h.period) AS "startsAt", upper(h.period) AS "endsAt"
+      FROM rental_hold h
+      WHERE h."organizationId" = ${organization.id}::uuid
+        AND h."serviceId" = ANY(${ids}::uuid[])
+        AND h.period && tstzrange(${rangeStart}, ${rangeEnd}, '[)')`,
+    db.serviceClosedDate.findMany({
+      where: {
+        organizationId: organization.id,
+        serviceId: { in: ids },
+        date: { gte: new Date(`${query.from}T00:00:00Z`), lte: new Date(`${query.to}T00:00:00Z`) },
+      },
+      select: { serviceId: true, date: true },
+    }),
+  ]);
+  const itemCounts = new Map(units.map((u) => [u.serviceId, u._count._all]));
+  const closedSet = new Set(
+    closed.map((c) => `${c.serviceId}|${c.date.toISOString().slice(0, 10)}`),
+  );
+  const windows = dates.map((date) => ({
+    date,
+    from: localInstant(date, 0, organization.timezone).getTime(),
+    to: localInstant(date, 1440, organization.timezone).getTime(),
+  }));
+  return services.map((service) => {
+    const itemCount = itemCounts.get(service.id) ?? 0;
+    const own = holds.filter((h) => h.serviceId === service.id);
+    return {
+      serviceId: service.id,
+      name: service.name,
+      itemCount,
+      guestsPerUnit: service.guestsPerUnit ?? 1,
+      hourlyPrice: service.hourlyPrice,
+      dailyPrice: service.dailyPrice,
+      days: windows.map((w) => {
+        const inDay = own
+          .map((h) => ({
+            unitId: h.unitId,
+            from: Math.max(h.startsAt.getTime(), w.from),
+            to: Math.min(h.endsAt.getTime(), w.to),
+          }))
+          .filter((i) => i.to > i.from);
+        return {
+          date: w.date,
+          free: Math.max(0, itemCount - busiest(inDay)),
+          out: new Set(inDay.map((i) => i.unitId)).size,
+          closed: closedSet.has(`${service.id}|${w.date}`),
+        };
+      }),
+    };
+  });
 }

@@ -8,7 +8,6 @@ import {
   type ReportPeriod,
 } from '@agova/validation';
 import { startOfLocalDay, toLocal } from '../departures/local-time';
-import { onDeparture } from '../catalog/departure-kinds';
 
 // Basic dashboard reporting (ADR-0016). Every figure is computed on request from PostgreSQL and
 // scoped to one organization; nothing is stored or cached.
@@ -147,8 +146,8 @@ export async function overviewReport(
       take: OVERVIEW_LIST_MAX,
     }),
     db.booking.findMany({
-      // Tour and transfer bookings: rentals join the Overview with the rental views (ADR-0021).
-      where: { organizationId, departureId: { not: null } },
+      // Tour, transfer and rental bookings (ADR-0021 task 8).
+      where: { organizationId },
       select: {
         id: true,
         reference: true,
@@ -165,6 +164,9 @@ export async function overviewReport(
         departure: {
           select: { startsAt: true, periodName: true, service: { select: { kind: true } } },
         },
+        rentalStartsAt: true,
+        rentalEndsAt: true,
+        rentalUnitCount: true,
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: OVERVIEW_LIST_MAX,
@@ -242,25 +244,34 @@ export async function overviewReport(
       capacity: d.capacity,
       seatsLeft: d.isPrivate ? 0 : Math.max(0, d.capacity - d.seatsTaken),
     })),
-    recentBookings: recent.map(onDeparture).map((b) => ({
-      id: b.id,
-      reference: b.reference,
-      guestName: b.guestName,
-      source: b.source,
-      status: b.status,
-      createdAt: b.createdAt.toISOString(),
-      serviceName: b.serviceName,
-      serviceKind: b.departure.service.kind,
-      startsAt: b.departure.startsAt.toISOString(),
-      localDate: local(b.departure.startsAt).date,
-      localTime: local(b.departure.startsAt).time,
-      periodName: b.departure.periodName,
-      adults: b.adults,
-      children: b.children,
-      infants: b.infants,
-      isPrivate: b.isPrivate,
-      totalAmount: b.totalAmount,
-    })),
+    recentBookings: recent.map((b) => {
+      const startsAt = b.departure?.startsAt ?? b.rentalStartsAt;
+      if (!startsAt) throw new Error('A booking with neither a departure nor a rental period');
+      const back = b.rentalEndsAt ? local(b.rentalEndsAt) : null;
+      return {
+        id: b.id,
+        reference: b.reference,
+        guestName: b.guestName,
+        source: b.source,
+        status: b.status,
+        createdAt: b.createdAt.toISOString(),
+        serviceName: b.serviceName,
+        serviceKind: b.departure?.service.kind ?? ('RENTAL' as const),
+        startsAt: startsAt.toISOString(),
+        localDate: local(startsAt).date,
+        localTime: local(startsAt).time,
+        periodName: b.departure?.periodName ?? null,
+        adults: b.adults,
+        children: b.children,
+        infants: b.infants,
+        isPrivate: b.isPrivate,
+        totalAmount: b.totalAmount,
+        rental:
+          back && b.rentalUnitCount !== null
+            ? { count: b.rentalUnitCount, returnDate: back.date, returnTime: back.time }
+            : null,
+      };
+    }),
   };
 
   if (withRevenue) {

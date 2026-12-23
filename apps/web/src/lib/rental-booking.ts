@@ -173,3 +173,30 @@ export function dayCards(
     return { date: day.date, label, free: `${day.free} of ${availability.itemCount} free` };
   });
 }
+
+/** "Thu 17 Dec". */
+export function shortDay(date: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(`${date}T00:00:00Z`));
+}
+
+/** "Thu 17 Dec 09:00 → Sat 19 Dec 09:00", or "Tue 15 Dec · 09:00 – 13:00" within a day. */
+export function rentalSpan(r: {
+  localDate: string;
+  localTime: string;
+  returnDate: string;
+  returnTime: string;
+}): string {
+  return r.localDate === r.returnDate
+    ? `${shortDay(r.localDate)} · ${r.localTime} – ${r.returnTime}`
+    : `${shortDay(r.localDate)} ${r.localTime} → ${shortDay(r.returnDate)} ${r.returnTime}`;
+}
+
+/** "1 guest", "5 guests": a rental counts its party as guests (decision 8). */
+export function guestsLabel(guests: number): string {
+  return `${guests} ${guests === 1 ? 'guest' : 'guests'}`;
+}

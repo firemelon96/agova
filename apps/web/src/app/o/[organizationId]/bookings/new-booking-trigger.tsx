@@ -11,12 +11,13 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { BOOKING_TYPES } from '@/lib/service-types';
+import { SERVICE_TYPES } from '@/lib/service-types';
 
 /**
  * "New booking" (bookings by type, owner decision 2026-12-22): with more than one type and no
- * type tab open, it asks what is being booked, Tour or Transfer, like New service; otherwise it
- * starts at once, on the tab's type. `onPick` gets the type, or null for every trip.
+ * type tab open, it asks what is being booked (Tour, Transfer or Rental), like New service; otherwise
+ * it starts at once, on the tab's type or the business's one type. `onPick` gets the type, or null
+ * for every trip.
  */
 export function NewBookingTrigger({
   kinds,
@@ -40,7 +41,7 @@ export function NewBookingTrigger({
         type="button"
         size={size}
         className={className}
-        onClick={() => onPick(kind)}
+        onClick={() => onPick(kind ?? (kinds.length === 1 ? kinds[0]! : null))}
         data-testid="new-booking"
       >
         <Plus aria-hidden /> New booking
@@ -59,7 +60,7 @@ export function NewBookingTrigger({
         <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
           What are you booking?
         </DropdownMenuLabel>
-        {BOOKING_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => (
+        {SERVICE_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => (
           <DropdownMenuItem
             key={t.kind}
             data-testid={`new-booking-${t.slug}`}

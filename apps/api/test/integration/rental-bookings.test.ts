@@ -8,6 +8,7 @@ import {
   bookingsResponseSchema,
   errorResponseSchema,
   rentalAvailabilityResponseSchema,
+  rentalDaysResponseSchema,
   serviceResponseSchema,
   SERVICES_PER_ORGANIZATION_MAX,
 } from '@agova/validation';
@@ -431,13 +432,94 @@ describe('a rental booking after it is made', () => {
     expect(res.status).toBe(409);
     expect(errorOf(res).message).toBe(unitsHeldMessage(2, 1));
   });
-  it('stays out of the bookings list until the rental views (ADR-0021 task 8)', async () => {
+});
+
+describe('rentals in the Bookings views (ADR-0021 task 8)', () => {
+  const ids = (res: request.Response) =>
+    bookingsResponseSchema.parse(res.body).bookings.map((b) => b.id);
+
+  it('lists a rental that is out at some point in the dates, by pick-up', async () => {
     const id = await rental();
-    const booking = await booked(id, { date: ahead(70), length: 1 });
-    const res = await get(owner, orgA, '/bookings').query({ from: ahead(69), to: ahead(72) });
+    // Out across the whole range, out on its first day, and back before it starts.
+    const across = await booked(id, { date: ahead(70), length: 5 });
+    const first = await booked(id, { date: ahead(72), length: 1 });
+    const before = await booked(id, { date: ahead(68), length: 1 });
+    const list = (query: Record<string, string>) =>
+      get(owner, orgA, '/bookings').query({ from: ahead(72), to: ahead(73), ...query });
+    const res = await list({ serviceId: id });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(ids(res)).toEqual([across.id, first.id]);
+    expect(ids(res)).not.toContain(before.id);
+    const one = bookingsResponseSchema.parse(res.body).bookings[0];
+    expect(one).toMatchObject({ departure: null, rental: { serviceId: id, count: 1 } });
+    // The type tab, the search and pages.
+    expect(ids(await list({ kind: 'RENTAL', serviceId: id }))).toEqual([across.id, first.id]);
+    expect(ids(await list({ kind: 'TOUR', serviceId: id }))).toEqual([]);
+    expect(ids(await list({ serviceId: id, q: first.reference }))).toEqual([first.id]);
+    const page2 = await list({ serviceId: id, page: '2', pageSize: '1' });
+    expect(ids(page2)).toEqual([first.id]);
+    expect(bookingsResponseSchema.parse(page2.body).total).toBe(2);
+    // Out on its return day until 09:00.
+    const back = await list({ serviceId: id, from: ahead(69), to: ahead(69) });
+    expect(ids(back)).toEqual([before.id]);
+  });
+
+  it('gives each day free items at its busiest moment, items out, and closed dates', async () => {
+    const id = await rental({ name: `Kayak ${short}` });
+    const day = ahead(80);
+    // 09:00-11:00 two items, 13:00-15:00 one: the busiest moment holds two.
+    await booked(id, { date: day, unit: 'HOUR', length: 2, startTime: '09:00', count: 2 });
+    await booked(id, { date: day, unit: 'HOUR', length: 2, startTime: '13:00', count: 1 });
+    await booked(id, { date: ahead(81), length: 1, startTime: '09:00', count: 3, guests: 3 });
+    await send('put', owner, orgA, `/services/${id}/closed-dates/${ahead(83)}`, {
+      note: 'Holiday',
+    });
+    const res = await get(owner, orgA, '/bookings/rental-days').query({
+      from: day,
+      to: ahead(83),
+      serviceId: id,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const [kayak, ...rest] = rentalDaysResponseSchema.parse(res.body).rentals;
+    expect(rest).toEqual([]);
+    expect(kayak).toMatchObject({ serviceId: id, itemCount: 3, guestsPerUnit: 2 });
+    expect(kayak?.days).toEqual([
+      // The 13:00 item takes the lowest-numbered unit back from 11:00: two items went out.
+      { date: day, free: 1, out: 2, closed: false },
+      { date: ahead(81), free: 0, out: 3, closed: false },
+      // Back at 09:00: none free until then.
+      { date: ahead(82), free: 0, out: 3, closed: false },
+      { date: ahead(83), free: 3, out: 0, closed: true },
+    ]);
+  });
+
+  it('leaves archived rentals and tours out of the rental days, and checks its dates', async () => {
+    const id = await rental();
+    await send('post', owner, orgA, `/services/${id}/archive`);
+    const res = await get(owner, orgA, '/bookings/rental-days').query({
+      from: ahead(1),
+      to: ahead(2),
+    });
     expect(res.status).toBe(200);
-    const ids = bookingsResponseSchema.parse(res.body).bookings.map((b) => b.id);
-    expect(ids).not.toContain(booking.id);
+    const rentals = rentalDaysResponseSchema.parse(res.body).rentals;
+    expect(rentals.map((r) => r.serviceId)).not.toContain(id);
+    expect(rentals.every((r) => r.days.length === 2)).toBe(true);
+    const archived = await get(owner, orgA, '/bookings/rental-days').query({
+      from: ahead(1),
+      to: ahead(2),
+      serviceId: id,
+    });
+    expect(rentalDaysResponseSchema.parse(archived.body).rentals).toEqual([]);
+    const wide = await get(owner, orgA, '/bookings/rental-days').query({
+      from: ahead(1),
+      to: ahead(200),
+    });
+    expect(wide.status).toBe(400);
+    const backwards = await get(owner, orgA, '/bookings/rental-days').query({
+      from: ahead(2),
+      to: ahead(1),
+    });
+    expect(backwards.status).toBe(400);
   });
 });
 
@@ -461,6 +543,17 @@ describe('tenant isolation', () => {
       length: '1',
     });
     expect(free.status).toBe(404);
+    const days = await get(ownerB, orgB, '/bookings/rental-days').query({
+      from: ahead(10),
+      to: ahead(11),
+      serviceId: id,
+    });
+    expect(days.status).toBe(200);
+    expect(rentalDaysResponseSchema.parse(days.body).rentals).toEqual([]);
+    const listB = await get(ownerB, orgB, '/bookings').query({ from: ahead(9), to: ahead(12) });
+    expect(bookingsResponseSchema.parse(listB.body).bookings.map((b) => b.id)).not.toContain(
+      booking.id,
+    );
     expect(await holdsOf(booking.id)).toBe(1);
   });
 });

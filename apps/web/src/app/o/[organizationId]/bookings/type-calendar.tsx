@@ -1,6 +1,6 @@
 'use client';
 
-import type { ServiceKind } from '@agova/validation';
+import type { RentalDays, ServiceKind } from '@agova/validation';
 import {
   type DepartureBooking as Booking,
   type DepartureBookingDetail as BookingDetail,
@@ -31,6 +31,14 @@ import { formatLocalDate } from '@/lib/departures';
 import { serviceTypeOf } from '@/lib/service-types';
 import { cn } from '@/lib/utils';
 import { BookingDialog } from './booking-dialogs';
+import { NewRentalBookingDialog } from './new-rental-booking';
+import {
+  RentalDaySection,
+  RentalMonthLines,
+  RentalWeekPhone,
+  RentalWeekRows,
+} from './rental-calendar';
+import { outOn, rentalsOutLine, type RentalBooking } from '@/lib/rental-calendar';
 import { NewBookingSteps } from './new-booking-steps';
 import { NewBookingTrigger } from './new-booking-trigger';
 
@@ -82,6 +90,8 @@ export function TypeCalendar({
   groups,
   closedKinds,
   bookings,
+  rentals,
+  rentalBookings,
   seats,
   packageDays,
   kinds,
@@ -117,6 +127,10 @@ export function TypeCalendar({
   closedKinds: Record<string, ServiceKind[]>;
   /** Null when they could not be loaded. */
   bookings: Booking[] | null;
+  /** Each rental's items day by day (ADR-0021 task 8); empty on Tours and Transfers. */
+  rentals: readonly RentalDays[];
+  /** The rental bookings out in the range. */
+  rentalBookings: readonly RentalBooking[];
   /** Each departure's seats, by id, for the booking dialog. */
   seats: Record<string, { capacity: number; seatsTaken: number }>;
   /** Days of each package service, by id (ADR-0014). */
@@ -144,15 +158,34 @@ export function TypeCalendar({
   const [edited, setEdited] = useState<Booking | null>(null);
   const [newDate, setNewDate] = useState<string | null>(null);
   const [newKind, setNewKind] = useState<ServiceKind | null>(kind);
+  const [rentalDate, setRentalDate] = useState<string | null>(null);
   const showType = kinds.length > 1 && kind === null;
   const booking =
     bookingId === null ? null : edited?.id === bookingId ? edited : (byId.get(bookingId) ?? null);
 
   function openNew(day: string, type: ServiceKind | null = kind) {
+    const start = day < today ? today : day > latest ? latest : day;
+    if (type === 'RENTAL') {
+      setRentalDate(start);
+      return;
+    }
     setNewKind(type);
-    setNewDate(day < today ? today : day > latest ? latest : day);
+    setNewDate(start);
   }
   const open = (day: string, first: string | null = null) => setSelected({ day, first });
+  const rentalsTab = kind === 'RENTAL';
+  const rentalWeek =
+    rentals.length > 0 ? (
+      <RentalWeekRows
+        organizationId={organizationId}
+        rentals={rentals}
+        bookings={rentalBookings}
+        days={days}
+        today={today}
+        detailed={rentalsTab}
+        onOpen={(day) => open(day)}
+      />
+    ) : null;
 
   const panel = selected && (
     <DayPanel
@@ -162,6 +195,16 @@ export function TypeCalendar({
       today={today}
       bookable={selected.day >= today && selected.day <= latest}
       showType={showType}
+      rentalCount={rentalBookings.filter((b) => outOnDay(b, selected.day)).length}
+      rentals={
+        <RentalDaySection
+          organizationId={organizationId}
+          rentals={rentals}
+          bookings={rentalBookings}
+          date={selected.day}
+          showType={showType}
+        />
+      }
       onBooking={(id) => {
         setEdited(null);
         setBookingId(id);
@@ -239,8 +282,27 @@ export function TypeCalendar({
       >
         {view === 'week' ? (
           <>
-            <WeekGrid days={days} groups={groups} today={today} selected={selected} onOpen={open} />
-            <WeekByDay days={days} byDay={byDay} groups={groups} today={today} onOpen={open} />
+            <WeekGrid
+              days={days}
+              groups={groups}
+              today={today}
+              selected={selected}
+              onOpen={open}
+              extra={rentalWeek}
+            />
+            {!rentalsTab && (
+              <WeekByDay days={days} byDay={byDay} groups={groups} today={today} onOpen={open} />
+            )}
+            {rentals.length > 0 && (
+              <RentalWeekPhone
+                organizationId={organizationId}
+                rentals={rentals}
+                bookings={rentalBookings}
+                days={days}
+                today={today}
+                onOpen={(day) => open(day)}
+              />
+            )}
           </>
         ) : (
           <MonthGrid
@@ -251,6 +313,38 @@ export function TypeCalendar({
             today={today}
             selected={selected?.day ?? null}
             onOpen={open}
+            rentalLine={
+              rentals.length === 0
+                ? undefined
+                : rentalsTab
+                  ? (day) => <RentalMonthLines rentals={rentals} date={day} />
+                  : (day) => {
+                      const line = rentalsOutLine(rentals, day);
+                      return line ? (
+                        <span className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-rental-text">
+                          <ServiceTypeIcon kind="RENTAL" className="size-3" />
+                          <span className="truncate">{line}</span>
+                        </span>
+                      ) : null;
+                    }
+            }
+            rentalText={
+              rentals.length === 0
+                ? undefined
+                : (day) =>
+                    rentalsTab
+                      ? rentals
+                          .map((r) => {
+                            const d = r.days.find((x) => x.date === day);
+                            return d ? `${r.name} ${d.free} of ${r.itemCount} free` : '';
+                          })
+                          .filter(Boolean)
+                          .join(', ')
+                      : `Rentals ${rentalsOutLine(rentals, day) ?? ''}`
+            }
+            rentalOut={(day) =>
+              rentals.some((r) => (r.days.find((x) => x.date === day)?.out ?? 0) > 0)
+            }
           />
         )}
       </section>
@@ -285,6 +379,17 @@ export function TypeCalendar({
           setEdited(saved);
           router.refresh();
         }}
+      />
+      <NewRentalBookingDialog
+        organizationId={organizationId}
+        currency={currency}
+        today={today}
+        latest={latest}
+        date={rentalDate}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setRentalDate(null);
+        }}
+        onCreated={() => router.refresh()}
       />
       <NewBookingSteps
         organizationId={organizationId}
@@ -377,12 +482,15 @@ function WeekGrid({
   today,
   selected,
   onOpen,
+  extra,
 }: {
   days: string[];
   groups: WeekGroup[];
   today: string;
   selected: { day: string; first: string | null } | null;
   onOpen: (day: string, first?: string | null) => void;
+  /** The rentals' rows, after the tours and transfers. */
+  extra: ReactNode;
 }) {
   return (
     <div className="hidden overflow-x-auto rounded-xl border bg-card shadow-xs sm:block">
@@ -422,7 +530,7 @@ function WeekGrid({
             ))}
           </tr>
         </thead>
-        {groups.length === 0 ? (
+        {groups.length === 0 && !extra ? (
           <tbody>
             <tr>
               <td colSpan={days.length + 1} className="px-3 py-8 text-center text-muted-foreground">
@@ -510,6 +618,7 @@ function WeekGrid({
             </tbody>
           ))
         )}
+        {extra}
       </table>
     </div>
   );
@@ -691,6 +800,9 @@ function MonthGrid({
   today,
   selected,
   onOpen,
+  rentalLine,
+  rentalText,
+  rentalOut,
 }: {
   days: string[];
   month: string;
@@ -699,6 +811,12 @@ function MonthGrid({
   today: string;
   selected: string | null;
   onOpen: (day: string) => void;
+  /** The rentals' line or lines in a day's cell (ADR-0021 task 8). */
+  rentalLine?: ((day: string) => ReactNode) | undefined;
+  /** The same for screen readers. */
+  rentalText?: ((day: string) => string) | undefined;
+  /** Whether any item is out that day, for the phone's dot. */
+  rentalOut?: ((day: string) => boolean) | undefined;
 }) {
   return (
     <div className="rounded-xl border bg-card p-2 shadow-xs sm:p-3">
@@ -721,7 +839,7 @@ function MonthGrid({
               key={day}
               type="button"
               onClick={() => onOpen(day)}
-              aria-label={monthDayLabel(day, summary, day === today)}
+              aria-label={`${monthDayLabel(day, summary, day === today)}${rentalText ? `. ${rentalText(day)}` : ''}`}
               aria-pressed={isSelected}
               aria-current={day === today ? 'date' : undefined}
               data-testid="calendar-day"
@@ -759,6 +877,9 @@ function MonthGrid({
                     />
                   ) : null,
                 )}
+                {rentalOut?.(day) && (
+                  <span className={cn('size-2 rounded-full', DOT_TONE.RENTAL)} />
+                )}
               </span>
               <span className="hidden min-w-0 flex-col gap-0.5 sm:flex" aria-hidden="true">
                 {summary.map((s) => (
@@ -782,6 +903,7 @@ function MonthGrid({
                     <span className="truncate">{summaryText(s)}</span>
                   </span>
                 ))}
+                {rentalLine?.(day)}
               </span>
             </button>
           );
@@ -814,6 +936,8 @@ function DayPanel({
   today,
   bookable,
   showType,
+  rentalCount,
+  rentals,
   onBooking,
   onNew,
   onClose,
@@ -824,6 +948,10 @@ function DayPanel({
   today: string;
   bookable: boolean;
   showType: boolean;
+  /** Rental bookings out that day. */
+  rentalCount: number;
+  /** The rentals' section, after the departures. */
+  rentals: ReactNode;
   onBooking: (bookingId: string) => void;
   onNew: () => void;
   onClose: () => void;
@@ -838,7 +966,14 @@ function DayPanel({
             {day === today ? ' · Today' : ''}
           </SheetTitle>
           <SheetDescription className="text-xs">
-            {slots.length === 0 ? 'Nothing on.' : dayCountText(slots)}
+            {[
+              slots.length > 0 ? dayCountText(slots) : null,
+              rentalCount > 0
+                ? `${rentalCount} rental ${rentalCount === 1 ? 'booking' : 'bookings'}`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ') || 'Nothing on.'}
           </SheetDescription>
         </div>
         <Button
@@ -909,6 +1044,7 @@ function DayPanel({
           ))}
         </div>
       ))}
+      {rentals}
       {bookable && (
         <Button type="button" variant="outline" onClick={onNew} className="justify-self-start">
           <Plus aria-hidden /> New booking on this day
@@ -916,6 +1052,11 @@ function DayPanel({
       )}
     </div>
   );
+}
+
+/** Whether a rental booking's items are out on `day`. */
+function outOnDay(b: RentalBooking, day: string): boolean {
+  return outOn(b.rental, day);
 }
 
 /** What the colours and marks mean, above the calendar. */
@@ -930,7 +1071,13 @@ function Legend({ kinds, kind }: { kinds: readonly ServiceKind[]; kind: ServiceK
       {shown.map((k) => (
         <li key={k} className="inline-flex items-center gap-1.5">
           <span aria-hidden="true" className={cn('size-3 rounded-[3px] border', SLOT_TONE[k])} />
-          {k === 'TRANSFER' ? 'Transfer trip' : 'Tour departure'}: seats booked of seats
+          {k === 'TRANSFER'
+            ? 'Transfer trip: seats booked of seats'
+            : k === 'RENTAL'
+              ? kind === 'RENTAL'
+                ? 'Rental booking, pick-up to return; dashed while pending'
+                : 'Rentals: the fewest free that day'
+              : 'Tour departure: seats booked of seats'}
         </li>
       ))}
       <li className="inline-flex items-center gap-1.5">

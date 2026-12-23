@@ -1,8 +1,11 @@
 'use client';
 
 import { EDITABLE_STATUSES } from '@agova/booking';
-import { cancelBookingFormSchema, type CancelBookingFormValues } from '@agova/validation';
-import { type DepartureBookingDetail as BookingDetail } from '@/lib/bookings';
+import {
+  cancelBookingFormSchema,
+  type BookingDetail,
+  type CancelBookingFormValues,
+} from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -79,7 +82,9 @@ export function BookingHeaderActions({
   const [editing, setEditing] = useState(false);
   const base = bookingPath(organizationId, booking);
   const markable = started && ['CONFIRMED', 'COMPLETED', 'NO_SHOW'].includes(booking.status);
-  const editable = EDITABLE.has(booking.status);
+  // A rental's guest and party are not edited here yet (ADR-0021: no Change dates).
+  const departure = booking.departure;
+  const editable = departure !== null && EDITABLE.has(booking.status);
   if (!markable && !editable) return null;
 
   function mark(status: 'COMPLETED' | 'NO_SHOW', done: string) {
@@ -119,30 +124,32 @@ export function BookingHeaderActions({
           Edit booking
         </Button>
       )}
-      <Dialog open={editing} onOpenChange={setEditing}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Edit booking</DialogTitle>
-            <DialogDescription>
-              {booking.departure.serviceName} · Ref. {booking.reference}
-            </DialogDescription>
-          </DialogHeader>
-          <EditBookingForm
-            organizationId={organizationId}
-            booking={booking}
-            onCancel={() => setEditing(false)}
-            onSaved={() => {
-              setEditing(false);
-              router.refresh();
-            }}
-          />
-        </DialogContent>
-      </Dialog>
+      {departure !== null && (
+        <Dialog open={editing} onOpenChange={setEditing}>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Edit booking</DialogTitle>
+              <DialogDescription>
+                {departure.serviceName} · Ref. {booking.reference}
+              </DialogDescription>
+            </DialogHeader>
+            <EditBookingForm
+              organizationId={organizationId}
+              booking={{ ...booking, departure }}
+              onCancel={() => setEditing(false)}
+              onSaved={() => {
+                setEditing(false);
+                router.refresh();
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
 
-/** Cancelling a booking that still holds seats, at the foot of its Booking card. */
+/** Cancelling a booking that still holds seats or items, at the foot of its Booking card. */
 export function CancelBooking({ organizationId, booking }: BookingActionsProps) {
   const { busy, run } = useBookingRequest();
   const [error, setError] = useState<string | null>(null);
@@ -166,7 +173,11 @@ export function CancelBooking({ organizationId, booking }: BookingActionsProps) 
         <CancelDialog
           busy={busy}
           error={error}
-          seats={booking.seatsHeld}
+          freed={
+            booking.rental
+              ? `${booking.rental.count} ${booking.rental.count === 1 ? 'item is' : 'items are'} free again`
+              : `${booking.seatsHeld} ${booking.seatsHeld === 1 ? 'seat goes' : 'seats go'} back on sale`
+          }
           onClose={() => setOpen(false)}
           onSubmit={async (reason) => {
             setError(null);
@@ -190,13 +201,14 @@ export function CancelBooking({ organizationId, booking }: BookingActionsProps) 
 function CancelDialog({
   busy,
   error,
-  seats,
+  freed,
   onClose,
   onSubmit,
 }: {
   busy: boolean;
   error: string | null;
-  seats: number;
+  /** "2 seats go back on sale", "1 item is free again". */
+  freed: string;
   onClose: () => void;
   onSubmit: (reason: string) => Promise<void>;
 }) {
@@ -210,8 +222,7 @@ function CancelDialog({
         <DialogHeader>
           <DialogTitle>Cancel this booking?</DialogTitle>
           <DialogDescription>
-            Its {seats} {seats === 1 ? 'seat goes' : 'seats go'} back on sale. Money already paid
-            stays recorded until it is refunded.
+            Its {freed}. Money already paid stays recorded until it is refunded.
           </DialogDescription>
         </DialogHeader>
         <form

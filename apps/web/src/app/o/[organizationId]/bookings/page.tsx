@@ -76,10 +76,7 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
   const query = await searchParams;
   const services = await getServices(apiBaseUrl, cookieHeader, current.organization.id);
   if (services.state === 'signed-out') redirect('/sign-in');
-  // Rentals are booked from a later slice (ADR-0021 tasks 6 to 8); until then Bookings leaves
-  // them out.
-  const allServices =
-    services.state === 'ok' ? services.services.filter((s) => s.kind !== 'RENTAL') : [];
+  const allServices = services.state === 'ok' ? services.services : [];
   const kinds = kindsOf(allServices);
   const kind = bookingTypeTab(single(query['type']), kinds);
   const today = todayIn(current.organization.timezone);

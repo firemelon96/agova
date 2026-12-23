@@ -28,11 +28,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { bookingsExportPath, getBookings, paymentLabel } from '@/lib/bookings';
-import { partyText, routeText, statusText, whenText } from '@/lib/booking-rows';
+import { rowCells, statusText } from '@/lib/booking-rows';
 import { statusesOf, type StatusFilter } from '@/lib/calendar';
 import { formatDateRange } from '@/lib/departures';
 import { pageCount, pageRange } from '@/lib/pagination';
-import { BOOKING_TYPES, serviceTypeOf } from '@/lib/service-types';
+import { SERVICE_TYPES, serviceTypeOf } from '@/lib/service-types';
 import { formatMoney } from '@/lib/services';
 import { CalendarFilters } from './calendar-filters';
 
@@ -168,6 +168,9 @@ export async function ListView({
   );
   // The Type column on All only: a type tab already says the type.
   const showType = tabbed && kind === null;
+  // The Rentals tab has a rental's own columns (board RentalBookingsList); All words a rental's
+  // What, When and Party like the other types (board TypeBookingsList).
+  const rentalsTab = kind === 'RENTAL' || (kinds.length === 1 && kinds[0] === 'RENTAL');
 
   return (
     <>
@@ -184,7 +187,7 @@ export async function ListView({
               current: kind === null,
               ...countProp(countOf.get('all')),
             },
-            ...BOOKING_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => ({
+            ...SERVICE_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => ({
               key: t.slug,
               label: t.plural,
               href: tabLink(t.kind),
@@ -273,8 +276,8 @@ export async function ListView({
         <div className="grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
             <p aria-live="polite" data-testid="bookings-list-count">
-              {pageRange(page, size, total)} {total === 1 ? 'booking' : 'bookings'} · sorted by trip
-              date
+              {pageRange(page, size, total)} {total === 1 ? 'booking' : 'bookings'} · sorted by{' '}
+              {rentalsTab ? 'pick-up' : 'trip date'}
             </p>
             {q && (
               <Link
@@ -304,9 +307,20 @@ export async function ListView({
                 <TableRow>
                   <TableHead>Guest</TableHead>
                   {showType && <TableHead className="hidden w-28 md:table-cell">Type</TableHead>}
-                  <TableHead className="hidden md:table-cell">What</TableHead>
-                  <TableHead className="hidden w-44 sm:table-cell">When</TableHead>
-                  <TableHead className="hidden w-36 md:table-cell">Party</TableHead>
+                  {rentalsTab ? (
+                    <>
+                      <TableHead className="hidden md:table-cell">Item</TableHead>
+                      <TableHead className="hidden w-40 sm:table-cell">Pick-up</TableHead>
+                      <TableHead className="hidden w-40 sm:table-cell">Return</TableHead>
+                      <TableHead className="hidden w-24 md:table-cell">Length</TableHead>
+                    </>
+                  ) : (
+                    <>
+                      <TableHead className="hidden md:table-cell">What</TableHead>
+                      <TableHead className="hidden w-44 sm:table-cell">When</TableHead>
+                      <TableHead className="hidden w-36 md:table-cell">Party</TableHead>
+                    </>
+                  )}
                   <TableHead className="hidden w-28 sm:table-cell">Status</TableHead>
                   <TableHead className="hidden w-36 text-right lg:table-cell">Total</TableHead>
                 </TableRow>
@@ -314,9 +328,9 @@ export async function ListView({
               <TableBody>
                 {bookings.map((b) => {
                   const money = paymentLabel(b.payment);
-                  const when = whenText(b, packageDays.get(b.departure.serviceId) ?? 1);
-                  const route = routeText(b);
-                  const party = partyText(b);
+                  const cells = rowCells(b, packageDays);
+                  const { route, when, party } = cells;
+                  const own = rentalsTab ? cells.rental : null;
                   const total = (
                     <>
                       <span className="font-medium tabular-nums">
@@ -349,10 +363,10 @@ export async function ListView({
                           <span className="break-words">
                             {showType && (
                               <span className="mr-1.5 inline-block align-middle">
-                                <ServiceTypeBadge kind={b.departure.serviceKind} />
+                                <ServiceTypeBadge kind={cells.kind} />
                               </span>
                             )}
-                            {b.departure.serviceName}
+                            {cells.what}
                           </span>
                           {route && (
                             <span className="break-words text-muted-foreground">{route}</span>
@@ -360,7 +374,11 @@ export async function ListView({
                           <span className="text-muted-foreground tabular-nums sm:hidden">
                             {when}
                           </span>
-                          <span className="text-muted-foreground">{party}</span>
+                          {own ? (
+                            <span className="text-muted-foreground">{own.length}</span>
+                          ) : (
+                            <span className="text-muted-foreground">{party}</span>
+                          )}
                         </span>
                         <span className="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
                           <Badge variant={STATUS_BADGE[b.status]}>{statusText(b)}</Badge>
@@ -369,23 +387,39 @@ export async function ListView({
                       </TableCell>
                       {showType && (
                         <TableCell className="hidden align-top md:table-cell">
-                          <ServiceTypeBadge kind={b.departure.serviceKind} />
+                          <ServiceTypeBadge kind={cells.kind} />
                         </TableCell>
                       )}
                       <TableCell className="hidden align-top whitespace-normal md:table-cell">
-                        <span className="break-words">{b.departure.serviceName}</span>
+                        <span className="break-words">{cells.what}</span>
                         {route && (
                           <span className="block text-xs break-words text-muted-foreground">
                             {route}
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="hidden align-top whitespace-normal tabular-nums sm:table-cell">
-                        {when}
-                      </TableCell>
-                      <TableCell className="hidden align-top whitespace-normal md:table-cell">
-                        {party}
-                      </TableCell>
+                      {own ? (
+                        <>
+                          <TableCell className="hidden align-top whitespace-normal tabular-nums sm:table-cell">
+                            {own.pickup}
+                          </TableCell>
+                          <TableCell className="hidden align-top whitespace-normal tabular-nums sm:table-cell">
+                            {own.returns}
+                          </TableCell>
+                          <TableCell className="hidden align-top whitespace-normal md:table-cell">
+                            {own.length}
+                          </TableCell>
+                        </>
+                      ) : (
+                        <>
+                          <TableCell className="hidden align-top whitespace-normal tabular-nums sm:table-cell">
+                            {when}
+                          </TableCell>
+                          <TableCell className="hidden align-top whitespace-normal md:table-cell">
+                            {party}
+                          </TableCell>
+                        </>
+                      )}
                       <TableCell className="hidden align-top sm:table-cell">
                         <Badge variant={STATUS_BADGE[b.status]}>{statusText(b)}</Badge>
                       </TableCell>

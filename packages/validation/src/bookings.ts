@@ -244,6 +244,55 @@ export const rentalAvailabilityResponseSchema = z.object({
 export type RentalAvailabilityResponse = z.infer<typeof rentalAvailabilityResponseSchema>;
 
 /**
+ * GET .../bookings/rental-days?from=&to=[&serviceId=]: each rental's items day by day, for the
+ * Bookings views (ADR-0021 task 8; boards RentalBookingsWeek and RentalBookingsMonth).
+ */
+export const rentalDaysQuerySchema = z
+  .object({
+    from: localDateSchema,
+    to: localDateSchema,
+    serviceId: serviceIdSchema.optional(),
+  })
+  .superRefine(({ from, to }, ctx) => {
+    const days = daysInRange(from, to);
+    if (days < 1) {
+      ctx.addIssue({ code: 'custom', path: ['to'], message: 'End on or after the start date.' });
+    } else if (days > DEPARTURE_RANGE_MAX_DAYS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: `Use at most ${DEPARTURE_RANGE_MAX_DAYS} days.`,
+      });
+    }
+  });
+export type RentalDaysQuery = z.input<typeof rentalDaysQuerySchema>;
+
+export const rentalDaySchema = z.object({
+  date: localDateSchema,
+  /** The fewest items free at any moment that day (the busiest moment). */
+  free: z.int(),
+  /** Items held at some point that day. */
+  out: z.int(),
+  /** Closed for pick-ups that day (closed dates). */
+  closed: z.boolean(),
+});
+export type RentalDay = z.infer<typeof rentalDaySchema>;
+
+export const rentalDaysSchema = z.object({
+  serviceId: serviceIdSchema,
+  name: z.string(),
+  /** The items it has now. */
+  itemCount: z.int(),
+  guestsPerUnit: z.int(),
+  hourlyPrice: z.int().nullable(),
+  dailyPrice: z.int().nullable(),
+  days: z.array(rentalDaySchema),
+});
+export type RentalDays = z.infer<typeof rentalDaysSchema>;
+export const rentalDaysResponseSchema = z.object({ rentals: z.array(rentalDaysSchema) });
+export type RentalDaysResponse = z.infer<typeof rentalDaysResponseSchema>;
+
+/**
  * POST /api/v1/organizations/:organizationId/bookings/rentals: a staff booking of a rental's
  * items for a period (ADR-0021 decisions 6 to 8). Confirmed when saved, with no deposit, as a
  * staff tour booking.
@@ -432,8 +481,9 @@ const queryInt = (min: number, max: number) =>
 
 /**
  * GET .../bookings?from=&to=[&serviceId=][&kind=][&departureId=][&status=][&q=][&page=][&pageSize=]:
- * bookings whose departure starts on the local dates `from` to `to`, both included. `kind` keeps
- * the bookings of tours or of transfers (Services by type). `status` is one
+ * bookings whose departure starts on the local dates `from` to `to`, both included, and rental
+ * bookings out at some point in them (ADR-0021 task 8), all by start. `kind` keeps the bookings of
+ * one type (Services by type). `status` is one
  * status or several, comma-separated. `q` finds a guest's name, phone or email, or a reference.
  * With `page`, one page of `pageSize` bookings comes back with `total`; without it, the first
  * BOOKINGS_LIST_MAX.

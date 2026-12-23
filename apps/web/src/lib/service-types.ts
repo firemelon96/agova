@@ -1,9 +1,9 @@
 import type { DepartureServiceKind, ServiceKind } from '@agova/validation';
 
 // Services by type (Services by type board, owner decisions 2026-12-22): every place that groups
-// services by type (the dashboard's tabs, the New service menu, the public page's sections) uses
-// these types, names and order. Rentals (ADR-0021) are services like the others, but staff book
-// them later (tasks 6 to 8), so Bookings shows BOOKING_TYPES only; accommodation comes later.
+// services by type (the dashboard's tabs, the New service menu, the public page's sections, the
+// Bookings tabs) uses these types, names and order. Rentals (ADR-0021) are booked for a period, not
+// on a departure: the departure calendars group BOOKING_TYPES only. Accommodation comes later.
 
 export interface ServiceTypeInfo {
   kind: ServiceKind;
@@ -51,7 +51,7 @@ export interface BookingTypeInfo extends ServiceTypeInfo {
   kind: DepartureServiceKind;
 }
 
-/** The types Bookings shows, in the same order: rentals join with their bookings. */
+/** The types booked on a departure or trip, in the same order: the departure calendars' groups. */
 export const BOOKING_TYPES: readonly BookingTypeInfo[] = SERVICE_TYPES.filter(
   (t): t is BookingTypeInfo => t.kind !== 'RENTAL',
 );
@@ -98,8 +98,8 @@ export function typeFromSlug(slug: string | undefined): ServiceTypeInfo | null {
 }
 
 /** The kinds Bookings shows for these services, in the types' order. */
-export function kindsOf(services: readonly { kind: ServiceKind }[]): DepartureServiceKind[] {
-  return BOOKING_TYPES.filter((t) => services.some((s) => s.kind === t.kind)).map((t) => t.kind);
+export function kindsOf(services: readonly { kind: ServiceKind }[]): ServiceKind[] {
+  return SERVICE_TYPES.filter((t) => services.some((s) => s.kind === t.kind)).map((t) => t.kind);
 }
 
 /**

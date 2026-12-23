@@ -1,6 +1,8 @@
+import type { Booking as AnyBooking, ServiceKind } from '@agova/validation';
 import { type DepartureBooking as Booking } from './bookings';
 import { awaitingAnswer, bookingStatusLabel, partyLabel, privateWord } from './bookings';
 import { addDays, departureTimeLabel } from './departures';
+import { guestsLabel, lengthLabel, rentalSpan } from './rental-booking';
 
 // The bookings List table by type (owner decisions, 2026-12-22; board TypeBookingsList): each
 // type words its own When, What and Party. A transfer's time is its departure time, not a pick-up
@@ -63,4 +65,48 @@ export function routeText(b: Pick<RowBooking, 'isPrivate' | 'departure'>): strin
 /** The Status column: "Request" for a guest's request waiting for an answer, else the status. */
 export function statusText(b: Pick<Booking, 'status' | 'request'>): string {
   return awaitingAnswer(b) ? 'Request' : bookingStatusLabel(b.status);
+}
+
+/** What the List shows of a booking in its Type, What, When and Party columns. */
+export interface RowCells {
+  kind: ServiceKind;
+  /** The service's name; for a rental, "Scooter × 2". */
+  what: string;
+  route: string | null;
+  when: string;
+  party: string;
+  /** A rental's own columns on the Rentals tab (board RentalBookingsList); null otherwise. */
+  rental: { pickup: string; returns: string; length: string } | null;
+}
+
+/**
+ * A row of the List, for a booking on a departure or a rental (ADR-0021 task 8). `packageDays`
+ * gives a package's length by service.
+ */
+export function rowCells(b: AnyBooking, packageDays: ReadonlyMap<string, number>): RowCells {
+  if (b.departure) {
+    const d = { ...b, departure: b.departure };
+    return {
+      kind: b.departure.serviceKind,
+      what: b.departure.serviceName,
+      route: routeText(d),
+      when: whenText(d, packageDays.get(b.departure.serviceId) ?? 1),
+      party: partyText(d),
+      rental: null,
+    };
+  }
+  const r = b.rental;
+  if (!r) throw new Error('A booking with neither a departure nor a rental');
+  return {
+    kind: 'RENTAL',
+    what: `${r.serviceName} × ${r.count}`,
+    route: null,
+    when: rentalSpan(r),
+    party: guestsLabel(b.adults),
+    rental: {
+      pickup: `${shortDate(r.localDate)} · ${r.localTime}`,
+      returns: `${shortDate(r.returnDate)} · ${r.returnTime}`,
+      length: lengthLabel(r.unit, r.length),
+    },
+  };
 }

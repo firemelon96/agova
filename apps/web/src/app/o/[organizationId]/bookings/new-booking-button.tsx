@@ -5,10 +5,12 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { NewBookingSteps } from './new-booking-steps';
 import { NewBookingTrigger } from './new-booking-trigger';
+import { NewRentalBookingDialog } from './new-rental-booking';
 
 /**
  * "New booking": the steps in a dialog, starting on the day shown (the bookings header, and the
- * Overview's). With more than one type it asks first what is being booked (bookings by type).
+ * Overview's). With more than one type it asks first what is being booked (bookings by type); a
+ * rental opens the rental steps (ADR-0021).
  */
 export function NewBookingButton({
   organizationId,
@@ -52,8 +54,19 @@ export function NewBookingButton({
         currency={currency}
         today={today}
         latest={latest}
-        date={picked !== undefined ? start : null}
+        date={picked !== undefined && picked !== 'RENTAL' ? start : null}
         kind={picked ?? null}
+        onOpenChange={(open) => {
+          if (!open) setPicked(undefined);
+        }}
+        onCreated={() => router.refresh()}
+      />
+      <NewRentalBookingDialog
+        organizationId={organizationId}
+        currency={currency}
+        today={today}
+        latest={latest}
+        date={picked === 'RENTAL' ? start : null}
         onOpenChange={(open) => {
           if (!open) setPicked(undefined);
         }}

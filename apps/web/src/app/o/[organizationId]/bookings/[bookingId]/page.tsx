@@ -22,6 +22,7 @@ import { formatMoney, getService } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
 import { BookingHeaderActions, CancelBooking } from './booking-actions';
 import { PaymentsPanel } from './payments-panel';
+import { RentalBookingView } from './rental-booking-view';
 import { RequestActions } from './request-actions';
 import { PageMain } from '@/components/page-main';
 
@@ -80,45 +81,27 @@ export default async function BookingPage({ params }: BookingPageProps) {
     );
   }
 
-  // A rental booking's own page comes with ADR-0021 task 8; until then its main facts.
-  if (!onDeparture(result.booking)) {
-    const rb = result.booking;
-    const rental = rb.rental;
-    const facts: [string, string][] = rental
-      ? [
-          ['Rental', rental.serviceName],
-          ['Pick up', `${formatLocalDate(rental.localDate)}, ${rental.localTime}`],
-          ['Return', `${formatLocalDate(rental.returnDate)}, ${rental.returnTime}`],
-          ['Items', String(rental.count)],
-          ['Guests', String(rb.adults)],
-          ['Status', bookingStatusLabel(rb.status)],
-          ['Guest', rb.guest.name],
-          ['Payment', paymentLabel(rb.payment).label],
-        ]
-      : [];
+  // A rental booking has its own page (ADR-0021 task 8).
+  const rb = result.booking;
+  if (rb.rental !== null) {
+    const rental = await getService(apiBaseUrl, cookieHeader, organizationId, rb.rental.serviceId);
     return (
       <PageMain>
-        {header}
-        <section
-          className="flex flex-col gap-4 rounded-xl border bg-card p-6"
-          aria-labelledby="booking-heading"
-        >
-          <h2 id="booking-heading" className="text-base font-semibold">
-            Booking {rb.reference}
-          </h2>
-          <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
-            {facts.map(([label, value]) => (
-              <div key={label} className="min-w-0">
-                <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-                <dd className="mt-1 break-words">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <RentalBookingView
+          booking={{ ...rb, rental: rb.rental }}
+          organizationId={current.organization.id}
+          timezone={current.organization.timezone}
+          canAdjust={current.permissions.includes('payments:adjust')}
+          started={Date.parse(rb.rental.startsAt) <= new Date().getTime()}
+          guestsPerUnit={
+            rental.state === 'ok' ? (rental.service.rental?.guestsPerUnit ?? null) : null
+          }
+        />
       </PageMain>
     );
   }
-  const b = result.booking;
+  if (!onDeparture(rb)) notFound();
+  const b = rb;
   const { timezone } = current.organization;
   const base = `/o/${current.organization.id}/bookings`;
   const money = paymentLabel(b.payment);

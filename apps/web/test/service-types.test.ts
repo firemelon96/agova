@@ -71,10 +71,12 @@ describe('the bookings type tabs', () => {
     expect(bookingTypeTab('tours', ['TRANSFER'])).toBeNull();
   });
 
-  it('leaves rentals out until staff can book them (ADR-0021 tasks 6 to 8)', () => {
-    expect(kindsOf([rental('Scooter'), tour('Tour A')])).toEqual(['TOUR']);
-    expect(kindsOf([rental('Scooter')])).toEqual([]);
-    expect(bookingTypeTab('rentals', kindsOf([rental('Scooter'), tour('Tour A')]))).toBeNull();
+  it('gives rentals a tab once staff can book them (ADR-0021 task 8)', () => {
+    expect(kindsOf([rental('Scooter'), tour('Tour A')])).toEqual(['TOUR', 'RENTAL']);
+    expect(kindsOf([rental('Scooter')])).toEqual(['RENTAL']);
+    expect(bookingTypeTab('rentals', kindsOf([rental('Scooter'), tour('Tour A')]))).toBe('RENTAL');
+    expect(bookingTypeTab('rentals', kindsOf([rental('Scooter')]))).toBeNull();
+    // The departure calendars group tours and transfers only.
     expect(BOOKING_TYPES.map((t) => t.kind)).toEqual(['TOUR', 'TRANSFER']);
   });
 

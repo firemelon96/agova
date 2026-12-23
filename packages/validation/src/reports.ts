@@ -101,6 +101,13 @@ export const overviewReportSchema = z.object({
       infants: count,
       isPrivate: z.boolean(),
       totalAmount: amount,
+      /**
+       * A rental booking's items and return (ADR-0021 task 8); null on tours and transfers. Its
+       * pick-up is startsAt, localDate and localTime; guests are counted as adults.
+       */
+      rental: z
+        .object({ count: z.int(), returnDate: localDateSchema, returnTime: localTimeSchema })
+        .nullable(),
     }),
   ),
   /**

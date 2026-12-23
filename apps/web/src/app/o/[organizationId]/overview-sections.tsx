@@ -1,4 +1,5 @@
 import type { OverviewReport } from '@agova/validation';
+import { guestsLabel, rentalSpan } from '@/lib/rental-booking';
 import {
   ArrowRight,
   CalendarDays,
@@ -362,17 +363,38 @@ export function RecentBookings({
                       formatInstant(b.createdAt, report.period.timezone)}
                   </div>
                 </TableCell>
-                <TableCell>
-                  <div>{b.serviceName}</div>
-                  <div className="text-xs text-muted-foreground">
-                    {formatLocalDate(b.localDate)} · {departureTimeLabel(b)}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  {partyLabel(b)}
-                  {b.isPrivate &&
-                    (b.serviceKind === 'TRANSFER' ? ' · whole vehicle' : ' · private')}
-                </TableCell>
+                {b.rental ? (
+                  <>
+                    <TableCell>
+                      <div>
+                        {b.serviceName} × {b.rental.count}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {rentalSpan({
+                          localDate: b.localDate,
+                          localTime: b.localTime,
+                          returnDate: b.rental.returnDate,
+                          returnTime: b.rental.returnTime,
+                        })}
+                      </div>
+                    </TableCell>
+                    <TableCell>{guestsLabel(b.adults)}</TableCell>
+                  </>
+                ) : (
+                  <>
+                    <TableCell>
+                      <div>{b.serviceName}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {formatLocalDate(b.localDate)} · {departureTimeLabel(b)}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      {partyLabel(b)}
+                      {b.isPrivate &&
+                        (b.serviceKind === 'TRANSFER' ? ' · whole vehicle' : ' · private')}
+                    </TableCell>
+                  </>
+                )}
                 <TableCell>
                   <Badge variant={STATUS_TONES[b.status].badge}>
                     {bookingStatusLabel(b.status)}

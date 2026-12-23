@@ -78,6 +78,8 @@ interface FlowProps {
   latest: string;
   /** The rental picked already, as its page's New booking does. */
   serviceId?: string | undefined;
+  /** The pick-up date to start on, as a day's New booking does. */
+  date?: string | undefined;
   onClose: () => void;
   /** Called with the booking as soon as it is saved. */
   onCreated?: (booking: BookingDetail) => void;
@@ -110,6 +112,29 @@ export function NewRentalBookingButton({
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** The rental steps in a dialog, opened on a date; null closes it (Bookings, ADR-0021 task 8). */
+export function NewRentalBookingDialog({
+  date,
+  onOpenChange,
+  ...props
+}: Omit<FlowProps, 'date' | 'onClose'> & {
+  date: string | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={date !== null} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[640px]"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        {date !== null && (
+          <NewRentalBookingFlow {...props} date={date} onClose={() => onOpenChange(false)} />
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -168,13 +193,14 @@ function Flow({
   today,
   latest,
   serviceId: initialService,
+  date: initialDate,
   onClose,
   onCreated,
   onAnother,
 }: FlowProps & { onAnother: () => void }) {
   const [step, setStep] = useState<RentalBookingStepId | 'done'>(initialService ? 'when' : 'item');
   const [attempt, setAttempt] = useState(0);
-  const [month, setMonth] = useState(today.slice(0, 7));
+  const [month, setMonth] = useState((initialDate ?? today).slice(0, 7));
   const [whenError, setWhenError] = useState<string | null>(null);
   const [save, setSave] = useState<Save>({ state: 'idle' });
   const [done, setDone] = useState<BookingDetail | null>(null);
@@ -182,7 +208,10 @@ function Flow({
   const form = useForm<RentalBookingFormValues, unknown, RentalBookingFormOutput>({
     resolver: zodResolver(rentalBookingFormSchema),
     mode: 'onTouched',
-    defaultValues: emptyRentalBookingForm(idempotencyKey, initialService ?? ''),
+    defaultValues: {
+      ...emptyRentalBookingForm(idempotencyKey, initialService ?? ''),
+      date: initialDate ?? '',
+    },
   });
   const values = useWatch({ control: form.control });
 

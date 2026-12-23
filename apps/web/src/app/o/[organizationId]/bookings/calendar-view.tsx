@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import { Notice } from '@/components/notice';
 import { TypeTabs } from '@/components/type-tabs';
 import { Button } from '@/components/ui/button';
-import { getBookings } from '@/lib/bookings';
+import { getBookings, getRentalDays, onDeparture, type RentalDaysResult } from '@/lib/bookings';
 import {
   addMonths,
   formatMonth,
@@ -23,7 +23,8 @@ import {
   weekStart,
 } from '@/lib/calendar';
 import { addDays, getDepartures } from '@/lib/departures';
-import { BOOKING_TYPES, serviceTypeOf } from '@/lib/service-types';
+import { SERVICE_TYPES, serviceTypeOf } from '@/lib/service-types';
+import { rentalBookingsOf } from '@/lib/rental-calendar';
 import { getClosedDates } from '@/lib/services';
 import { toSlots, weekGroups, type ClosedByService } from '@/lib/calendar-by-type';
 import { CalendarFilters } from './calendar-filters';
@@ -98,7 +99,12 @@ export async function CalendarView({
     (s) => s.kind === 'TOUR' && (serviceId ? s.id === serviceId : s.status !== 'ARCHIVED'),
   );
   const from = addDays(range.from, 1 - longest);
-  const [bookings, closed, departures] = await Promise.all([
+  // Rentals' items day by day (ADR-0021 task 8): on All and on the Rentals tab, for the rental
+  // filtered or every rental not archived.
+  const rentalsShown = all.some(
+    (s) => s.kind === 'RENTAL' && (serviceId ? s.id === serviceId : s.status !== 'ARCHIVED'),
+  );
+  const [bookings, closed, departures, rentalDays] = await Promise.all([
     getBookings(apiBaseUrl, cookieHeader, organization.id, {
       from,
       to: range.to,
@@ -121,8 +127,18 @@ export async function CalendarView({
       to: range.to,
       ...(serviceId ? { serviceId } : {}),
     }),
+    rentalsShown
+      ? getRentalDays(apiBaseUrl, cookieHeader, organization.id, {
+          ...range,
+          ...(serviceId ? { serviceId } : {}),
+        })
+      : Promise.resolve<RentalDaysResult>({ state: 'ok', rentals: [] }),
   ]);
-  if (bookings.state === 'signed-out' || departures.state === 'signed-out') {
+  if (
+    bookings.state === 'signed-out' ||
+    departures.state === 'signed-out' ||
+    rentalDays.state === 'signed-out'
+  ) {
     redirect('/sign-in');
   }
   // What runs, by type (owner decisions, 2026-12-22): departures of the tab's type and service,
@@ -132,6 +148,8 @@ export async function CalendarView({
       ? monthGrid(monthOf(date))
       : Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i));
   const loaded = bookings.state === 'ok' && departures.state === 'ok';
+  const departureBookings = bookings.state === 'ok' ? bookings.bookings.filter(onDeparture) : [];
+  const rentalBookings = bookings.state === 'ok' ? rentalBookingsOf(bookings.bookings) : [];
   const slots = loaded
     ? toSlots(
         departures.departures.filter(
@@ -140,7 +158,7 @@ export async function CalendarView({
             (kind === null || d.serviceKind === kind) &&
             addDays(d.localDate, (packageDays[d.serviceId] ?? 1) - 1) >= range.from,
         ),
-        bookings.bookings,
+        departureBookings,
         packageDays,
       )
     : [];
@@ -215,7 +233,9 @@ export async function CalendarView({
       slots={slots}
       groups={groups}
       closedKinds={closedKinds}
-      bookings={loaded ? bookings.bookings : null}
+      bookings={loaded ? departureBookings : null}
+      rentals={rentalDays.state === 'ok' ? rentalDays.rentals : []}
+      rentalBookings={rentalBookings}
       packageDays={packageDays}
       seats={seats}
       rangeLabel={view === 'month' ? formatMonth(month) : formatWeek(weekStart(date))}
@@ -230,7 +250,7 @@ export async function CalendarView({
             label="Booking type"
             tabs={[
               { key: 'all', label: 'All', href: tabHref(null), current: kind === null },
-              ...BOOKING_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => ({
+              ...SERVICE_TYPES.filter((t) => kinds.includes(t.kind)).map((t) => ({
                 key: t.slug,
                 label: t.plural,
                 href: tabHref(t.kind),
@@ -278,6 +298,11 @@ export async function CalendarView({
       {bookings.state === 'ok' && bookings.truncated && (
         <Notice tone="info">
           Showing the first {BOOKINGS_LIST_MAX} bookings of these weeks. The list shows them all.
+        </Notice>
+      )}
+      {rentalDays.state === 'unavailable' && (
+        <Notice tone="error">
+          We could not load which rental items are free right now. Please try again shortly.
         </Notice>
       )}
       {departures.state === 'ok' && departures.truncated && (

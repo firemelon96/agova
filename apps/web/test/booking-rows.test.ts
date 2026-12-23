@@ -1,6 +1,13 @@
 import type { Booking } from '@agova/validation';
 import { describe, expect, it } from 'vitest';
-import { partyText, routeText, shortDate, statusText, whenText } from '../src/lib/booking-rows';
+import {
+  partyText,
+  routeText,
+  rowCells,
+  shortDate,
+  statusText,
+  whenText,
+} from '../src/lib/booking-rows';
 
 // The List table by type (owner decisions, 2026-12-22).
 type Row = Omit<Partial<Booking>, 'departure'> & { departure?: Partial<Booking['departure']> };
@@ -81,5 +88,21 @@ describe('statusText', () => {
     expect(statusText({ status: 'PENDING', request: waiting } as never)).toBe('Request');
     expect(statusText({ status: 'PENDING', request: null })).toBe('Pending');
     expect(statusText({ status: 'CONFIRMED', request: null })).toBe('Confirmed');
+  });
+});
+
+describe('rowCells', () => {
+  it('words a tour or transfer as before, with no rental columns', () => {
+    const b = { ...row(), rental: null } as unknown as Booking;
+    expect(rowCells(b, new Map([['s1', 3]]))).toEqual({
+      kind: 'TOUR',
+      what: 'Island hopping',
+      route: null,
+      when: 'Mon 14 – Wed 16 Dec · 3 days',
+      party: '2 adults, 1 child',
+      rental: null,
+    });
+    const t = { ...row({ departure: TRANSFER }), rental: null } as unknown as Booking;
+    expect(rowCells(t, new Map()).route).toBe('Airport to El Nido · shared');
   });
 });

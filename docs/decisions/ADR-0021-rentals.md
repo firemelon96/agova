@@ -155,8 +155,9 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
       sweep on rentals (database review, 2026-12-22). Done 2026-12-23 on `feat/rentals`; staff
       bookings are confirmed at once with no deposit, as for tours, and closed dates refuse
       pick-ups only (owner, 2026-12-23)
-- [ ] Staff New booking for a rental (done 2026-12-23, from the rental's page); rentals in Week,
-      Month, the day sheet and the List
+- [x] Staff New booking for a rental; rentals in Week, Month, the day sheet, the List, the
+      booking's page and the Overview's recent bookings. Done 2026-12-23 on `feat/rentals`; a
+      day's "free" is the rental's items less those out at its busiest moment
 - [ ] Emails and the booking page wording; progress log
 - [ ] Next slice: guests booking rentals online, with the deposit
 

@@ -181,7 +181,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
                     status={service.status}
                   />
                 )}
-                {/* Staff book a rental here until Bookings shows rentals (ADR-0021 task 8). */}
+                {/* Staff book a rental here, or from Bookings (ADR-0021 tasks 7 and 8). */}
                 {canBook && (
                   <NewRentalBookingButton
                     organizationId={current.organization.id}

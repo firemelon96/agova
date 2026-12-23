@@ -2,6 +2,8 @@ import { cache } from 'react';
 import {
   bookingResponseSchema,
   bookingsResponseSchema,
+  rentalDaysResponseSchema,
+  type RentalDays,
   type Booking,
   type BookingDetail,
   type BookingPaymentSummary,
@@ -39,8 +41,8 @@ export function departureBooking<T extends { departure: unknown }>(
   return booking;
 }
 
-export type BookingsResult =
-  | { state: 'ok'; bookings: DepartureBooking[]; truncated: boolean; total?: number }
+export type BookingsResult<T = DepartureBooking> =
+  | { state: 'ok'; bookings: T[]; truncated: boolean; total?: number }
   | { state: 'not-found' }
   | { state: 'signed-out' }
   | { state: 'unavailable' };
@@ -85,7 +87,10 @@ export function guestListPath(organizationId: string, departureId: string): `/ap
   return `/api/v1/organizations/${encodeURIComponent(organizationId)}/departures/${encodeURIComponent(departureId)}/guests`;
 }
 
-/** Bookings whose departure starts on the local dates `from` to `to` (ADR-0004). */
+/**
+ * Bookings on the local dates `from` to `to` (ADR-0004): tours and transfers by their departure,
+ * rentals out at some point then (ADR-0021 task 8).
+ */
 export async function getBookings(
   apiBaseUrl: string,
   cookieHeader: string | null,
@@ -96,7 +101,7 @@ export async function getBookings(
     pageSize?: number;
   },
   fetchImpl: typeof fetch = fetch,
-): Promise<BookingsResult> {
+): Promise<BookingsResult<Booking>> {
   if (!cookieHeader) return { state: 'signed-out' };
   const params = bookingsParams(query);
   if (query.page !== undefined) params.set('page', String(query.page));
@@ -110,9 +115,32 @@ export async function getBookings(
   if (result.status === 401) return { state: 'signed-out' };
   if (result.status === 404) return { state: 'not-found' };
   const parsed = bookingsResponseSchema.safeParse(result.body);
-  return parsed.success
-    ? { state: 'ok', ...parsed.data, bookings: parsed.data.bookings.filter(onDeparture) }
-    : { state: 'unavailable' };
+  return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
+}
+
+export type RentalDaysResult =
+  { state: 'ok'; rentals: RentalDays[] } | { state: 'signed-out' } | { state: 'unavailable' };
+
+/** Each rental's items day by day, for Week and Month (ADR-0021 task 8). */
+export async function getRentalDays(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  query: { from: string; to: string; serviceId?: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<RentalDaysResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const params = new URLSearchParams({ from: query.from, to: query.to });
+  if (query.serviceId) params.set('serviceId', query.serviceId);
+  const result = await getJson(
+    `${apiBaseUrl}/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings/rental-days?${params}`,
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  const parsed = rentalDaysResponseSchema.safeParse(result.body);
+  return parsed.success ? { state: 'ok', rentals: parsed.data.rentals } : { state: 'unavailable' };
 }
 
 /** Guests' requests waiting for an answer (ADR-0004 decision 3), soonest to expire first. */
