@@ -18,6 +18,7 @@ import {
   serviceIdSchema,
   serviceKindSchema,
 } from './services';
+import { RENTAL_GUESTS_PER_ITEM_MAX, RENTAL_ITEMS_MAX } from './rentals';
 
 // Bookings (ADR-0004, booking slice 1). Staff enter them in this slice; guests book in slice 2.
 // Amounts are whole minor units of the organization's currency. The database checks the same
@@ -170,6 +171,119 @@ export const createBookingRequestSchema = z
   });
 export type CreateBookingRequest = z.input<typeof createBookingRequestSchema>;
 
+/** The longest rental one booking takes: a day of hours, or this many days (ADR-0021). */
+export const RENTAL_BOOKING_HOURS_MAX = 24;
+export const RENTAL_BOOKING_DAYS_MAX = 30;
+
+/** Hours or days: how a rental booking is priced (ADR-0021 decision 7). */
+export const rentalPeriodUnitSchema = z.enum(['HOUR', 'DAY']);
+export type RentalPeriodUnit = z.infer<typeof rentalPeriodUnitSchema>;
+
+/** What a rental booking asks for: items, from a pick-up, for some hours or days. */
+const rentalPeriodFields = {
+  serviceId: serviceIdSchema,
+  /** The pick-up's local date and time, on the hour or the half hour. */
+  date: localDateSchema,
+  startTime: localTimeSchema,
+  unit: rentalPeriodUnitSchema,
+  /** Hours or days. */
+  length: z
+    .int('Enter a whole number.')
+    .min(1, 'Use at least 1.')
+    .max(RENTAL_BOOKING_DAYS_MAX, `Use at most ${RENTAL_BOOKING_DAYS_MAX}.`),
+};
+
+function checkRentalLength(
+  value: { unit: RentalPeriodUnit; length: number },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.unit === 'HOUR' && value.length > RENTAL_BOOKING_HOURS_MAX) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['length'],
+      message: `Use at most ${RENTAL_BOOKING_HOURS_MAX} hours.`,
+    });
+  }
+}
+
+/**
+ * GET .../services/:serviceId/rental-availability?date=&startTime=&unit=&length=: how many of a
+ * rental's items are free for a period (RentalNewBooking board).
+ */
+export const rentalAvailabilityQuerySchema = z
+  .object({
+    date: localDateSchema,
+    startTime: localTimeSchema,
+    unit: rentalPeriodUnitSchema,
+    length: z
+      .string()
+      .regex(/^\d{1,3}$/, 'Use a whole number.')
+      .transform(Number)
+      .pipe(rentalPeriodFields.length),
+  })
+  .superRefine(checkRentalLength);
+export type RentalAvailabilityQuery = z.input<typeof rentalAvailabilityQuerySchema>;
+
+export const rentalAvailabilitySchema = z.object({
+  /** The pick-up and return, as UTC instants and local dates and times. */
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime(),
+  returnDate: localDateSchema,
+  returnTime: localTimeSchema,
+  /** The items the rental has now. */
+  itemCount: z.int(),
+  /** Items free for the whole period: the most one booking can take. */
+  free: z.int(),
+  /** Each local day the period touches, with the items free for that day's part of it. */
+  days: z.array(z.object({ date: localDateSchema, free: z.int() })),
+});
+export type RentalAvailability = z.infer<typeof rentalAvailabilitySchema>;
+export const rentalAvailabilityResponseSchema = z.object({
+  availability: rentalAvailabilitySchema,
+});
+export type RentalAvailabilityResponse = z.infer<typeof rentalAvailabilityResponseSchema>;
+
+/**
+ * POST /api/v1/organizations/:organizationId/bookings/rentals: a staff booking of a rental's
+ * items for a period (ADR-0021 decisions 6 to 8). Confirmed when saved, with no deposit, as a
+ * staff tour booking.
+ */
+export const createRentalBookingRequestSchema = z
+  .object({
+    /** As for a tour booking: the same key returns the booking already made. */
+    idempotencyKey: z.uuid('Send a new UUID as the idempotency key.'),
+    ...rentalPeriodFields,
+    /** Items booked. */
+    count: z
+      .int('Enter a whole number.')
+      .min(1, 'Book at least 1.')
+      .max(RENTAL_ITEMS_MAX, `Use at most ${RENTAL_ITEMS_MAX}.`),
+    /** Everyone in the party (decision 8). */
+    guests: z
+      .int('Enter a whole number.')
+      .min(1, 'Add at least one guest.')
+      .max(RENTAL_ITEMS_MAX * RENTAL_GUESTS_PER_ITEM_MAX, 'Too many guests.'),
+    source: staffBookingSourceSchema,
+    sourceNote: sourceNoteSchema.default(''),
+    guest: z.object({
+      name: guestNameSchema,
+      phone: guestPhoneSchema,
+      email: guestEmailSchema.optional(),
+    }),
+    notes: bookingNotesSchema.default(''),
+    priceOverride: z
+      .object({
+        amount: z
+          .int('Enter a whole number of centavos.')
+          .min(0, 'Use zero or more.')
+          .max(BOOKING_AMOUNT_MAX_MINOR, 'This amount is too large.'),
+        reason: overrideReasonSchema,
+      })
+      .optional(),
+  })
+  .superRefine(checkRentalLength);
+export type CreateRentalBookingRequest = z.input<typeof createRentalBookingRequestSchema>;
+
 export const bookingPriceLineSchema = z.object({
   /** RENTAL: items × hours or days × the rate (ADR-0021). */
   kind: z.enum(['ADULT', 'CHILD', 'INFANT', 'PRIVATE', 'FEE', 'RENTAL']),
@@ -210,21 +324,47 @@ export const bookingSchema = z.object({
   reference: z.string(),
   status: bookingStatusSchema,
   holdExpiresAt: z.iso.datetime().nullable(),
-  departure: z.object({
-    id: departureIdSchema,
-    serviceId: serviceIdSchema,
-    serviceName: z.string(),
-    startsAt: z.iso.datetime(),
-    localDate: localDateSchema,
-    localTime: localTimeSchema,
-    /** The departure's period, such as Morning (ADR-0014); null when scheduled by time. */
-    periodName: z.string().nullable(),
-    /** Tour or transfer (Services by type). */
-    serviceKind: serviceKindSchema,
-    // The service's route, for a transfer (ADR-0020); null for a tour.
-    routeFrom: z.string().nullable(),
-    routeTo: z.string().nullable(),
-  }),
+  /** The departure or trip booked; null for a rental booking (ADR-0021). */
+  departure: z
+    .object({
+      id: departureIdSchema,
+      serviceId: serviceIdSchema,
+      serviceName: z.string(),
+      startsAt: z.iso.datetime(),
+      localDate: localDateSchema,
+      localTime: localTimeSchema,
+      /** The departure's period, such as Morning (ADR-0014); null when scheduled by time. */
+      periodName: z.string().nullable(),
+      /** Tour or transfer (Services by type). */
+      serviceKind: serviceKindSchema,
+      // The service's route, for a transfer (ADR-0020); null for a tour.
+      routeFrom: z.string().nullable(),
+      routeTo: z.string().nullable(),
+    })
+    .nullable(),
+  /** A rental booking's items and period (ADR-0021); null on a tour or transfer booking. */
+  rental: z
+    .object({
+      serviceId: serviceIdSchema,
+      serviceName: z.string(),
+      /** Pick-up and return, as UTC instants and in the organization's timezone. */
+      startsAt: z.iso.datetime(),
+      endsAt: z.iso.datetime(),
+      localDate: localDateSchema,
+      localTime: localTimeSchema,
+      returnDate: localDateSchema,
+      returnTime: localTimeSchema,
+      unit: rentalPeriodUnitSchema,
+      /** Hours or days. */
+      length: z.int(),
+      /** Items booked. */
+      count: z.int(),
+      /** The rental's pick-up place and what it holds at pick-up, as they are now. */
+      place: z.string(),
+      heldAtPickup: z.string().nullable(),
+    })
+    .nullable(),
+  /** Everyone in the party; a rental booking counts its guests here (decision 8). */
   adults: z.int(),
   children: z.int(),
   infants: z.int(),

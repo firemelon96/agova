@@ -319,6 +319,11 @@ const SELECT = {
       service: { select: { name: true, kind: true, routeFrom: true, routeTo: true } },
     },
   },
+  rentalStartsAt: true,
+  rentalEndsAt: true,
+  rentalUnitCount: true,
+  rentalPeriodUnit: true,
+  rentalService: { select: { id: true, name: true, rentalPlace: true, heldAtPickup: true } },
 } as const;
 
 const DETAIL_SELECT = {
@@ -388,6 +393,7 @@ interface BookingRow {
   approvedBy: { id: string; name: string } | null;
   createdAt: Date;
   createdBy: { id: string; name: string } | null;
+  /** Null on a rental booking, which has the rental fields instead (ADR-0021). */
   departure: {
     id: string;
     serviceId: string;
@@ -399,6 +405,74 @@ interface BookingRow {
       routeFrom: string | null;
       routeTo: string | null;
     };
+  } | null;
+  rentalStartsAt: Date | null;
+  rentalEndsAt: Date | null;
+  rentalUnitCount: number | null;
+  rentalPeriodUnit: 'HOUR' | 'DAY' | null;
+  rentalService: {
+    id: string;
+    name: string;
+    rentalPlace: string | null;
+    heldAtPickup: string | null;
+  } | null;
+}
+
+/** A booking's departure in the contract; null for a rental booking. */
+function departureOf(row: BookingRow, timezone: string): Booking['departure'] {
+  const departure = row.departure;
+  if (!departure) return null;
+  const local = toLocal(departure.startsAt, timezone);
+  return {
+    id: departure.id,
+    serviceId: departure.serviceId,
+    serviceName: departure.service.name,
+    startsAt: departure.startsAt.toISOString(),
+    localDate: local.date,
+    localTime: local.time,
+    periodName: departure.periodName,
+    serviceKind: departure.service.kind,
+    routeFrom: departure.service.routeFrom,
+    routeTo: departure.service.routeTo,
+  };
+}
+
+/** Whole days from one local date to another. */
+function daysFrom(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** A rental booking's items and period in the contract (ADR-0021); null otherwise. */
+function rentalOf(row: BookingRow, timezone: string): Booking['rental'] {
+  const service = row.rentalService;
+  if (
+    !service ||
+    row.rentalStartsAt === null ||
+    row.rentalEndsAt === null ||
+    row.rentalUnitCount === null ||
+    row.rentalPeriodUnit === null
+  ) {
+    return null;
+  }
+  const start = toLocal(row.rentalStartsAt, timezone);
+  const end = toLocal(row.rentalEndsAt, timezone);
+  return {
+    serviceId: service.id,
+    serviceName: service.name,
+    startsAt: row.rentalStartsAt.toISOString(),
+    endsAt: row.rentalEndsAt.toISOString(),
+    localDate: start.date,
+    localTime: start.time,
+    returnDate: end.date,
+    returnTime: end.time,
+    unit: row.rentalPeriodUnit,
+    length:
+      row.rentalPeriodUnit === 'HOUR'
+        ? Math.round((row.rentalEndsAt.getTime() - row.rentalStartsAt.getTime()) / 3_600_000)
+        : daysFrom(start.date, end.date),
+    count: row.rentalUnitCount,
+    place: service.rentalPlace ?? '',
+    heldAtPickup: service.heldAtPickup,
   };
 }
 
@@ -464,24 +538,13 @@ interface DetailRow extends BookingRow {
 }
 
 function toBooking(row: BookingRow, timezone: string, sums: PaymentSums): Booking {
-  const local = toLocal(row.departure.startsAt, timezone);
   return {
     id: row.id,
     reference: row.reference,
     status: row.status,
     holdExpiresAt: row.holdExpiresAt?.toISOString() ?? null,
-    departure: {
-      id: row.departure.id,
-      serviceId: row.departure.serviceId,
-      serviceName: row.departure.service.name,
-      startsAt: row.departure.startsAt.toISOString(),
-      localDate: local.date,
-      localTime: local.time,
-      periodName: row.departure.periodName,
-      serviceKind: row.departure.service.kind,
-      routeFrom: row.departure.service.routeFrom,
-      routeTo: row.departure.service.routeTo,
-    },
+    departure: departureOf(row, timezone),
+    rental: rentalOf(row, timezone),
     adults: row.adults,
     children: row.children,
     infants: row.infants,
@@ -557,20 +620,20 @@ export async function loadDetail(
     select: DETAIL_SELECT,
   });
   if (!row) throw new DomainError('NOT_FOUND', NOT_FOUND);
-  return toDetail(onDeparture(row), organization.timezone);
+  return toDetail(row, organization.timezone);
 }
 
 // 32 characters without 0, 1, I and O, which are easy to misread; 32^8 references.
 const REFERENCE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-function newReference(): string {
+export function newReference(): string {
   let reference = '';
   for (let i = 0; i < 8; i++) reference += REFERENCE_ALPHABET[randomInt(32)];
   return reference;
 }
 
 /** Whether `err` is a unique violation naming `field`. */
-function isUniqueViolation(err: unknown, field: string): boolean {
+export function isUniqueViolation(err: unknown, field: string): boolean {
   if (typeof err !== 'object' || err === null || !('code' in err) || err.code !== 'P2002') {
     return false;
   }
@@ -699,9 +762,10 @@ export async function createBooking(
     });
     if (!existing) return null;
     // A reused key with a different booking is a client bug: say so rather than return a booking
-    // that is not the one asked for.
+    // that is not the one asked for. A rental booking's key is never a tour's (ADR-0021).
     const override = input.priceOverride;
     if (
+      existing.departureId === null ||
       !sameTarget(onDeparture(existing), input) ||
       existing.adults !== input.adults ||
       existing.children !== input.children ||
@@ -1276,7 +1340,7 @@ export async function listRequests(
   return {
     bookings: rows
       .slice(0, BOOKINGS_LIST_MAX)
-      .map((row) => toBooking(onDeparture(row), organization.timezone, none)),
+      .map((row) => toBooking(row, organization.timezone, none)),
     truncated: rows.length > BOOKINGS_LIST_MAX,
   };
 }
@@ -1347,11 +1411,7 @@ export async function listBookings(
   }
   return {
     bookings: shown.map((row) =>
-      toBooking(
-        onDeparture(row),
-        organization.timezone,
-        sums.get(row.id) ?? { paid: 0, refunded: 0 },
-      ),
+      toBooking(row, organization.timezone, sums.get(row.id) ?? { paid: 0, refunded: 0 }),
     ),
     truncated: page === undefined && rows.length > BOOKINGS_LIST_MAX,
     ...(total !== undefined ? { total } : {}),
@@ -1369,9 +1429,13 @@ export function getBooking(
 export interface LockedBooking {
   status: BookingStatus;
   currency: string;
-  departureId: string;
+  /** A tour or transfer booking's departure; null for a rental booking. */
+  departureId: string | null;
+  /** A rental booking's rental (ADR-0021); null otherwise. */
+  rentalServiceId: string | null;
   seatsHeld: number;
   isPrivate: boolean;
+  /** The departure's start, or a rental booking's pick-up. */
   startsAt: Date;
   /** A guest's request not answered yet (ADR-0004 decision 3). */
   awaitingAnswer: boolean;
@@ -1384,9 +1448,10 @@ export async function lockBooking(
   bookingId: string,
 ): Promise<LockedBooking | null> {
   const [row] = await tx.$queryRaw<LockedBooking[]>`
-    SELECT b.status::text AS status, b.currency, b."departureId", b."seatsHeld", b."isPrivate", d."startsAt",
+    SELECT b.status::text AS status, b.currency, b."departureId", b."rentalServiceId",
+      b."seatsHeld", b."isPrivate", COALESCE(d."startsAt", b."rentalStartsAt") AS "startsAt",
       (b."isRequest" AND b."approvedAt" IS NULL) AS "awaitingAnswer"
-    FROM booking b JOIN departure d ON d.id = b."departureId"
+    FROM booking b LEFT JOIN departure d ON d.id = b."departureId"
     WHERE b.id = ${bookingId}::uuid AND b."organizationId" = ${organization.id}::uuid
     FOR UPDATE OF b`;
   return row ?? null;
@@ -1405,12 +1470,33 @@ export function isOneOf<T extends string>(value: string, list: readonly T[]): va
   return (list as readonly string[]).includes(value);
 }
 
-/** Gives back exactly the seats a booking held; a private booking frees the whole departure. */
+/**
+ * Before a pending or confirmed booking is cancelled or ends: a rental booking locks its rental's
+ * service row, as every path that writes its holds does (ADR-0021), since the database deletes
+ * the holds when the status changes. Nothing for a tour or transfer booking.
+ */
+export async function lockRentalOf(
+  tx: Tx,
+  organizationId: string,
+  booking: { rentalServiceId: string | null },
+): Promise<void> {
+  if (booking.rentalServiceId === null) return;
+  await tx.$queryRaw`
+    SELECT id FROM service
+    WHERE id = ${booking.rentalServiceId}::uuid AND "organizationId" = ${organizationId}::uuid
+    FOR NO KEY UPDATE`;
+}
+
+/**
+ * Gives back exactly the seats a booking held; a private booking frees the whole departure. A
+ * rental booking has no seats: its units were freed with its status (lockRentalOf).
+ */
 export async function releaseSeats(
   tx: Tx,
   organizationId: string,
-  booking: { departureId: string; seatsHeld: number; isPrivate: boolean },
+  booking: { departureId: string | null; seatsHeld: number; isPrivate: boolean },
 ): Promise<void> {
+  if (booking.departureId === null) return;
   const released = await tx.$executeRaw`
     UPDATE departure
     SET "seatsTaken" = "seatsTaken" - ${booking.seatsHeld},
@@ -1443,6 +1529,7 @@ export async function cancelBooking(
         `This booking is ${STATUS_LABEL[locked.status]} and cannot be cancelled.`,
       );
     }
+    await lockRentalOf(tx, organization.id, locked);
     await tx.booking.update({
       where: { id: bookingId },
       data: {
@@ -1524,8 +1611,9 @@ export async function updateBooking(
         departure: { select: { service: { select: { kind: true } } } },
       },
     });
-    // The places as they will be after the edit: a transfer keeps a pick-up place, a tour has none.
-    checkPlaces(onDeparture(current).departure.service.kind, {
+    // The places as they will be after the edit: a transfer keeps a pick-up place, a tour and a
+    // rental have none.
+    checkPlaces(current.departure?.service.kind ?? 'RENTAL', {
       pickupPlace: input.pickupPlace === undefined ? current.pickupPlace : input.pickupPlace,
       dropoffPlace: input.dropoffPlace === undefined ? current.dropoffPlace : input.dropoffPlace,
     });
@@ -1567,7 +1655,12 @@ export async function setBookingStatus(
       );
     }
     if (locked.startsAt > new Date()) {
-      throw new DomainError('CONFLICT', 'This departure has not started yet.');
+      throw new DomainError(
+        'CONFLICT',
+        locked.rentalServiceId === null
+          ? 'This departure has not started yet.'
+          : 'This rental has not been picked up yet.',
+      );
     }
     await tx.booking.update({
       where: { id: bookingId },

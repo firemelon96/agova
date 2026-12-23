@@ -219,7 +219,7 @@ export function publicRouter({
           channel: 'ONLINE',
           organizationId: organization.id,
           bookingId: booking.id,
-          departureId: booking.departure.id,
+          departureId: booking.departure?.id ?? null,
           seatsHeld: booking.seatsHeld,
           isPrivate: booking.isPrivate,
           status: booking.status,

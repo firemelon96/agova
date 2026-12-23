@@ -1,6 +1,10 @@
 'use client';
 
-import type { Booking, BookingDetail, ServiceKind } from '@agova/validation';
+import type { ServiceKind } from '@agova/validation';
+import {
+  type DepartureBooking as Booking,
+  type DepartureBookingDetail as BookingDetail,
+} from '@/lib/bookings';
 import { Lock, Plus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';

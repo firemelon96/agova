@@ -1,4 +1,4 @@
-import type { Booking } from '@agova/validation';
+import { type DepartureBooking as Booking } from './bookings';
 import { awaitingAnswer, bookingStatusLabel, partyLabel, privateWord } from './bookings';
 import { addDays, departureTimeLabel } from './departures';
 

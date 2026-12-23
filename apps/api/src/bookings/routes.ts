@@ -6,6 +6,7 @@ import {
   bookingIdSchema,
   cancelBookingRequestSchema,
   createBookingRequestSchema,
+  createRentalBookingRequestSchema,
   declineRequestSchema,
   listBookingsQuerySchema,
   paymentIdSchema,
@@ -35,6 +36,7 @@ import {
 } from './bookings';
 import { bookingsCsv, sendCsv } from './export';
 import { recordPayment, voidPayment } from './payments';
+import { createRentalBooking } from './rentals';
 import { notifyRequestAnswered, type BookingNotifier } from '../public/notify';
 import { approveRequest, declineRequest } from './requests';
 
@@ -108,12 +110,39 @@ export function bookingsRouter({
           event: 'booking.created',
           organizationId: org(res).id,
           bookingId: booking.id,
-          departureId: booking.departure.id,
+          departureId: booking.departure?.id ?? null,
           seatsHeld: booking.seatsHeld,
           isPrivate: booking.isPrivate,
           overridden: booking.price.overrideReason !== null,
         },
         'Booking created',
+      );
+      res.status(201).json(body);
+    }),
+  );
+
+  // A staff booking of a rental's items for a period (ADR-0021): confirmed, no deposit.
+  router.post(
+    '/rentals',
+    handle(async (req, res) => {
+      const input = parseBody(createRentalBookingRequestSchema, req, res);
+      if (!input) return;
+      const { booking, replayed } = await createRentalBooking(db, org(res), actor(res), input);
+      const body: BookingResponse = { booking };
+      if (replayed) {
+        res.status(200).json(body);
+        return;
+      }
+      req.log.info(
+        {
+          event: 'booking.created',
+          organizationId: org(res).id,
+          bookingId: booking.id,
+          rentalServiceId: booking.rental?.serviceId ?? null,
+          items: booking.rental?.count ?? null,
+          overridden: booking.price.overrideReason !== null,
+        },
+        'Rental booking created',
       );
       res.status(201).json(body);
     }),

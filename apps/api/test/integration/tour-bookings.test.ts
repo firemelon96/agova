@@ -447,7 +447,7 @@ describe('what staff see (ADR-0014)', () => {
     const after = await departure(tour, 3);
     await db.departure.update({ where: { id: held }, data: { periodName: 'Morning' } });
     const { booking } = await staffBook(held, { isPrivate: true });
-    expect(booking.departure.periodName).toBe('Morning');
+    expect(booking.departure!.periodName).toBe('Morning');
 
     const day = (offset: number) =>
       new Date(base.getTime() + offset * DAY).toLocaleDateString('en-CA', {

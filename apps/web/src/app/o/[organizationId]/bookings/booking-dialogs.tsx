@@ -1,7 +1,11 @@
 'use client';
 
 import { EDITABLE_STATUSES } from '@agova/booking';
-import { REQUEST_PAY_MIN_MINUTES, type Booking, type BookingDetail } from '@agova/validation';
+import { REQUEST_PAY_MIN_MINUTES } from '@agova/validation';
+import {
+  type DepartureBooking as Booking,
+  type DepartureBookingDetail as BookingDetail,
+} from '@/lib/bookings';
 import { Clock, Globe, X } from 'lucide-react';
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';

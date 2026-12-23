@@ -1,4 +1,5 @@
-import type { Booking, BookingStatus, Departure, ServiceKind } from '@agova/validation';
+import type { BookingStatus, Departure, ServiceKind } from '@agova/validation';
+import type { DepartureBooking as Booking } from '../src/lib/bookings';
 import { describe, expect, it } from 'vitest';
 import {
   dayCountText,
@@ -64,6 +65,7 @@ function booking(
       routeFrom: null,
       routeTo: null,
     },
+    rental: null,
     ...people,
     isPrivate: false,
     seatsHeld: people.adults + people.children + people.infants,

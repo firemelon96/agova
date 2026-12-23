@@ -359,8 +359,8 @@ describe('scheduling transfer trips', () => {
       expect(res.status, JSON.stringify(res.body)).toBe(201);
       return bookingResponseSchema.parse(res.body).booking;
     });
-    expect(byTransfer?.departure.serviceKind).toBe('TRANSFER');
-    expect(byTour?.departure.serviceKind).toBe('TOUR');
+    expect(byTransfer?.departure?.serviceKind).toBe('TRANSFER');
+    expect(byTour?.departure?.serviceKind).toBe('TOUR');
 
     const range = { from: dateIn(38), to: dateIn(42) };
     const listed = async (kind?: string) => {

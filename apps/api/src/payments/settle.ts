@@ -83,10 +83,15 @@ export async function applyPaidCheckout(
     return { outcome: 'CONFIRMED', ...ids };
   }
   if (booking.status === 'EXPIRED') {
+    // A rental booking's units went back with its hold (ADR-0021). Taking them again needs the
+    // allocation of a new booking, which comes when guests book rentals; until then the money is
+    // owed back, as when a departure's seats were taken meanwhile.
+    if (booking.departureId === null) return { outcome: 'REFUND_DUE', ...ids };
     // The hold ended and its seats went back: take them again only if they are still free,
     // with the same guards as a new booking (a private trip needs the departure empty; on a
     // package tour, the rules of ADR-0014 decision 5).
-    if (!(await packageAllows(tx, organizationId, booking))) {
+    const onDeparture = { ...booking, departureId: booking.departureId };
+    if (!(await packageAllows(tx, organizationId, onDeparture))) {
       return { outcome: 'REFUND_DUE', ...ids };
     }
     // A date closed (or a weekday made non-operating) since the hold ended takes no seats, as for

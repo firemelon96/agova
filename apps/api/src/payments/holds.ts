@@ -6,7 +6,7 @@ import {
   type PaymentGatewayClient,
 } from '@agova/payments';
 import type { Logger } from 'pino';
-import { loadDetail } from '../bookings/bookings';
+import { loadDetail, lockRentalOf } from '../bookings/bookings';
 import {
   notifyBookingConfirmed,
   notifyRequestExpired,
@@ -218,7 +218,9 @@ function secretKeys({ db, keysKey, liveKeysOnly, log }: HoldSweepDeps) {
 }
 
 interface LockedHold {
-  departureId: string;
+  /** Null for a rental booking (ADR-0021). */
+  departureId: string | null;
+  rentalServiceId: string | null;
   seatsHeld: number;
   isPrivate: boolean;
   /** A request still waiting for the business: it has no checkout yet. */
@@ -245,7 +247,7 @@ async function releaseHold(
     > => {
       // Skipped when a webhook or another sweep holds it, or it changed since it was listed.
       const [hold] = await tx.$queryRaw<LockedHold[]>`
-        SELECT "departureId", "seatsHeld", "isPrivate",
+        SELECT "departureId", "rentalServiceId", "seatsHeld", "isPrivate",
           ("isRequest" AND "approvedAt" IS NULL) AS unanswered
         FROM booking
         WHERE id = ${booking.id}::uuid AND "organizationId" = ${organizationId}::uuid
@@ -294,6 +296,8 @@ async function releaseHold(
         closed.push(attempt.id);
       }
 
+      // A rental booking's holds go with its status: its rental is locked first (ADR-0021).
+      await lockRentalOf(tx, organizationId, hold);
       await tx.booking.update({
         where: { id: booking.id },
         data: {
@@ -310,7 +314,10 @@ async function releaseHold(
         },
       });
       // The booking keeps `seatsHeld`: a late payment takes the same seats again (part 5).
-      const released = await tx.$executeRaw`
+      const released =
+        hold.departureId === null
+          ? 1
+          : await tx.$executeRaw`
         UPDATE departure
         SET "seatsTaken" = "seatsTaken" - ${hold.seatsHeld},
             "isPrivate" = "isPrivate" AND NOT ${hold.isPrivate},

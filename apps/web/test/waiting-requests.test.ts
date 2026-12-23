@@ -1,4 +1,4 @@
-import type { Booking } from '@agova/validation';
+import type { DepartureBooking as Booking } from '../src/lib/bookings';
 import { describe, expect, it } from 'vitest';
 import { requestItems } from '../src/lib/waiting-requests';
 
@@ -19,6 +19,7 @@ function request(over: Partial<Booking>): Booking {
       routeFrom: null,
       routeTo: null,
     },
+    rental: null,
     adults: 2,
     children: 1,
     infants: 0,

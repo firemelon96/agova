@@ -15,8 +15,32 @@ import {
 } from '@agova/validation';
 import { getJson } from './organizations';
 
+/**
+ * A tour or transfer booking, on a departure. The booking views take only these: rental bookings
+ * get their own views with ADR-0021 tasks 7 and 8, and the lists leave them out until then.
+ */
+export type DepartureBooking = Booking & { departure: NonNullable<Booking['departure']> };
+export type DepartureBookingDetail = BookingDetail & {
+  departure: NonNullable<BookingDetail['departure']>;
+};
+
+/** Whether a booking is on a departure (not a rental booking). */
+export function onDeparture<T extends { departure: unknown }>(
+  booking: T,
+): booking is T & { departure: NonNullable<T['departure']> } {
+  return booking.departure !== null && booking.departure !== undefined;
+}
+
+/** A booking the tour and transfer views were given back by the API: it is on a departure. */
+export function departureBooking<T extends { departure: unknown }>(
+  booking: T,
+): T & { departure: NonNullable<T['departure']> } {
+  if (!onDeparture(booking)) throw new Error('A rental booking in a tour or transfer view');
+  return booking;
+}
+
 export type BookingsResult =
-  | { state: 'ok'; bookings: Booking[]; truncated: boolean; total?: number }
+  | { state: 'ok'; bookings: DepartureBooking[]; truncated: boolean; total?: number }
   | { state: 'not-found' }
   | { state: 'signed-out' }
   | { state: 'unavailable' };
@@ -86,7 +110,9 @@ export async function getBookings(
   if (result.status === 401) return { state: 'signed-out' };
   if (result.status === 404) return { state: 'not-found' };
   const parsed = bookingsResponseSchema.safeParse(result.body);
-  return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
+  return parsed.success
+    ? { state: 'ok', ...parsed.data, bookings: parsed.data.bookings.filter(onDeparture) }
+    : { state: 'unavailable' };
 }
 
 /** Guests' requests waiting for an answer (ADR-0004 decision 3), soonest to expire first. */
@@ -107,7 +133,9 @@ export const getRequests = cache(async function getRequests(
   if (result.status === 401) return { state: 'signed-out' };
   if (result.status === 404) return { state: 'not-found' };
   const parsed = bookingsResponseSchema.safeParse(result.body);
-  return parsed.success ? { state: 'ok', ...parsed.data } : { state: 'unavailable' };
+  return parsed.success
+    ? { state: 'ok', ...parsed.data, bookings: parsed.data.bookings.filter(onDeparture) }
+    : { state: 'unavailable' };
 });
 
 /** One booking with its payments and history. */

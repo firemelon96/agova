@@ -94,17 +94,20 @@ export function toGuestBooking(
   const { price } = booking;
   // Waiting for the business: no deposit is asked for yet, and the hold is the reply deadline.
   const waiting = booking.status === 'PENDING' && booking.request?.approvedAt === null;
+  const on = booking.departure ?? booking.rental;
+  if (!on) throw new Error('A booking with neither a departure nor a rental (booking_item_check)');
   return {
     reference: booking.reference,
     status: booking.status,
     businessName: organization.name,
-    serviceName: booking.departure.serviceName,
-    startsAt: booking.departure.startsAt,
-    localDate: booking.departure.localDate,
-    localTime: booking.departure.localTime,
-    periodName: booking.departure.periodName,
-    routeFrom: booking.departure.routeFrom,
-    routeTo: booking.departure.routeTo,
+    // A rental booking shows its pick-up for now; its own wording comes with ADR-0021 task 9.
+    serviceName: on.serviceName,
+    startsAt: on.startsAt,
+    localDate: on.localDate,
+    localTime: on.localTime,
+    periodName: booking.departure?.periodName ?? null,
+    routeFrom: booking.departure?.routeFrom ?? null,
+    routeTo: booking.departure?.routeTo ?? null,
     pickupPlace: shownPlace(booking.pickupPlace),
     dropoffPlace: shownPlace(booking.dropoffPlace),
     adults: booking.adults,

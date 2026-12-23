@@ -1,4 +1,5 @@
-import type { Booking, BookingStatus, Departure, Service, ServiceKind } from '@agova/validation';
+import type { BookingStatus, Departure, Service, ServiceKind } from '@agova/validation';
+import { type DepartureBooking as Booking } from './bookings';
 import { holdsSeats } from './calendar';
 import { addDays } from './departures';
 import { BOOKING_TYPES, type ServiceTypeInfo } from './service-types';

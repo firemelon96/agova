@@ -1,11 +1,8 @@
 'use client';
 
 import { EDITABLE_STATUSES } from '@agova/booking';
-import {
-  cancelBookingFormSchema,
-  type BookingDetail,
-  type CancelBookingFormValues,
-} from '@agova/validation';
+import { cancelBookingFormSchema, type CancelBookingFormValues } from '@agova/validation';
+import { type DepartureBookingDetail as BookingDetail } from '@/lib/bookings';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';

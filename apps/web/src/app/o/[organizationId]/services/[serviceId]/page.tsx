@@ -125,7 +125,8 @@ export default async function ServicePage({ params }: ServicePageProps) {
             <h2>Closed dates</h2>
           </CardTitle>
           <CardDescription>
-            No pick-ups or returns on these days, as for tours. Bookings already made stay.
+            No pick-ups on these days. A rental may still run across one or end on one, and bookings
+            already made stay.
           </CardDescription>
         </CardHeader>
         <CardContent>

@@ -198,7 +198,7 @@ describe('booking a start (ADR-0015 decision 4)', () => {
     const serviceId = await tour();
     const start = { serviceId, startsAt: startOn(5) };
     const first = await staffBook({ start });
-    expect(first.booking.departure.startsAt).toBe(start.startsAt);
+    expect(first.booking.departure!.startsAt).toBe(start.startsAt);
     await staffBook({ start }, { adults: 3 });
     expect(await departuresOf(serviceId)).toEqual([
       {
@@ -291,8 +291,8 @@ describe('booking a start (ADR-0015 decision 4)', () => {
       },
     });
     const { booking } = await staffBook({ start: { serviceId, startsAt: startOn(5) } });
-    expect(booking.departure.id).not.toBe(cancelled.id);
-    expect(booking.departure.startsAt).toBe(startOn(5));
+    expect(booking.departure!.id).not.toBe(cancelled.id);
+    expect(booking.departure!.startsAt).toBe(startOn(5));
     expect(
       (await departuresOf(serviceId)).map((d) => [d.status, d.seatsTaken, d.capacity]).sort(),
     ).toEqual([

@@ -44,6 +44,7 @@ function booking(overrides: Partial<BookingDetail> = {}): BookingDetail {
       routeFrom: null,
       routeTo: null,
     },
+    rental: null,
     adults: 2,
     children: 1,
     infants: 0,
@@ -866,7 +867,7 @@ describe('the departure period and private trips in booking emails (ADR-0014)', 
   const morningPrivate = (overrides: Partial<BookingDetail> = {}) => {
     const base = booking();
     return booking({
-      departure: { ...base.departure, periodName: 'Morning' },
+      departure: { ...base.departure!, periodName: 'Morning' },
       isPrivate: true,
       ...overrides,
     });
@@ -897,7 +898,7 @@ describe('the departure period and private trips in booking emails (ADR-0014)', 
     expect(confirmed.text).toContain('When: 8 Dec 2026, Morning · 08:00 (Asia/Manila time)');
 
     const asked = request({
-      departure: { ...booking().departure, periodName: 'Sunset' },
+      departure: { ...booking().departure!, periodName: 'Sunset' },
       isPrivate: true,
     });
     for (const message of [
@@ -919,7 +920,7 @@ describe('the departure period and private trips in booking emails (ADR-0014)', 
     expect(
       guestConfirmationEmail('ana@example.test', { ...requestContext, booking: booking() }).subject,
     ).toBe('Booking confirmed: Island Hopping Tour A, 8 Dec 2026, 08:00 (ABCD2345)');
-    const odd = booking({ departure: { ...booking().departure, periodName: 'Early\nbird' } });
+    const odd = booking({ departure: { ...booking().departure!, periodName: 'Early\nbird' } });
     const message = guestConfirmationEmail('ana@example.test', { ...requestContext, booking: odd });
     expect(message.subject).not.toContain('\n');
     expect(message.text).toContain('When: 8 Dec 2026, Early bird · 08:00');
@@ -931,7 +932,7 @@ describe('transfer bookings (ADR-0020)', () => {
     const b = booking({ pickupPlace: 'Hotel Centro, Rizal Ave', dropoffPlace: 'Corong-Corong' });
     return {
       ...b,
-      departure: { ...b.departure, routeFrom: 'Puerto Princesa', routeTo: 'El Nido' },
+      departure: { ...b.departure!, routeFrom: 'Puerto Princesa', routeTo: 'El Nido' },
     };
   };
 

@@ -194,7 +194,7 @@ describe('recording payments', () => {
       (
         await request(app)
           .get(base(orgA))
-          .query({ from: b.departure.localDate, to: b.departure.localDate })
+          .query({ from: b.departure!.localDate, to: b.departure!.localDate })
           .set('cookie', staff.cookie)
       ).body,
     );

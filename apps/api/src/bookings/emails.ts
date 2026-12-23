@@ -70,13 +70,19 @@ export function localWhen(localDate: string, localTime: string): string {
  * The trip as booking emails name it: the service's name, marked when the group has the departure
  * to itself (ADR-0014).
  */
-export function tripName(booking: Pick<BookingDetail, 'departure' | 'isPrivate'>): string {
-  const name = singleLine(booking.departure.serviceName);
+export function tripName(
+  booking: Pick<BookingDetail, 'departure' | 'rental' | 'isPrivate'>,
+): string {
+  const name = singleLine(booking.departure?.serviceName ?? booking.rental?.serviceName ?? '');
   return booking.isPrivate ? `${name} (private trip)` : name;
 }
 
 /** "8 Dec 2026, Morning · 08:00", or "8 Dec 2026, 08:00" for a departure without a period. */
-export function tripWhen(booking: Pick<BookingDetail, 'departure'>): string {
+export function tripWhen(booking: Pick<BookingDetail, 'departure' | 'rental'>): string {
+  // A rental booking: its pick-up (ADR-0021; its own wording comes with task 9).
+  if (!booking.departure) {
+    return booking.rental ? localWhen(booking.rental.localDate, booking.rental.localTime) : '';
+  }
   const { localDate, localTime, periodName } = booking.departure;
   const period = periodName === null ? '' : singleLine(periodName);
   return localWhen(localDate, period === '' ? localTime : `${period} · ${localTime}`);
@@ -84,6 +90,7 @@ export function tripWhen(booking: Pick<BookingDetail, 'departure'>): string {
 
 /** A transfer's route, "Puerto Princesa to El Nido", as a details row; none for a tour. */
 function routeRows(booking: Pick<BookingDetail, 'departure'>): (readonly [string, string])[] {
+  if (!booking.departure) return [];
   const { routeFrom, routeTo } = booking.departure;
   if (routeFrom === null || routeTo === null) return [];
   return [['Route', `${singleLine(routeFrom)} to ${singleLine(routeTo)}`]];

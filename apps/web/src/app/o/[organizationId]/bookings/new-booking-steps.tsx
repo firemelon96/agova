@@ -10,7 +10,6 @@ import {
   emptyBookingForm,
   parseMoneyInput,
   servicesResponseSchema,
-  type BookingDetail,
   type BookingFormOutput,
   type BookingFormValues,
   type ClosedDate,
@@ -64,7 +63,13 @@ import {
   type BookingStepId,
   type SeatCheck,
 } from '@/lib/booking-steps';
-import { BOOKING_SOURCES, partyLabel, sourceLabel } from '@/lib/bookings';
+import {
+  BOOKING_SOURCES,
+  departureBooking,
+  partyLabel,
+  sourceLabel,
+  type DepartureBookingDetail as BookingDetail,
+} from '@/lib/bookings';
 import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { notify } from '@/lib/notify';
 import { fromPickerDate, toPickerDate, tripDates, tripRangeModifiers } from '@/lib/public-dates';
@@ -402,7 +407,7 @@ function Flow({
       onClose();
       return;
     }
-    const booking = parsed.data.booking;
+    const booking = departureBooking(parsed.data.booking);
     notify.success(`Booking added. Reference ${booking.reference}.`);
     onCreated?.(booking);
     let after: Departure | null = null;

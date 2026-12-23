@@ -147,11 +147,14 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
       the exclusion and check constraints; database review (2026-12-22, `feat/rentals`; triggers
       also keep holds complete and periods fixed, see PROGRESS entry 82)
 - [x] Price and limits in `packages/booking`, with tests (2026-12-22, `feat/rentals`)
-- [ ] Services API and dashboard: the Rentals tab, New rental drawer and the rental's page
-- [ ] Allocation and the staff booking API, with concurrency tests on a real database and
+- [x] Services API and dashboard: the Rentals tab, New rental drawer and the rental's page
+      (2026-12-23, `feat/rentals`)
+- [x] Allocation and the staff booking API, with concurrency tests on a real database and
       tenant-isolation tests: lock the rental's service row `FOR NO KEY UPDATE` on every path that
       writes holds or units, answer "taken" on SQLSTATE 23P01, and branch `settle.ts` and the hold
-      sweep on rentals (database review, 2026-12-22)
+      sweep on rentals (database review, 2026-12-22). Done 2026-12-23 on `feat/rentals`; staff
+      bookings are confirmed at once with no deposit, as for tours, and closed dates refuse
+      pick-ups only (owner, 2026-12-23)
 - [ ] Staff New booking for a rental; rentals in Week, Month, the day sheet and the List
 - [ ] Emails and the booking page wording; progress log
 - [ ] Next slice: guests booking rentals online, with the deposit

@@ -5,12 +5,14 @@ import {
   createServiceRequestSchema,
   listClosedDatesQuerySchema,
   localDateSchema,
+  rentalAvailabilityQuerySchema,
   replaceServiceFeesRequestSchema,
   serviceIdSchema,
   updateRentalRequestSchema,
   updateServiceRequestSchema,
   type ClosedDateResponse,
   type ClosedDatesResponse,
+  type RentalAvailabilityResponse,
   type Service,
   type ServiceResponse,
   type ServicesResponse,
@@ -19,6 +21,7 @@ import { Router, type Request, type Response } from 'express';
 import { sendError } from '../errors';
 import { handle, parseBody, pathId } from '../http';
 import { getMembership, requirePermission } from '../organizations/membership';
+import { rentalAvailability } from '../bookings/rentals';
 import { closeDate, listClosedDates, reopenDate } from './closed-dates';
 import { createRental, updateRental } from './rentals';
 import {
@@ -103,6 +106,31 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
         'Rental created',
       );
       send(res, service, 201);
+    }),
+  );
+
+  // How many of a rental's items are free for a period, for staff booking it (ADR-0021).
+  router.get(
+    '/:serviceId/rental-availability',
+    requirePermission('bookings:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const query = rentalAvailabilityQuerySchema.safeParse(req.query);
+      if (!query.success) {
+        sendError(res, 400, 'BAD_REQUEST', query.error.issues[0]?.message ?? 'Invalid query');
+        return;
+      }
+      const { id, timezone, currency } = getMembership(res).organization;
+      const body: RentalAvailabilityResponse = {
+        availability: await rentalAvailability(
+          db,
+          { id, timezone, currency },
+          serviceId,
+          query.data,
+        ),
+      };
+      res.json(body);
     }),
   );
 

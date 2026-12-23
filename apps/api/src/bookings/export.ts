@@ -135,9 +135,7 @@ export function bookingsCsv(bookings: Booking[], timezone: string): string {
     bookings.map((b) => [
       b.reference,
       STATUS[b.status],
-      b.departure.serviceName,
-      b.departure.localDate,
-      b.departure.localTime,
+      ...tripCells(b),
       b.guest.name,
       { phone: b.guest.phone },
       b.guest.email,
@@ -161,6 +159,12 @@ export function bookingsCsv(bookings: Booking[], timezone: string): string {
       localStamp(b.createdAt, timezone),
     ]),
   );
+}
+
+/** The trip's name, date and time: a departure's, or a rental booking's pick-up (ADR-0021). */
+function tripCells(b: Booking): [string, string, string] {
+  const on = b.departure ?? b.rental;
+  return on ? [on.serviceName, on.localDate, on.localTime] : ['', '', ''];
 }
 
 /** One departure's guests, for checking them in: party, contact and what is left to collect. */
@@ -189,9 +193,7 @@ export function guestListCsv(bookings: Booking[]): string {
     bookings.map((b) => [
       b.reference,
       STATUS[b.status],
-      b.departure.serviceName,
-      b.departure.localDate,
-      b.departure.localTime,
+      ...tripCells(b),
       b.guest.name,
       { phone: b.guest.phone },
       b.guest.email,

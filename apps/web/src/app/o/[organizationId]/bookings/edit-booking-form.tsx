@@ -4,11 +4,14 @@ import {
   bookingResponseSchema,
   editBookingForm,
   editBookingFormSchema,
-  type Booking,
-  type BookingDetail,
   type EditBookingFormOutput,
   type EditBookingFormValues,
 } from '@agova/validation';
+import {
+  departureBooking,
+  type DepartureBooking as Booking,
+  type DepartureBookingDetail as BookingDetail,
+} from '@/lib/bookings';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -61,7 +64,7 @@ export function EditBookingForm({
         return;
       }
       notify.success('Booking updated.');
-      onSaved(parsed.data.booking);
+      onSaved(departureBooking(parsed.data.booking));
     } catch {
       notify.networkError();
     }
