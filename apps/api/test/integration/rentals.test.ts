@@ -373,17 +373,21 @@ describe('changing a rental', () => {
 });
 
 describe('publishing a rental', () => {
-  it('publishes and archives as any service, and stays off the public page for now', async () => {
+  it('publishes and archives as any service, and is public only while published', async () => {
     const { id } = await rental();
     const published = await send('post', owner, orgA, `/services/${id}/publish`);
     expect(serviceResponseSchema.parse(published.body).service.status).toBe('PUBLISHED');
-    // Guests book rentals in the next slice (ADR-0021 decision 4).
-    const catalog = await request(app).get(`/api/v1/public/organizations/${slugA}`);
-    expect(catalog.status).toBe(200);
-    const { services } = publicCatalogResponseSchema.parse(catalog.body);
-    expect(services.map((s) => s.id)).not.toContain(id);
+    const listed = async () => {
+      const catalog = await request(app).get(`/api/v1/public/organizations/${slugA}`);
+      const { services, rentals } = publicCatalogResponseSchema.parse(catalog.body);
+      // Never among the trips, which are booked on a departure.
+      expect(services.map((s) => s.id)).not.toContain(id);
+      return rentals.some((r) => r.id === id);
+    };
+    expect(await listed()).toBe(true);
     const archived = await send('post', owner, orgA, `/services/${id}/archive`);
     expect(serviceResponseSchema.parse(archived.body).service.status).toBe('ARCHIVED');
+    expect(await listed()).toBe(false);
   });
 
   it('closes dates as a tour does', async () => {

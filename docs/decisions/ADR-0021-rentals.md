@@ -159,7 +159,11 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
       booking's page and the Overview's recent bookings. Done 2026-12-23 on `feat/rentals`; a
       day's "free" is the rental's items less those out at its busiest moment
 - [x] Emails and the booking page wording; progress log (2026-12-23)
-- [ ] Next slice: guests booking rentals online, with the deposit
+- [x] Next slice, the public API: published rentals in the catalog, what is free for a period, a
+      guest's booking with the deposit, and a deposit paid late (2026-12-23). A rental has no
+      "confirm each booking" setting (decision 5), so guests' rental bookings are never requests
+- [ ] Next slice, the pages: the rental's public page and booking form, the booking page and
+      website lists, and the widget
 
 ## References
 

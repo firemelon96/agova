@@ -5,11 +5,13 @@ import {
   bookingNotesSchema,
   bookingPriceSchema,
   bookingStatusSchema,
+  checkRentalLength,
   dropoffPlaceSchema,
   guestEmailSchema,
   guestNameSchema,
   guestPhoneSchema,
   pickupPlaceSchema,
+  rentalBookingFields,
   rentalPeriodUnitSchema,
 } from './bookings';
 import {
@@ -115,6 +117,61 @@ export const publicServiceSchema = z.object({
 });
 export type PublicService = z.infer<typeof publicServiceSchema>;
 
+/**
+ * A rental guests can book for a period (ADR-0021). How many items there are is not sent, as a
+ * departure's capacity is not: guests see how many are free for the time they pick.
+ */
+export const publicRentalSchema = z.object({
+  id: serviceIdSchema,
+  name: z.string(),
+  description: z.string(),
+  guestsPerUnit: z.int(),
+  /** Null: not rented by the hour; the same for the day. */
+  hourlyPrice: z.int().nullable(),
+  dailyPrice: z.int().nullable(),
+  minHours: z.int().nullable(),
+  minDays: z.int().nullable(),
+  /** Minutes after local midnight: pick-ups every 30 minutes from opening, returns by closing. */
+  opensAtMinute: z.int(),
+  closesAtMinute: z.int(),
+  /** Where guests pick up and return. */
+  place: z.string(),
+  /** What the business holds at pick-up, shown to guests when they book (decision 2). */
+  heldAtPickup: z.string().nullable(),
+  depositPercent: z.int().nullable(),
+  /** As for PublicService: false while its deposit cannot be paid online. */
+  bookableOnline: z.boolean(),
+  /** Dates closed for pick-ups, from today on; a rental may run across one. */
+  closedDates: z.array(localDateSchema),
+  photos: z.array(imageSchema).max(SERVICE_PHOTOS_MAX),
+});
+export type PublicRental = z.infer<typeof publicRentalSchema>;
+
+/**
+ * GET /api/v1/public/organizations/:slug/rentals/:serviceId/availability, with the staff query
+ * (rentalAvailabilityQuerySchema): what is free for a period a guest could book. A period that
+ * cannot be booked at all (passed, closed, too short, outside opening times) is refused with the
+ * reason.
+ */
+export const publicRentalAvailabilityResponseSchema = z.object({
+  availability: z.object({
+    startsAt: z.iso.datetime(),
+    endsAt: z.iso.datetime(),
+    returnDate: localDateSchema,
+    returnTime: localTimeSchema,
+    /** Items free for the whole period. */
+    free: z.int(),
+    /**
+     * Items a guest can book online right now, at most `free`. Fewer for a rental with a deposit,
+     * whose unpaid holds take at most half of its items at a time (ADR-0005).
+     */
+    onlineFree: z.int(),
+  }),
+});
+export type PublicRentalAvailabilityResponse = z.infer<
+  typeof publicRentalAvailabilityResponseSchema
+>;
+
 export const publicOrganizationSchema = z.object({
   slug: z.string(),
   name: z.string(),
@@ -128,6 +185,8 @@ export const publicCatalogResponseSchema = z.object({
   /** With the business's public page settings (owner decision, 2026-12-08). */
   organization: publicOrganizationSchema.extend({ profile: organizationProfileSchema }),
   services: z.array(publicServiceSchema),
+  /** Published rentals, by name (ADR-0021): booked for a period, not on a departure. */
+  rentals: z.array(publicRentalSchema),
 });
 export type PublicCatalogResponse = z.infer<typeof publicCatalogResponseSchema>;
 
@@ -242,6 +301,21 @@ export const guestBookingRequestSchema = z
   })
   .superRefine(checkOneDeparture);
 export type GuestBookingRequest = z.input<typeof guestBookingRequestSchema>;
+
+/**
+ * POST /api/v1/public/organizations/:slug/bookings/rentals: a guest's booking of a rental's items
+ * for a period (ADR-0021). Strict, as guestBookingRequestSchema; answered with
+ * guestBookingResponseSchema.
+ */
+export const guestRentalBookingRequestSchema = z
+  .strictObject({
+    ...rentalBookingFields,
+    guest: guestBookingRequestSchema.shape.guest,
+    notes: guestBookingRequestSchema.shape.notes,
+    returnTo: guestBookingRequestSchema.shape.returnTo,
+  })
+  .superRefine(checkRentalLength);
+export type GuestRentalBookingRequest = z.input<typeof guestRentalBookingRequestSchema>;
 
 /** A booking reference: 8 characters without 0, 1, I or O; case and spaces are forgiven. */
 export const bookingReferenceSchema = z

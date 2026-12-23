@@ -1,6 +1,7 @@
 import { GatewayError, type GatewayCheckout } from '@agova/payments';
 import { lockBooking, type Tx } from '../bookings/bookings';
 import { heldByPackage, packageDays, packageWindowFree } from '../bookings/package-window';
+import { retakeRental } from '../bookings/rentals';
 import { isDateOpen } from '../departures/open-dates';
 
 // Applying a paid checkout to its payment and booking (ADR-0005). Shared by the webhook (part 5)
@@ -29,6 +30,7 @@ export const gatewayFailure = (err: unknown) =>
     ? { errorName: err.name, kind: err.kind, status: err.status, providerCode: err.providerCode }
     : { errorName: err instanceof Error ? err.name : typeof err };
 
+export const LATE_RENTAL_REASON = 'Deposit paid after the hold ended; items taken again.';
 export const LATE_CONFIRMATION_REASON = 'Deposit paid after the hold ended; seats taken again.';
 
 /**
@@ -39,7 +41,7 @@ export const LATE_CONFIRMATION_REASON = 'Deposit paid after the hold ended; seat
  * - the payment becomes SUCCEEDED with its method, time and the provider's payment id;
  * - a PENDING booking becomes CONFIRMED and its hold ends;
  * - an EXPIRED booking takes its seats again if they are free and the tour still runs on its date
- *   (CONFIRMED), else stays EXPIRED;
+ *   (CONFIRMED), else stays EXPIRED; a rental booking, its items in the same way;
  * - a CANCELLED booking stays cancelled.
  * In the last two cases the money shows as owed back ("Refund due", from the payment summary).
  */
@@ -83,10 +85,15 @@ export async function applyPaidCheckout(
     return { outcome: 'CONFIRMED', ...ids };
   }
   if (booking.status === 'EXPIRED') {
-    // A rental booking's units went back with its hold (ADR-0021). Taking them again needs the
-    // allocation of a new booking, which comes when guests book rentals; until then the money is
-    // owed back, as when a departure's seats were taken meanwhile.
-    if (booking.departureId === null) return { outcome: 'REFUND_DUE', ...ids };
+    // A rental booking's units went back with its hold (ADR-0021): any free ones are taken again,
+    // with the rules of a new booking. Holds are placed only for a confirmed or pending booking.
+    if (booking.departureId === null) {
+      const units = await retakeRental(tx, organizationId, attempt.bookingId);
+      if (!units) return { outcome: 'REFUND_DUE', ...ids };
+      await confirm(tx, attempt.bookingId, 'EXPIRED', LATE_RENTAL_REASON);
+      await units.hold();
+      return { outcome: 'CONFIRMED_LATE', ...ids };
+    }
     // The hold ended and its seats went back: take them again only if they are still free,
     // with the same guards as a new booking (a private trip needs the departure empty; on a
     // package tour, the rules of ADR-0014 decision 5).

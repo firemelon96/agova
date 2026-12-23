@@ -621,11 +621,8 @@ describe('holds that end and late deposits (ready for guests booking rentals)', 
     expect((await book(id, { date: ahead(80), length: 1 })).status).toBe(201);
   });
 
-  it('owes a late deposit back on an expired rental booking', async () => {
-    const id = await rental();
-    const { booking, checkoutId } = await pendingWithAttempt(id, ahead(81));
-    await sweepHolds(deps());
-    const result = await db.$transaction((tx) =>
+  const payLate = (checkoutId: string) =>
+    db.$transaction((tx) =>
       applyPaidCheckout(tx, orgA, {
         checkoutId,
         state: 'OTHER',
@@ -638,10 +635,37 @@ describe('holds that end and late deposits (ready for guests booking rentals)', 
         },
       }),
     );
-    expect(result.outcome).toBe('REFUND_DUE');
-    expect((await db.booking.findUniqueOrThrow({ where: { id: booking.id } })).status).toBe(
-      'EXPIRED',
-    );
+  const statusOf = async (id: string) =>
+    (await db.booking.findUniqueOrThrow({ where: { id } })).status;
+
+  it('takes the items again for a deposit paid late, when they are still free', async () => {
+    const id = await rental();
+    const { booking, checkoutId } = await pendingWithAttempt(id, ahead(81));
+    await sweepHolds(deps());
+    expect((await payLate(checkoutId)).outcome).toBe('CONFIRMED_LATE');
+    expect(await statusOf(booking.id)).toBe('CONFIRMED');
+    expect(await holdsOf(booking.id)).toBe(1);
+  });
+
+  it('owes a late deposit back when the items were booked meanwhile', async () => {
+    const id = await rental({ itemCount: 1 });
+    const { booking, checkoutId } = await pendingWithAttempt(id, ahead(82));
+    await sweepHolds(deps());
+    await booked(id, { date: ahead(82), length: 1 });
+    expect((await payLate(checkoutId)).outcome).toBe('REFUND_DUE');
+    expect(await statusOf(booking.id)).toBe('EXPIRED');
+    expect(await holdsOf(booking.id)).toBe(0);
+  });
+
+  it('owes a late deposit back when the pick-up date was closed meanwhile', async () => {
+    const id = await rental();
+    const { booking, checkoutId } = await pendingWithAttempt(id, ahead(83));
+    await sweepHolds(deps());
+    await db.serviceClosedDate.create({
+      data: { organizationId: orgA, serviceId: id, date: new Date(`${ahead(83)}T00:00:00Z`) },
+    });
+    expect((await payLate(checkoutId)).outcome).toBe('REFUND_DUE');
+    expect(await statusOf(booking.id)).toBe('EXPIRED');
   });
 });
 

@@ -12,6 +12,7 @@ import {
   privateTiersSchema,
   type PublicCatalogResponse,
   type PublicDeparture,
+  type PublicRental,
   type PublicOrganization,
   type publicDeparturesQuerySchema,
 } from '@agova/validation';
@@ -86,7 +87,7 @@ export async function getPublicCatalog(
   imageStorage: ImageStorage | null,
 ): Promise<PublicCatalogResponse> {
   const services = await db.service.findMany({
-    // Rentals are booked by staff only until guests can book them (ADR-0021 decision 4).
+    // Rentals are listed apart: booked for a period, not on a departure (ADR-0021).
     where: { organizationId: organization.id, status: 'PUBLISHED', kind: { not: 'RENTAL' } },
     select: {
       id: true,
@@ -121,12 +122,36 @@ export async function getPublicCatalog(
     },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   });
+  const rentals = await db.service.findMany({
+    where: { organizationId: organization.id, status: 'PUBLISHED', kind: 'RENTAL' },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      confirmationMode: true,
+      guestsPerUnit: true,
+      hourlyPrice: true,
+      dailyPrice: true,
+      minHours: true,
+      minDays: true,
+      opensAtMinute: true,
+      closesAtMinute: true,
+      rentalPlace: true,
+      heldAtPickup: true,
+      depositPercent: true,
+      photos: {
+        select: { image: { select: { id: true, key: true, width: true, height: true } } },
+        orderBy: { position: 'asc' },
+      },
+    },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+  });
   const today = toLocal(new Date(), organization.timezone).date;
   const [closed, profile] = await Promise.all([
     closedDatesOf(
       db,
       organization.id,
-      services.map((s) => s.id),
+      [...services, ...rentals].map((s) => s.id),
       today,
       addLocalDays(today, SCHEDULE_AHEAD_MAX_DAYS),
     ),
@@ -148,6 +173,28 @@ export async function getPublicCatalog(
       closedDates: [...(closed.get(service.id) ?? [])].sort(),
       bookableOnline: bookableOnline(service, onlinePayments),
     })),
+    rentals: rentals.map(({ photos, confirmationMode, rentalPlace, ...rental }): PublicRental => {
+      const { guestsPerUnit, opensAtMinute, closesAtMinute } = rental;
+      if (
+        guestsPerUnit === null ||
+        opensAtMinute === null ||
+        closesAtMinute === null ||
+        rentalPlace === null
+      ) {
+        throw new Error('A rental without its settings (service_rental_check)');
+      }
+      return {
+        ...rental,
+        guestsPerUnit,
+        opensAtMinute,
+        closesAtMinute,
+        place: rentalPlace,
+        description: full ? rental.description : '',
+        photos: full && imageStorage ? photos.map((p) => toImage(imageStorage, p.image)) : [],
+        closedDates: [...(closed.get(rental.id) ?? [])].sort(),
+        bookableOnline: confirmationMode === 'INSTANT' && bookableOnline(rental, onlinePayments),
+      };
+    }),
   };
 }
 

@@ -193,7 +193,7 @@ const rentalPeriodFields = {
     .max(RENTAL_BOOKING_DAYS_MAX, `Use at most ${RENTAL_BOOKING_DAYS_MAX}.`),
 };
 
-function checkRentalLength(
+export function checkRentalLength(
   value: { unit: RentalPeriodUnit; length: number },
   ctx: z.RefinementCtx,
 ): void {
@@ -332,6 +332,14 @@ export const createRentalBookingRequestSchema = z
   })
   .superRefine(checkRentalLength);
 export type CreateRentalBookingRequest = z.input<typeof createRentalBookingRequestSchema>;
+
+/** The part of a rental booking request guests and staff share: what, when, how many, for whom. */
+export const rentalBookingFields = {
+  idempotencyKey: createRentalBookingRequestSchema.shape.idempotencyKey,
+  ...rentalPeriodFields,
+  count: createRentalBookingRequestSchema.shape.count,
+  guests: createRentalBookingRequestSchema.shape.guests,
+};
 
 export const bookingPriceLineSchema = z.object({
   /** RENTAL: items × hours or days × the rate (ADR-0021). */

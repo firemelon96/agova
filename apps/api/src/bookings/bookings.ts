@@ -86,7 +86,7 @@ export interface GuestCheckout {
   abandon(checkoutId: string): Promise<void>;
 }
 
-interface DepositPlan extends DepositDraft {
+export interface DepositPlan extends DepositDraft {
   percent: number;
   checkout: CreatedCheckout;
   provider: 'PAYMONGO';
@@ -118,7 +118,7 @@ export function requestPayBy(now: Date, startsAt: Date): Date {
   return new Date(Math.min(now.getTime() + REQUEST_PAY_HOURS * HOUR_MS, startsAt.getTime()));
 }
 export const DEPOSIT_UNAVAILABLE_MESSAGE =
-  'This trip needs a deposit paid online, which this business has not set up. Please contact them to book it.';
+  'This booking needs a deposit paid online, which this business has not set up. Please contact them to book it.';
 /**
  * Unpaid holds together take at most half of a departure's seats, rounded up, so a guest (or a
  * bot) repeating unpaid bookings cannot make a departure look full; the rest is for paid and
@@ -164,6 +164,9 @@ export const HOLD_COOLDOWN_MS = 60 * 60 * 1000;
 export const HOLD_COOLDOWN_MESSAGE =
   'A booking on this departure with these contact details ended unpaid less than an hour ago. Please try again later or contact the business.';
 
+export const RENTAL_COOLDOWN_MESSAGE =
+  'A booking of this rental with these contact details ended unpaid less than an hour ago. Please try again later or contact the business.';
+
 /**
  * The digits that identify a phone number: the last 10, so "+63 917 123 4567" and
  * "0917 123 4567" match; all of them when there are fewer.
@@ -173,17 +176,20 @@ export function phoneKey(phone: string): string {
 }
 
 /**
- * Refuses a hold when a hold on the same departure with the same phone number or email ended
+ * Refuses a hold when a hold on the same departure (its id), or on the same rental for an
+ * overlapping period (ADR-0021), with the same phone number or email ended
  * unpaid within HOLD_COOLDOWN_MS. "Ended unpaid" is the hold sweep's EXPIRED change; cancellations
  * by staff do not count.
  */
-async function checkHoldCooldown(
+export async function checkHoldCooldown(
   db: Tx | PrismaClient,
   organizationId: string,
-  departureId: string,
+  target: string | { rentalServiceId: string; startsAt: Date; endsAt: Date },
   guest: { phone: string; email?: string | null | undefined },
   now = new Date(),
 ): Promise<void> {
+  const departureId = typeof target === 'string' ? target : null;
+  const rental = typeof target === 'string' ? null : target;
   const since = new Date(now.getTime() - HOLD_COOLDOWN_MS);
   const phone = phoneKey(guest.phone);
   // The inbox, not the spelling: "a.n.a+1@gmail.com" is "ana@gmail.com" (security review,
@@ -194,7 +200,10 @@ async function checkHoldCooldown(
       SELECT 1 FROM booking b
       JOIN booking_status_change c
         ON c."bookingId" = b.id AND c."organizationId" = b."organizationId"
-      WHERE b."departureId" = ${departureId}::uuid
+      WHERE (b."departureId" = ${departureId}::uuid
+          OR (b."rentalServiceId" = ${rental?.rentalServiceId ?? null}::uuid
+            AND b."rentalStartsAt" < ${rental?.endsAt ?? null}::timestamptz
+            AND b."rentalEndsAt" > ${rental?.startsAt ?? null}::timestamptz))
         AND b."organizationId" = ${organizationId}::uuid
         AND b.status = 'EXPIRED'
         AND c."toStatus" = 'EXPIRED' AND c."createdAt" > ${since}
@@ -210,7 +219,9 @@ async function checkHoldCooldown(
           ) = ${email}::text)
         )
     ) AS found`;
-  if (rows[0]?.found) throw new DomainError('CONFLICT', HOLD_COOLDOWN_MESSAGE);
+  if (rows[0]?.found) {
+    throw new DomainError('CONFLICT', rental ? RENTAL_COOLDOWN_MESSAGE : HOLD_COOLDOWN_MESSAGE);
+  }
 }
 
 /**

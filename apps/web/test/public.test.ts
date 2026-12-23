@@ -63,6 +63,7 @@ const catalog: PublicCatalogResponse = {
       photos: [],
     },
   ],
+  rentals: [],
 };
 
 describe('getPublicCatalog', () => {

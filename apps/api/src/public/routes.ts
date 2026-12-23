@@ -5,17 +5,21 @@ import {
   bookingLookupRequestSchema,
   bookingReferenceSchema,
   guestBookingRequestSchema,
+  guestRentalBookingRequestSchema,
   publicDeparturesQuerySchema,
+  rentalAvailabilityQuerySchema,
   serviceIdSchema,
   type BookingLookupResponse,
   type GuestBookingResponse,
   type PublicCatalogResponse,
   type PublicDeparturesResponse,
+  type PublicRentalAvailabilityResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
 import type { ImageStorage } from '../media/storage';
 import { sendError } from '../errors';
-import { createBooking } from '../bookings/bookings';
+import { createBooking, type BookingChannel } from '../bookings/bookings';
+import { createRentalBooking, publicRentalAvailability } from '../bookings/rentals';
 import { handle, parseBody } from '../http';
 import { getPublicWebsite } from '../website/service';
 import { guestCheckout, onlinePaymentsOpen } from '../payments/checkout';
@@ -182,6 +186,63 @@ export function publicRouter({
     }),
   );
 
+  /** The booking as the guest sees it; a new one is logged, then announced by email. */
+  const answerBooking = async (
+    req: Request,
+    res: Response,
+    organization: PublicOrganizationContext,
+    { booking, replayed }: Awaited<ReturnType<typeof createBooking>>,
+  ): Promise<void> => {
+    const body: GuestBookingResponse = {
+      booking: await guestView(db, booking, organization),
+      token: bookingToken(linkKey, organization.id, booking.id),
+    };
+    if (replayed) {
+      res.status(200).json(body);
+      return;
+    }
+    // Ids and counts only, never the guest's details.
+    req.log.info(
+      {
+        event: 'booking.created',
+        channel: 'ONLINE',
+        organizationId: organization.id,
+        bookingId: booking.id,
+        departureId: booking.departure?.id ?? null,
+        rentalServiceId: booking.rental?.serviceId ?? null,
+        seatsHeld: booking.seatsHeld,
+        isPrivate: booking.isPrivate,
+        status: booking.status,
+        isRequest: booking.request !== null,
+        depositAmount: booking.depositAmount,
+      },
+      'Guest booking created',
+    );
+    res.status(201).json(body);
+    // After the answer: the guest never waits for email, and a failed one never undoes the
+    // booking. A replay (above) sends nothing again. A booking waiting for its deposit is
+    // announced once paid (part 5); a request, now, for the business to answer it.
+    if (booking.status === 'CONFIRMED') {
+      notifyBookingConfirmed(notifier, organization, booking, req.log).catch(() => undefined);
+    } else if (booking.request !== null) {
+      notifyRequestReceived(notifier, organization, booking, req.log).catch(() => undefined);
+    }
+  };
+
+  const guestChannel = async (
+    req: Request,
+    organization: PublicOrganizationContext,
+    returnTo: 'page' | 'embed',
+  ): Promise<BookingChannel> => {
+    const checkout = await guestCheckout(
+      { db, ...payments },
+      organization,
+      { webOrigin, linkKey, returnPath: returnTo === 'embed' ? '/embed/b' : '/b' },
+      req.log,
+    );
+    return { kind: 'GUEST', ...(checkout ? { checkout } : {}) };
+  };
+
   router.post(
     '/organizations/:slug/bookings',
     handle(async (req, res) => {
@@ -192,51 +253,52 @@ export function publicRouter({
       const parsed = parseBody(guestBookingRequestSchema, req, res);
       if (!parsed) return;
       const { returnTo, ...input } = parsed;
-      const checkout = await guestCheckout(
-        { db, ...payments },
-        organization,
-        { webOrigin, linkKey, returnPath: returnTo === 'embed' ? '/embed/b' : '/b' },
-        req.log,
-      );
-      const { booking, replayed } = await createBooking(
-        db,
-        organization,
-        { kind: 'GUEST', ...(checkout ? { checkout } : {}) },
-        { ...input, source: 'ONLINE', sourceNote: '' },
-      );
-      const body: GuestBookingResponse = {
-        booking: await guestView(db, booking, organization),
-        token: bookingToken(linkKey, organization.id, booking.id),
-      };
-      if (replayed) {
-        res.status(200).json(body);
+      const channel = await guestChannel(req, organization, returnTo);
+      const made = await createBooking(db, organization, channel, {
+        ...input,
+        source: 'ONLINE',
+        sourceNote: '',
+      });
+      await answerBooking(req, res, organization, made);
+    }),
+  );
+
+  // A rental's items for a period (ADR-0021). Counted with the bookings above: one limit.
+  router.post(
+    '/organizations/:slug/bookings/rentals',
+    handle(async (req, res) => {
+      if (refuseIfLimited(bookings, clientKey(req), req, res)) return;
+      const organization = await organizationOf(req, res);
+      if (!organization) return;
+      const parsed = parseBody(guestRentalBookingRequestSchema, req, res);
+      if (!parsed) return;
+      const { returnTo, ...input } = parsed;
+      const channel = await guestChannel(req, organization, returnTo);
+      const made = await createRentalBooking(db, organization, channel, {
+        ...input,
+        source: 'ONLINE',
+        sourceNote: '',
+      });
+      await answerBooking(req, res, organization, made);
+    }),
+  );
+
+  router.get(
+    '/organizations/:slug/rentals/:serviceId/availability',
+    handle(async (req, res) => {
+      const organization = await organizationOf(req, res);
+      if (!organization) return;
+      const serviceId = serviceIdSchema.safeParse(req.params['serviceId']);
+      if (!serviceId.success) return sendError(res, 404, 'NOT_FOUND', 'Rental not found');
+      const query = rentalAvailabilityQuerySchema.safeParse(req.query);
+      if (!query.success) {
+        sendError(res, 400, 'BAD_REQUEST', query.error.issues[0]?.message ?? 'Invalid query');
         return;
       }
-      // Ids and counts only, never the guest's details.
-      req.log.info(
-        {
-          event: 'booking.created',
-          channel: 'ONLINE',
-          organizationId: organization.id,
-          bookingId: booking.id,
-          departureId: booking.departure?.id ?? null,
-          seatsHeld: booking.seatsHeld,
-          isPrivate: booking.isPrivate,
-          status: booking.status,
-          isRequest: booking.request !== null,
-          depositAmount: booking.depositAmount,
-        },
-        'Guest booking created',
-      );
-      res.status(201).json(body);
-      // After the answer: the guest never waits for email, and a failed one never undoes the
-      // booking. A replay (above) sends nothing again. A booking waiting for its deposit is
-      // announced once paid (part 5); a request, now, for the business to answer it.
-      if (booking.status === 'CONFIRMED') {
-        notifyBookingConfirmed(notifier, organization, booking, req.log).catch(() => undefined);
-      } else if (booking.request !== null) {
-        notifyRequestReceived(notifier, organization, booking, req.log).catch(() => undefined);
-      }
+      const body: PublicRentalAvailabilityResponse = {
+        availability: await publicRentalAvailability(db, organization, serviceId.data, query.data),
+      };
+      res.json(body);
     }),
   );
 

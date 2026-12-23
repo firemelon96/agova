@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@agova/db';
-import { priceRental, type RentalService } from '@agova/booking';
+import { checkRental, depositFor, priceRental, type RentalService } from '@agova/booking';
 import {
+  BOOKING_HOLD_MINUTES,
   SCHEDULE_AHEAD_MAX_DAYS,
   type BookingDetail,
+  type BookingSource,
+  type PublicRentalAvailabilityResponse,
   type RentalAvailability,
   type RentalDays,
   type RentalPeriodUnit,
@@ -18,10 +21,18 @@ import { datesBetween, fromLocal, LocalTimeError, toLocal } from '../departures/
 import { isDateOpen } from '../departures/open-dates';
 import { DomainError } from '../http';
 import {
+  checkHoldCooldown,
+  createDepositAttempt,
+  DEPOSIT_UNAVAILABLE_MESSAGE,
+  holdLimit,
   isUniqueViolation,
   loadDetail,
+  lockRentalOf,
   newReference,
+  type BookingChannel,
   type BookingOrganization,
+  type DepositDraft,
+  type DepositPlan,
   type Tx,
 } from './bookings';
 
@@ -32,7 +43,11 @@ import {
 // constraint `rental_hold_no_overlap` is the backstop, and its violation (SQLSTATE 23P01) is
 // answered as "taken". Periods are local to the organization's timezone and stored as UTC.
 
-export type CreateRentalBookingInput = z.output<typeof createRentalBookingRequestSchema>;
+/** A new rental booking: the staff request, or a guest's mapped to it (source ONLINE). */
+export type CreateRentalBookingInput = Omit<
+  z.output<typeof createRentalBookingRequestSchema>,
+  'source'
+> & { source: BookingSource };
 export type RentalAvailabilityInput = z.output<typeof rentalAvailabilityQuerySchema>;
 
 const RENTAL_NOT_FOUND = 'Rental not found';
@@ -43,6 +58,18 @@ export const RENTAL_DATE_CLOSED =
 export const RENTAL_TAKEN =
   'Another booking has just taken these items. Check what is free and try again.';
 export const RENTAL_ARCHIVED = 'This service is archived. Publish it again to book it.';
+
+export const RENTAL_PRICE_CHANGED =
+  'The price of this rental just changed. Please check it and book again.';
+/** Rentals have no "confirm each booking" setting (decision 5): one is never a request. */
+export const RENTAL_NOT_ONLINE = 'This rental is booked with the business. Please contact them.';
+
+/** What a guest is told when fewer items are left for unpaid holds than they ask for. */
+export function rentalOnlineMessage(left: number): string {
+  return left > 0
+    ? `Only ${left} can be booked online for this time right now. Please book fewer or contact the business.`
+    : 'None can be booked online for this time right now. Please try again later or contact the business.';
+}
 
 /** Why a rental booking can't have the items it asks for. */
 export function rentalFreeMessage(free: number, wanted: number): string {
@@ -129,7 +156,7 @@ async function freeUnits(
 }
 
 async function countFree(
-  db: PrismaClient,
+  db: Tx | PrismaClient,
   organizationId: string,
   serviceId: string,
   from: Date,
@@ -203,9 +230,12 @@ export async function rentalAvailability(
 }
 
 const RENTAL_SERVICE_SELECT = {
+  id: true,
   kind: true,
   name: true,
   status: true,
+  confirmationMode: true,
+  depositPercent: true,
   operatingWeekdays: true,
   defaultCapacity: true,
   guestsPerUnit: true,
@@ -217,22 +247,28 @@ const RENTAL_SERVICE_SELECT = {
   closesAtMinute: true,
 } as const;
 
-async function insertRentalBooking(
-  tx: Tx,
-  organization: BookingOrganization,
-  actorId: string,
-  input: CreateRentalBookingInput,
-  period: RentalPeriod,
-): Promise<BookingDetail> {
-  if (!(await lockRentalService(tx, organization.id, input.serviceId))) {
-    throw new DomainError('NOT_FOUND', RENTAL_NOT_FOUND);
-  }
-  const service = await tx.service.findUniqueOrThrow({
-    where: { id: input.serviceId },
+/**
+ * The rental as `channel` may book it, or a refusal. A rental not published does not exist for
+ * guests, whatever else is wrong with it.
+ */
+async function bookableRental(
+  db: Tx | PrismaClient,
+  organizationId: string,
+  serviceId: string,
+  channel: 'STAFF' | 'GUEST',
+) {
+  const service = await db.service.findFirst({
+    where: { id: serviceId, organizationId },
     select: RENTAL_SERVICE_SELECT,
   });
+  if (!service || (channel === 'GUEST' && service.status !== 'PUBLISHED')) {
+    throw new DomainError('NOT_FOUND', RENTAL_NOT_FOUND);
+  }
   if (service.kind !== 'RENTAL') throw new DomainError('BAD_REQUEST', NOT_A_RENTAL);
   if (service.status === 'ARCHIVED') throw new DomainError('CONFLICT', RENTAL_ARCHIVED);
+  if (channel === 'GUEST' && service.confirmationMode !== 'INSTANT') {
+    throw new DomainError('CONFLICT', RENTAL_NOT_ONLINE);
+  }
   if (
     service.guestsPerUnit === null ||
     service.opensAtMinute === null ||
@@ -251,11 +287,138 @@ async function insertRentalBooking(
     opensAtMinute: service.opensAtMinute,
     closesAtMinute: service.closesAtMinute,
   };
-  const now = new Date();
-  if (period.startsAt <= now) throw new DomainError('CONFLICT', RENTAL_PICKUP_PASSED);
-  if (period.startsAt.getTime() > now.getTime() + SCHEDULE_AHEAD_MAX_DAYS * 86_400_000) {
+  return { service, config };
+}
+type BookableRental = Awaited<ReturnType<typeof bookableRental>>;
+
+/** Refuses a pick-up that has passed or is too far ahead. */
+function checkPickupTime(startsAt: Date, now: Date): void {
+  if (startsAt <= now) throw new DomainError('CONFLICT', RENTAL_PICKUP_PASSED);
+  if (startsAt.getTime() > now.getTime() + SCHEDULE_AHEAD_MAX_DAYS * 86_400_000) {
     throw new DomainError('BAD_REQUEST', RENTAL_TOO_FAR_AHEAD);
   }
+}
+
+/**
+ * No pick-ups on a closed date; a rental may run across or end on one (ADR-0021 decision 5, owner
+ * decision 2026-12-23).
+ */
+async function checkPickupDate(
+  db: Tx | PrismaClient,
+  organization: BookingOrganization,
+  service: BookableRental['service'],
+  startsAt: Date,
+): Promise<void> {
+  const open = await isDateOpen(
+    db,
+    organization.id,
+    { id: service.id, kind: 'RENTAL', operatingWeekdays: service.operatingWeekdays },
+    startsAt,
+    organization.timezone,
+  );
+  if (!open) throw new DomainError('CONFLICT', RENTAL_DATE_CLOSED);
+}
+
+/**
+ * Items unpaid holds may still take for a period: as for a departure's seats, unpaid bookings
+ * together take at most half of a rental's items, rounded up (holdLimit, ADR-0005). An item held
+ * unpaid at any time in the period counts.
+ */
+async function unpaidHoldsLeft(
+  db: Tx | PrismaClient,
+  organizationId: string,
+  serviceId: string,
+  from: Date,
+  to: Date,
+): Promise<number> {
+  const [row] = await db.$queryRaw<{ items: number; held: number }[]>`
+    SELECT
+      (SELECT count(*)::int FROM rental_unit u
+        WHERE u."organizationId" = ${organizationId}::uuid AND u."serviceId" = ${serviceId}::uuid
+          AND u."removedAt" IS NULL) AS items,
+      (SELECT count(DISTINCT h."unitId")::int FROM rental_hold h
+        JOIN booking b ON b.id = h."bookingId"
+        WHERE h."organizationId" = ${organizationId}::uuid AND h."serviceId" = ${serviceId}::uuid
+          AND b.status = 'PENDING' AND h.period && tstzrange(${from}, ${to}, '[)')) AS held`;
+  return Math.max(0, holdLimit(row?.items ?? 0) - (row?.held ?? 0));
+}
+
+/** Holds units for a booking's period: the last step of taking them, under the rental's lock. */
+async function insertHolds(
+  tx: Tx,
+  organizationId: string,
+  serviceId: string,
+  bookingId: string,
+  units: string[],
+  period: Pick<RentalPeriod, 'startsAt' | 'endsAt'>,
+): Promise<void> {
+  const holdIds = units.map(() => randomUUID());
+  await tx.$executeRaw`
+    INSERT INTO rental_hold (id, "organizationId", "serviceId", "bookingId", "unitId", period)
+    SELECT h.id, ${organizationId}::uuid, ${serviceId}::uuid, ${bookingId}::uuid, h.unit,
+      tstzrange(${period.startsAt}, ${period.endsAt}, '[)')
+    FROM unnest(${holdIds}::uuid[], ${units}::uuid[]) AS h(id, unit)`;
+}
+
+/**
+ * What is free of a published rental for a period a guest could book (the public booking page).
+ * A read only: the booking checks again under the lock.
+ */
+export async function publicRentalAvailability(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  serviceId: string,
+  query: RentalAvailabilityInput,
+): Promise<PublicRentalAvailabilityResponse['availability']> {
+  const { service, config } = await bookableRental(db, organization.id, serviceId, 'GUEST');
+  const period = rentalPeriod(
+    query.date,
+    query.startTime,
+    query.unit,
+    query.length,
+    organization.timezone,
+  );
+  checkPickupTime(period.startsAt, new Date());
+  const checked = checkRental(config, {
+    unit: query.unit,
+    length: query.length,
+    count: 1,
+    guests: 1,
+    startMinute: period.startMinute,
+  });
+  if (!checked.ok) throw new DomainError('BAD_REQUEST', checked.message);
+  await checkPickupDate(db, organization, service, period.startsAt);
+  const { startsAt, endsAt } = period;
+  const free = await countFree(db, organization.id, serviceId, startsAt, endsAt);
+  const onlineFree =
+    service.depositPercent === null
+      ? free
+      : Math.min(free, await unpaidHoldsLeft(db, organization.id, serviceId, startsAt, endsAt));
+  return {
+    startsAt: startsAt.toISOString(),
+    endsAt: endsAt.toISOString(),
+    returnDate: period.returnDate,
+    returnTime: period.returnTime,
+    free,
+    onlineFree,
+  };
+}
+
+/** The rental, its price and its deposit for a booking request, or a refusal. */
+async function pricedRental(
+  db: Tx | PrismaClient,
+  organization: BookingOrganization,
+  channel: BookingChannel,
+  input: CreateRentalBookingInput,
+  period: RentalPeriod,
+) {
+  const { service, config } = await bookableRental(
+    db,
+    organization.id,
+    input.serviceId,
+    channel.kind,
+  );
+  checkPickupTime(period.startsAt, new Date());
   const priced = priceRental(
     config,
     {
@@ -268,16 +431,82 @@ async function insertRentalBooking(
     input.priceOverride,
   );
   if (!priced.ok) throw new DomainError('BAD_REQUEST', priced.message);
-  // No pick-ups on a closed date; a rental may run across or end on one (ADR-0021 decision 5,
-  // owner decision 2026-12-23). Checked under the lock, as closing a date takes it too.
-  const open = await isDateOpen(
-    tx,
-    organization.id,
-    { id: input.serviceId, kind: 'RENTAL', operatingWeekdays: service.operatingWeekdays },
-    period.startsAt,
-    organization.timezone,
+  await checkPickupDate(db, organization, service, period.startsAt);
+  return {
+    price: priced.price,
+    percent: service.depositPercent,
+    // Guests pay the deposit online; staff bookings are confirmed at once and take none, as for
+    // tours (ADR-0005; owner decision 2026-12-23).
+    depositAmount:
+      channel.kind === 'GUEST'
+        ? depositFor(priced.price.priceAmount, service.depositPercent)
+        : null,
+  };
+}
+
+/**
+ * For a guest's booking that takes a deposit: its amount and the booking's id and reference, read
+ * outside any transaction and before a checkout opens, so a refused guest leaves none behind. The
+ * insert checks everything again under the rental's lock. Null when there is no deposit.
+ */
+async function draftRentalDeposit(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  channel: BookingChannel,
+  input: CreateRentalBookingInput,
+  period: RentalPeriod,
+): Promise<{ draft: DepositDraft; percent: number } | null> {
+  const { price, percent, depositAmount } = await pricedRental(
+    db,
+    organization,
+    channel,
+    input,
+    period,
   );
-  if (!open) throw new DomainError('CONFLICT', RENTAL_DATE_CLOSED);
+  if (depositAmount === null || percent === null) return null;
+  const { startsAt, endsAt } = period;
+  const free = await countFree(db, organization.id, input.serviceId, startsAt, endsAt);
+  if (free < input.count) throw new DomainError('CONFLICT', rentalFreeMessage(free, input.count));
+  const left = await unpaidHoldsLeft(db, organization.id, input.serviceId, startsAt, endsAt);
+  if (input.count > left) throw new DomainError('CONFLICT', rentalOnlineMessage(left));
+  await checkHoldCooldown(
+    db,
+    organization.id,
+    { rentalServiceId: input.serviceId, startsAt, endsAt },
+    input.guest,
+  );
+  return {
+    percent,
+    draft: {
+      bookingId: randomUUID(),
+      reference: newReference(),
+      amount: depositAmount,
+      serviceName: price.serviceName,
+      startsAt,
+    },
+  };
+}
+
+async function insertRentalBooking(
+  tx: Tx,
+  organization: BookingOrganization,
+  channel: BookingChannel,
+  input: CreateRentalBookingInput,
+  period: RentalPeriod,
+  deposit: DepositPlan | null = null,
+): Promise<BookingDetail> {
+  const actorId = channel.kind === 'STAFF' ? channel.actorId : null;
+  if (!(await lockRentalService(tx, organization.id, input.serviceId))) {
+    throw new DomainError('NOT_FOUND', RENTAL_NOT_FOUND);
+  }
+  // All read under the lock: closing a date, editing the rental and other bookings wait for it.
+  const { price, depositAmount } = await pricedRental(tx, organization, channel, input, period);
+  if (depositAmount !== null && deposit === null) {
+    throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);
+  }
+  if (deposit !== null && depositAmount !== deposit.amount) {
+    throw new DomainError('CONFLICT', RENTAL_PRICE_CHANGED);
+  }
 
   const units = await freeUnits(
     tx,
@@ -290,9 +519,21 @@ async function insertRentalBooking(
   if (units.length < input.count) {
     throw new DomainError('CONFLICT', rentalFreeMessage(units.length, input.count));
   }
-  const { price } = priced;
+  if (deposit) {
+    const left = await unpaidHoldsLeft(
+      tx,
+      organization.id,
+      input.serviceId,
+      period.startsAt,
+      period.endsAt,
+    );
+    if (input.count > left) throw new DomainError('CONFLICT', rentalOnlineMessage(left));
+  }
+  const status = deposit ? 'PENDING' : 'CONFIRMED';
+  const holdExpiresAt = deposit ? new Date(Date.now() + BOOKING_HOLD_MINUTES * 60_000) : null;
   const booking = await tx.booking.create({
     data: {
+      ...(deposit ? { id: deposit.bookingId } : {}),
       organizationId: organization.id,
       rentalServiceId: input.serviceId,
       rentalStartsAt: period.startsAt,
@@ -300,11 +541,10 @@ async function insertRentalBooking(
       rentalUnitCount: input.count,
       rentalPeriodUnit: input.unit,
       idempotencyKey: input.idempotencyKey,
-      reference: newReference(),
-      // Staff bookings are confirmed at once and take no deposit, as for tours (ADR-0005; owner
-      // decision 2026-12-23).
-      status: 'CONFIRMED',
-      depositAmount: null,
+      reference: deposit ? deposit.reference : newReference(),
+      status,
+      holdExpiresAt,
+      depositAmount,
       adults: input.guests,
       seatsHeld: input.guests,
       source: input.source,
@@ -324,32 +564,84 @@ async function insertRentalBooking(
       overrideReason: price.overrideReason,
       createdById: actorId,
       statusChanges: {
-        create: { fromStatus: null, toStatus: 'CONFIRMED', changedById: actorId },
+        create: { fromStatus: null, toStatus: status, changedById: actorId },
       },
     },
     select: { id: true },
   });
-  const holdIds = units.map(() => randomUUID());
-  await tx.$executeRaw`
-    INSERT INTO rental_hold (id, "organizationId", "serviceId", "bookingId", "unitId", period)
-    SELECT h.id, ${organization.id}::uuid, ${input.serviceId}::uuid, ${booking.id}::uuid, h.unit,
-      tstzrange(${period.startsAt}, ${period.endsAt}, '[)')
-    FROM unnest(${holdIds}::uuid[], ${units}::uuid[]) AS h(id, unit)`;
+  await insertHolds(tx, organization.id, input.serviceId, booking.id, units, period);
+  if (deposit && holdExpiresAt) {
+    await createDepositAttempt(tx, organization, booking.id, deposit, holdExpiresAt);
+  }
   return loadDetail(tx, organization, booking.id);
 }
 
 /**
- * Creates a staff booking of a rental's items for a period (ADR-0021): confirmed when saved,
- * priced from the rental as it is now (packages/booking) and kept at that price. A request
- * repeating an idempotency key gets the booking that key already made (`replayed: true`); a
+ * Takes an expired rental booking's items again when its deposit is paid late, if as many are
+ * still free, the pick-up has not passed and its date is not closed: the rules of a new booking.
+ * Null when they cannot be taken. Otherwise the caller, which holds the booking's lock, confirms
+ * the booking and then calls `hold`: units are held only for a pending or confirmed booking.
+ */
+export async function retakeRental(
+  tx: Tx,
+  organizationId: string,
+  bookingId: string,
+): Promise<{ hold: () => Promise<void> } | null> {
+  const booking = await tx.booking.findFirstOrThrow({
+    where: { id: bookingId, organizationId },
+    select: {
+      rentalServiceId: true,
+      rentalStartsAt: true,
+      rentalEndsAt: true,
+      rentalUnitCount: true,
+    },
+  });
+  const { rentalServiceId: serviceId, rentalStartsAt: startsAt, rentalEndsAt: endsAt } = booking;
+  const count = booking.rentalUnitCount;
+  if (serviceId === null || startsAt === null || endsAt === null || count === null) return null;
+  await lockRentalOf(tx, organizationId, { rentalServiceId: serviceId });
+  if (startsAt <= new Date()) return null;
+  const { timezone } = await tx.organization.findUniqueOrThrow({
+    where: { id: organizationId },
+    select: { timezone: true },
+  });
+  const { operatingWeekdays } = await tx.service.findUniqueOrThrow({
+    where: { id: serviceId },
+    select: { operatingWeekdays: true },
+  });
+  const open = await isDateOpen(
+    tx,
+    organizationId,
+    { id: serviceId, kind: 'RENTAL', operatingWeekdays },
+    startsAt,
+    timezone,
+  );
+  if (!open) return null;
+  const units = await freeUnits(tx, organizationId, serviceId, startsAt, endsAt, count);
+  if (units.length < count) return null;
+  return {
+    hold: () => insertHolds(tx, organizationId, serviceId, bookingId, units, { startsAt, endsAt }),
+  };
+}
+
+/**
+ * Creates a booking of a rental's items for a period (ADR-0021): confirmed when saved, or for a
+ * guest whose rental takes a deposit, held while they pay it (ADR-0005). It is priced from the
+ * rental as it is now (packages/booking) and kept at that price. A request repeating an idempotency key gets the booking that key already made (`replayed: true`); a
  * repeated key with a different request is refused (409).
  */
 export async function createRentalBooking(
   db: PrismaClient,
   organization: BookingOrganization,
-  actorId: string,
+  channel: BookingChannel,
   input: CreateRentalBookingInput,
 ): Promise<{ booking: BookingDetail; replayed: boolean }> {
+  if (channel.kind === 'GUEST' && (input.source !== 'ONLINE' || input.priceOverride)) {
+    throw new DomainError('BAD_REQUEST', 'Guests book online, at the listed price.');
+  }
+  if (channel.kind === 'STAFF' && input.source === 'ONLINE') {
+    throw new DomainError('BAD_REQUEST', 'Only the public booking page makes online bookings.');
+  }
   const period = rentalPeriod(
     input.date,
     input.startTime,
@@ -411,10 +703,46 @@ export async function createRentalBooking(
   const earlier = await replay();
   if (earlier) return earlier;
 
+  // A deposit: the checkout opens first, so nothing is held while the gateway is down, and the
+  // booking is saved with it in one transaction, as for tours (createBooking).
+  const draft =
+    channel.kind === 'GUEST'
+      ? await draftRentalDeposit(db, organization, channel, input, period)
+      : null;
+  if (draft) {
+    if (channel.kind !== 'GUEST' || !channel.checkout) {
+      throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);
+    }
+    const checkout = await channel.checkout.start(draft.draft);
+    const plan: DepositPlan = {
+      ...draft.draft,
+      percent: draft.percent,
+      checkout,
+      provider: channel.checkout.provider,
+    };
+    try {
+      const booking = await db.$transaction((tx) =>
+        insertRentalBooking(tx, organization, channel, input, period, plan),
+      );
+      return { booking, replayed: false };
+    } catch (err) {
+      // The commit may have succeeded with only its answer lost: then the checkout is the
+      // booking's and must stay open.
+      const saved = await db.payment.count({
+        where: { provider: plan.provider, providerReference: checkout.id },
+      });
+      if (saved === 0) await channel.checkout.abandon(checkout.id);
+      const made = await replay();
+      if (made) return made;
+      if (isOverlapViolation(err)) throw new DomainError('CONFLICT', RENTAL_TAKEN);
+      throw err;
+    }
+  }
+
   for (let attempt = 1; ; attempt++) {
     try {
       const booking = await db.$transaction((tx) =>
-        insertRentalBooking(tx, organization, actorId, input, period),
+        insertRentalBooking(tx, organization, channel, input, period),
       );
       return { booking, replayed: false };
     } catch (err) {
