@@ -164,6 +164,7 @@ describe('guestBookingStatus', () => {
     routeTo: null,
     pickupPlace: null,
     dropoffPlace: null,
+    rental: null,
     adults: 2,
     children: 0,
     infants: 0,
@@ -286,5 +287,78 @@ describe('guestBookingStatus', () => {
     expect(
       status({ ...base, status: 'EXPIRED', request: { approved: false, replyBy: null } }).state,
     ).toBe('request-unanswered');
+  });
+});
+
+describe('a rental booking (ADR-0021)', () => {
+  const base: GuestBooking = {
+    reference: '3SGSYFPQ',
+    status: 'CONFIRMED',
+    businessName: 'El Nido Rentals',
+    serviceName: 'Scooter',
+    startsAt: '2026-12-17T01:00:00.000Z',
+    localDate: '2026-12-17',
+    localTime: '09:00',
+    periodName: null,
+    routeFrom: null,
+    routeTo: null,
+    pickupPlace: null,
+    dropoffPlace: null,
+    rental: {
+      count: 2,
+      unit: 'DAY',
+      length: 2,
+      returnDate: '2026-12-19',
+      returnTime: '09:00',
+      place: 'Front desk',
+      heldAtPickup: null,
+    },
+    adults: 3,
+    children: 0,
+    infants: 0,
+    isPrivate: false,
+    guest: { name: 'Ana Reyes', phone: '•••• 4567', email: 'a•••@example.ph' },
+    currency: 'PHP',
+    price: { lines: [], payOnDayAmount: 0, totalAmount: 200000 },
+    request: null,
+    toPayAmount: 200000,
+    deposit: null,
+  };
+  const status = (extra: Partial<GuestBooking> = {}) => {
+    const b = { ...base, ...extra };
+    return guestBookingStatus(b, depositState(b), requestState(b), 'Asia/Manila');
+  };
+
+  it('is shown at pick-up, and claims no email: staff made it', () => {
+    expect(status().line).toBe(
+      'Your items are booked. Show this page or your reference at pick-up.',
+    );
+    expect(status({ rental: { ...base.rental!, count: 1 } }).line).toContain('Your item is booked');
+  });
+
+  it('never speaks of seats or a trip, whatever its state', () => {
+    const unpaid = { amount: 60000, paid: false, payUrl: null, holdExpiresAt: null };
+    const lines = [
+      status(),
+      status({ status: 'CANCELLED' }),
+      status({ status: 'EXPIRED' }),
+      status({ status: 'COMPLETED' }),
+      status({ status: 'NO_SHOW' }),
+      status({ status: 'EXPIRED', deposit: unpaid }),
+      status({ status: 'PENDING', deposit: unpaid }),
+      status({
+        status: 'PENDING',
+        deposit: { ...unpaid, payUrl: 'https://checkout.paymongo.com/x' },
+      }),
+      status({ status: 'PENDING', request: { approved: false, replyBy: null } }),
+      status({ status: 'CANCELLED', request: { approved: false, replyBy: null } }),
+      status({ status: 'EXPIRED', request: { approved: false, replyBy: null } }),
+    ];
+    for (const s of lines) expect(`${s.heading} ${s.line}`).not.toMatch(/seat|trip|meeting/i);
+    expect(status({ status: 'COMPLETED' }).heading).toBe('Rental completed');
+  });
+
+  it('names its first step for the rental', () => {
+    expect(guestBookingSteps('pay-on-day', 'x', true)[0]!.label).toBe('Rental and dates');
   });
 });

@@ -100,7 +100,7 @@ export function toGuestBooking(
     reference: booking.reference,
     status: booking.status,
     businessName: organization.name,
-    // A rental booking shows its pick-up for now; its own wording comes with ADR-0021 task 9.
+    // A rental booking starts at its pick-up (ADR-0021).
     serviceName: on.serviceName,
     startsAt: on.startsAt,
     localDate: on.localDate,
@@ -110,6 +110,15 @@ export function toGuestBooking(
     routeTo: booking.departure?.routeTo ?? null,
     pickupPlace: shownPlace(booking.pickupPlace),
     dropoffPlace: shownPlace(booking.dropoffPlace),
+    rental: booking.rental && {
+      count: booking.rental.count,
+      unit: booking.rental.unit,
+      length: booking.rental.length,
+      returnDate: booking.rental.returnDate,
+      returnTime: booking.rental.returnTime,
+      place: booking.rental.place,
+      heldAtPickup: booking.rental.heldAtPickup,
+    },
     adults: booking.adults,
     children: booking.children,
     infants: booking.infants,

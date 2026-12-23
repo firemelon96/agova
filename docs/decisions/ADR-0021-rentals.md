@@ -158,7 +158,7 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
 - [x] Staff New booking for a rental; rentals in Week, Month, the day sheet, the List, the
       booking's page and the Overview's recent bookings. Done 2026-12-23 on `feat/rentals`; a
       day's "free" is the rental's items less those out at its busiest moment
-- [ ] Emails and the booking page wording; progress log
+- [x] Emails and the booking page wording; progress log (2026-12-23)
 - [ ] Next slice: guests booking rentals online, with the deposit
 
 ## References

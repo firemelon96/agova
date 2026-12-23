@@ -10,6 +10,7 @@ import {
   guestNameSchema,
   guestPhoneSchema,
   pickupPlaceSchema,
+  rentalPeriodUnitSchema,
 } from './bookings';
 import {
   checkOneDeparture,
@@ -272,6 +273,22 @@ export const guestBookingSchema = z.object({
   routeTo: z.string().nullable(),
   pickupPlace: z.string().nullable(),
   dropoffPlace: z.string().nullable(),
+  /**
+   * A rental's items and return (ADR-0021), with what the business holds at pick-up; null on a
+   * tour or transfer booking. The pick-up is `startsAt`, and `adults` counts the guests.
+   */
+  rental: z
+    .object({
+      count: z.int(),
+      unit: rentalPeriodUnitSchema,
+      /** Hours or days. */
+      length: z.int(),
+      returnDate: localDateSchema,
+      returnTime: localTimeSchema,
+      place: z.string(),
+      heldAtPickup: z.string().nullable(),
+    })
+    .nullable(),
   guest: z.object({
     name: z.string(),
     /** For example "•••• 4567". */

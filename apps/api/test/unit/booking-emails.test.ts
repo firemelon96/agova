@@ -971,3 +971,98 @@ describe('transfer bookings (ADR-0020)', () => {
     expect(message.text).not.toContain('pick-up');
   });
 });
+
+describe('emails about a rental (ADR-0021)', () => {
+  const period = {
+    serviceId: '0190a000-0000-7000-8000-000000000004',
+    serviceName: 'Scooter',
+    startsAt: '2026-12-17T01:00:00.000Z',
+    endsAt: '2026-12-19T01:00:00.000Z',
+    localDate: '2026-12-17',
+    localTime: '09:00',
+    returnDate: '2026-12-19',
+    returnTime: '09:00',
+    unit: 'DAY' as const,
+    length: 2,
+    count: 2,
+    place: 'Front desk, Rizal Street',
+    heldAtPickup: 'A valid ID per scooter',
+  };
+  const rental = (extra: Partial<typeof period> = {}, overrides: Partial<BookingDetail> = {}) =>
+    booking({
+      departure: null,
+      rental: { ...period, ...extra },
+      adults: 3,
+      children: 0,
+      seatsHeld: 3,
+      ...overrides,
+    });
+  const guest = {
+    organizationName: 'El Nido Rentals',
+    timezone: 'Asia/Manila',
+    url: 'https://app.example.test/b/el-nido/bookings/ABCD2345?t=x',
+  };
+
+  it('confirms the items, pick-up, return, place, guests and what is held', () => {
+    const { subject, text } = guestConfirmationEmail('ana@example.test', {
+      ...guest,
+      booking: rental(),
+    });
+    expect(subject).toBe('Booking confirmed: Scooter × 2, 17 Dec 2026, 09:00 (ABCD2345)');
+    expect(text).toContain('Rental: Scooter × 2');
+    expect(text).toContain('Pick-up: 17 Dec 2026, 09:00 (Asia/Manila time)');
+    expect(text).toContain('Return: 19 Dec 2026, 09:00 (Asia/Manila time)');
+    expect(text).toContain('For: 2 days');
+    expect(text).toContain('Where: Front desk, Rizal Street');
+    expect(text).toContain('Guests: 3');
+    expect(text).toContain('Held at pick-up: A valid ID per scooter');
+    expect(text).not.toMatch(/Trip:|Party:|seats|adult/);
+  });
+
+  it('leaves out what is held when the business holds nothing', () => {
+    const { text } = guestConfirmationEmail('ana@example.test', {
+      ...guest,
+      booking: rental({ heldAtPickup: null } as never),
+    });
+    expect(text).not.toContain('Held at pick-up');
+  });
+
+  it('keeps a setting that reads like a link out of the guest’s inbox', () => {
+    const { text } = guestConfirmationEmail('ana@example.test', {
+      ...guest,
+      booking: rental({ place: 'See evil.com/map', heldAtPickup: 'Pay at www.evil.com' }),
+    });
+    expect(text).not.toContain('evil.com');
+    expect(text).toContain('Where: (see your booking page)');
+    expect(text).toContain('Held at pick-up: (see your booking page)');
+  });
+
+  it('says items, not seats, in every request email', () => {
+    const request = { ...guest, booking: rental({}, { depositAmount: 30000 }) };
+    const received = guestRequestReceivedEmail('a@example.test', { ...request, replyBy: 'noon' });
+    expect(received.text).toContain('your items are held until then');
+    const approved = guestRequestApprovedEmail('a@example.test', { ...request, payBy: 'noon' });
+    expect(approved.text).toContain('otherwise your items are released');
+    const declined = guestRequestDeclinedEmail('a@example.test', request);
+    expect(declined.text).toContain('the items were released');
+    expect(declined.text).toContain('For another date or item, contact');
+    const expired = guestRequestExpiredEmail('a@example.test', request);
+    expect(expired.text).toContain('the items were released');
+    for (const { text } of [received, approved, declined, expired]) {
+      expect(text).not.toMatch(/seat|trip/i);
+    }
+  });
+
+  it('tells the business about one item', () => {
+    const { subject, text } = newOnlineBookingEmail('owner@example.test', {
+      organizationName: 'El Nido Rentals',
+      booking: rental({ count: 1 }),
+      url,
+      replyBy: '16 Dec 2026, 09:00',
+    });
+    expect(subject).toContain('Scooter × 1, 17 Dec 2026, 09:00');
+    expect(text).toContain('otherwise it expires and its item goes back');
+    expect(text).toContain('Pick-up: 17 Dec 2026, 09:00');
+    expect(text).not.toMatch(/seat|trip/i);
+  });
+});

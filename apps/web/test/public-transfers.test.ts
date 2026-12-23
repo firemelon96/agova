@@ -125,6 +125,7 @@ describe('a confirmed transfer booking', () => {
       routeTo: 'El Nido',
       pickupPlace: 'Hotel Covelandia',
       dropoffPlace: null,
+      rental: null,
       adults: 2,
       children: 0,
       infants: 0,

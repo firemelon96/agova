@@ -1,3 +1,4 @@
+import { heldWords, rentalLengthText } from '@agova/booking';
 import {
   composeEmail,
   singleLine,
@@ -68,18 +69,21 @@ export function localWhen(localDate: string, localTime: string): string {
 
 /**
  * The trip as booking emails name it: the service's name, marked when the group has the departure
- * to itself (ADR-0014).
+ * to itself (ADR-0014). A rental is its item and how many: "Scooter × 2" (ADR-0021).
  */
 export function tripName(
   booking: Pick<BookingDetail, 'departure' | 'rental' | 'isPrivate'>,
 ): string {
-  const name = singleLine(booking.departure?.serviceName ?? booking.rental?.serviceName ?? '');
+  if (booking.rental) return `${singleLine(booking.rental.serviceName)} × ${booking.rental.count}`;
+  const name = singleLine(booking.departure?.serviceName ?? '');
   return booking.isPrivate ? `${name} (private trip)` : name;
 }
 
-/** "8 Dec 2026, Morning · 08:00", or "8 Dec 2026, 08:00" for a departure without a period. */
+/**
+ * "8 Dec 2026, Morning · 08:00", or "8 Dec 2026, 08:00" for a departure without a period. A
+ * rental's is its pick-up.
+ */
 export function tripWhen(booking: Pick<BookingDetail, 'departure' | 'rental'>): string {
-  // A rental booking: its pick-up (ADR-0021; its own wording comes with task 9).
   if (!booking.departure) {
     return booking.rental ? localWhen(booking.rental.localDate, booking.rental.localTime) : '';
   }
@@ -113,6 +117,44 @@ function party({ adults, children, infants }: BookingDetail): string {
   return parts.join(', ');
 }
 
+/** Business-written text for a guest's inbox: one that looks like a link stays on the page. */
+function settingText(value: string): string {
+  const text = singleLine(value);
+  return looksLikeLink(text) ? '(see your booking page)' : text;
+}
+
+/**
+ * What was booked, as details rows: the trip, its route, when and the party; or a rental's items,
+ * pick-up, return, place and guests (ADR-0021). `timezone` is named in emails to guests, who are
+ * also told what the business holds at pick-up (decision 2).
+ */
+function bookedRows(
+  booking: BookingDetail,
+  timezone: string | null = null,
+): (readonly [string, string])[] {
+  const zone = timezone === null ? '' : ` (${timezone} time)`;
+  const { rental } = booking;
+  if (!rental) {
+    return [
+      ['Trip', tripName(booking)],
+      ...routeRows(booking),
+      ['When', `${tripWhen(booking)}${zone}`],
+      ['Party', party(booking)],
+    ];
+  }
+  return [
+    ['Rental', tripName(booking)],
+    ['Pick-up', `${tripWhen(booking)}${zone}`],
+    ['Return', `${localWhen(rental.returnDate, rental.returnTime)}${zone}`],
+    ['For', rentalLengthText(rental.unit, rental.length)],
+    ['Where', timezone === null ? singleLine(rental.place) : settingText(rental.place)],
+    ['Guests', String(booking.adults)],
+    ...(timezone !== null && rental.heldAtPickup
+      ? [['Held at pick-up', settingText(rental.heldAtPickup)] as const]
+      : []),
+  ];
+}
+
 /**
  * Sent to the organization's owner and admins when a guest books on the public page (owner
  * decision, 2026-12-07). It carries the guest's name and phone so staff can reach them; the
@@ -142,9 +184,10 @@ export function newOnlineBookingEmail(
   const when = tripWhen(booking);
   const email = booking.guest.email ? guestText(booking.guest.email) : null;
   const isNewRequest = replyBy !== null;
+  const held = heldWords(booking.rental);
   // A request confirmed later (approved, then paid) is announced again as confirmed.
   const intro = isNewRequest
-    ? `A guest asked to book with ${organizationName}. Approve or decline the request by ${replyBy}; otherwise it expires and its seats go back.`
+    ? `A guest asked to book with ${organizationName}. Approve or decline the request by ${replyBy}; otherwise it expires and its ${held.name} ${held.go} back.`
     : booking.request
       ? `A booking request with ${organizationName} is now confirmed.`
       : `A guest booked online with ${organizationName}.`;
@@ -162,10 +205,7 @@ export function newOnlineBookingEmail(
         kind: 'details',
         rows: [
           ['Reference', booking.reference],
-          ['Trip', trip],
-          ...routeRows(booking),
-          ['When', when],
-          ['Party', party(booking)],
+          ...bookedRows(booking),
           ['Guest', guestName(booking.guest.name)],
           ['Phone', guestText(booking.guest.phone)],
           ...(email ? [['Email', email] as const] : []),
@@ -263,14 +303,7 @@ export interface GuestRequestEmail {
 }
 
 function requestRows(booking: BookingDetail, timezone: string): (readonly [string, string])[] {
-  const when = tripWhen(booking);
-  return [
-    ['Reference', booking.reference],
-    ['Trip', tripName(booking)],
-    ...routeRows(booking),
-    ['When', `${when} (${timezone} time)`],
-    ['Party', party(booking)],
-  ];
+  return [['Reference', booking.reference], ...bookedRows(booking, timezone)];
 }
 
 /**
@@ -291,6 +324,7 @@ export function guestRequestReceivedEmail(
   organizationName = singleLine(organizationName);
   const trip = tripName(booking);
   const when = tripWhen(booking);
+  const held = heldWords(booking.rental);
   return composeEmail({
     to,
     brand,
@@ -299,7 +333,7 @@ export function guestRequestReceivedEmail(
       { kind: 'paragraph', text: 'Hello,' },
       {
         kind: 'paragraph',
-        text: `Your booking request was sent to ${organizationName}. They reply by ${replyBy} (${timezone} time), and your seats are held until then. You pay nothing now.`,
+        text: `Your booking request was sent to ${organizationName}. They reply by ${replyBy} (${timezone} time), and your ${held.name} ${held.are} held until then. You pay nothing now.`,
       },
       { kind: 'details', rows: requestRows(booking, timezone) },
       ...(booking.depositAmount !== null
@@ -333,6 +367,7 @@ export function guestRequestApprovedEmail(
   const trip = tripName(booking);
   const when = tripWhen(booking);
   const deposit = emailMoney(booking.depositAmount ?? 0, booking.currency);
+  const held = heldWords(booking.rental);
   return composeEmail({
     to,
     brand,
@@ -341,7 +376,7 @@ export function guestRequestApprovedEmail(
       { kind: 'paragraph', text: 'Hello,' },
       {
         kind: 'paragraph',
-        text: `${organizationName} approved your booking request. Pay the deposit of ${deposit} by ${payBy} (${timezone} time) to confirm it; otherwise your seats are released.`,
+        text: `${organizationName} approved your booking request. Pay the deposit of ${deposit} by ${payBy} (${timezone} time) to confirm it; otherwise your ${held.name} ${held.are} released.`,
       },
       { kind: 'details', rows: requestRows(booking, timezone) },
       {
@@ -366,6 +401,7 @@ export function guestRequestDeclinedEmail(
   organizationName = singleLine(organizationName);
   const trip = tripName(booking);
   const when = tripWhen(booking);
+  const held = heldWords(booking.rental);
   return composeEmail({
     to,
     brand,
@@ -374,10 +410,14 @@ export function guestRequestDeclinedEmail(
       { kind: 'paragraph', text: 'Hello,' },
       {
         kind: 'paragraph',
-        text: `${organizationName} could not accept your booking request. Nothing was charged, and the seats were released.`,
+        text: `${organizationName} could not accept your booking request. Nothing was charged, and the ${held.name} ${held.were} released.`,
       },
       { kind: 'details', rows: requestRows(booking, timezone) },
-      ...contactBlocks(organizationName, 'For another date or trip, contact', contact),
+      ...contactBlocks(
+        organizationName,
+        `For another date or ${booking.rental ? 'item' : 'trip'}, contact`,
+        contact,
+      ),
       { kind: 'link', intro: KEEP_PRIVATE, url, label: 'View your request' },
       ignoreBlock(organizationName, 'requesting a booking'),
     ],
@@ -392,6 +432,7 @@ export function guestRequestExpiredEmail(
   organizationName = singleLine(organizationName);
   const trip = tripName(booking);
   const when = tripWhen(booking);
+  const held = heldWords(booking.rental);
   return composeEmail({
     to,
     brand,
@@ -400,7 +441,7 @@ export function guestRequestExpiredEmail(
       { kind: 'paragraph', text: 'Hello,' },
       {
         kind: 'paragraph',
-        text: `${organizationName} did not answer your booking request in time, so it expired. Nothing was charged, and the seats were released.`,
+        text: `${organizationName} did not answer your booking request in time, so it expired. Nothing was charged, and the ${held.name} ${held.were} released.`,
       },
       { kind: 'details', rows: requestRows(booking, timezone) },
       ...contactBlocks(organizationName, 'To book, contact', contact),
@@ -447,10 +488,7 @@ export function guestConfirmationEmail(
         kind: 'details',
         rows: [
           ['Reference', booking.reference],
-          ['Trip', trip],
-          ...routeRows(booking),
-          ['When', `${when} (${timezone} time)`],
-          ['Party', party(booking)],
+          ...bookedRows(booking, timezone),
           ...(paid > 0 ? [['Paid', emailMoney(paid, booking.currency)] as const] : []),
           ['To pay on the day', emailMoney(booking.payment.balanceAmount, booking.currency)],
         ],

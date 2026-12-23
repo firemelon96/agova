@@ -1,4 +1,4 @@
-import { BOOKING_HOLD_MINUTES, bookingReferenceSchema } from '@agova/validation';
+import { BOOKING_HOLD_MINUTES, bookingReferenceSchema, type GuestBooking } from '@agova/validation';
 import { Check, Clock, Send, X } from 'lucide-react';
 import Link from 'next/link';
 import { Notice } from '@/components/notice';
@@ -15,6 +15,7 @@ import {
 import { requestState } from '@/lib/booking-requests';
 import { depositState } from '@/lib/payments';
 import { getGuestBooking } from '@/lib/public';
+import { guestsLabel, lengthLabel } from '@/lib/rental-booking';
 import { formatMoney } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import { BusinessContact } from '../../../business-details';
@@ -117,6 +118,7 @@ export async function BookingView({
   const row = 'flex justify-between gap-4 border-b py-3 last:border-b-0';
   // A transfer's booking carries its route (ADR-0020).
   const transfer = booking.routeFrom !== null;
+  const { rental } = booking;
   return (
     <div className="grid min-w-0 gap-6">
       {embed && (
@@ -130,6 +132,7 @@ export async function BookingView({
           steps={guestBookingSteps(
             status.steps.kind,
             `${formatLocalDate(booking.localDate)} · ${booking.localTime}`,
+            rental !== null,
           )}
           current={status.steps.current}
           finished={status.steps.finished}
@@ -214,13 +217,18 @@ export async function BookingView({
           className="grid min-w-0 gap-2 rounded-xl border bg-card p-5 text-card-foreground sm:p-6"
         >
           <h3 id="trip-heading" className="text-lg font-semibold">
-            {transfer ? 'Your transfer' : 'Your trip'}
+            {rental ? 'Your rental' : transfer ? 'Your transfer' : 'Your trip'}
           </h3>
           <dl className="text-sm">
             <div className={row}>
-              <dt className="text-muted-foreground">{transfer ? 'Transfer' : 'Trip'}</dt>
+              <dt className="text-muted-foreground">
+                {rental ? 'Item' : transfer ? 'Transfer' : 'Trip'}
+              </dt>
               <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 text-right font-medium break-words">
-                <span className="min-w-0 break-words">{booking.serviceName}</span>
+                <span className="min-w-0 break-words">
+                  {booking.serviceName}
+                  {rental ? ` × ${rental.count}` : ''}
+                </span>
                 {booking.isPrivate && (
                   <Badge variant="secondary">{transfer ? 'Whole vehicle' : 'Private trip'}</Badge>
                 )}
@@ -234,13 +242,17 @@ export async function BookingView({
                 </dd>
               </div>
             )}
-            <div className={row}>
-              <dt className="text-muted-foreground">When</dt>
-              <dd className="text-right font-medium">
-                {formatLocalDate(booking.localDate)}, leaves {booking.localTime}
-                {booking.periodName ? ` (${booking.periodName})` : ''}
-              </dd>
-            </div>
+            {rental ? (
+              <RentalRows booking={booking} rental={rental} row={row} />
+            ) : (
+              <div className={row}>
+                <dt className="text-muted-foreground">When</dt>
+                <dd className="text-right font-medium">
+                  {formatLocalDate(booking.localDate)}, leaves {booking.localTime}
+                  {booking.periodName ? ` (${booking.periodName})` : ''}
+                </dd>
+              </div>
+            )}
             {/* Shown as text; one that reads like a web address comes hidden (ADR-0020). */}
             {transfer && booking.pickupPlace && (
               <div className={row}>
@@ -260,7 +272,9 @@ export async function BookingView({
             )}
             <div className={row}>
               <dt className="text-muted-foreground">Guests</dt>
-              <dd className="text-right font-medium">{partyLabel(booking)}</dd>
+              <dd className="text-right font-medium">
+                {rental ? guestsLabel(booking.adults) : partyLabel(booking)}
+              </dd>
             </div>
             <div className={row}>
               <dt className="text-muted-foreground">Booked by</dt>
@@ -270,6 +284,12 @@ export async function BookingView({
               </dd>
             </div>
           </dl>
+          {!cancelled && rental?.heldAtPickup && (
+            <p className="text-sm break-words" data-testid="held-at-pickup">
+              <span className="font-medium">Held at pick-up: </span>
+              <span className="text-muted-foreground">{rental.heldAtPickup}</span>
+            </p>
+          )}
           {!cancelled && profile.whatToBring && (
             <p className="text-sm break-words whitespace-pre-line text-muted-foreground">
               <span className="font-medium text-foreground">What to bring: </span>
@@ -290,7 +310,8 @@ export async function BookingView({
               <li key={i} className="flex justify-between gap-3">
                 <span>
                   {priceLineLabel(l.label, transfer)}
-                  {l.kind !== 'PRIVATE' ? ` × ${l.quantity}` : ''}
+                  {/* A rental's line already says "2 items × 3 days". */}
+                  {l.kind !== 'PRIVATE' && l.kind !== 'RENTAL' ? ` × ${l.quantity}` : ''}
                   {l.collection === 'INCLUDED' ? ' (included)' : ''}
                   {l.collection === 'PAY_ON_DAY' ? ' (paid on the day)' : ''}
                 </span>
@@ -370,5 +391,40 @@ export async function BookingView({
       )}
       <BusinessContact businessName={catalog.organization.name} profile={profile} />
     </div>
+  );
+}
+
+/** A rental's pick-up, return and place (ADR-0021), in place of a trip's "When". */
+function RentalRows({
+  booking,
+  rental,
+  row,
+}: {
+  booking: GuestBooking;
+  rental: NonNullable<GuestBooking['rental']>;
+  row: string;
+}) {
+  return (
+    <>
+      <div className={row}>
+        <dt className="text-muted-foreground">Pick-up</dt>
+        <dd className="text-right font-medium" data-testid="rental-pickup">
+          {formatLocalDate(booking.localDate)}, {booking.localTime}
+        </dd>
+      </div>
+      <div className={row}>
+        <dt className="text-muted-foreground">Return</dt>
+        <dd className="text-right font-medium" data-testid="rental-return">
+          {formatLocalDate(rental.returnDate)}, {rental.returnTime} (
+          {lengthLabel(rental.unit, rental.length)})
+        </dd>
+      </div>
+      <div className={row}>
+        <dt className="text-muted-foreground">Where</dt>
+        <dd className="min-w-0 text-right font-medium break-words" data-testid="rental-place">
+          {rental.place}
+        </dd>
+      </div>
+    </>
   );
 }

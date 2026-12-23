@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkRental,
   depositFor,
+  heldWords,
   priceRental,
   rentalGuestLimit,
   rentalReturn,
@@ -203,5 +204,13 @@ describe('rentalReturn', () => {
       minute: 8 * 60,
     });
     expect(rentalReturn('2028-02-28', 8 * 60, 'DAY', 1).date).toBe('2028-02-29');
+  });
+});
+
+describe('heldWords', () => {
+  it('says seats for a trip, and one item or several for a rental', () => {
+    expect(heldWords(null)).toEqual({ name: 'seats', are: 'are', were: 'were', go: 'go' });
+    expect(heldWords({ count: 1 })).toEqual({ name: 'item', are: 'is', were: 'was', go: 'goes' });
+    expect(heldWords({ count: 2 })).toMatchObject({ name: 'items', are: 'are' });
   });
 });

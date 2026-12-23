@@ -191,3 +191,18 @@ export function rentalReturn(
   day.setUTCDate(day.getUTCDate() + length);
   return { date: day.toISOString().slice(0, 10), minute: startMinute };
 }
+
+/** What a booking holds, in the words guests and staff read, with the verbs that agree. */
+export interface HeldWords {
+  name: 'seats' | 'item' | 'items';
+  are: 'is' | 'are';
+  were: 'was' | 'were';
+  go: 'goes' | 'go';
+}
+
+/** A tour or transfer holds seats; a rental holds its items. Shared by the emails and the web. */
+export function heldWords(rental: { count: number } | null): HeldWords {
+  return rental?.count === 1
+    ? { name: 'item', are: 'is', were: 'was', go: 'goes' }
+    : { name: rental ? 'items' : 'seats', are: 'are', were: 'were', go: 'go' };
+}

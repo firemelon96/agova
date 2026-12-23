@@ -4,9 +4,11 @@ import { createMemorySender } from '@agova/notifications';
 import type { PaymentGatewayClient } from '@agova/payments';
 import { createCredentialUser } from '@agova/auth';
 import {
+  bookingLookupResponseSchema,
   bookingResponseSchema,
   bookingsResponseSchema,
   errorResponseSchema,
+  guestBookingResponseSchema,
   rentalAvailabilityResponseSchema,
   rentalDaysResponseSchema,
   serviceResponseSchema,
@@ -658,5 +660,70 @@ describe('the database backstop', () => {
         WHERE "bookingId" = ${second.id}::uuid`.catch((err: unknown) => err);
     expect(isOverlapViolation(error), String(error)).toBe(true);
     expect(isOverlapViolation(new Error('something else'))).toBe(false);
+  });
+});
+
+describe('the guest’s own page for a rental staff booked', () => {
+  const lookup = (slug: string, body: object) =>
+    request(app)
+      .post(`/api/v1/public/organizations/${slug}/bookings/lookup`)
+      .set('x-forwarded-for', nextClientIp())
+      .set('origin', WEB_ORIGIN)
+      .send(body);
+
+  it('finds it by reference and phone, with its items, return and what is held', async () => {
+    const id = await rental();
+    const booking = await booked(id, { date: ahead(100), count: 2, guests: 3 });
+    const found = await lookup(`rb-${short}`, {
+      reference: booking.reference,
+      contact: '+639185550142',
+    });
+    expect(found.status, JSON.stringify(found.body)).toBe(200);
+    const { token } = bookingLookupResponseSchema.parse(found.body);
+    const page = await request(app)
+      .get(`/api/v1/public/organizations/rb-${short}/bookings/${booking.reference}`)
+      .query({ t: token })
+      .set('x-forwarded-for', nextClientIp());
+    expect(page.status, JSON.stringify(page.body)).toBe(200);
+    const view = guestBookingResponseSchema.parse(page.body).booking;
+    expect(view).toMatchObject({
+      serviceName: booking.rental!.serviceName,
+      localDate: ahead(100),
+      localTime: '09:00',
+      adults: 3,
+      rental: {
+        count: 2,
+        unit: 'DAY',
+        length: 2,
+        returnDate: ahead(102),
+        returnTime: '09:00',
+        place: 'Front desk',
+        heldAtPickup: 'An ID per scooter',
+      },
+    });
+    // Nothing of the staff's own: notes, source or the service's id.
+    const raw = JSON.stringify(page.body);
+    expect(raw).not.toContain('blue scooters');
+    expect(raw).not.toContain('WALK_IN');
+    expect(raw).not.toContain(id);
+  });
+
+  it('is not found with another phone', async () => {
+    const booking = await booked(await rental(), { date: ahead(103) });
+    const wrong = await lookup(`rb-${short}`, {
+      reference: booking.reference,
+      contact: '+639185550999',
+    });
+    expect(wrong.status).toBe(404);
+  });
+
+  it('is not found through another business', async () => {
+    await db.organization.update({ where: { id: orgB }, data: { slug: `rbb-${short}` } });
+    const booking = await booked(await rental(), { date: ahead(104) });
+    const other = await lookup(`rbb-${short}`, {
+      reference: booking.reference,
+      contact: '+639185550142',
+    });
+    expect(other.status).toBe(404);
   });
 });

@@ -1,3 +1,4 @@
+import { heldWords } from '@agova/booking';
 import type { GuestBooking, PublicDeparture, PublicService } from '@agova/validation';
 import type { RequestState } from './booking-requests';
 import { formatInstant } from './bookings';
@@ -25,9 +26,13 @@ export interface GuestBookingStep {
  * Pay deposit, Confirmed). The form is the second. A request ends when it is sent, and a booking
  * paid on the day when it is made: neither has a payment step.
  */
-export function guestBookingSteps(kind: GuestBookingKind, when: string): GuestBookingStep[] {
+export function guestBookingSteps(
+  kind: GuestBookingKind,
+  when: string,
+  rental = false,
+): GuestBookingStep[] {
   const first = [
-    { label: 'Trip and date', detail: when },
+    { label: rental ? 'Rental and dates' : 'Trip and date', detail: when },
     { label: 'Your details', detail: 'Guests and contact' },
   ];
   if (kind === 'request') return [...first, { label: 'Request sent', detail: 'Your reference' }];
@@ -191,6 +196,9 @@ export function guestBookingStatus(
   timezone: string,
 ): GuestBookingStatus {
   const biz = booking.businessName;
+  const { rental } = booking;
+  const held = heldWords(rental);
+  const again = rental ? 'if any are free' : 'if seats are left';
   const money = (amount: number) => formatMoney(amount, booking.currency);
   const first = booking.guest.name.trim().split(/\s+/)[0] ?? '';
   const ended = (
@@ -218,7 +226,7 @@ export function guestBookingStatus(
       tone: 'info',
       badge: 'Request sent',
       heading: 'Request sent',
-      line: `${biz} will answer${by}. Your seats are held until then, and you pay nothing now. We email you their answer.${later}`,
+      line: `${biz} will answer${by}. Your ${held.name} ${held.are} held until then, and you pay nothing now. We email you their answer.${later}`,
       steps: { kind: 'request', current: 2, finished: true },
     };
   }
@@ -228,7 +236,7 @@ export function guestBookingStatus(
       'danger',
       'Declined',
       'Request declined',
-      `${biz} could not accept this request. Nothing was charged, and the seats were released. Contact them for another date or trip.`,
+      `${biz} could not accept this request. Nothing was charged, and the ${held.name} ${held.were} released. Contact them for another date or ${rental ? 'item' : 'trip'}.`,
     );
   }
   if (request.kind === 'unanswered') {
@@ -237,7 +245,7 @@ export function guestBookingStatus(
       'neutral',
       'Expired',
       'Request expired',
-      `${biz} did not answer this request in time, so it expired and the seats were released. Nothing was charged.`,
+      `${biz} did not answer this request in time, so it expired and the ${held.name} ${held.were} released. Nothing was charged.`,
     );
   }
   if (deposit.kind === 'to-pay') {
@@ -252,7 +260,7 @@ export function guestBookingStatus(
         request.kind === 'approved'
           ? 'Request approved: pay your deposit'
           : 'Pay your deposit to confirm',
-      line: `${request.kind === 'approved' ? `${biz} said yes. ` : ''}Pay the deposit of ${money(deposit.amount)} ${by} to keep your seats. If it is not paid by then, the seats are released.`,
+      line: `${request.kind === 'approved' ? `${biz} said yes. ` : ''}Pay the deposit of ${money(deposit.amount)} ${by} to keep your ${held.name}. If it is not paid by then, the ${held.name} ${held.are} released.`,
       steps: { kind: 'deposit', current: 2, finished: false },
     };
   }
@@ -262,7 +270,7 @@ export function guestBookingStatus(
       tone: 'warning',
       badge: 'Confirming your deposit',
       heading: 'Confirming your deposit',
-      line: `Waiting for PayMongo to confirm your deposit of ${money(deposit.amount)}. This page updates by itself; it usually takes less than a minute. If you did not pay, the seats are released when the hold ends.`,
+      line: `Waiting for PayMongo to confirm your deposit of ${money(deposit.amount)}. This page updates by itself; it usually takes less than a minute. If you did not pay, the ${held.name} ${held.are} released when the hold ends.`,
       steps: { kind: 'deposit', current: 2, finished: false },
     };
   }
@@ -272,7 +280,7 @@ export function guestBookingStatus(
       'neutral',
       'Expired',
       'Booking expired',
-      'The deposit was not paid in time, so the seats were released. You can book again if seats are left.',
+      `The deposit was not paid in time, so the ${held.name} ${held.were} released. You can book again ${again}.`,
     );
   }
   if (deposit.kind === 'refund-due') {
@@ -288,13 +296,21 @@ export function guestBookingStatus(
   switch (booking.status) {
     case 'CONFIRMED': {
       const kind = booking.deposit ? 'deposit' : 'pay-on-day';
-      const sent = booking.guest.email ? ` We sent the details to ${booking.guest.email}.` : '';
+      // Only online bookings are emailed, and guests cannot book a rental online yet (ADR-0021
+      // decision 4): staff made every rental booking.
+      const sent =
+        booking.guest.email && !rental ? ` We sent the details to ${booking.guest.email}.` : '';
+      const where = rental
+        ? 'at pick-up'
+        : booking.routeFrom !== null
+          ? 'when you are picked up'
+          : 'at the meeting point';
       return {
         state: 'confirmed',
         tone: 'success',
         badge: 'Confirmed',
         heading: first ? `You’re booked, ${first}` : 'You’re booked',
-        line: `Your seats are booked. Show this page or your reference ${booking.routeFrom !== null ? 'when you are picked up' : 'at the meeting point'}.${sent}`,
+        line: `Your ${held.name} ${held.are} booked. Show this page or your reference ${where}.${sent}`,
         steps: { kind, current: kind === 'deposit' ? 3 : 2, finished: true },
       };
     }
@@ -312,15 +328,15 @@ export function guestBookingStatus(
         'neutral',
         'Expired',
         'Booking expired',
-        'This booking expired, so the seats were released. You can book again if seats are left.',
+        `This booking expired, so the ${held.name} ${held.were} released. You can book again ${again}.`,
       );
     case 'COMPLETED':
       return ended(
         'completed',
         'success',
         'Completed',
-        'Trip completed',
-        `This trip has taken place. Thank you for booking with ${biz}.`,
+        rental ? 'Rental completed' : 'Trip completed',
+        `This ${rental ? 'rental has ended' : 'trip has taken place'}. Thank you for booking with ${biz}.`,
       );
     case 'NO_SHOW':
       return ended(
