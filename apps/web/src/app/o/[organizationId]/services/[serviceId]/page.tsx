@@ -2,6 +2,7 @@ import {
   CLOSED_DATES_RANGE_MAX_DAYS,
   DEPARTURE_RANGE_MAX_DAYS,
   organizationIdSchema,
+  SCHEDULE_AHEAD_MAX_DAYS,
   serviceIdSchema,
   type Service,
 } from '@agova/validation';
@@ -32,6 +33,7 @@ import {
 } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
 import { RentalForm } from '../rental-form';
+import { NewRentalBookingButton } from '../../bookings/new-rental-booking';
 import { ServiceForm } from '../service-form';
 import { openingHoursLabel, rentedByLabel } from '@/lib/service-list';
 import { addDays, getDepartures, todayIn } from '@/lib/departures';
@@ -118,6 +120,8 @@ export default async function ServicePage({ params }: ServicePageProps) {
 
   if (service.kind === 'RENTAL' && service.rental) {
     const rental = service.rental;
+    const canBook =
+      current.permissions.includes('bookings:manage') && service.status !== 'ARCHIVED';
     const closedDatesCard = canManage && service.status !== 'ARCHIVED' && (
       <Card>
         <CardHeader>
@@ -167,13 +171,28 @@ export default async function ServicePage({ params }: ServicePageProps) {
           }
           description={rentalSummary(rental)}
           actions={
-            canManage && (
-              <ServiceStatusActions
-                organizationId={current.organization.id}
-                serviceId={service.id}
-                serviceName={service.name}
-                status={service.status}
-              />
+            (canBook || canManage) && (
+              <span className="flex flex-wrap gap-2">
+                {canManage && (
+                  <ServiceStatusActions
+                    organizationId={current.organization.id}
+                    serviceId={service.id}
+                    serviceName={service.name}
+                    status={service.status}
+                  />
+                )}
+                {/* Staff book a rental here until Bookings shows rentals (ADR-0021 task 8). */}
+                {canBook && (
+                  <NewRentalBookingButton
+                    organizationId={current.organization.id}
+                    currency={currency}
+                    today={today}
+                    latest={addDays(today, SCHEDULE_AHEAD_MAX_DAYS)}
+                    serviceId={service.id}
+                    size="default"
+                  />
+                )}
+              </span>
             )
           }
         />

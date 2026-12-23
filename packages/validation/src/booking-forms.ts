@@ -5,6 +5,7 @@ import {
   cancelReasonSchema,
   declineRequestSchema,
   createBookingRequestSchema,
+  createRentalBookingRequestSchema,
   dropoffPlaceSchema,
   pickupPlaceSchema,
   guestEmailSchema,
@@ -14,6 +15,7 @@ import {
   sourceNoteSchema,
   updateBookingRequestSchema,
   type CreateBookingRequest,
+  type CreateRentalBookingRequest,
   type DeclineRequest,
   type UpdateBookingRequest,
 } from './bookings';
@@ -185,6 +187,92 @@ export const bookingFormSchema = z
   .pipe(createBookingRequestSchema);
 export type BookingFormValues = z.input<typeof bookingFormSchema>;
 export type BookingFormOutput = z.output<typeof bookingFormSchema>;
+
+/** A count typed as text, from 1: items or guests on a rental booking. */
+function wholeFrom1(emptyMessage: string) {
+  return z
+    .string()
+    .trim()
+    .min(1, emptyMessage)
+    .regex(/^\d{1,4}$/, 'Enter a whole number.')
+    .transform(Number);
+}
+
+/**
+ * The staff New booking form for a rental (ADR-0021; boards RentalNewBooking and
+ * RentalNewBookingReview). Its output is the body of POST .../bookings/rentals. A staff rental
+ * booking is confirmed when saved, with no deposit, as a staff tour booking (owner, 2026-12-23).
+ */
+export const rentalBookingFormSchema = z
+  .object({
+    idempotencyKey: z.uuid(),
+    serviceId: z.string().min(1, 'Pick what is being rented.'),
+    date: z.string().min(1, 'Pick the pick-up date.'),
+    startTime: z.string().min(1, 'Pick the pick-up time.'),
+    unit: z.enum(['HOUR', 'DAY'], 'Pick hours or days.'),
+    length: wholeFrom1('Pick how long.'),
+    count: wholeFrom1('Enter how many.'),
+    guests: wholeFrom1('Enter how many guests.'),
+    source: z.string().min(1, 'Pick where the booking came from.').pipe(staffBookingSourceSchema),
+    sourceNote: sourceNoteSchema,
+    guestName: guestNameSchema,
+    guestPhone: guestPhoneSchema,
+    guestEmail: z
+      .string()
+      .trim()
+      .refine(
+        (value) => value === '' || guestEmailSchema.safeParse(value).success,
+        'Enter a valid email address.',
+      ),
+    notes: bookingNotesSchema,
+  })
+  .transform((values): CreateRentalBookingRequest => {
+    const email = values.guestEmail.toLowerCase();
+    return {
+      idempotencyKey: values.idempotencyKey,
+      serviceId: values.serviceId,
+      date: values.date,
+      startTime: values.startTime,
+      unit: values.unit,
+      length: values.length,
+      count: values.count,
+      guests: values.guests,
+      source: values.source,
+      sourceNote: values.sourceNote,
+      guest: {
+        name: values.guestName,
+        phone: values.guestPhone,
+        ...(email === '' ? {} : { email }),
+      },
+      notes: values.notes,
+    };
+  })
+  .pipe(createRentalBookingRequestSchema);
+export type RentalBookingFormValues = z.input<typeof rentalBookingFormSchema>;
+export type RentalBookingFormOutput = z.output<typeof rentalBookingFormSchema>;
+
+/** The rental booking form before anything is typed; the key is made when the form opens. */
+export function emptyRentalBookingForm(
+  idempotencyKey: string,
+  serviceId = '',
+): RentalBookingFormValues {
+  return {
+    idempotencyKey,
+    serviceId,
+    date: '',
+    startTime: '',
+    unit: 'DAY',
+    length: '1',
+    count: '1',
+    guests: '1',
+    source: '',
+    sourceNote: '',
+    guestName: '',
+    guestPhone: '',
+    guestEmail: '',
+    notes: '',
+  };
+}
 
 /** The edit-booking form (guest and notes only). Its output is the body of PATCH .../bookings/:id. */
 export const editBookingFormSchema = z
