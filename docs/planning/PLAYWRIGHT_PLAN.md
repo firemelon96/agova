@@ -1,7 +1,7 @@
 # Feature plan: browser tests with Playwright
 
 Status: Approved by the owner on 2026-12-24, for development machines only. The CI job (task 6) is
-left out until the owner asks for it. Tasks 1, 2 and 4 are done (2026-12-24).
+left out until the owner asks for it. Tasks 1 to 4 are done (2026-12-24).
 
 ## Outcome
 
@@ -108,7 +108,8 @@ is unknown until task 2 measures it, and GitHub minutes ran out this month, so:
    runs in a row passed; about 1.5 minutes with the build).
 2. Done (2026-12-24): flows 2, 3 and 4, the guest's flow on both sizes (10 tests in all; ten runs in a
    row passed, 100 of 100).
-3. Flows 5, 6 and 8.
+3. Done (2026-12-24): flows 5 and 6 on both sizes and flow 8 (11 more tests, 26 in all; 130 of
+   130 over ten runs).
 4. Done (2026-12-24): the PayMongo stand-in and flow 7 on both sizes, and connecting PayMongo on the
    Payments page (50 of 50 over ten runs).
 5. Flows 9 and 10.

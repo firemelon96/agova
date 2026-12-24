@@ -137,7 +137,8 @@ Confirmed by the owner as drawn on the boards, 2026-12-22:
 - [ ] Dashboard: New service choice, the transfer's page, Schedule trips, bookings, downloads,
       guest list and New booking (built and tested, 2026-12-22; not yet looked at in a browser)
 - [ ] Public page and widget: the transfer page, booking form, confirmation and "Your booking";
-      checked on phone and desktop (built and tested, 2026-12-22; not yet looked at in a browser)
+      checked on phone and desktop (built and tested, 2026-12-22; the hosted pages looked at on both
+      sizes and covered by browser tests, 2026-12-24; the widget not yet looked at in a browser)
 - [x] "Whole vehicle", never "private trip", for a transfer everywhere people read it: the
       Departures list, the Overview and price lines, then (2026-12-24) email subjects, refusals,
       the seat check, the service form and its details. The CSV download keeps its one "Private"

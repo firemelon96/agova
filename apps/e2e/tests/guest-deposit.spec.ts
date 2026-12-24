@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { createBusiness } from '../setup/business';
 import { CHECKOUT_ORIGIN } from '../setup/settings';
-import { asOwner, dateIn, publishTour } from './actions';
+import { asOwner, dateIn, openBooking, publishTour } from './actions';
 import { expect, test } from './fixtures';
 import { checkoutIdOf, connectPayMongo, sendWebhook, servePaymentPage } from './paymongo';
 
@@ -23,17 +23,6 @@ async function bookWithDeposit(page: Page, staffPage: Page) {
   await page.getByRole('button', { name: 'Book and pay ₱750.00' }).click();
   await expect(page.getByRole('heading', { name: 'Pay PHP 750.00' })).toBeVisible();
   return { organizationId, checkoutId: checkoutIdOf(page) };
-}
-
-/** The business opens Ana's booking from its list. */
-async function openBooking(staffPage: Page, organizationId: string) {
-  await staffPage.goto(`/o/${organizationId}/bookings?view=list`);
-  await staffPage
-    .getByRole('main')
-    .getByRole('link', { name: /Ana Cruz/ })
-    .first()
-    .click();
-  await expect(staffPage.getByRole('heading', { name: 'Ana Cruz' })).toBeVisible();
 }
 
 test('a paid deposit confirms the booking only once PayMongo says so', async ({

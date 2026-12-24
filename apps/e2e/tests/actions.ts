@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { APIResponse, Page } from '@playwright/test';
 import type { Business } from '../setup/business';
 import { WEB_ORIGIN } from '../setup/settings';
@@ -48,6 +49,95 @@ export async function publishTour(
   const { service } = (await created.json()) as { service: { id: string } };
   await post(page, `${services}/${service.id}/publish`, {});
   return service.id;
+}
+
+/** A published transfer through the API, ₱700 a seat of 12 or ₱6,000 the vehicle, with one trip. */
+export async function publishTransfer(
+  page: Page,
+  organizationId: string,
+  name: string,
+  { date, ...extra }: { date: string; depositPercent?: number },
+) {
+  const organization = `/api/v1/organizations/${organizationId}`;
+  const created = await post(page, `${organization}/services`, {
+    name,
+    kind: 'TRANSFER',
+    routeFrom: 'Puerto Princesa',
+    routeTo: 'El Nido',
+    durationMinutes: 330,
+    defaultCapacity: 12,
+    adultPrice: 70_000,
+    privatePrice: 600_000,
+    ...extra,
+  });
+  const { service } = (await created.json()) as { service: { id: string } };
+  await post(page, `${organization}/services/${service.id}/publish`, {});
+  await post(page, `${organization}/departures`, {
+    serviceId: service.id,
+    startDate: date,
+    times: ['08:00'],
+  });
+  return service.id;
+}
+
+/** A published rental through the API: ₱500 a day, 2 guests an item, open 08:00 to 18:00. */
+export async function publishRental(
+  page: Page,
+  organizationId: string,
+  name: string,
+  itemCount: number,
+) {
+  const services = `/api/v1/organizations/${organizationId}/services`;
+  const created = await post(page, `${services}/rentals`, {
+    name,
+    itemCount,
+    guestsPerUnit: 2,
+    dailyPrice: 50_000,
+    minDays: 1,
+    opensAtMinute: 8 * 60,
+    closesAtMinute: 18 * 60,
+    place: 'Rizal Street shop',
+  });
+  const { service } = (await created.json()) as { service: { id: string } };
+  await post(page, `${services}/${service.id}/publish`, {});
+  return service.id;
+}
+
+/** Staff rent out one item for a day from 09:00, through the API. */
+export async function rentOut(page: Page, organizationId: string, serviceId: string, date: string) {
+  await post(page, `/api/v1/organizations/${organizationId}/bookings/rentals`, {
+    idempotencyKey: randomUUID(),
+    serviceId,
+    date,
+    startTime: '09:00',
+    unit: 'DAY',
+    length: 1,
+    count: 1,
+    guests: 1,
+    source: 'WALK_IN',
+    guest: { name: 'Ben Santos', phone: '0918 765 4321' },
+  });
+}
+
+/** Picks a day on the open calendar, in the month shown or the next. */
+export async function pickDay(page: Page, iso: string) {
+  const day = page.locator(`[data-day="${iso}"]`).getByRole('button');
+  await expect(page.getByRole('grid')).toBeVisible();
+  if ((await day.count()) === 0) {
+    await page.getByRole('button', { name: /next month/i }).click();
+  }
+  await day.click();
+}
+
+/** Opens Ana Cruz's booking from the business's list. */
+export async function openBooking(staffPage: Page, organizationId: string) {
+  await staffPage.goto(`/o/${organizationId}/bookings?view=list`);
+  await staffPage
+    .getByRole('main')
+    .getByRole('link', { name: /Ana Cruz/ })
+    .first()
+    .click();
+  await expect(staffPage.getByRole('heading', { name: 'Ana Cruz' })).toBeVisible();
 }
 
 /** A date `days` from today in the business's timezone: "2026-12-26" and "Sat, 26 Dec 2026". */

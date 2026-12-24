@@ -1,5 +1,5 @@
 import { createBusiness } from '../setup/business';
-import { asOwner, dateIn, publishTour } from './actions';
+import { asOwner, dateIn, openBooking, publishTour } from './actions';
 import { expect, test } from './fixtures';
 
 test('a guest books a tour, and the business sees it and cancels it', async ({
@@ -44,13 +44,7 @@ test('a guest books a tour, and the business sees it and cancels it', async ({
   await expect(departures).toContainText('7 seats left');
 
   // The business finds it in its bookings and cancels it.
-  await staffPage.goto(`/o/${organizationId}/bookings?view=list`);
-  await staffPage
-    .getByRole('main')
-    .getByRole('link', { name: /Ana Cruz/ })
-    .first()
-    .click();
-  await expect(staffPage.getByRole('heading', { name: 'Ana Cruz' })).toBeVisible();
+  await openBooking(staffPage, organizationId);
   await expect(staffPage.getByText(reference).first()).toBeVisible();
   await expect(staffPage.getByTestId('booking-status')).toHaveText('Confirmed');
   await staffPage.getByRole('button', { name: 'Cancel booking' }).click();

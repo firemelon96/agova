@@ -13,6 +13,9 @@ export default defineConfig({
   forbidOnly: Boolean(process.env['CI']),
   // A test that fails by chance is a fault to fix, so nothing is retried.
   retries: 0,
+  // The longest flows take 10 seconds, and three times that on a busy machine. Each step keeps
+  // Playwright's own 5 second limit.
+  timeout: 60_000,
   workers: 2,
   reporter: 'list',
   use: {
