@@ -128,7 +128,13 @@ export async function guestCheckout(
         });
       } catch (err) {
         log.warn(
-          { event: 'checkout.start_failed', organizationId: organization.id, ...failure(err) },
+          {
+            event: 'checkout.start_failed',
+            organizationId: organization.id,
+            // PayMongo refuses return links that are not https, as on http://localhost.
+            httpsReturn: links.webOrigin.startsWith('https://'),
+            ...failure(err),
+          },
           'Checkout not started',
         );
         if (!(err instanceof GatewayError)) throw err;

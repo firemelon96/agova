@@ -26,19 +26,19 @@ The address is fixed when the business connects. If `WEBHOOK_BASE_URL` changes (
 
 ## 2. Local development
 
-PayMongo cannot deliver webhooks to `localhost`. You need a tunnel that gives the web app (port 3000) a public https address, for example `cloudflared tunnel --url http://localhost:3000` or `ngrok http 3000`.
+PayMongo refuses a checkout whose return links are not https (seen 2026-12-24: `success_url must be a valid https URL`; its public docs do not state this rule), and it cannot deliver webhooks to `localhost`. Guests on `http://localhost:3000` then read "Online payment could not be started for this booking", and the API logs `checkout.start_failed` with `invalid_request_body` and `httpsReturn: false`. You need a tunnel that gives the web app (port 3000) a public https address, for example `cloudflared tunnel --url http://localhost:3000` or `ngrok http 3000`.
 
-1. Start the tunnel and set `WEBHOOK_BASE_URL` to its https origin, with no path or trailing slash. Restart the API.
+1. Start the tunnel and set `WEBHOOK_BASE_URL`, `BETTER_AUTH_URL` and `CORS_ALLOWED_ORIGINS` to its https origin, with no path or trailing slash. Restart `pnpm dev`, and open the site at the tunnel's address, on this computer too (Google sign-in does not work there; email sign-in does).
 2. In the PayMongo dashboard, stay in **test mode** and copy the test keys (`pk_test_…` and `sk_test_…`). The Payments page tells owners where they are: Developers, then API keys.
 3. Sign in to AGOVA as the organization's owner. Open **Payments** and connect the keys. The API checks them with PayMongo, registers a webhook for `checkout_session.payment.paid` at the address above, and stores the keys encrypted. Connecting, replacing and disconnecting all need a sign-in within the last 15 minutes.
 4. Give a published, instant service a deposit (1–100%) in its service settings.
 5. Book it from the public page (`/b/<slug>`) and pay with one of PayMongo's test cards or test e-wallet flows.
 
-The tunnel address changes each time a quick tunnel restarts. When it does, update `WEBHOOK_BASE_URL`, restart the API and connect the keys again ("Replace keys"), so that PayMongo gets the new webhook address.
+The tunnel address changes each time a quick tunnel restarts. When it does, update the three settings, restart `pnpm dev` and connect the keys again ("Replace keys"), so that PayMongo gets the new webhook address.
 
-To pay on a phone, the guest must come back to the tunnel, not `localhost`. Set `BETTER_AUTH_URL` and `CORS_ALLOWED_ORIGINS` to the tunnel's https origin too, restart `pnpm dev`, and use the tunnel address on the laptop as well (Google sign-in does not work there; email sign-in does). `next dev` then also allows that host for its hot-reload connection, without which pages never start. Put both settings back to `http://localhost:3000` afterwards.
+`next dev` reads `BETTER_AUTH_URL` and also allows that host for its hot-reload connection, without which pages never start. Put `BETTER_AUTH_URL` and `CORS_ALLOWED_ORIGINS` back to `http://localhost:3000` afterwards.
 
-Without a tunnel, a paid deposit is still confirmed when its hold ends: the sweep asks PayMongo about the checkout. It just takes up to 15 minutes.
+If a webhook does not arrive, a paid deposit is still confirmed when its hold ends: the sweep asks PayMongo about the checkout. It just takes up to 15 minutes.
 
 Tests and browser checks use a PayMongo stand-in through `PAYMONGO_API_URL`. This variable is for development only and is refused in production.
 
