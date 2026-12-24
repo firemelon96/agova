@@ -296,7 +296,12 @@ export const serviceFormSchema = serviceFormFields
       issue('adultPrice', 'Enter a price.');
     if (v.bookingModes !== 'JOINERS') {
       if (v.privatePricing === 'GROUP' && v.privatePrice === null) {
-        issue('privatePrice', 'Enter the private trip price.');
+        issue(
+          'privatePrice',
+          v.kind === 'TRANSFER'
+            ? 'Enter the whole vehicle price.'
+            : 'Enter the private trip price.',
+        );
       }
       if (v.privatePricing === 'TIERS') {
         if (v.privateTiers.length === 0) issue('privateTiers', 'Add at least one rate.');

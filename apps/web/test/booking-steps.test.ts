@@ -216,6 +216,19 @@ describe('the seats check', () => {
     );
   });
 
+  it('names the whole vehicle on a transfer, not a private trip (ADR-0020)', () => {
+    const party = { people: 4, isPrivate: true };
+    const trip = departure({ ...before, serviceKind: 'TRANSFER' });
+    const empty = departure({ ...trip, seatsTaken: 0, seatsLeft: 20 });
+    expect(seatCheck(trip, trip, party, NOW).message).toContain(
+      'already has bookings. The whole vehicle needs every seat free.',
+    );
+    expect(seatCheck(trip, empty, party, NOW).message).toContain(
+      'filling this in. The whole vehicle needs every seat free.',
+    );
+    expect(seatCheck(before, before, party, NOW).message).toContain('A private trip needs');
+  });
+
   it('gives the seats left after saving', () => {
     expect(seatsLeftLine({ seatsLeft: 5, capacity: 20, isPrivate: false })).toBe(
       '5 of 20 seats are left on that departure.',

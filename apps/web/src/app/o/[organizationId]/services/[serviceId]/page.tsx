@@ -456,7 +456,7 @@ function ServiceDetails({ service, currency }: { service: Service; currency: str
           ['Duration', formatTourDuration(service)],
           ['Seats per departure', String(service.defaultCapacity)],
         ] as [string, string][])),
-    ['Who can book', bookingModesLabel(service)],
+    [transfer ? 'How guests travel' : 'Who can book', bookingModesLabel(service)],
     ...(service.joinerEnabled
       ? ([
           ['Adult', money(service.adultPrice, '')],

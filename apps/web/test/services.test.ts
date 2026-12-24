@@ -8,6 +8,7 @@ import {
   privatePriceLabel,
   privateTierLabel,
   runsOnLabel,
+  bookingModesLabel,
   startingPriceLabel,
   tripCardPrice,
   tourTypeLabel,
@@ -307,5 +308,19 @@ describe('serviceRoom', () => {
     expect(serviceRoom(of('DRAFT', 'PUBLISHED', 'PUBLISHED', 'DRAFT'), 3).full).toBe(true);
     expect(serviceRoomLabel(serviceRoom([], 1))).toBe('0 of 1 service');
     expect(serviceRoom([], 0).full).toBe(true);
+  });
+});
+
+describe('bookingModesLabel', () => {
+  const label = (kind: 'TOUR' | 'TRANSFER', joinerEnabled: boolean, privatePrice: number | null) =>
+    bookingModesLabel({ kind, joinerEnabled, privatePrice, privateTiers: [] });
+
+  it('says who can book a tour, and how guests travel on a transfer', () => {
+    expect(label('TOUR', true, 900000)).toBe('Joiners and private groups');
+    expect(label('TOUR', true, null)).toBe('Joiners');
+    expect(label('TOUR', false, 900000)).toBe('Private groups only');
+    expect(label('TRANSFER', true, 900000)).toBe('Shared seats and whole vehicle');
+    expect(label('TRANSFER', true, null)).toBe('Shared seats');
+    expect(label('TRANSFER', false, 900000)).toBe('Whole vehicle only');
   });
 });

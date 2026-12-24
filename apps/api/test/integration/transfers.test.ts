@@ -16,6 +16,7 @@ import {
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  GUEST_WHOLE_VEHICLE_MESSAGE,
   PICKUP_REQUIRED_MESSAGE,
   PLACES_ONLY_TRANSFER_MESSAGE,
   TRANSFER_TRIP_MESSAGE,
@@ -536,6 +537,17 @@ describe('booking a transfer', () => {
       staffBooking(shared, { isPrivate: true }),
     );
     expect(late.status).toBe(409);
+    expect(errorOf(late).message).toBe(
+      'This departure already has bookings. The whole vehicle needs every seat free.',
+    );
+    const joining = await send('post', owner, orgA, '/bookings', staffBooking(empty));
+    expect(joining.status).toBe(409);
+    expect(errorOf(joining).message).toBe('The whole vehicle is booked on this trip.');
+    const seats = await send('patch', owner, orgA, `/departures/${empty}`, { capacity: 14 });
+    expect(seats.status).toBe(409);
+    expect(errorOf(seats).message).toBe(
+      'The whole vehicle is booked on this trip. Seats cannot change.',
+    );
   });
 
   it('edits the places with the guest details; a tour booking takes none', async () => {
@@ -630,6 +642,25 @@ describe('transfers for guests', () => {
     // Staff see what the guest typed.
     const saved = await db.booking.findFirstOrThrow({ where: { departureId } });
     expect(saved.pickupPlace).toBe('www.example.test/hotel');
+  });
+
+  it('sends a guest who wants the whole vehicle to the business without a deposit', async () => {
+    const serviceId = await transfer();
+    const departureId = await trip(serviceId, dateIn(19));
+    const res = await request(app)
+      .post(`/api/v1/public/organizations/${slugA}/bookings`)
+      .set('origin', WEB_ORIGIN)
+      .set('x-forwarded-for', nextClientIp())
+      .send({
+        idempotencyKey: randomUUID(),
+        departureId,
+        adults: 1,
+        isPrivate: true,
+        guest: { name: 'Ana Reyes', phone: '0917 765 4321', email: 'ana@example.test' },
+        pickupPlace: 'Hotel Centro',
+      });
+    expect(res.status).toBe(409);
+    expect(errorOf(res).message).toBe(GUEST_WHOLE_VEHICLE_MESSAGE);
   });
 
   it('refuses an online transfer booking without a pick-up place', async () => {

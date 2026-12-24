@@ -459,18 +459,10 @@ function RentalRow({ service, currency, href, actions }: RowProps) {
   );
 }
 
-/** How guests travel on a transfer, as its tab says it (ADR-0020). */
-function travelLabel(service: Service): string {
-  const label = bookingModesLabel(service);
-  if (label === 'Private groups only') return 'Whole vehicle only';
-  if (label === 'Joiners and private groups') return 'Shared seats and whole vehicle';
-  return 'Shared seats';
-}
-
 /** One service on a type's tab: a tour's columns, or a transfer's (Services by type board). */
 function ServiceRow({ service, currency, href, tripsThrough, actions }: RowProps) {
   const transfer = service.kind === 'TRANSFER';
-  const who = transfer ? travelLabel(service) : bookingModesLabel(service);
+  const who = bookingModesLabel(service);
   const schedule = transfer ? tripsThroughLabel(tripsThrough) : periodsLabel(service);
   const price = priceColumn(service, currency);
   const deposit = service.depositPercent === null ? 'None' : `${service.depositPercent}%`;

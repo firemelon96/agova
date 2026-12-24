@@ -478,7 +478,9 @@ export async function updateDepartureCapacity(
     if (row.isPrivate) {
       throw new DomainError(
         'CONFLICT',
-        'A private booking holds this departure. Seats cannot change.',
+        row.service.kind === 'TRANSFER'
+          ? 'The whole vehicle is booked on this trip. Seats cannot change.'
+          : 'A private booking holds this departure. Seats cannot change.',
       );
     }
     if (row.seatsTaken > capacity) {

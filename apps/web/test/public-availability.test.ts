@@ -138,9 +138,12 @@ describe('departureOffer (ADR-0014 decision 6)', () => {
 
 describe('groupTooLarge', () => {
   it('allows a group up to the departure’s seats', () => {
-    expect(groupTooLarge({ seatsLeft: 8 }, 8)).toBeNull();
-    expect(groupTooLarge({ seatsLeft: 8 }, 9)).toBe(
+    expect(groupTooLarge({ seatsLeft: 8 }, 8, false)).toBeNull();
+    expect(groupTooLarge({ seatsLeft: 8 }, 9, false)).toBe(
       'A private trip on this departure takes up to 8 guests.',
+    );
+    expect(groupTooLarge({ seatsLeft: 8 }, 9, true)).toBe(
+      'The whole vehicle on this departure takes up to 8 guests.',
     );
   });
 });

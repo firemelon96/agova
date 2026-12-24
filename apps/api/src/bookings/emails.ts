@@ -69,14 +69,16 @@ export function localWhen(localDate: string, localTime: string): string {
 
 /**
  * The trip as booking emails name it: the service's name, marked when the group has the departure
- * to itself (ADR-0014). A rental is its item and how many: "Scooter × 2" (ADR-0021).
+ * to itself (ADR-0014), or the whole vehicle on a transfer (ADR-0020). A rental is its item and how many: "Scooter × 2" (ADR-0021).
  */
 export function tripName(
   booking: Pick<BookingDetail, 'departure' | 'rental' | 'isPrivate'>,
 ): string {
   if (booking.rental) return `${singleLine(booking.rental.serviceName)} × ${booking.rental.count}`;
   const name = singleLine(booking.departure?.serviceName ?? '');
-  return booking.isPrivate ? `${name} (private trip)` : name;
+  if (!booking.isPrivate) return name;
+  const transfer = booking.departure?.routeFrom != null && booking.departure.routeTo != null;
+  return `${name} (${transfer ? 'whole vehicle' : 'private trip'})`;
 }
 
 /**

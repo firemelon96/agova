@@ -128,7 +128,7 @@ export function GuestBookingForm({
   const deposit = quote.ok ? depositFor(quote.price.priceAmount, service.depositPercent) : null;
   const people = party.adults + party.children + party.infants;
   const seatsWarning = isPrivate
-    ? groupTooLarge(departure, people)
+    ? groupTooLarge(departure, people, transfer)
     : partyTooLarge(departure, people);
 
   async function onSubmit(request: GuestBookingFormOutput) {

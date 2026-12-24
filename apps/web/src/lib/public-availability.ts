@@ -88,8 +88,9 @@ export function departureOffer(
 export function groupTooLarge(
   departure: Pick<PublicDeparture, 'seatsLeft'>,
   people: number,
+  transfer: boolean,
 ): string | null {
   return people <= departure.seatsLeft
     ? null
-    : `A private trip on this departure takes up to ${departure.seatsLeft} guests.`;
+    : `${transfer ? 'The whole vehicle' : 'A private trip'} on this departure takes up to ${departure.seatsLeft} guests.`;
 }

@@ -168,6 +168,18 @@ describe('serviceFormSchema', () => {
       expect(output).toMatchObject({ kind: 'TOUR', routeFrom: null, routeTo: null });
     });
 
+    it('asks for the whole vehicle price, not a private trip price', () => {
+      const result = serviceFormSchema.safeParse({
+        ...transfer,
+        bookingModes: 'BOTH',
+        privatePricing: 'GROUP',
+        privatePrice: '',
+      });
+      expect(result.error?.issues.map((i) => [i.path.join('.'), i.message])).toEqual([
+        ['privatePrice', 'Enter the whole vehicle price.'],
+      ]);
+    });
+
     it('shows a transfer with its route', () => {
       const values = serviceToFormValues({
         ...tourService(),

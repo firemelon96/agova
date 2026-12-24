@@ -210,12 +210,13 @@ export function seatCheck(
     };
   }
   if (party.isPrivate) {
+    const whole = fresh.serviceKind === 'TRANSFER' ? 'The whole vehicle' : 'A private trip';
     if (fresh.seatsTaken > 0) {
       return {
         ok: false,
         message: bookedMeanwhile
-          ? `Someone booked while you were filling this in. A private trip needs every seat free. ${back}`
-          : `This departure already has bookings. A private trip needs every seat free. ${back}`,
+          ? `Someone booked while you were filling this in. ${whole} needs every seat free. ${back}`
+          : `This departure already has bookings. ${whole} needs every seat free. ${back}`,
       };
     }
     if (party.people > fresh.capacity) {

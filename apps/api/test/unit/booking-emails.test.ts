@@ -936,6 +936,18 @@ describe('transfer bookings (ADR-0020)', () => {
     };
   };
 
+  it('names the whole vehicle, not a private trip', () => {
+    const message = guestConfirmationEmail('ana@example.test', {
+      organizationName: 'El Nido Tours',
+      timezone: 'Asia/Manila',
+      booking: { ...transfer(), isPrivate: true },
+      url: guestUrl,
+    });
+    expect(message.subject).toContain('(whole vehicle)');
+    expect(message.text).toContain('(whole vehicle)');
+    expect(`${message.subject} ${message.text}`).not.toContain('private trip');
+  });
+
   it('shows the route to the guest, never the places they typed', () => {
     const message = guestConfirmationEmail('ana@example.test', {
       organizationName: 'El Nido Tours',

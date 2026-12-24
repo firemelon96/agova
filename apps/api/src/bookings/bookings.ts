@@ -272,6 +272,9 @@ export const PRICE_CHANGED_MESSAGE =
  */
 export const GUEST_PRIVATE_MESSAGE =
   'Private trips are booked with the business. Please contact them to book one.';
+/** The same, for the whole vehicle of a transfer (ADR-0020). */
+export const GUEST_WHOLE_VEHICLE_MESSAGE =
+  'The whole vehicle is booked with the business. Please contact them to book it.';
 
 export const PICKUP_REQUIRED_MESSAGE = 'Enter where to pick you up.';
 export const PLACES_ONLY_TRANSFER_MESSAGE = 'Only a transfer takes pick-up and drop-off places.';
@@ -670,7 +673,14 @@ async function seatRefusal(
 ): Promise<DomainError> {
   const departure = await tx.departure.findUnique({
     where: { id: departureId },
-    select: { status: true, startsAt: true, isPrivate: true, capacity: true, seatsTaken: true },
+    select: {
+      status: true,
+      startsAt: true,
+      isPrivate: true,
+      capacity: true,
+      seatsTaken: true,
+      service: { select: { kind: true } },
+    },
   });
   // Deleted meanwhile (possible only while it had no bookings).
   if (!departure) return new DomainError('NOT_FOUND', 'Departure not found');
@@ -683,14 +693,21 @@ async function seatRefusal(
   if (requestCutoff !== null && departure.startsAt <= requestCutoff) {
     return new DomainError('CONFLICT', REQUEST_CUTOFF_MESSAGE);
   }
+  const { kind } = departure.service;
   if (departure.isPrivate) {
-    return new DomainError('CONFLICT', 'A private booking holds this departure.');
+    return new DomainError(
+      'CONFLICT',
+      kind === 'TRANSFER'
+        ? 'The whole vehicle is booked on this trip.'
+        : 'A private booking holds this departure.',
+    );
   }
-  return capacityRefusal(departure.capacity, departure.seatsTaken, isPrivate, people);
+  return capacityRefusal(kind, departure.capacity, departure.seatsTaken, isPrivate, people);
 }
 
 /** Why a party does not fit a departure's seats. */
 function capacityRefusal(
+  kind: ServiceKind,
   capacity: number,
   seatsTaken: number,
   isPrivate: boolean,
@@ -700,7 +717,9 @@ function capacityRefusal(
     if (seatsTaken > 0) {
       return new DomainError(
         'CONFLICT',
-        'This departure already has bookings. A private trip needs every seat free.',
+        `This departure already has bookings. ${
+          kind === 'TRANSFER' ? 'The whole vehicle' : 'A private trip'
+        } needs every seat free.`,
       );
     }
     return new DomainError(
@@ -1012,7 +1031,7 @@ async function draftDeposit(
       : departure.seatsTaken + people > departure.capacity)
   ) {
     throw departure.virtual
-      ? capacityRefusal(departure.capacity, 0, input.isPrivate, people)
+      ? capacityRefusal(service.kind, departure.capacity, 0, input.isPrivate, people)
       : await seatRefusal(db, departure.id, input.isPrivate, people);
   }
   // Before opening a checkout, so a refused guest leaves none behind; checked again under the
@@ -1160,7 +1179,10 @@ async function insertBooking(
     party.isPrivate &&
     (service.confirmationMode === 'ON_REQUEST' || service.depositPercent === null)
   ) {
-    throw new DomainError('CONFLICT', GUEST_PRIVATE_MESSAGE);
+    throw new DomainError(
+      'CONFLICT',
+      service.kind === 'TRANSFER' ? GUEST_WHOLE_VEHICLE_MESSAGE : GUEST_PRIVATE_MESSAGE,
+    );
   }
   const priced = priceBooking(
     { ...withDepartureKind(service), privateTiers: privateTiersSchema.parse(service.privateTiers) },
@@ -1176,7 +1198,10 @@ async function insertBooking(
   // A private trip online is always paid within the hold (ADR-0014 decision 6): one with nothing
   // to pay, such as a price of 0, is booked with the business.
   if (channel.kind === 'GUEST' && party.isPrivate && depositAmount === null) {
-    throw new DomainError('CONFLICT', GUEST_PRIVATE_MESSAGE);
+    throw new DomainError(
+      'CONFLICT',
+      service.kind === 'TRANSFER' ? GUEST_WHOLE_VEHICLE_MESSAGE : GUEST_PRIVATE_MESSAGE,
+    );
   }
   // A guest's booking of an on-request service is a request: it holds its seats, unpaid, until
   // the business approves or declines it (ADR-0004 decision 3). A deposit is asked for only once

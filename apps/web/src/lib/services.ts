@@ -194,12 +194,17 @@ export function formatTourDuration(service: {
   return `${service.durationDays} days, ${nights} ${nights === 1 ? 'night' : 'nights'}`;
 }
 
-/** Who can book a tour (ADR-0014 decision 2), as staff read it. */
+/** Who can book a tour (ADR-0014 decision 2), or how guests travel on a transfer (ADR-0020). */
 export function bookingModesLabel(service: {
+  kind: Service['kind'];
   joinerEnabled: boolean;
   privatePrice: number | null;
   privateTiers: readonly PrivateTier[];
 }): string {
+  if (service.kind === 'TRANSFER') {
+    if (!service.joinerEnabled) return 'Whole vehicle only';
+    return hasPrivateOption(service) ? 'Shared seats and whole vehicle' : 'Shared seats';
+  }
   if (!service.joinerEnabled) return 'Private groups only';
   return hasPrivateOption(service) ? 'Joiners and private groups' : 'Joiners';
 }
