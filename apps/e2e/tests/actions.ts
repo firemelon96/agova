@@ -29,7 +29,12 @@ export async function asOwner(page: Page, { owner }: Business): Promise<string> 
 }
 
 /** A published day tour through the API: 10 seats at 08:00 every day, ₱1,500 and ₱750. */
-export async function publishTour(page: Page, organizationId: string, name: string) {
+export async function publishTour(
+  page: Page,
+  organizationId: string,
+  name: string,
+  extra: { depositPercent?: number } = {},
+) {
   const services = `/api/v1/organizations/${organizationId}/services`;
   const created = await post(page, services, {
     name,
@@ -38,6 +43,7 @@ export async function publishTour(page: Page, organizationId: string, name: stri
     adultPrice: 150_000,
     childPrice: 75_000,
     departurePeriods: [{ name: 'Morning', startTime: '08:00' }],
+    ...extra,
   });
   const { service } = (await created.json()) as { service: { id: string } };
   await post(page, `${services}/${service.id}/publish`, {});

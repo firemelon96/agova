@@ -10,8 +10,14 @@ export const OUTBOX_DIR = resolve(E2E_DIR, '.outbox');
 // Not the ports of `pnpm dev`, so both can run at once.
 export const WEB_PORT = 3200;
 export const API_PORT = 4200;
+export const PAYMONGO_PORT = 4300;
 export const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
 export const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
+
+/** The stand-in for PayMongo's API (paymongo-stand-in.ts). */
+export const PAYMONGO_ORIGIN = `http://127.0.0.1:${PAYMONGO_PORT}`;
+/** Its payment page: a made-up address that only the tests' browser answers (tests/paymongo.ts). */
+export const CHECKOUT_ORIGIN = 'https://checkout.stand-in.test';
 
 /** The database in compose.yaml, never one from the environment: tests can't reach another. */
 export const DATABASE_URL = 'postgresql://e2e:e2e_made_up@127.0.0.1:5440/agova_e2e';
@@ -37,6 +43,8 @@ export const apiEnv: Record<string, string> = {
   BETTER_AUTH_SECRET: 'e2e-made-up-secret-used-only-by-browser-tests',
   BETTER_AUTH_URL: WEB_ORIGIN,
   EMAIL_TRANSPORT: 'outbox',
+  PAYMENT_KEYS_SECRET: 'e2e-made-up-payment-secret-used-only-by-browser-tests',
+  PAYMONGO_API_URL: PAYMONGO_ORIGIN,
 };
 
 export const webEnv: Record<string, string> = {

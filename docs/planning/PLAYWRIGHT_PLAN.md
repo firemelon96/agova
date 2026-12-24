@@ -1,7 +1,7 @@
 # Feature plan: browser tests with Playwright
 
 Status: Approved by the owner on 2026-12-24, for development machines only. The CI job (task 6) is
-left out until the owner asks for it. Tasks 1 and 2 are done (2026-12-24).
+left out until the owner asks for it. Tasks 1, 2 and 4 are done (2026-12-24).
 
 ## Outcome
 
@@ -47,8 +47,9 @@ own Chromium no longer supports macOS 13, which the owner's Mac runs.
 - **Not production mode for the API:** it refuses `PAYMONGO_API_URL`, the outbox email transport
   and test keys when `NODE_ENV=production`. The web app runs its production build.
 - **Email:** `EMAIL_TRANSPORT=outbox`; tests read invitation and reset links from the folder.
-- **PayMongo stand-in:** a small server that answers the calls the adapter makes, shows a page
-  with Pay and Cancel, and sends a signed webhook. The API's own signature check stays in use.
+- **PayMongo stand-in:** a small server that answers the calls the adapter makes and sends a signed
+  webhook. The app sends guests only to https pages, so the page with Pay and Cancel has a made-up
+  https address that the tests answer inside the browser. The API's own signature check stays in use.
 - **Test data:** each test makes its own business with the operator's command, and its services in
   the pages or through the API, with dates counted from today, so tests share nothing and don't
   depend on order.
@@ -108,15 +109,17 @@ is unknown until task 2 measures it, and GitHub minutes ran out this month, so:
 2. Done (2026-12-24): flows 2, 3 and 4, the guest's flow on both sizes (10 tests in all; ten runs in a
    row passed, 100 of 100).
 3. Flows 5, 6 and 8.
-4. The PayMongo stand-in and flow 7.
+4. Done (2026-12-24): the PayMongo stand-in and flow 7 on both sizes, and connecting PayMongo on the
+   Payments page (50 of 50 over ten runs).
 5. Flows 9 and 10.
-6. Left out: the CI job. The release checklist gets `pnpm test:e2e` once task 4 is done.
+6. Left out: the CI job. The release checklist has `pnpm test:e2e` (2026-12-24).
 
 If time is short, tasks 1, 2 and 4 give the most: they cover sign-in, a booking and a payment.
 
 ## Risks
 
-- **The stand-in can differ from PayMongo.** It proves our side only; a real test payment stays on
+- **The stand-in can differ from PayMongo.** It proves our side only, and accepts a return address
+  that is not https, which PayMongo refuses; a real test payment stays on
   the release checklist when payment code changes.
 - **Tests that fail by chance** get ignored. Limits: own data per test, no fixed waits, and
   no retries.

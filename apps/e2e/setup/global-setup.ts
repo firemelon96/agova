@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { startPayMongoStandIn } from './paymongo-stand-in';
 import { assertPortFree, run, start, stop, waitForServer } from './processes';
 import {
   API_DIST,
@@ -10,6 +11,7 @@ import {
   DATABASE_URL,
   E2E_DIR,
   OUTBOX_DIR,
+  PAYMONGO_PORT,
   REPO_DIR,
   WEB_ORIGIN,
   WEB_PORT,
@@ -62,12 +64,15 @@ async function build() {
 }
 
 export default async function globalSetup() {
-  await Promise.all([assertPortFree(WEB_PORT), assertPortFree(API_PORT)]);
+  await Promise.all([WEB_PORT, API_PORT, PAYMONGO_PORT].map(assertPortFree));
   await rm(OUTBOX_DIR, { recursive: true, force: true });
 
+  const payMongo = await startPayMongoStandIn();
   const servers: ChildProcess[] = [];
   const teardown = async () => {
     await Promise.all(servers.map(stop));
+    payMongo.close();
+    payMongo.closeAllConnections();
     await compose('down');
   };
 
