@@ -8,6 +8,8 @@ import { WEB_ORIGIN } from './setup/settings';
 export default defineConfig({
   testDir: 'tests',
   globalSetup: './setup/global-setup.ts',
+  // Every test makes its own business, so none depends on another.
+  fullyParallel: true,
   forbidOnly: Boolean(process.env['CI']),
   // A test that fails by chance is a fault to fix, so nothing is retried.
   retries: 0,
@@ -22,5 +24,9 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'desktop', use: devices['Desktop Chrome'] }],
+  projects: [
+    { name: 'desktop', use: devices['Desktop Chrome'] },
+    // Guests book mostly on phones; the business's own screens are tested on a desktop.
+    { name: 'phone', use: devices['Pixel 7'], testMatch: 'guest-*.spec.ts' },
+  ],
 });

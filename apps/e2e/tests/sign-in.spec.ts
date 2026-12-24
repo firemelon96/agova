@@ -1,23 +1,17 @@
-import type { Page } from '@playwright/test';
-import { OWNER } from '../setup/settings';
+import { createBusiness } from '../setup/business';
+import { signIn } from './actions';
 import { expect, test } from './fixtures';
 
-async function signIn(page: Page, password: string = OWNER.password) {
-  await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(OWNER.email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-}
-
 test('signs in to the business, shows the account, and signs out', async ({ page }) => {
-  await signIn(page);
+  const { name, owner } = await createBusiness('Sign-in Tours');
+  await signIn(page, owner);
   await expect(page).toHaveURL(/\/o\/[0-9a-f-]{36}$/);
-  await expect(page.getByText(OWNER.business).first()).toBeVisible();
+  await expect(page.getByText(name).first()).toBeVisible();
 
   await page.goto('/account');
   await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible();
-  await expect(page.getByTestId('account-name')).toHaveText(OWNER.name);
-  await expect(page.getByTestId('account-email')).toHaveText(OWNER.email);
+  await expect(page.getByTestId('account-name')).toHaveText(owner.name);
+  await expect(page.getByTestId('account-email')).toHaveText(owner.email);
 
   await page.getByRole('main').getByRole('button', { name: 'Sign out' }).click();
   await expect(page).toHaveURL('/sign-in');
@@ -28,7 +22,8 @@ test('signs in to the business, shows the account, and signs out', async ({ page
 });
 
 test('refuses a wrong password and stays on the page', async ({ page }) => {
-  await signIn(page, 'not the right password');
+  const { owner } = await createBusiness('Wrong Password Tours');
+  await signIn(page, { email: owner.email, password: 'not the right password' });
   await expect(page.getByRole('main').getByRole('alert')).toHaveText('Invalid email or password');
   await expect(page).toHaveURL('/sign-in');
 });

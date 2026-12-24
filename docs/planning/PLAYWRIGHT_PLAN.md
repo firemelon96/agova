@@ -1,7 +1,7 @@
 # Feature plan: browser tests with Playwright
 
 Status: Approved by the owner on 2026-12-24, for development machines only. The CI job (task 6) is
-left out until the owner asks for it. Task 1 is done (2026-12-24).
+left out until the owner asks for it. Tasks 1 and 2 are done (2026-12-24).
 
 ## Outcome
 
@@ -49,10 +49,11 @@ own Chromium no longer supports macOS 13, which the owner's Mac runs.
 - **Email:** `EMAIL_TRANSPORT=outbox`; tests read invitation and reset links from the folder.
 - **PayMongo stand-in:** a small server that answers the calls the adapter makes, shows a page
   with Pay and Cancel, and sends a signed webhook. The API's own signature check stays in use.
-- **Test data:** two businesses made through the existing commands and the API. Each test makes
-  its own service, with dates counted from today, so tests don't share seats or depend on order.
+- **Test data:** each test makes its own business with the operator's command, and its services in
+  the pages or through the API, with dates counted from today, so tests share nothing and don't
+  depend on order.
 - **Rate limits stay on.** Each test sends its own `X-Forwarded-For` address, as the database
-  tests do, and signed-in tests reuse a saved session.
+  tests do. Tests about something else sign in through the API, without the form.
 
 ## Flows
 
@@ -104,7 +105,8 @@ is unknown until task 2 measures it, and GitHub minutes ran out this month, so:
 
 1. Done (2026-12-24): `apps/e2e` with its own database, starting both apps, and flow 1 (5 tests; ten
    runs in a row passed; about 1.5 minutes with the build).
-2. Flows 2, 3 and 4 on both sizes; measure the time and the ten runs.
+2. Done (2026-12-24): flows 2, 3 and 4, the guest's flow on both sizes (10 tests in all; ten runs in a
+   row passed, 100 of 100).
 3. Flows 5, 6 and 8.
 4. The PayMongo stand-in and flow 7.
 5. Flows 9 and 10.

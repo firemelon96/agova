@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 /** This workspace. The API runs here, so its email outbox is `apps/e2e/.outbox`. */
 export const E2E_DIR = resolve(import.meta.dirname, '..');
 export const REPO_DIR = resolve(E2E_DIR, '../..');
+/** The built API: the server and the operator's commands. */
+export const API_DIST = resolve(REPO_DIR, 'apps/api/dist');
 export const OUTBOX_DIR = resolve(E2E_DIR, '.outbox');
 
 // Not the ports of `pnpm dev`, so both can run at once.
@@ -44,11 +46,3 @@ export const webEnv: Record<string, string> = {
   NEXT_TELEMETRY_DISABLED: '1',
   API_INTERNAL_URL: API_ORIGIN,
 };
-
-/** The business every test may read. A test that changes a business's data makes its own. */
-export const OWNER = {
-  name: 'Lorna Reyes',
-  email: 'owner@island-tours.test',
-  password: 'a made-up browser test password',
-  business: 'Island Tours E2E',
-} as const;

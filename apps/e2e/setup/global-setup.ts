@@ -1,16 +1,15 @@
 import type { ChildProcess } from 'node:child_process';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { acceptInvitation } from './accounts';
 import { assertPortFree, run, start, stop, waitForServer } from './processes';
 import {
+  API_DIST,
   API_ORIGIN,
   API_PORT,
   apiEnv,
   DATABASE_URL,
   E2E_DIR,
   OUTBOX_DIR,
-  OWNER,
   REPO_DIR,
   WEB_ORIGIN,
   WEB_PORT,
@@ -19,7 +18,6 @@ import {
 
 const WEB_DIR = join(REPO_DIR, 'apps/web');
 const NEXT = join(WEB_DIR, 'node_modules/next/dist/bin/next');
-const API_DIST = join(REPO_DIR, 'apps/api/dist');
 
 const compose = (...args: string[]) =>
   run({
@@ -63,23 +61,6 @@ async function build() {
   });
 }
 
-/** The operator's own command makes the business; its owner accepts the emailed invitation. */
-async function createBusiness() {
-  await run({
-    name: 'Creating the business',
-    command: process.execPath,
-    args: [
-      join(API_DIST, 'org-create.js'),
-      ...['--name', OWNER.business],
-      ...['--owner-email', OWNER.email],
-      ...['--owner-name', OWNER.name],
-    ],
-    cwd: E2E_DIR,
-    env: apiEnv,
-  });
-  await acceptInvitation(OWNER.email, OWNER.password);
-}
-
 export default async function globalSetup() {
   await Promise.all([assertPortFree(WEB_PORT), assertPortFree(API_PORT)]);
   await rm(OUTBOX_DIR, { recursive: true, force: true });
@@ -113,8 +94,6 @@ export default async function globalSetup() {
       waitForServer('The API', `${API_ORIGIN}/api/v1/health/ready`, api),
       waitForServer('The web app', `${WEB_ORIGIN}/sign-in`, web),
     ]);
-
-    await createBusiness();
   } catch (err) {
     await teardown();
     throw err;
