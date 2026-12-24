@@ -173,8 +173,14 @@ export function GuestBookingForm({
     'flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm has-checked:border-primary has-checked:bg-accent/40 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50';
   // A transfer offering both asks how the group travels first, as its own section.
   const travelChoice = transfer && offer.shared && offer.private;
-  let section = 0;
-  const numbered = (title: string) => `${++section}. ${title}`;
+  // Numbered from this list, not counted while rendering: Controllers render after the rest.
+  const sections = [
+    ...(travelChoice ? ['How you travel'] : []),
+    'Who is coming',
+    ...(transfer ? ['Pick-up and drop-off'] : []),
+    'Your details',
+  ];
+  const numbered = (title: string) => `${sections.indexOf(title) + 1}. ${title}`;
   const sharedPrices = [
     service.adultPrice !== null ? `${formatMoney(service.adultPrice, currency)} per adult` : null,
     service.childPrice !== null ? `${formatMoney(service.childPrice, currency)} per child` : null,

@@ -24,6 +24,11 @@ const STATUSES: BookingStatus[] = [
 ];
 const ALL_SERVICES = 'all';
 
+function statusFilterLabel(status: StatusFilter): string {
+  if (status === 'active') return 'Active (pending, confirmed)';
+  return status === 'all' ? 'All statuses' : bookingStatusLabel(status);
+}
+
 /**
  * The calendar's service and status filters (Current app board, Bookings: month: each label beside its select). A change
  * opens the same month or week with the filter in the address, so it can be shared and survives a
@@ -56,6 +61,9 @@ export function CalendarFilters({
     router.push(`${base}?${query}`, { scroll: false });
   }
 
+  // The selects are given their text: Radix fills it in only in the browser, and the filters growing
+  // then moved the bookings under a click already on its way.
+  const serviceName = services.find((s) => s.id === serviceId)?.name;
   return (
     <div
       className="flex w-full flex-wrap items-center gap-2 sm:w-auto"
@@ -75,7 +83,7 @@ export function CalendarFilters({
             id="calendar-service"
             className="w-full bg-card font-medium sm:w-auto sm:min-w-36"
           >
-            <SelectValue />
+            <SelectValue>{serviceId ? serviceName : 'All services'}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL_SERVICES}>All services</SelectItem>
@@ -101,11 +109,11 @@ export function CalendarFilters({
             onValueChange={(value) => open({ service: serviceId, status: value as StatusFilter })}
           >
             <SelectTrigger id="calendar-status" className="w-full bg-card font-medium sm:w-auto">
-              <SelectValue />
+              <SelectValue>{statusFilterLabel(status)}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="active">Active (pending, confirmed)</SelectItem>
-              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="active">{statusFilterLabel('active')}</SelectItem>
+              <SelectItem value="all">{statusFilterLabel('all')}</SelectItem>
               <SelectSeparator />
               {STATUSES.map((s) => (
                 <SelectItem key={s} value={s}>
