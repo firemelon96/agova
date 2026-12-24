@@ -16,9 +16,12 @@ import {
   RENTAL_TOO_FAR_AHEAD,
   rentalFreeMessage,
   rentalOnlineMessage,
+  rentalShareMessage,
+  UNPAID_RENTALS_MESSAGE,
 } from '../../src/bookings/rentals';
 import { createOrganization } from '../../src/organizations/service';
 import { secretKeyContext } from '../../src/payments/gateway';
+import { CONNECTION_HOLDS_MESSAGE } from '../../src/public/connection-holds';
 import { buildTestApp, nextClientIp, TEST_PAYMENT_KEYS_SECRET, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
 
@@ -141,11 +144,11 @@ const body = (serviceId: string, extra: object = {}) => ({
   ...extra,
 });
 
-const book = (slug: string, payload: object) =>
+const book = (slug: string, payload: object, ip = nextClientIp()) =>
   request(app)
     .post(`/api/v1/public/organizations/${slug}/bookings/rentals`)
     .set('origin', WEB_ORIGIN)
-    .set('x-forwarded-for', nextClientIp())
+    .set('x-forwarded-for', ip)
     .send(payload);
 
 const free = (slug: string, serviceId: string, query: object = {}) =>
@@ -193,7 +196,7 @@ describe('the public catalog', () => {
 
 describe('what is free for a guest', () => {
   it('counts the items free, and half of them online when a deposit is taken', async () => {
-    expect(await freeOf(free(plain.slug, await rental(plain.id)))).toEqual([4, 4]);
+    expect(await freeOf(free(plain.slug, await rental(plain.id)))).toEqual([4, 2]);
     expect(await freeOf(free(paid.slug, await rental(paid.id, { depositPercent: 30 })))).toEqual([
       4, 2,
     ]);
@@ -279,6 +282,17 @@ describe('booking without a deposit', () => {
     expect(errorOf(res).message).toBe(rentalFreeMessage(0, 1));
   });
 
+  it('takes at most half of the items in one booking', async () => {
+    const id = await rental(plain.id, {}, 5);
+    const res = await book(plain.slug, body(id, { count: 4 }));
+    expect(res.status).toBe(409);
+    expect(errorOf(res).message).toBe(rentalShareMessage(3));
+    viewOf(await book(plain.slug, body(id, { count: 3 })));
+    expect(await freeOf(free(plain.slug, id))).toEqual([2, 2]);
+    // A rental's only item can be booked.
+    viewOf(await book(plain.slug, body(await rental(plain.id, {}, 1))));
+  });
+
   it('answers more items than there are with what is free, not how many it has', async () => {
     const id = await rental(plain.id);
     viewOf(await book(plain.slug, body(id)));
@@ -288,7 +302,7 @@ describe('booking without a deposit', () => {
   });
 
   it('refuses dates too far ahead, even past the year 9999, and more than 500 guests', async () => {
-    const id = await rental(plain.id, { guestsPerUnit: 20 }, 30);
+    const id = await rental(plain.id, { guestsPerUnit: 20 }, 60);
     for (const date of [ahead(800), '9999-12-31']) {
       const read = await free(plain.slug, id, { date, length: '1' });
       expect(read.status).toBe(400);
@@ -359,6 +373,54 @@ describe('booking with a deposit', () => {
     );
     expect(new Set(references).size).toBe(1);
     expect(await db.booking.count({ where: { rentalServiceId: id } })).toBe(1);
+  });
+
+  it('lets a guest have two unpaid bookings at a business, by phone or inbox', async () => {
+    const [a, b, c] = await Promise.all(
+      [1, 2, 3].map(() => rental(paid.id, { depositPercent: 30 })),
+    );
+    const phoneOnly = { name: 'Ana Reyes', phone: nextPhone() };
+    // Three rentals at once: their own locks do not meet, the business's does.
+    const results = await Promise.all(
+      [a, b, c].map((id) => book(paid.slug, body(id!, { guest: phoneOnly }))),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 201, 409]);
+    const refused = results.find((r) => r.status === 409)!;
+    expect(errorOf(refused).message).toBe(UNPAID_RENTALS_MESSAGE);
+
+    const inbox = `unpaid${short}@gmail.com`;
+    const other = (email: string) => ({ name: 'Ben Cruz', phone: nextPhone(), email });
+    viewOf(await book(paid.slug, body(a!, { date: ahead(40), guest: other(inbox) })));
+    viewOf(
+      await book(
+        paid.slug,
+        body(b!, { date: ahead(40), guest: other(`un.paid${short}+1@gmail.com`) }),
+      ),
+    );
+    const third = body(c!, { date: ahead(40), guest: other(inbox) });
+    expect(errorOf(await book(paid.slug, third)).message).toBe(UNPAID_RENTALS_MESSAGE);
+
+    // Paid: the guest may book again.
+    const first = await db.booking.findFirstOrThrow({ where: { guestEmail: inbox } });
+    await db.booking.update({
+      where: { id: first.id },
+      data: { status: 'CONFIRMED', holdExpiresAt: null },
+    });
+    viewOf(await book(paid.slug, third));
+  });
+
+  it('lets one connection have five unpaid bookings at a business', async () => {
+    const id = await rental(paid.id, { depositPercent: 30 });
+    const ip = nextClientIp();
+    const payloads = Array.from({ length: 6 }, (_, i) => body(id, { date: ahead(50 + i * 3) }));
+    const results = await Promise.all(payloads.map((p) => book(paid.slug, p, ip)));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 201, 201, 201, 201, 409]);
+    const last = results.findIndex((r) => r.status === 409);
+    expect(errorOf(results[last]!).message).toBe(CONNECTION_HOLDS_MESSAGE);
+    // A repeated request still gets its booking, and other connections are not affected.
+    const made = results.findIndex((r) => r.status === 201);
+    expect((await book(paid.slug, payloads[made]!, ip)).status).toBe(200);
+    viewOf(await book(paid.slug, payloads[last]!));
   });
 
   it('makes a guest whose hold ended unpaid wait before holding the same time again', async () => {

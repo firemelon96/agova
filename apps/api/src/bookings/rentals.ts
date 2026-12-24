@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@agova/db';
+import type { CreatedCheckout } from '@agova/payments';
 import { checkRental, depositFor, priceRental, type RentalService } from '@agova/booking';
 import {
   BOOKING_HOLD_MINUTES,
@@ -20,6 +21,7 @@ import { NOT_A_RENTAL } from '../catalog/rentals';
 import { datesBetween, fromLocal, LocalTimeError, toLocal } from '../departures/local-time';
 import { isDateOpen } from '../departures/open-dates';
 import { DomainError } from '../http';
+import { inboxKey } from '../inbox';
 import {
   checkHoldCooldown,
   createDepositAttempt,
@@ -29,10 +31,12 @@ import {
   loadDetail,
   lockRentalOf,
   newReference,
+  phoneKey,
   type BookingChannel,
   type BookingOrganization,
   type DepositDraft,
   type DepositPlan,
+  type HoldPlace,
   type Tx,
 } from './bookings';
 
@@ -70,6 +74,18 @@ export function rentalOnlineMessage(left: number): string {
     ? `Only ${left} can be booked online for this time right now. Please book fewer or contact the business.`
     : 'None can be booked online for this time right now. Please try again later or contact the business.';
 }
+
+/**
+ * One online booking without a deposit takes at most half of a rental's items, rounded up, as
+ * unpaid holds do (owner decision, 2026-12-24): one request cannot take every item for a month.
+ */
+export function rentalShareMessage(most: number): string {
+  return `One online booking takes at most ${most} of these. Please book fewer or contact the business.`;
+}
+
+/** Unpaid rental bookings one guest may have at a business at once (owner decision, 2026-12-24). */
+export const UNPAID_RENTALS_PER_GUEST = 2;
+export const UNPAID_RENTALS_MESSAGE = `You already have ${UNPAID_RENTALS_PER_GUEST} unpaid rental bookings with these contact details. Pay for one of them, or try again in ${BOOKING_HOLD_MINUTES} minutes.`;
 
 /** Why a rental booking can't have the items it asks for. */
 export function rentalFreeMessage(free: number, wanted: number): string {
@@ -348,6 +364,37 @@ async function unpaidHoldsLeft(
   return Math.max(0, holdLimit(row?.items ?? 0) - (row?.held ?? 0));
 }
 
+/**
+ * Refuses another unpaid rental booking to a phone number or inbox that has as many as it may.
+ * The few unpaid ones are compared here, with the cooldown's keys. In a transaction the caller
+ * holds lockUnpaidRentals, so bookings of different rentals at once cannot pass together.
+ */
+async function checkUnpaidRentals(
+  db: Tx | PrismaClient,
+  organizationId: string,
+  guest: { phone: string; email?: string | null | undefined },
+): Promise<void> {
+  const unpaid = await db.booking.findMany({
+    where: { organizationId, status: 'PENDING', rentalServiceId: { not: null } },
+    select: { guestPhone: true, guestEmail: true },
+  });
+  const phone = phoneKey(guest.phone);
+  const inbox = guest.email ? inboxKey(guest.email.trim()) : null;
+  const same = unpaid.filter(
+    (b) =>
+      (phone !== '' && phoneKey(b.guestPhone) === phone) ||
+      (inbox !== null && b.guestEmail !== null && inboxKey(b.guestEmail.trim()) === inbox),
+  );
+  if (same.length >= UNPAID_RENTALS_PER_GUEST) {
+    throw new DomainError('CONFLICT', UNPAID_RENTALS_MESSAGE);
+  }
+}
+
+/** One at a time per business, taken after the rental's own lock and held to the commit. */
+async function lockUnpaidRentals(tx: Tx, organizationId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`unpaid-rentals:${organizationId}`}, 0))`;
+}
+
 /** Holds units for a booking's period: the last step of taking them, under the rental's lock. */
 async function insertHolds(
   tx: Tx,
@@ -397,7 +444,7 @@ export async function publicRentalAvailability(
   const free = await countFree(db, organization.id, serviceId, startsAt, endsAt);
   const onlineFree =
     service.depositPercent === null
-      ? free
+      ? Math.min(free, holdLimit(config.itemCount))
       : Math.min(free, await unpaidHoldsLeft(db, organization.id, serviceId, startsAt, endsAt));
   return {
     startsAt: startsAt.toISOString(),
@@ -445,15 +492,19 @@ async function pricedRental(
     throw new DomainError('BAD_REQUEST', priced.message);
   }
   await checkPickupDate(db, organization, service, period.startsAt);
+  // Guests pay the deposit online; staff bookings are confirmed at once and take none, as for
+  // tours (ADR-0005; owner decision 2026-12-23).
+  const depositAmount =
+    channel.kind === 'GUEST' ? depositFor(priced.price.priceAmount, service.depositPercent) : null;
   return {
     price: priced.price,
     percent: service.depositPercent,
-    // Guests pay the deposit online; staff bookings are confirmed at once and take none, as for
-    // tours (ADR-0005; owner decision 2026-12-23).
-    depositAmount:
-      channel.kind === 'GUEST'
-        ? depositFor(priced.price.priceAmount, service.depositPercent)
-        : null,
+    depositAmount,
+    /** The most items one booking takes: a guest's without a deposit has a limit. */
+    most:
+      channel.kind === 'GUEST' && depositAmount === null
+        ? holdLimit(config.itemCount)
+        : config.itemCount,
   };
 }
 
@@ -482,6 +533,7 @@ async function draftRentalDeposit(
   if (free < input.count) throw new DomainError('CONFLICT', rentalFreeMessage(free, input.count));
   const left = await unpaidHoldsLeft(db, organization.id, input.serviceId, startsAt, endsAt);
   if (input.count > left) throw new DomainError('CONFLICT', rentalOnlineMessage(left));
+  await checkUnpaidRentals(db, organization.id, input.guest);
   await checkHoldCooldown(
     db,
     organization.id,
@@ -513,7 +565,13 @@ async function insertRentalBooking(
     throw new DomainError('NOT_FOUND', RENTAL_NOT_FOUND);
   }
   // All read under the lock: closing a date, editing the rental and other bookings wait for it.
-  const { price, depositAmount } = await pricedRental(tx, organization, channel, input, period);
+  const { price, depositAmount, most } = await pricedRental(
+    tx,
+    organization,
+    channel,
+    input,
+    period,
+  );
   if (depositAmount !== null && deposit === null) {
     throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);
   }
@@ -532,7 +590,10 @@ async function insertRentalBooking(
   if (units.length < input.count) {
     throw new DomainError('CONFLICT', rentalFreeMessage(units.length, input.count));
   }
+  if (input.count > most) throw new DomainError('CONFLICT', rentalShareMessage(most));
   if (deposit) {
+    await lockUnpaidRentals(tx, organization.id);
+    await checkUnpaidRentals(tx, organization.id, input.guest);
     const left = await unpaidHoldsLeft(
       tx,
       organization.id,
@@ -591,7 +652,8 @@ async function insertRentalBooking(
 
 /**
  * Takes an expired rental booking's items again when its deposit is paid late, if as many are
- * still free, the pick-up has not passed and its date is not closed: the rules of a new booking.
+ * still free, the rental is still published, the pick-up has not passed and its date is not
+ * closed: the rules of a guest's new booking.
  * Null when they cannot be taken. Otherwise the caller, which holds the booking's lock, confirms
  * the booking and then calls `hold`: units are held only for a pending or confirmed booking.
  */
@@ -618,10 +680,13 @@ export async function retakeRental(
     where: { id: organizationId },
     select: { timezone: true },
   });
-  const { operatingWeekdays } = await tx.service.findUniqueOrThrow({
-    where: { id: serviceId },
-    select: { operatingWeekdays: true },
+  const { operatingWeekdays, status } = await tx.service.findFirstOrThrow({
+    where: { id: serviceId, organizationId },
+    select: { operatingWeekdays: true, status: true },
   });
+  // Archived meanwhile: guests can no longer book it, so the deposit is owed back (owner
+  // decision, 2026-12-24).
+  if (status !== 'PUBLISHED') return null;
   const open = await isDateOpen(
     tx,
     organizationId,
@@ -719,9 +784,11 @@ export async function createRentalBooking(
   // A deposit: the checkout opens first, so nothing is held while the gateway is down, and the
   // booking is saved with it in one transaction, as for tours (createBooking).
   let draft: Awaited<ReturnType<typeof draftRentalDeposit>> = null;
+  let place: HoldPlace | undefined;
   if (channel.kind === 'GUEST') {
     try {
       draft = await draftRentalDeposit(db, organization, channel, input, period);
+      if (draft && channel.checkout) place = await channel.reserveHold?.();
     } catch (err) {
       // The same key may have booked meanwhile, taking the last items: its booking is the answer.
       const made = await replay();
@@ -733,7 +800,13 @@ export async function createRentalBooking(
     if (channel.kind !== 'GUEST' || !channel.checkout) {
       throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);
     }
-    const checkout = await channel.checkout.start(draft.draft);
+    let checkout: CreatedCheckout;
+    try {
+      checkout = await channel.checkout.start(draft.draft);
+    } catch (err) {
+      place?.release();
+      throw err;
+    }
     const plan: DepositPlan = {
       ...draft.draft,
       percent: draft.percent,
@@ -744,6 +817,7 @@ export async function createRentalBooking(
       const booking = await db.$transaction((tx) =>
         insertRentalBooking(tx, organization, channel, input, period, plan),
       );
+      place?.keep(booking.id);
       return { booking, replayed: false };
     } catch (err) {
       // The commit may have succeeded with only its answer lost: then the checkout is the
@@ -751,7 +825,12 @@ export async function createRentalBooking(
       const saved = await db.payment.count({
         where: { provider: plan.provider, providerReference: checkout.id },
       });
-      if (saved === 0) await channel.checkout.abandon(checkout.id);
+      if (saved === 0) {
+        place?.release();
+        await channel.checkout.abandon(checkout.id);
+      } else {
+        place?.keep(draft.draft.bookingId);
+      }
       const made = await replay();
       if (made) return made;
       if (isOverlapViolation(err)) throw new DomainError('CONFLICT', RENTAL_TAKEN);

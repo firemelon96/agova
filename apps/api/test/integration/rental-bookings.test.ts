@@ -564,6 +564,8 @@ describe('holds that end and late deposits (ready for guests booking rentals)', 
   // Staff bookings are confirmed at once; a pending rental booking comes when guests book
   // rentals online. Made pending here, so the sweep and settle branches are tested now.
   async function pendingWithAttempt(serviceId: string, date: string) {
+    // Guests book published rentals only.
+    await db.service.update({ where: { id: serviceId }, data: { status: 'PUBLISHED' } });
     const booking = await booked(serviceId, { date, length: 1 });
     await db.booking.update({
       where: { id: booking.id },
@@ -652,6 +654,16 @@ describe('holds that end and late deposits (ready for guests booking rentals)', 
     const { booking, checkoutId } = await pendingWithAttempt(id, ahead(82));
     await sweepHolds(deps());
     await booked(id, { date: ahead(82), length: 1 });
+    expect((await payLate(checkoutId)).outcome).toBe('REFUND_DUE');
+    expect(await statusOf(booking.id)).toBe('EXPIRED');
+    expect(await holdsOf(booking.id)).toBe(0);
+  });
+
+  it('owes a late deposit back when the rental was archived meanwhile', async () => {
+    const id = await rental();
+    const { booking, checkoutId } = await pendingWithAttempt(id, ahead(84));
+    await sweepHolds(deps());
+    await db.service.update({ where: { id }, data: { status: 'ARCHIVED' } });
     expect((await payLate(checkoutId)).outcome).toBe('REFUND_DUE');
     expect(await statusOf(booking.id)).toBe('EXPIRED');
     expect(await holdsOf(booking.id)).toBe(0);

@@ -164,9 +164,12 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
       "confirm each booking" setting (decision 5), so guests' rental bookings are never requests
 - [x] Next slice, the pages: the rental's public page and booking form, the booking page and
       website lists, and the widget (2026-12-23)
-- [ ] Before rentals open to guests in production: decide how to limit abuse of online booking
-      (security review 2026-12-23): one request can take every free item for 30 days where no
-      deposit is asked, and unpaid holds can be repeated with new phone numbers
+- [x] Limits on abuse of online booking (security review 2026-12-23; owner decisions 2026-12-24),
+      for rentals only: without a deposit, one online booking takes at most half of a rental's
+      items (rounded up); with one, a guest (phone number or inbox) has at most 2 unpaid rental
+      bookings at a business at once, and an internet connection at most 5. The connection is kept
+      in the API's memory only, never saved. A deposit paid late on a rental archived meanwhile is
+      owed back
 
 ## References
 

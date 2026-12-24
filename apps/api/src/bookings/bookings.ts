@@ -66,7 +66,15 @@ export type BookingChannel =
       kind: 'GUEST';
       /** The organization's online checkout; absent when it has none (ADR-0005 rule 9). */
       checkout?: GuestCheckout;
+      /** Takes a place among the connection's unpaid rental bookings; throws DomainError at the limit. */
+      reserveHold?: () => Promise<HoldPlace>;
     };
+
+/** A place among a connection's unpaid bookings: kept by the booking made, or given back. */
+export interface HoldPlace {
+  keep(bookingId: string): void;
+  release(): void;
+}
 
 /** A booking about to be saved that needs its deposit paid online. */
 export interface DepositDraft {

@@ -162,8 +162,8 @@ export const publicRentalAvailabilityResponseSchema = z.object({
     /** Items free for the whole period. */
     free: z.int(),
     /**
-     * Items a guest can book online right now, at most `free`. Fewer for a rental with a deposit,
-     * whose unpaid holds take at most half of its items at a time (ADR-0005).
+     * Items a guest can book online right now, at most `free` and half of the rental's items: with
+     * a deposit, unpaid holds together take no more (ADR-0005); without one, one booking.
      */
     onlineFree: z.int(),
   }),

@@ -36,6 +36,7 @@ import {
   listPublicDepartures,
   type PublicOrganizationContext,
 } from './catalog';
+import { ConnectionHolds } from './connection-holds';
 import { findShareImage, shareImageJpeg } from './share-image';
 import { notifyBookingConfirmed, notifyRequestReceived, type BookingNotifier } from './notify';
 import {
@@ -92,6 +93,9 @@ export function publicRouter({
     max: GUEST_BOOKINGS_PER_10_MINUTES,
     windowMs: 10 * 60_000,
   });
+  const connectionHolds = new ConnectionHolds((ids) =>
+    db.booking.count({ where: { id: { in: ids }, status: 'PENDING' } }),
+  );
   const lookupsByClient = new FixedWindowLimiter({
     max: LOOKUPS_PER_CLIENT_PER_15_MINUTES,
     windowMs: 15 * 60_000,
@@ -240,7 +244,11 @@ export function publicRouter({
       { webOrigin, linkKey, returnPath: returnTo === 'embed' ? '/embed/b' : '/b' },
       req.log,
     );
-    return { kind: 'GUEST', ...(checkout ? { checkout } : {}) };
+    return {
+      kind: 'GUEST',
+      ...(checkout ? { checkout } : {}),
+      reserveHold: () => connectionHolds.reserve(`${organization.id}:${clientKey(req)}`),
+    };
   };
 
   router.post(
