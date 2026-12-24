@@ -140,7 +140,7 @@ Trade-offs:
 - [ ] No shared cache (CDN or proxy) stores responses that carry `Set-Cookie` or come from `/api/*`; the API already sends `Cache-Control: private, no-store` on signed-in responses (L2 review).
 - [x] ~~For the pilot on a subdomain of palawanwebsolutions.com (ADR-0013): the owner controls every subdomain; delete the WordPress test site, or move it to another domain, before go-live (owner, 2026-12-09).~~ No longer applies: the app moved to `getkumpas.com` on 2026-12-18; the old subdomain only redirects.
 - [x] The web app runs on a domain where nobody else controls a sibling subdomain (`getkumpas.com`, Kumpas's own registrable domain, 2026-12-18). Otherwise a planted parent-domain cookie for another account could be refreshed into a 7-day session for the victim (L2 review).
-- [ ] Email verification is enabled once an email provider is chosen.
+- [x] Email verification is enabled once an email provider is chosen. Done (ADR-0010).
 - [ ] The privacy policy (`/privacy`) and terms (`/terms`) are reviewed, their "[to be confirmed]" details (operator, address, privacy contact, hosting provider, retention, liability cap, venue) filled in, and the draft notice replaced by an effective date (owner decision, 2026-12-09). `CONTACT_EMAIL` is set to an address on AGOVA's own domain.
 
 ### Before specific features (security review backlog)
@@ -160,7 +160,7 @@ Trade-offs:
   - Responses from routes that require a session send `Cache-Control: private, no-store`, because they may carry the session cookie.
   - If a session is deleted while Better Auth refreshes it (signed out in another tab), the API answers 401.
 - [x] **Before email flows (verification, password reset):** redact query strings from request logs, because those links carry tokens (review L4). Done in ADR-0010 slice 1.
-- [ ] **Soon after merge:** a change-password screen. Invited users currently keep their temporary password (Better Auth's `/change-password` endpoint exists).
+- [x] **Soon after merge:** a change-password screen. Invited users currently keep their temporary password (Better Auth's `/change-password` endpoint exists). Done (ADR-0010 slice 2); invitations replaced temporary passwords.
 
 ## Security review (2026-12-06)
 
@@ -204,10 +204,10 @@ Trade-offs:
 ## Follow-up actions
 
 - [x] Owner review: accepted 2026-12-06; spike branch merged into `main`.
-- [ ] Decide organization roles (PD-010) before the membership and organization schema (ADR-0002). Evaluate Better Auth's organization plugin against our tenancy rules at that point.
-- [ ] Add Playwright end-to-end tests for sign-in, account, and sign-out when Playwright is introduced.
-- [ ] Choose an email provider; then enable email verification and password reset, and decide whether to reopen public sign-up.
-- [ ] Add a change-password screen for invited users.
+- [x] Decide organization roles (PD-010) before the membership and organization schema (ADR-0002). Evaluate Better Auth's organization plugin against our tenancy rules at that point. Decided 2026-12-06 (ADR-0012).
+- [x] Add Playwright end-to-end tests for sign-in, account, and sign-out when Playwright is introduced. Done (2026-12-24): `apps/e2e`, run on a development machine.
+- [x] Choose an email provider; then enable email verification and password reset, and decide whether to reopen public sign-up. Done: Resend, with verification and password reset (ADR-0010); sign-up stays by invitation.
+- [x] Add a change-password screen for invited users. Done (ADR-0010 slice 2).
 - [ ] Revisit the session lifetime (7 days, refreshed daily) with pilot businesses.
 
 ## References

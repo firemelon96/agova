@@ -123,8 +123,8 @@ Trade-offs:
 
 ## Follow-up actions
 
-- [ ] Embed pages, framing headers, embed return address, `embed.js`, dashboard snippet, link
-      previews (this slice).
+- [x] Embed pages, framing headers, embed return address, `embed.js`, dashboard snippet, link
+      previews (this slice). Done (2026-12-12).
 - [ ] Revisit a per-business list of allowed domains if framing is abused.
 - [ ] Revisit an inline (Option B) widget only if pilots need a widget styled into their page.
 

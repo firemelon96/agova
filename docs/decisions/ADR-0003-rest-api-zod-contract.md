@@ -57,9 +57,9 @@ Trade-offs: departs from the approved REST direction; less suited to a public wi
 
 ## Follow-up actions
 
-- [ ] Define the standard error envelope and machine-readable error codes as Zod schemas (SAD §14).
+- [x] Define the standard error envelope and machine-readable error codes as Zod schemas (SAD §14). Done: `packages/validation/src/errors.ts`.
 - [ ] Define pagination, filtering, and sorting conventions for list endpoints.
-- [ ] Define the idempotency-key convention for booking and payment-creating operations.
+- [x] Define the idempotency-key convention for booking and payment-creating operations. Done: `idempotencyKey` in the booking and payment requests.
 
 ## References
 

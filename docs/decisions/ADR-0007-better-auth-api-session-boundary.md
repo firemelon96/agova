@@ -65,8 +65,8 @@ Which mechanism Better Auth supports cleanly, and how, must be verified against 
 ## Follow-up actions
 
 - [x] Phase 2 spike: choose and document the session-verification mechanism, including the cookie, CORS and CSRF configuration and local development origins. Done; decided in ADR-0009 (same-origin proxy), accepted 2026-12-06.
-- [ ] Decide organization roles (PD-010) for membership and authorization checks.
-- [ ] Design guest booking access separately (SAD §13.4): non-enumerable references and verification for sensitive actions.
+- [x] Decide organization roles (PD-010) for membership and authorization checks. Decided 2026-12-06 (ADR-0012).
+- [x] Design guest booking access separately (SAD §13.4): non-enumerable references and verification for sensitive actions. Done: signed view-only links and lookup by reference with phone or email (ADR-0004 slice 2).
 
 ## References
 

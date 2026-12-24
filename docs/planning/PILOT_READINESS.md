@@ -185,5 +185,7 @@ From the SAD (§17.1 and Appendix B):
 - [x] Error tracking and uptime checks alert the owner (Sentry and UptimeRobot, 2026-12-19).
 - [ ] A staging copy exists and the main booking paths pass there before each release.
 - [ ] The privacy policy and terms are reviewed and published.
-- [ ] Support contact and incident steps exist.
+- [ ] Support contact and incident steps exist. (Written 2026-12-20,
+      [support-and-incidents.md](../support-and-incidents.md); open: the support address confirmed
+      delivering and a backup person.)
 - [ ] PayMongo has confirmed platform use before any live keys are connected.

@@ -62,7 +62,7 @@ Trade-offs: business rules leak into UI; no authoritative API boundary for the w
 
 ## Follow-up actions
 
-- [ ] Scaffold the monorepo in Phase 1 (repository foundation) once Phase 0 exit criteria are met or the owner approves starting Phase 1 earlier.
+- [x] Scaffold the monorepo in Phase 1 (repository foundation) once Phase 0 exit criteria are met or the owner approves starting Phase 1 earlier. Done (2026-12-05).
 - [ ] Evaluate a lint rule or tool to enforce package import boundaries.
 - [ ] Introduce `apps/worker` only when asynchronous jobs are needed (SAD §8.1).
 

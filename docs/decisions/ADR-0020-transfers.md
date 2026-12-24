@@ -138,9 +138,10 @@ Confirmed by the owner as drawn on the boards, 2026-12-22:
       guest list and New booking (built and tested, 2026-12-22; not yet looked at in a browser)
 - [ ] Public page and widget: the transfer page, booking form, confirmation and "Your booking";
       checked on phone and desktop (built and tested, 2026-12-22; not yet looked at in a browser)
-- [ ] The Departures list, the Overview and the saved price lines in emails still say "Private"
-      or "Private trip" for a transfer's whole vehicle (needs the service kind in the departure
-      contract; the guest pages already say "Whole vehicle")
+- [x] "Whole vehicle", never "private trip", for a transfer everywhere people read it: the
+      Departures list, the Overview and price lines, then (2026-12-24) email subjects, refusals,
+      the seat check, the service form and its details. The CSV download keeps its one "Private"
+      column for every type
 - [x] SAD, privacy page and progress log; security review (2026-12-22: no Critical or High
       findings; the three Low ones fixed by the owner decisions in 4 and 9)
 

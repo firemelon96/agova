@@ -86,10 +86,10 @@ Owner decisions, 2026-12-13:
       private, repository variable `MEDIA_PUBLIC_URL`, Resend tracking off.
 - [x] Owner: subdomain DNS record.
 - [x] First deployment (2026-12-15, owner-confirmed; images `c336d81`).
-- [ ] The first restore drill, timed (PILOT_READINESS step 5).
+- [x] The first restore drill, timed (PILOT_READINESS step 5). Done (2026-12-19): about 6 s.
 - [ ] Record the first deployment's checks: health and `ps`, the backup log, a test booking's
       email from the business's name.
-- [ ] Uptime checks and error tracking (D3, D6).
+- [x] Uptime checks and error tracking (D3, D6). Done (2026-12-19): UptimeRobot and Sentry.
 - [ ] Check that the API's rate limits see each visitor's address through nginx and the web
       app's proxy (ADR-0009).
 - [ ] Decide whether to encrypt backups before upload (they hold guests' details and password

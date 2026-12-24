@@ -61,10 +61,10 @@ Trade-offs: highest cost and operational burden; impractical at early SMB scale.
 
 ## Follow-up actions
 
-- [ ] Design centralized tenant-scoping helpers in the API/data-access layer (Phase 2).
+- [x] Design centralized tenant-scoping helpers in the API/data-access layer (Phase 2). Done: `apps/api/src/organizations/membership.ts`.
 - [ ] Add cross-tenant denial tests as a standard for every protected route.
 - [ ] Define data retention, deletion, and export policies before production onboarding (SAD §10.3).
-- [ ] Decide organization roles (PD-010) before the membership schema is finalized.
+- [x] Decide organization roles (PD-010) before the membership schema is finalized. Decided 2026-12-06 (ADR-0012).
 
 ## References
 

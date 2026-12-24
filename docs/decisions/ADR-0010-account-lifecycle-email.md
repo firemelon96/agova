@@ -202,7 +202,7 @@ The rest of this section is the accepted design.
   3. Email invitations replacing temporary passwords.
   4. Email verification.
 - [ ] Re-check Resend pricing and region availability before moving to a paid plan.
-- [ ] ADR-0011: OAuth sign-in (providers and account-linking rules), which builds on verified emails.
+- [x] ADR-0011: OAuth sign-in (providers and account-linking rules), which builds on verified emails. Accepted and built (2026-12-06).
 
 ## References
 

@@ -173,7 +173,7 @@ Data (migration `20261207150000_paymongo_gateway`):
       payments are off (503). Disconnecting deletes the keys and disables the webhook when it
       can. PayMongo's POSTs carry no `Origin` or cookie, so the API's trusted-origin check lets
       them through; part 5 must read the raw body before `express.json()` for the signature.
-- [ ] Owner decisions (2026-12-07), to build as one follow-up slice:
+- [x] Owner decisions (2026-12-07), built as one follow-up slice (all done 2026-12-08):
       - **Unpaid holds:** together they take at most half of a departure's seats (rounded up);
         the rest is for paid and staff bookings. A party larger than what is left for holds is
         asked to contact the business. Chosen over one hold per phone number (easy to get around)
@@ -272,10 +272,10 @@ Data (migration `20261207150000_paymongo_gateway`):
         and Payments page show the notice, with a link to Payments, to an owner who did not
         connect it; the transfer dialog says deposits keep going to the account connected now.
         Checked in headless Chrome, desktop and mobile.
-- [ ] Open from the part 2 security review (decided above, except the accepted items):
+- [x] From the part 2 security review (decided and done above, except the accepted items):
       - Tell the owner and admins by email when PayMongo is connected, replaced or disconnected
-        (a phished password plus a fresh sign-in can swap the account today; only logs record it),
-        and keep a durable record of the change.
+        (a phished password plus a fresh sign-in can swap the account; only logs recorded it),
+        and keep a durable record of the change. Done 2026-12-08.
       - After an ownership transfer, the account stays the previous owner's: decided above (prompt
         the new owner; done 2026-12-08).
       - TEST keys are accepted in production: decided above (refused; done 2026-12-08). Part 5
@@ -461,9 +461,11 @@ Data (migration `20261207150000_paymongo_gateway`):
       back and cancel on PayMongo's page, and a phone (the app's address must then be the
       tunnel's: the API refuses writes from any other origin, and PayMongo returns guests to
       that address). Event ids across two businesses need a second organization on the same
-      account.
-- [ ] Owner decision before a shared environment: repeated unpaid holds can keep seats taken
-      (a party-size cap, or a limit on pending holds per contact or address).
+      account. The owner tested PayMongo through an ngrok tunnel (reported 2026-12-24); which of
+      these it covered was not recorded.
+- [x] Owner decision before a shared environment: repeated unpaid holds can keep seats taken
+      (a party-size cap, or a limit on pending holds per contact or address). Decided and done
+      2026-12-08: the share for unpaid holds and the one-hour wait, above.
 - [ ] Before going live: confirm PayMongo's platform terms, and give webhooks a public HTTPS
       address (PD-007). See the proposed change below; questions for PayMongo are drafted in
       [paymongo-platform-inquiry.md](../paymongo-platform-inquiry.md).
