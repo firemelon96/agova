@@ -1,4 +1,10 @@
-import type { DepartureServiceKind, ServiceKind } from '@agova/validation';
+import type {
+  DepartureServiceKind,
+  PublicCatalogResponse,
+  PublicRental,
+  PublicService,
+  ServiceKind,
+} from '@agova/validation';
 
 // Services by type (Services by type board, owner decisions 2026-12-22): every place that groups
 // services by type (the dashboard's tabs, the New service menu, the public page's sections, the
@@ -73,6 +79,24 @@ export function groupByType<T extends { kind: ServiceKind }>(
     type,
     services: services.filter((s) => s.kind === type.kind),
   })).filter((group) => group.services.length > 0);
+}
+
+/** What guests can book: a service on a departure, or a rental for a period (ADR-0021). */
+export type CatalogItem = PublicService | CatalogRental;
+type CatalogRental = PublicRental & { kind: 'RENTAL' };
+
+export function isCatalogRental(item: CatalogItem): item is CatalogRental {
+  return 'guestsPerUnit' in item;
+}
+
+/** Everything the business offers online, its rentals too, to group by type. */
+export function catalogItems(
+  catalog: Pick<PublicCatalogResponse, 'services' | 'rentals'>,
+): CatalogItem[] {
+  return [
+    ...catalog.services,
+    ...catalog.rentals.map((rental) => ({ ...rental, kind: 'RENTAL' as const })),
+  ];
 }
 
 /**

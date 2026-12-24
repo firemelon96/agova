@@ -7,7 +7,7 @@ import { hasContactDetails, hasPolicies } from '@/lib/business-profile';
 import { isResizable } from '@/lib/photos';
 import { BookingPolicies, BusinessContact } from './business-details';
 import { BusinessFooter, SiteFrame, SiteHeader, siteHeading } from './site-chrome';
-import { bookLinkLabel, coverButtonLabel } from '@/lib/service-types';
+import { bookLinkLabel, catalogItems, coverButtonLabel } from '@/lib/service-types';
 import { TripList } from './trip-list';
 
 // The "coast" preset (ADR-0017 decision 3): a business's website at /b/<slug>. Everything the
@@ -81,7 +81,7 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
       <SiteHeader
         slug={slug}
         name={organization.name}
-        book={content.trips.enabled ? bookLinkLabel(catalog.services) : null}
+        book={content.trips.enabled ? bookLinkLabel(catalogItems(catalog)) : null}
         faq={questions.length > 0}
         logo={images.logo}
         mediaOrigin={mediaOrigin}
@@ -128,10 +128,10 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
               {content.cover.tagline}
             </p>
           )}
-          {content.trips.enabled && catalog.services.length > 0 && (
+          {content.trips.enabled && catalogItems(catalog).length > 0 && (
             <div>
               <Button asChild size="lg" variant="secondary">
-                <a href="#trips">{coverButtonLabel(catalog.services)}</a>
+                <a href="#trips">{coverButtonLabel(catalogItems(catalog))}</a>
               </Button>
             </div>
           )}

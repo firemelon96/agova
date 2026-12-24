@@ -1,17 +1,19 @@
-import type { PublicService } from '@agova/validation';
 import { ImageIcon } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { isResizable } from '@/lib/photos';
+import { publicRentalLine, rentalPrices } from '@/lib/public-rental';
 import { publicServiceLine, tripCardPrice } from '@/lib/services';
+import { isCatalogRental, type CatalogItem } from '@/lib/service-types';
 import { notBookableMessage } from './price-list';
 
 /**
  * A published trip on the business's page or website (wireframe "Business website", 2026-12-13):
  * its cover photo, name, kind and length, description, the price it starts from, and a link to
- * its dates. The full price list, fees and deposit are on the trip's own page.
+ * its dates. The full price list, fees and deposit are on the trip's own page. A rental's card
+ * shows its prices by the day and the hour (ADR-0021).
  */
 export function ServiceCard({
   slug,
@@ -21,15 +23,16 @@ export function ServiceCard({
   mediaOrigin,
 }: {
   slug: string;
-  service: PublicService;
+  service: CatalogItem;
   currency: string;
   businessName: string;
   /** The bucket's public origin, whose photos Next.js may resize (ADR-0018). */
   mediaOrigin: string | undefined;
 }) {
-  const onRequest = service.confirmationMode === 'ON_REQUEST';
+  const rental = isCatalogRental(service) ? service : null;
+  const onRequest = !isCatalogRental(service) && service.confirmationMode === 'ON_REQUEST';
   const cover = service.photos[0];
-  const price = tripCardPrice(service, currency);
+  const price = isCatalogRental(service) ? null : tripCardPrice(service, currency);
   return (
     <article
       className="flex h-full flex-col overflow-hidden rounded-xl border bg-card text-card-foreground"
@@ -59,13 +62,25 @@ export function ServiceCard({
           {service.name}
           {onRequest && <Badge variant="secondary">On request</Badge>}
         </h3>
-        <p className="text-xs text-muted-foreground">{publicServiceLine(service)}</p>
+        <p className="text-xs text-muted-foreground">
+          {isCatalogRental(service) ? publicRentalLine(service) : publicServiceLine(service)}
+        </p>
         {service.description && (
           <p className="line-clamp-3 text-sm break-words text-muted-foreground">
             {service.description}
           </p>
         )}
         <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
+          {rental && (
+            <p className="grid text-sm">
+              {rentalPrices(rental, currency).map((p) => (
+                <span key={p.unit}>
+                  <span className="font-semibold">{p.amount}</span>
+                  <span className="text-muted-foreground"> {p.unit}</span>
+                </span>
+              ))}
+            </p>
+          )}
           {price && (
             <p className="text-sm">
               <span className="font-semibold">{price.amount}</span>

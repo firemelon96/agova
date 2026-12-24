@@ -4,6 +4,7 @@ import {
   SERVICE_TYPES,
   bookLinkLabel,
   bookingTypeTab,
+  catalogItems,
   coverButtonLabel,
   groupByType,
   kindsOf,
@@ -85,5 +86,18 @@ describe('the bookings type tabs', () => {
       'Seats on a departure, for one day or a package.',
       'Seats on a scheduled trip, or the whole vehicle.',
     ]);
+  });
+});
+
+describe('catalogItems', () => {
+  it('lists rentals with the services, as their own type', () => {
+    const items = catalogItems({
+      services: [tour('Tour A')] as never,
+      rentals: [{ name: 'Scooter' }] as never,
+    });
+    expect(groupByType(items).map((g) => g.type.slug)).toEqual(['tours', 'rentals']);
+    expect(
+      bookLinkLabel(catalogItems({ services: [], rentals: [{ name: 'Kayak' }] as never })),
+    ).toBe('Rentals');
   });
 });

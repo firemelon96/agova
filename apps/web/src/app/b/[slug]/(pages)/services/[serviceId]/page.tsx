@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { shareImageMetadata, shareImagePath } from '@/lib/share-image';
+import { findRental, RentalView } from './rental-view';
 import { findService, ServiceView } from './service-view';
 
 interface Props {
@@ -10,7 +11,7 @@ interface Props {
 /** Shown when the page's link is shared, as on Facebook or Messenger (ADR-0006 decision 6). */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, serviceId } = await params;
-  const found = await findService(slug, serviceId);
+  const found = (await findService(slug, serviceId)) ?? (await findRental(slug, serviceId));
   if (!found) return { title: 'Book online' };
   const { service, catalog } = found;
   const title = `${service.name} · ${catalog.organization.name}`;
@@ -39,7 +40,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PublicServicePage({ params, searchParams }: Props) {
   const { slug, serviceId } = await params;
-  return (
-    <ServiceView slug={slug} serviceId={serviceId} query={await searchParams} channel="page" />
+  const query = await searchParams;
+  // A rental is booked for a period, not on a departure: it has its own page (ADR-0021).
+  return (await findRental(slug, serviceId)) ? (
+    <RentalView slug={slug} serviceId={serviceId} channel="page" />
+  ) : (
+    <ServiceView slug={slug} serviceId={serviceId} query={query} channel="page" />
   );
 }

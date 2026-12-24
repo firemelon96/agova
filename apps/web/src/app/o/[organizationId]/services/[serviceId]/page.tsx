@@ -392,7 +392,7 @@ function rentalSummary(rental: NonNullable<Service['rental']>): string {
       : rental.hourlyPrice !== null
         ? 'by the hour'
         : 'by the day';
-  return `${items}, rented ${by} from ${rental.place}. Staff book them for now; online booking comes later.`;
+  return `${items}, rented ${by} from ${rental.place}.`;
 }
 
 /** A rental's settings, read-only, for staff. */

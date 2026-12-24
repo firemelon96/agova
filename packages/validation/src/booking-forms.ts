@@ -389,8 +389,17 @@ const guestFormFields = z.object({
 
 const GUEST_PICKUP_MESSAGE = 'Enter where to pick you up.';
 
-function toGuestRequest(values: z.output<typeof guestFormFields>): GuestBookingRequest {
+/** The guest of a request, from the form's fields; an empty email is left out. */
+function guestOf(values: { guestName: string; guestPhone: string; guestEmail: string }) {
   const email = values.guestEmail.toLowerCase();
+  return {
+    name: values.guestName,
+    phone: values.guestPhone,
+    ...(email === '' ? {} : { email }),
+  };
+}
+
+function toGuestRequest(values: z.output<typeof guestFormFields>): GuestBookingRequest {
   return {
     idempotencyKey: values.idempotencyKey,
     ...values.departure,
@@ -398,11 +407,7 @@ function toGuestRequest(values: z.output<typeof guestFormFields>): GuestBookingR
     children: values.children,
     infants: values.infants,
     isPrivate: values.isPrivate,
-    guest: {
-      name: values.guestName,
-      phone: values.guestPhone,
-      ...(email === '' ? {} : { email }),
-    },
+    guest: guestOf(values),
     notes: values.notes,
     // A tour booking sends no places; a transfer's empty drop-off is left out (ADR-0020).
     ...(values.transfer
@@ -461,6 +466,16 @@ export function emptyGuestBookingForm(
     dropoffPlace: '',
   };
 }
+
+/**
+ * A guest's details on a rental's booking form (ADR-0021; RentalBook board): what, when and how
+ * many were picked on the rental's page and join the output in the request.
+ */
+export const guestRentalFormSchema = guestFormFields
+  .pick({ guestName: true, guestPhone: true, guestEmail: true, notes: true })
+  .transform((values) => ({ guest: guestOf(values), notes: values.notes }));
+export type GuestRentalFormValues = z.input<typeof guestRentalFormSchema>;
+export type GuestRentalFormOutput = z.output<typeof guestRentalFormSchema>;
 
 /** The record-payment and record-refund forms. Output: POST .../payments or .../refunds. */
 export const paymentFormSchema = z

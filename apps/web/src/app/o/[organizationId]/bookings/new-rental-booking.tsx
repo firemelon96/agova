@@ -67,6 +67,7 @@ import {
 } from '@/lib/rental-booking';
 import { openingHoursLabel } from '@/lib/service-list';
 import { formatMoney } from '@/lib/services';
+import { LoadRefused, useLoad, type Load } from '@/lib/use-load';
 import { cn } from '@/lib/utils';
 
 type RentalService = Service & { rental: NonNullable<Service['rental']> };
@@ -144,38 +145,8 @@ export function NewRentalBookingFlow(props: FlowProps) {
   return <Flow key={round} {...props} onAnother={() => setRound((n) => n + 1)} />;
 }
 
-type Load<T> =
-  { state: 'loading' } | { state: 'error'; message?: string } | { state: 'ok'; data: T };
-
 const base = (organizationId: string) =>
   `/api/v1/organizations/${encodeURIComponent(organizationId)}` as const;
-
-/** Loads what `key` names; null loads nothing. A thrown Error's message is shown. */
-function useLoad<T>(key: string | null, load: () => Promise<T>): Load<T> {
-  const [result, setResult] = useState<{ key: string; load: Load<T> } | null>(null);
-  useEffect(() => {
-    if (key === null) return;
-    let live = true;
-    void (async () => {
-      let next: Load<T>;
-      try {
-        next = { state: 'ok', data: await load() };
-      } catch (err) {
-        next = { state: 'error', message: err instanceof LoadRefused ? err.message : undefined };
-      }
-      if (live) setResult({ key, load: next });
-    })();
-    return () => {
-      live = false;
-    };
-    // The key names everything `load` reads.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return key !== null && result?.key === key ? result.load : { state: 'loading' };
-}
-
-/** The API's refusal, to show as it is worded. */
-class LoadRefused extends Error {}
 
 type Save =
   | { state: 'idle' }

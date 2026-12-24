@@ -18,7 +18,7 @@ import {
   serviceIdSchema,
   serviceKindSchema,
 } from './services';
-import { RENTAL_GUESTS_PER_ITEM_MAX, RENTAL_ITEMS_MAX } from './rentals';
+import { RENTAL_ITEMS_MAX } from './rentals';
 
 // Bookings (ADR-0004, booking slice 1). Staff enter them in this slice; guests book in slice 2.
 // Amounts are whole minor units of the organization's currency. The database checks the same
@@ -174,6 +174,8 @@ export type CreateBookingRequest = z.input<typeof createBookingRequestSchema>;
 /** The longest rental one booking takes: a day of hours, or this many days (ADR-0021). */
 export const RENTAL_BOOKING_HOURS_MAX = 24;
 export const RENTAL_BOOKING_DAYS_MAX = 30;
+/** The most guests on one rental booking: what the database takes (bookings' checks). */
+export const RENTAL_BOOKING_GUESTS_MAX = 500;
 
 /** Hours or days: how a rental booking is priced (ADR-0021 decision 7). */
 export const rentalPeriodUnitSchema = z.enum(['HOUR', 'DAY']);
@@ -311,7 +313,7 @@ export const createRentalBookingRequestSchema = z
     guests: z
       .int('Enter a whole number.')
       .min(1, 'Add at least one guest.')
-      .max(RENTAL_ITEMS_MAX * RENTAL_GUESTS_PER_ITEM_MAX, 'Too many guests.'),
+      .max(RENTAL_BOOKING_GUESTS_MAX, `Use at most ${RENTAL_BOOKING_GUESTS_MAX} guests.`),
     source: staffBookingSourceSchema,
     sourceNote: sourceNoteSchema.default(''),
     guest: z.object({

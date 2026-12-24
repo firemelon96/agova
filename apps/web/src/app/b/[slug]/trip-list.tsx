@@ -1,13 +1,13 @@
 import type { PublicCatalogResponse } from '@agova/validation';
 import { ServiceTypeIcon } from '@/components/service-type-badge';
-import { groupByType } from '@/lib/service-types';
+import { catalogItems, groupByType, type CatalogItem } from '@/lib/service-types';
 import { ServiceCard } from './service-card';
 
 /**
  * What the business offers for booking, as photo cards in a section per type, in the dashboard's
  * order (Services by type boards, owner decisions 2026-12-22). With one type, its section is the
  * list, named after the type; with several, a heading and a row of chips that jump to each type.
- * Each type's section has its own anchor (`#tours`, `#transfers`).
+ * Each type's section has its own anchor (`#tours`, `#transfers`, `#rentals`).
  */
 export function TripList({
   slug,
@@ -27,8 +27,8 @@ export function TripList({
   /** The bucket's public origin, whose photos Next.js may resize (ADR-0018). */
   mediaOrigin: string | undefined;
 }) {
-  const { organization, services } = catalog;
-  const groups = groupByType(services);
+  const { organization } = catalog;
+  const groups = groupByType(catalogItems(catalog));
   if (groups.length === 0) {
     return (
       <p className="text-muted-foreground">
@@ -36,7 +36,7 @@ export function TripList({
       </p>
     );
   }
-  const cards = (list: typeof services) => (
+  const cards = (list: CatalogItem[]) => (
     // As wide as the page allows: three across on the website, two on the booking page.
     <ul className="grid gap-5 sm:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
       {list.map((service) => (

@@ -1,11 +1,14 @@
 import {
+  errorResponseSchema,
   guestBookingResponseSchema,
   publicCatalogResponseSchema,
   publicDeparturesResponseSchema,
+  publicRentalAvailabilityResponseSchema,
   publicWebsiteResponseSchema,
   type GuestBookingResponse,
   type PublicCatalogResponse,
   type PublicDeparture,
+  type PublicRentalAvailabilityResponse,
   type PublicWebsiteResponse,
 } from '@agova/validation';
 import { cache } from 'react';
@@ -30,7 +33,7 @@ async function getPublicJson(
       cache: 'no-store',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    return { status: response.status, body: response.ok ? await response.json() : null };
+    return { status: response.status, body: await response.json().catch(() => null) };
   } catch {
     return null;
   }
@@ -107,6 +110,34 @@ export async function getPublicDepartures(
       return parsed.success ? parsed.data : null;
     },
   );
+}
+
+/**
+ * What is free of a rental for a period (ADR-0021). A period that cannot be booked is `refused`,
+ * with the API's reason, which is written for guests.
+ */
+export async function getPublicRentalAvailability(
+  apiBaseUrl: string,
+  forwardedFor: string | null,
+  slug: string,
+  serviceId: string,
+  period: { date: string; startTime: string; unit: string; length: number },
+  fetchImpl: typeof fetch = fetch,
+): Promise<PublicResult<PublicRentalAvailabilityResponse> | { state: 'refused'; message: string }> {
+  const params = new URLSearchParams({ ...period, length: String(period.length) });
+  const result = await getPublicJson(
+    `${apiBaseUrl}${slugPath(slug)}/rentals/${encodeURIComponent(serviceId)}/availability?${params}`,
+    forwardedFor,
+    fetchImpl,
+  );
+  if (result?.status === 400 || result?.status === 409) {
+    const refusal = errorResponseSchema.safeParse(result.body);
+    if (refusal.success) return { state: 'refused', message: refusal.data.error.message };
+  }
+  return parseResult(result, (b) => {
+    const parsed = publicRentalAvailabilityResponseSchema.safeParse(b);
+    return parsed.success ? parsed.data : null;
+  });
 }
 
 /** A guest's booking by its reference and link token. A wrong token is simply not found. */

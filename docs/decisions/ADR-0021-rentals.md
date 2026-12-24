@@ -162,8 +162,11 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
 - [x] Next slice, the public API: published rentals in the catalog, what is free for a period, a
       guest's booking with the deposit, and a deposit paid late (2026-12-23). A rental has no
       "confirm each booking" setting (decision 5), so guests' rental bookings are never requests
-- [ ] Next slice, the pages: the rental's public page and booking form, the booking page and
-      website lists, and the widget
+- [x] Next slice, the pages: the rental's public page and booking form, the booking page and
+      website lists, and the widget (2026-12-23)
+- [ ] Before rentals open to guests in production: decide how to limit abuse of online booking
+      (security review 2026-12-23): one request can take every free item for 30 days where no
+      deposit is asked, and unpaid holds can be repeated with new phone numbers
 
 ## References
 

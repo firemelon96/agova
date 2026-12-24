@@ -21,8 +21,10 @@ import { notBookableMessage } from '../../price-list';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
 import { cn } from '@/lib/utils';
 import { BackLink } from '../../back-link';
+import { BeforeYouBook } from './before-you-book';
 import { BookingSteps } from './booking-steps';
 import { GuestBookingForm } from './guest-booking-form';
+import { RentalBookView } from './rental-book-view';
 
 /** The guest's booking form for one departure (ADR-0004 slice 2), hosted or in the widget. */
 export async function BookView({
@@ -36,6 +38,10 @@ export async function BookView({
 }) {
   const catalog = await loadCatalog(slug);
   if (catalog.state !== 'ok') return null;
+  // A rental's items for a period (ADR-0021): `?rental=` with the choices of its page.
+  if (query['rental'] !== undefined) {
+    return <RentalBookView slug={slug} catalog={catalog} query={query} channel={channel} />;
+  }
   const home = publicBase(slug, channel);
   // The departure, or an open date's start (ADR-0015), as departureKey names it.
   const departureParam = departureKeySchema.safeParse(query['departure']);
@@ -149,31 +155,6 @@ export async function BookView({
     </>
   );
 
-  const before =
-    profile.cancellationPolicy || profile.whatToBring || fees.length > 0 ? (
-      <section aria-labelledby="before-heading" className="grid gap-2 text-sm">
-        <h3 id="before-heading" className="text-base font-semibold">
-          Before you book
-        </h3>
-        {profile.cancellationPolicy && (
-          <p className="break-words whitespace-pre-line text-muted-foreground">
-            {profile.cancellationPolicy}
-          </p>
-        )}
-        {fees.map((fee) => (
-          <p key={fee} className="text-muted-foreground">
-            {fee}
-          </p>
-        ))}
-        {profile.whatToBring && (
-          <p className="break-words whitespace-pre-line text-muted-foreground">
-            <span className="font-medium text-foreground">What to bring: </span>
-            {profile.whatToBring}
-          </p>
-        )}
-      </section>
-    ) : null;
-
   return (
     <div className="grid min-w-0 gap-6">
       <BackLink href={datesHref}>{service.name}</BackLink>
@@ -202,7 +183,7 @@ export async function BookView({
       <GuestBookingForm
         wide={wide}
         tripCard={tripCard}
-        after={before}
+        after={<BeforeYouBook profile={profile} fees={fees} />}
         slug={slug}
         businessName={catalog.organization.name}
         currency={catalog.organization.currency}

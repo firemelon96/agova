@@ -112,6 +112,11 @@ export function rentalPeriod(
   length: number,
   timeZone: string,
 ): RentalPeriod {
+  // Before any date arithmetic, which fails past the year 9999; checkPickupTime is exact.
+  const latest = new Date(Date.now() + (SCHEDULE_AHEAD_MAX_DAYS + 2) * 86_400_000);
+  if (date > latest.toISOString().slice(0, 10)) {
+    throw new DomainError('BAD_REQUEST', RENTAL_TOO_FAR_AHEAD);
+  }
   const [h = 0, m = 0] = startTime.split(':').map(Number);
   const startMinute = h * 60 + m;
   const back = rentalReturn(date, startMinute, unit, length);
@@ -430,7 +435,15 @@ async function pricedRental(
     },
     input.priceOverride,
   );
-  if (!priced.ok) throw new DomainError('BAD_REQUEST', priced.message);
+  if (!priced.ok) {
+    // Guests are told what is free, never how many items there are.
+    if (channel.kind === 'GUEST' && priced.refusal === 'TOO_MANY_ITEMS') {
+      const { startsAt, endsAt } = period;
+      const free = await countFree(db, organization.id, input.serviceId, startsAt, endsAt);
+      throw new DomainError('CONFLICT', rentalFreeMessage(free, input.count));
+    }
+    throw new DomainError('BAD_REQUEST', priced.message);
+  }
   await checkPickupDate(db, organization, service, period.startsAt);
   return {
     price: priced.price,
@@ -705,10 +718,17 @@ export async function createRentalBooking(
 
   // A deposit: the checkout opens first, so nothing is held while the gateway is down, and the
   // booking is saved with it in one transaction, as for tours (createBooking).
-  const draft =
-    channel.kind === 'GUEST'
-      ? await draftRentalDeposit(db, organization, channel, input, period)
-      : null;
+  let draft: Awaited<ReturnType<typeof draftRentalDeposit>> = null;
+  if (channel.kind === 'GUEST') {
+    try {
+      draft = await draftRentalDeposit(db, organization, channel, input, period);
+    } catch (err) {
+      // The same key may have booked meanwhile, taking the last items: its booking is the answer.
+      const made = await replay();
+      if (made) return made;
+      throw err;
+    }
+  }
   if (draft) {
     if (channel.kind !== 'GUEST' || !channel.checkout) {
       throw new DomainError('CONFLICT', DEPOSIT_UNAVAILABLE_MESSAGE);

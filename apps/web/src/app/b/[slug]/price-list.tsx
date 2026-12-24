@@ -1,4 +1,9 @@
-import { hasPrivateOption, REQUEST_REPLY_HOURS, type PublicService } from '@agova/validation';
+import {
+  hasPrivateOption,
+  REQUEST_REPLY_HOURS,
+  type PublicService,
+  type ServiceKind,
+} from '@agova/validation';
 import { formatMoney, privateTierLabel } from '@/lib/services';
 
 /** A service's prices and fees, as guests see them before booking (ADR-0004: the full cost). */
@@ -6,8 +11,9 @@ import { formatMoney, privateTierLabel } from '@/lib/services';
  * Why guests cannot book this service on the page; the API decides `bookableOnline`. Only a
  * deposit the business cannot take online stops it: on-request services are requested online.
  */
-export function notBookableMessage(service: PublicService, businessName: string): string {
-  return `This ${service.kind === 'TRANSFER' ? 'transfer' : 'trip'} needs a deposit paid online, which ${businessName} has not set up. Contact them to book it.`;
+export function notBookableMessage(service: { kind: ServiceKind }, businessName: string): string {
+  const what = { TOUR: 'trip', TRANSFER: 'transfer', RENTAL: 'rental' }[service.kind];
+  return `This ${what} needs a deposit paid online, which ${businessName} has not set up. Contact them to book it.`;
 }
 
 /** What a guest does to book: book at once, or send a request (ADR-0004 decision 3). */

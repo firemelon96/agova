@@ -43,8 +43,6 @@ export function ServiceRowActions({
     serviceName: service.name,
   });
   const published = service.status === 'PUBLISHED';
-  // Guests book rentals online in a later slice (ADR-0021 decision 4): no page or button yet.
-  const shareable = published && service.kind !== 'RENTAL';
   const href = `/o/${organizationId}/services/${service.id}`;
 
   // A refused publish shows as a toast; a refused archive stays in its dialog.
@@ -78,7 +76,7 @@ export function ServiceRowActions({
               {canManage ? 'Edit' : 'View'}
             </Link>
           </DropdownMenuItem>
-          {shareable && (
+          {published && (
             <>
               <DropdownMenuItem onSelect={() => setSharing(true)}>
                 <Code aria-hidden="true" />
@@ -120,7 +118,7 @@ export function ServiceRowActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {shareable && (
+      {published && (
         <BookButtonDialog
           slug={slug}
           serviceId={service.id}

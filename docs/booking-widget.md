@@ -6,7 +6,7 @@ times, guest details and, for trips with a deposit, payment.
 
 ## Get the code
 
-1. In Kumpas, open **Services** and choose a published trip.
+1. In Kumpas, open **Services** and choose a published trip or rental.
 2. Under **Book button and link**, select **Copy code**.
 3. Paste it into your website where the button should be.
 

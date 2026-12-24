@@ -13,6 +13,7 @@ import { DEPOSIT_UNAVAILABLE_MESSAGE, RENTAL_COOLDOWN_MESSAGE } from '../../src/
 import {
   RENTAL_DATE_CLOSED,
   RENTAL_PICKUP_PASSED,
+  RENTAL_TOO_FAR_AHEAD,
   rentalFreeMessage,
   rentalOnlineMessage,
 } from '../../src/bookings/rentals';
@@ -277,6 +278,26 @@ describe('booking without a deposit', () => {
     expect(res.status).toBe(409);
     expect(errorOf(res).message).toBe(rentalFreeMessage(0, 1));
   });
+
+  it('answers more items than there are with what is free, not how many it has', async () => {
+    const id = await rental(plain.id);
+    viewOf(await book(plain.slug, body(id)));
+    const res = await book(plain.slug, body(id, { count: 200 }));
+    expect(res.status).toBe(409);
+    expect(errorOf(res).message).toBe(rentalFreeMessage(3, 200));
+  });
+
+  it('refuses dates too far ahead, even past the year 9999, and more than 500 guests', async () => {
+    const id = await rental(plain.id, { guestsPerUnit: 20 }, 30);
+    for (const date of [ahead(800), '9999-12-31']) {
+      const read = await free(plain.slug, id, { date, length: '1' });
+      expect(read.status).toBe(400);
+      expect(errorOf(read).message).toBe(RENTAL_TOO_FAR_AHEAD);
+      expect((await book(plain.slug, body(id, { date }))).status).toBe(400);
+    }
+    expect((await book(plain.slug, body(id, { count: 30, guests: 501 }))).status).toBe(400);
+    viewOf(await book(plain.slug, body(id, { count: 30, guests: 500 })));
+  });
 });
 
 describe('booking with a deposit', () => {
@@ -326,6 +347,18 @@ describe('booking with a deposit', () => {
     const { name } = await db.service.findUniqueOrThrow({ where: { id } });
     const own = gateway.checkouts.filter((c) => c.request.name.includes(name));
     expect(own.filter((c) => c.status === 'active')).toHaveLength(1);
+  });
+
+  it('answers the same request sent twice at once with one booking', async () => {
+    const id = await rental(paid.id, { depositPercent: 30 }, 1);
+    const payload = body(id);
+    const results = await Promise.all([1, 2, 3].map(() => book(paid.slug, payload)));
+    for (const res of results) expect([200, 201], JSON.stringify(res.body)).toContain(res.status);
+    const references = results.map(
+      (res) => guestBookingResponseSchema.parse(res.body).booking.reference,
+    );
+    expect(new Set(references).size).toBe(1);
+    expect(await db.booking.count({ where: { rentalServiceId: id } })).toBe(1);
   });
 
   it('makes a guest whose hold ended unpaid wait before holding the same time again', async () => {
