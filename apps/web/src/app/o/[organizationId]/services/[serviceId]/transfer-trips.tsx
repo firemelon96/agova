@@ -1,5 +1,6 @@
 import type { Departure } from '@agova/validation';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Notice } from '@/components/notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,12 +21,12 @@ export function tripState(trip: Departure): DepartureState {
 export function TransferTrips({
   trips,
   departuresHref,
-  scheduleHref,
+  schedule,
 }: {
   trips: Departure[] | null;
   departuresHref: string;
-  /** Null for members who cannot schedule, and for an archived transfer. */
-  scheduleHref: string | null;
+  /** The Schedule trips button; null for members who cannot schedule and an archived transfer. */
+  schedule: ReactNode;
 }) {
   const shown = trips?.slice(0, TRANSFER_TRIPS_SHOWN) ?? [];
   const last = trips?.at(-1);
@@ -48,11 +49,7 @@ export function TransferTrips({
           <Button asChild variant="outline" size="sm">
             <Link href={departuresHref}>All in Departures</Link>
           </Button>
-          {scheduleHref && (
-            <Button asChild size="sm">
-              <Link href={scheduleHref}>Schedule trips</Link>
-            </Button>
-          )}
+          {schedule}
         </div>
       </div>
       {trips === null ? (
@@ -64,7 +61,7 @@ export function TransferTrips({
       ) : shown.length === 0 ? (
         <p className="border-t px-4 py-6 text-sm text-muted-foreground sm:px-6">
           No trips scheduled yet.
-          {scheduleHref && ' Choose Schedule trips to add dates and times.'}
+          {schedule && ' Choose Schedule trips to add dates and times.'}
         </p>
       ) : (
         <div className="overflow-x-auto">

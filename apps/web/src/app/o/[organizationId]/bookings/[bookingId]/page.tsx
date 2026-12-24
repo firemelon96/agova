@@ -25,6 +25,7 @@ import { PaymentsPanel } from './payments-panel';
 import { RentalBookingView } from './rental-booking-view';
 import { RequestActions } from './request-actions';
 import { PageMain } from '@/components/page-main';
+import { ServiceTypeBadge } from '@/components/service-type-badge';
 
 export const metadata = { title: 'Booking · Kumpas' };
 
@@ -216,6 +217,7 @@ export default async function BookingPage({ params }: BookingPageProps) {
             <Badge data-testid="payment-status" variant={money.tone}>
               {money.label}
             </Badge>
+            <ServiceTypeBadge kind={transfer ? 'TRANSFER' : 'TOUR'} />
           </div>
           <p className="text-sm break-words text-muted-foreground">
             Reference <span className="font-mono text-foreground">{b.reference}</span> ·{' '}

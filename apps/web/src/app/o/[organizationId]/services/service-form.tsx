@@ -37,6 +37,7 @@ import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
 import { notify } from '@/lib/notify';
 import { serviceFormValuesFor, serviceRequestFor } from '@/lib/service-plan';
 import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { SERVICE_PAGE_GRID } from './service-page-grid';
 
 interface ServiceFormProps {
   organizationId: string;
@@ -672,7 +673,7 @@ export function ServiceForm({
         name="depositPercent"
         label="Deposit (%)"
         inputMode="numeric"
-        hint="The share of the price guests pay online when they book, from 1 to 100; fees paid on the day are not included. Empty: everything is paid on the day. Guests pay it through your PayMongo account, which the owner connects; until then, guests are asked to contact you. Guests book private trips online only with a deposit."
+        hint={`The share of the price guests pay online when they book, from 1 to 100; fees paid on the day are not included. Empty: everything is paid on the day. Guests pay it through your PayMongo account, which the owner connects; until then, guests are asked to contact you. Guests book ${transfer ? 'the whole vehicle' : 'private trips'} online only with a deposit.`}
       />
     </FormSection>
   );
@@ -862,10 +863,7 @@ export function ServiceForm({
   if (layout === 'page') {
     return (
       // The first column, the trip's words, is wider; photos head the second, above the prices.
-      <form
-        {...formProps}
-        className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
-      >
+      <form {...formProps} className={SERVICE_PAGE_GRID}>
         <div className="grid min-w-0 gap-6">
           {details}
           {packageDetails}

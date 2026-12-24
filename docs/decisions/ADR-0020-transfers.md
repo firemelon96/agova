@@ -67,6 +67,7 @@ Owner decisions, 2026-12-22:
    ADR-0005).
 3. **Staff schedule each trip.** A transfer is not open by default (ADR-0015 does not apply to
    it). Owners and admins (`services:manage`) schedule trips by dates, weekdays, times and seats
+   in a dialog on the transfer's page (owner decision, 2026-12-24),
    with the existing schedule API, which now accepts transfers and still refuses tours. Guests and
    staff book only scheduled trips that have not started; there are no open starts, closed dates
    or operating weekdays for a transfer. A trip's seats change and a trip is cancelled as any

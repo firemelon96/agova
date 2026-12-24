@@ -2,18 +2,15 @@ import {
   CLOSED_DATES_RANGE_MAX_DAYS,
   DEPARTURE_RANGE_MAX_DAYS,
   organizationIdSchema,
-  SCHEDULE_AHEAD_MAX_DAYS,
   serviceIdSchema,
   type Service,
 } from '@agova/validation';
 import { headers } from 'next/headers';
-import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { PageHeader } from '@/components/page-header';
 import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { ServiceTypeBadge } from '@/components/service-type-badge';
 import { TourDetails } from '@/components/tour-details';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,14 +30,16 @@ import {
 } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
 import { RentalForm } from '../rental-form';
-import { NewRentalBookingButton } from '../../bookings/new-rental-booking';
 import { ServiceForm } from '../service-form';
 import { openingHoursLabel, rentedByLabel } from '@/lib/service-list';
 import { addDays, getDepartures, todayIn } from '@/lib/departures';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ServiceFeesForm } from './service-fees-form';
+import { serviceTypeOf } from '@/lib/service-types';
 import { ServicePhotos } from './service-photos';
 import { ServiceStatusActions } from './service-status-actions';
+import { SERVICE_PAGE_GRID } from '../service-page-grid';
+import { ScheduleTripsDialog } from './schedule-trips-dialog';
 import { TransferTrips } from './transfer-trips';
 import { PageMain } from '@/components/page-main';
 
@@ -86,10 +85,8 @@ export default async function ServicePage({ params }: ServicePageProps) {
   const canManage = current.permissions.includes('services:manage');
   const departuresHref = `/o/${current.organization.id}/departures?serviceId=${service.id}`;
   const transfer = service.kind === 'TRANSFER';
-  const scheduleHref =
-    canManage && service.status !== 'ARCHIVED'
-      ? `/o/${current.organization.id}/services/${service.id}/schedule`
-      : null;
+  // "tour", "transfer" or "rental": what the page's texts call it.
+  const typeName = serviceTypeOf(service.kind).name.toLowerCase();
   // Closed dates for the coming year, for owners and admins to manage (ADR-0015). A transfer has
   // none: it runs on the trips staff schedule, listed instead (ADR-0020).
   const today = todayIn(current.organization.timezone);
@@ -114,14 +111,30 @@ export default async function ServicePage({ params }: ServicePageProps) {
     tripsResult?.state === 'ok'
       ? tripsResult.departures.filter((d) => d.status === 'SCHEDULED')
       : null;
+  const schedule =
+    transfer && canManage && service.status !== 'ARCHIVED'
+      ? {
+          organizationId: current.organization.id,
+          serviceId: service.id,
+          route:
+            service.routeFrom && service.routeTo
+              ? `${service.routeFrom} → ${service.routeTo}`
+              : service.name,
+          defaultCapacity: service.defaultCapacity,
+          today,
+          timezone: current.organization.timezone,
+        }
+      : null;
   const tripsSection = transfer && (
-    <TransferTrips trips={trips} departuresHref={departuresHref} scheduleHref={scheduleHref} />
+    <TransferTrips
+      trips={trips}
+      departuresHref={departuresHref}
+      schedule={schedule && <ScheduleTripsDialog {...schedule} size="sm" />}
+    />
   );
 
   if (service.kind === 'RENTAL' && service.rental) {
     const rental = service.rental;
-    const canBook =
-      current.permissions.includes('bookings:manage') && service.status !== 'ARCHIVED';
     const closedDatesCard = canManage && service.status !== 'ARCHIVED' && (
       <Card>
         <CardHeader>
@@ -138,6 +151,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
             <ClosedDatesCalendar
               organizationId={current.organization.id}
               serviceId={service.id}
+              kind="RENTAL"
               today={today}
               last={lastClosable}
               operatingWeekdays={service.operatingWeekdays}
@@ -171,28 +185,13 @@ export default async function ServicePage({ params }: ServicePageProps) {
           }
           description={rentalSummary(rental)}
           actions={
-            (canBook || canManage) && (
-              <span className="flex flex-wrap gap-2">
-                {canManage && (
-                  <ServiceStatusActions
-                    organizationId={current.organization.id}
-                    serviceId={service.id}
-                    serviceName={service.name}
-                    status={service.status}
-                  />
-                )}
-                {/* Staff book a rental here, or from Bookings (ADR-0021 tasks 7 and 8). */}
-                {canBook && (
-                  <NewRentalBookingButton
-                    organizationId={current.organization.id}
-                    currency={currency}
-                    today={today}
-                    latest={addDays(today, SCHEDULE_AHEAD_MAX_DAYS)}
-                    serviceId={service.id}
-                    size="default"
-                  />
-                )}
-              </span>
+            canManage && (
+              <ServiceStatusActions
+                organizationId={current.organization.id}
+                serviceId={service.id}
+                serviceName={service.name}
+                status={service.status}
+              />
             )
           }
         />
@@ -234,14 +233,15 @@ export default async function ServicePage({ params }: ServicePageProps) {
               ? 'Photos come with the Website plan and are not shown to guests now. They are kept in case you move to it; remove any you no longer need.'
               : 'Photos come with the Website plan and are not shown to guests now.'
             : canManage
-              ? 'Shown on the trip page, in this order. The first is the cover.'
-              : 'Shown on the trip page, in this order.'}
+              ? `Shown on the ${typeName} page, in this order. The first is the cover.`
+              : `Shown on the ${typeName} page, in this order.`}
         </p>
       </div>
       {photos.state === 'ok' ? (
         <ServicePhotos
           organizationId={current.organization.id}
           serviceId={service.id}
+          typeName={typeName}
           photos={photos.photos}
           canManage={canManage && service.status !== 'ARCHIVED'}
           removeOnly={!onWebsitePlan}
@@ -269,11 +269,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
             >
               {serviceStatusLabel(service.status)}
             </Badge>
-            {transfer && (
-              <Badge variant="outline" data-testid="service-kind">
-                Transfer
-              </Badge>
-            )}
+            <ServiceTypeBadge kind={service.kind} />
           </span>
         }
         description={
@@ -283,11 +279,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
         }
         actions={
           <>
-            {transfer && scheduleHref && (
-              <Button asChild>
-                <Link href={scheduleHref}>Schedule trips</Link>
-              </Button>
-            )}
+            {schedule && <ScheduleTripsDialog {...schedule} />}
             {canManage && (
               <ServiceStatusActions
                 organizationId={current.organization.id}
@@ -320,7 +312,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
                   {service.departurePeriods.length > 0
                     ? 'Bookable every day it runs, at each departure period, with the default seats. Close the dates it does not run. '
                     : 'Add a departure period above to open this tour for booking. '}
-                  <TextLink href={departuresHref}>See this service’s departures</TextLink>
+                  <TextLink href={departuresHref}>See this tour’s departures</TextLink>
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -328,6 +320,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
                   <ClosedDatesCalendar
                     organizationId={current.organization.id}
                     serviceId={service.id}
+                    kind="TOUR"
                     today={today}
                     last={lastClosable}
                     operatingWeekdays={service.operatingWeekdays}
@@ -360,12 +353,12 @@ export default async function ServicePage({ params }: ServicePageProps) {
           </Card>
         </>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className={SERVICE_PAGE_GRID}>
           <div className="grid min-w-0 gap-3">
             <ServiceDetails service={service} currency={currency} />
             {!transfer && (
               <p className="text-sm">
-                <TextLink href={departuresHref}>See this service’s departures</TextLink>
+                <TextLink href={departuresHref}>See this tour’s departures</TextLink>
               </p>
             )}
           </div>

@@ -12,7 +12,6 @@ import {
 } from '@agova/validation';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarIcon, Plus, Trash2 } from 'lucide-react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import type { DateRange } from 'react-day-picker';
@@ -21,6 +20,7 @@ import { FormField } from '@/components/form-field';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
+import { DialogClose } from '@/components/ui/dialog';
 import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
@@ -37,8 +37,10 @@ interface ScheduleTripsFormProps {
   /** Today in the organization's timezone, YYYY-MM-DD. */
   today: string;
   timezone: string;
-  /** Where Cancel and a saved schedule go: the transfer's page. */
-  serviceHref: string;
+  /** While the trips are being saved, so the dialog stays open. */
+  onSaving: (saving: boolean) => void;
+  /** The trips were saved: the dialog closes over the refreshed page. */
+  onDone: () => void;
 }
 
 function summary(result: CreateDeparturesResponse): string {
@@ -50,7 +52,7 @@ function summary(result: CreateDeparturesResponse): string {
 }
 
 /**
- * Schedules a transfer's trips (TransferSchedule board, ADR-0020 decision 3): every chosen
+ * Schedules a transfer's trips (ADR-0020 decision 3), in ScheduleTripsDialog: every chosen
  * weekday in a date range, at each time the vehicle leaves, in the organization's timezone.
  */
 export function ScheduleTripsForm({
@@ -59,7 +61,8 @@ export function ScheduleTripsForm({
   defaultCapacity,
   today,
   timezone,
-  serviceHref,
+  onSaving,
+  onDone,
 }: ScheduleTripsFormProps) {
   const router = useRouter();
   const schema = useMemo(() => departureScheduleFormSchema(serviceId), [serviceId]);
@@ -92,6 +95,7 @@ export function ScheduleTripsForm({
 
   async function onSubmit(values: DepartureScheduleFormOutput) {
     setError(null);
+    onSaving(true);
     try {
       const res = await apiRequest(
         `/api/v1/organizations/${organizationId}/departures`,
@@ -108,10 +112,12 @@ export function ScheduleTripsForm({
         return;
       }
       notify.success(summary(parsed.data));
-      router.push(serviceHref);
+      onDone();
       router.refresh();
     } catch {
       notify.networkError();
+    } finally {
+      onSaving(false);
     }
   }
 
@@ -149,7 +155,9 @@ export function ScheduleTripsForm({
     >
       <FieldSet data-invalid={dateError !== undefined}>
         <FieldLegend variant="label">Dates</FieldLegend>
+        {/* Modal, so a calendar taller than the screen scrolls inside the dialog. */}
         <Popover
+          modal
           open={pickerOpen}
           onOpenChange={(next) => {
             setPickerOpen(next);
@@ -167,13 +175,17 @@ export function ScheduleTripsForm({
               {formatDateRange(startDate, lastDate)}
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="start">
+          <PopoverContent
+            className="max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto p-0"
+            align="start"
+          >
             <Calendar
               mode="range"
               numberOfMonths={2}
               selected={draft ?? { from: toPickerDate(startDate), to: toPickerDate(lastDate) }}
               defaultMonth={toPickerDate(startDate)}
-              onDayClick={pick}
+              // onSelect, so the calendar marks only the range given, not each day clicked.
+              onSelect={(_range, day) => pick(day)}
               disabled={disabled}
             />
             <p className="border-t px-3 py-2 text-xs text-muted-foreground">
@@ -279,9 +291,11 @@ export function ScheduleTripsForm({
       )}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button asChild variant="outline">
-          <Link href={serviceHref}>Cancel</Link>
-        </Button>
+        <DialogClose asChild>
+          <Button type="button" variant="outline" disabled={pending}>
+            Cancel
+          </Button>
+        </DialogClose>
         <Button type="submit" disabled={pending}>
           {pending
             ? 'Please wait…'

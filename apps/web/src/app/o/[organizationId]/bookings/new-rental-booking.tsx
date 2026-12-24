@@ -77,43 +77,11 @@ interface FlowProps {
   currency: string;
   today: string;
   latest: string;
-  /** The rental picked already, as its page's New booking does. */
-  serviceId?: string | undefined;
   /** The pick-up date to start on, as a day's New booking does. */
   date?: string | undefined;
   onClose: () => void;
   /** Called with the booking as soon as it is saved. */
   onCreated?: (booking: BookingDetail) => void;
-}
-
-/** "New booking" for a rental: the button and its dialog (ADR-0021, task 7). */
-export function NewRentalBookingButton({
-  size = 'lg',
-  className,
-  ...props
-}: Omit<FlowProps, 'onClose'> & { size?: 'sm' | 'default' | 'lg'; className?: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button
-        type="button"
-        size={size}
-        className={className}
-        onClick={() => setOpen(true)}
-        data-testid="new-rental-booking"
-      >
-        <Plus aria-hidden /> New booking
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[640px]"
-          onOpenAutoFocus={(e) => e.preventDefault()}
-        >
-          {open && <NewRentalBookingFlow {...props} onClose={() => setOpen(false)} />}
-        </DialogContent>
-      </Dialog>
-    </>
-  );
 }
 
 /** The rental steps in a dialog, opened on a date; null closes it (Bookings, ADR-0021 task 8). */
@@ -163,13 +131,12 @@ function Flow({
   currency,
   today,
   latest,
-  serviceId: initialService,
   date: initialDate,
   onClose,
   onCreated,
   onAnother,
 }: FlowProps & { onAnother: () => void }) {
-  const [step, setStep] = useState<RentalBookingStepId | 'done'>(initialService ? 'when' : 'item');
+  const [step, setStep] = useState<RentalBookingStepId | 'done'>('item');
   const [attempt, setAttempt] = useState(0);
   const [month, setMonth] = useState((initialDate ?? today).slice(0, 7));
   const [whenError, setWhenError] = useState<string | null>(null);
@@ -180,7 +147,7 @@ function Flow({
     resolver: zodResolver(rentalBookingFormSchema),
     mode: 'onTouched',
     defaultValues: {
-      ...emptyRentalBookingForm(idempotencyKey, initialService ?? ''),
+      ...emptyRentalBookingForm(idempotencyKey, ''),
       date: initialDate ?? '',
     },
   });

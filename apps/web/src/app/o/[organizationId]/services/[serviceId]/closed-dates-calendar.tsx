@@ -23,6 +23,8 @@ import { fromPickerDate, toPickerDate } from '@/lib/public-dates';
 interface ClosedDatesCalendarProps {
   organizationId: string;
   serviceId: string;
+  /** A transfer has no closed dates: it runs on the trips staff schedule (ADR-0020). */
+  kind: 'TOUR' | 'RENTAL';
   today: string;
   /** The last date shown: as far ahead as the closed dates were read. */
   last: string;
@@ -31,15 +33,34 @@ interface ClosedDatesCalendarProps {
 }
 
 const NOTE_MAX = 200;
+
+/** A rental can close a date that has bookings: they stay, and only new pick-ups stop (ADR-0021). */
+const WORDS = {
+  TOUR: {
+    help: 'Pick a date to close it, or a closed date (marked) to open it again. Days the tour does not run are greyed out. A date with bookings cannot be closed until they are cancelled.',
+    none: 'None: open every day the tour runs.',
+    close:
+      'guests and staff cannot book this tour. A date with bookings cannot be closed until they are cancelled.',
+    reopen: 'guests can book this tour again.',
+  },
+  RENTAL: {
+    help: 'Pick a date to close it, or a closed date (marked) to open it again.',
+    none: 'None: this rental can be picked up every day.',
+    close: 'guests and staff cannot book a pick-up of this rental. Bookings already made stay.',
+    reopen: 'guests can pick up this rental again.',
+  },
+} as const;
+
 const isoWeekday = (value: Date) => (value.getDay() === 0 ? 7 : value.getDay());
 
 /**
- * Closes and reopens a tour's dates (ADR-0015 decisions 2 and 3): owners and admins pick a date on
- * the calendar. A date with bookings is not closed; the API says so.
+ * Closes and reopens a tour's or a rental's dates (ADR-0015 decisions 2 and 3): owners and admins
+ * pick a date on the calendar. A tour's date with bookings is not closed; the API says so.
  */
 export function ClosedDatesCalendar({
   organizationId,
   serviceId,
+  kind,
   today,
   last,
   operatingWeekdays,
@@ -50,6 +71,7 @@ export function ClosedDatesCalendar({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const words = WORDS[kind];
   const closed = new Map(closedDates.map((c) => [c.date, c]));
   const pickedClosed = picked !== null && closed.has(picked);
   const path = (date: string) =>
@@ -88,7 +110,9 @@ export function ClosedDatesCalendar({
       <Calendar
         mode="multiple"
         selected={closedDates.map((c) => toPickerDate(c.date))}
-        onDayClick={(day, modifiers) => {
+        // Handled here, so only closed dates are marked: without onSelect the calendar marks each
+        // day clicked by itself, and keeps it marked when the dialog is cancelled.
+        onSelect={(_dates, day, modifiers) => {
           if (!modifiers.disabled) pick(fromPickerDate(day));
         }}
         defaultMonth={toPickerDate(today)}
@@ -104,13 +128,10 @@ export function ClosedDatesCalendar({
       />
       {/* Beside the months (ServiceDetail board), or under them on a narrow screen. */}
       <div className="grid min-w-0 flex-[1_1_280px] gap-3">
-        <p className="text-xs text-muted-foreground">
-          Pick a date to close it, or a closed date (marked) to open it again. Days the tour does
-          not run are greyed out. A date with bookings cannot be closed until they are cancelled.
-        </p>
+        <p className="text-xs text-muted-foreground">{words.help}</p>
         <h3 className="text-sm font-semibold">Closed dates</h3>
         {closedDates.length === 0 ? (
-          <p className="text-sm text-muted-foreground">None: open every day it runs.</p>
+          <p className="text-sm text-muted-foreground">{words.none}</p>
         ) : (
           <ul className="grid divide-y rounded-xl border text-sm" data-testid="closed-dates">
             {closedDates.map((c) => (
@@ -134,8 +155,8 @@ export function ClosedDatesCalendar({
             <DialogDescription>
               {picked &&
                 (pickedClosed
-                  ? `${formatLocalDate(picked)}: guests can book this tour again.`
-                  : `${formatLocalDate(picked)}: guests and staff cannot book this tour. A date with bookings cannot be closed until they are cancelled.`)}
+                  ? `${formatLocalDate(picked)}: ${words.reopen}`
+                  : `${formatLocalDate(picked)}: ${words.close}`)}
             </DialogDescription>
           </DialogHeader>
           {!pickedClosed && (

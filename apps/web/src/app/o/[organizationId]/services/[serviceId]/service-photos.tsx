@@ -22,6 +22,8 @@ interface ServicePhotosProps {
   serviceId: string;
   photos: StoredImage[];
   /** Owners and admins add, order and remove photos; staff only see them. */
+  /** "tour" or "transfer": what the texts call it. */
+  typeName: string;
   canManage: boolean;
   /**
    * Off the Website plan photos are not shown to guests: saved ones can only be removed (ADR-0017,
@@ -39,6 +41,7 @@ const ACCEPT = IMAGE_UPLOAD_TYPES.join(',');
 export function ServicePhotos({
   organizationId,
   serviceId,
+  typeName,
   photos,
   canManage,
   removeOnly = false,
@@ -64,7 +67,7 @@ export function ServicePhotos({
     const fit = files.slice(0, room);
     if (files.length > room) {
       found.push(
-        `A trip can have at most ${SERVICE_PHOTOS_MAX} photos: ${files.length - room} not added.`,
+        `A ${typeName} can have at most ${SERVICE_PHOTOS_MAX} photos: ${files.length - room} not added.`,
       );
     }
     let added = 0;
@@ -143,7 +146,7 @@ export function ServicePhotos({
       {current.length === 0 ? (
         <p className="text-sm text-muted-foreground" data-testid="photos-empty">
           {canArrange
-            ? 'No photos yet. Add up to 10; the first one leads on the trip page.'
+            ? `No photos yet. Add up to 10; the first one leads on the ${typeName} page.`
             : 'No photos yet.'}
         </p>
       ) : (
@@ -251,7 +254,7 @@ export function ServicePhotos({
           <p className="text-sm text-muted-foreground" role="status">
             {busy ??
               (room === 0
-                ? 'This trip has 10 photos, the most it can have.'
+                ? `This ${typeName} has 10 photos, the most it can have.`
                 : `JPEG, PNG or WebP, up to 10 MB each. ${current.length} of ${SERVICE_PHOTOS_MAX}.`)}
           </p>
         </div>
@@ -261,7 +264,7 @@ export function ServicePhotos({
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
         title="Remove this photo?"
-        description="It is deleted and no longer shown on the trip page."
+        description={`It is deleted and no longer shown on the ${typeName} page.`}
         confirmLabel="Remove photo"
         pending={pending}
         onConfirm={() => removing && void remove(removing)}

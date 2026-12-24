@@ -25,6 +25,8 @@ import { Button } from '@/components/ui/button';
 import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
 import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { notify } from '@/lib/notify';
+import { cn } from '@/lib/utils';
+import { SERVICE_PAGE_GRID } from './service-page-grid';
 
 type FormControl = Control<RentalFormValues, unknown, RentalFormOutput>;
 
@@ -199,7 +201,7 @@ export function RentalForm({
       {service && (
         <p className="text-sm">
           <span className="font-medium">Rental</span>
-          <span className="text-muted-foreground"> · Chosen when the service was made.</span>
+          <span className="text-muted-foreground"> · Chosen when the rental was made.</span>
         </p>
       )}
       <FormField control={form.control} name="name" label="Name" maxLength={200} required />
@@ -330,7 +332,10 @@ export function RentalForm({
         required
         hint="Where guests collect and bring back the item."
       />
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/* On the page's narrower column, one under the other until both times fit in full. */}
+      <div
+        className={cn('grid gap-4 sm:grid-cols-2', layout === 'page' && 'lg:max-xl:grid-cols-1')}
+      >
         <FormField
           control={form.control}
           name="opensAt"
@@ -363,7 +368,7 @@ export function RentalForm({
 
   if (layout === 'page') {
     return (
-      <form {...formProps} className="grid items-start gap-6 lg:grid-cols-2">
+      <form {...formProps} className={SERVICE_PAGE_GRID}>
         <div className="grid min-w-0 gap-6">{details}</div>
         <div className="grid min-w-0 gap-6">
           {prices}
