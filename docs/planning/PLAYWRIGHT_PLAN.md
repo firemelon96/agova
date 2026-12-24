@@ -1,7 +1,7 @@
 # Feature plan: browser tests with Playwright
 
 Status: Approved by the owner on 2026-12-24, for development machines only. The CI job (task 6) is
-left out until the owner asks for it. Tasks 1 to 4 are done (2026-12-24).
+left out until the owner asks for it. Tasks 1 to 5 are done (2026-12-24).
 
 ## Outcome
 
@@ -76,12 +76,12 @@ own Chromium no longer supports macOS 13, which the owner's Mac runs.
 - [ ] Given a clean checkout with PostgreSQL running, when `pnpm test:e2e` runs, then all flows
       pass without a `.env` and without
       changing the development database.
-- [ ] Given a guest who returns from the payment page before the webhook arrives, then the page
+- [x] Given a guest who returns from the payment page before the webhook arrives, then the page
       doesn't say the deposit is paid; it does once the webhook is processed.
-- [ ] Given a test that fails, then its trace and screenshot are kept in `apps/e2e/test-results`
+- [x] Given a test that fails, then its trace and screenshot are kept in `apps/e2e/test-results`
       and hold only made-up data.
-- [ ] Given ten runs in a row, then none fails by chance. No test waits for a fixed time.
-- [ ] No page logs an error in the browser console during a flow.
+- [x] Given ten runs in a row, then none fails by chance. No test waits for a fixed time.
+- [x] No page logs an error in the browser console during a flow.
 
 ## Impact
 
@@ -112,7 +112,9 @@ is unknown until task 2 measures it, and GitHub minutes ran out this month, so:
    130 over ten runs).
 4. Done (2026-12-24): the PayMongo stand-in and flow 7 on both sizes, and connecting PayMongo on the
    Payments page (50 of 50 over ten runs).
-5. Flows 9 and 10.
+5. Done (2026-12-24): flow 9 on both sizes and flow 10 (5 more tests, 32 in all). The widget's phone
+   size uses normal screen density, because desktop Chrome imitating a phone lays out a frame from
+   another site too small.
 6. Left out: the CI job. The release checklist has `pnpm test:e2e` (2026-12-24).
 
 If time is short, tasks 1, 2 and 4 give the most: they cover sign-in, a booking and a payment.

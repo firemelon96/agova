@@ -103,9 +103,9 @@ export async function publishRental(
   return service.id;
 }
 
-/** Staff rent out one item for a day from 09:00, through the API. */
+/** Staff rent out one item for a day from 09:00, through the API. Returns the booking's ID. */
 export async function rentOut(page: Page, organizationId: string, serviceId: string, date: string) {
-  await post(page, `/api/v1/organizations/${organizationId}/bookings/rentals`, {
+  const res = await post(page, `/api/v1/organizations/${organizationId}/bookings/rentals`, {
     idempotencyKey: randomUUID(),
     serviceId,
     date,
@@ -117,6 +117,7 @@ export async function rentOut(page: Page, organizationId: string, serviceId: str
     source: 'WALK_IN',
     guest: { name: 'Ben Santos', phone: '0918 765 4321' },
   });
+  return ((await res.json()) as { booking: { id: string } }).booking.id;
 }
 
 /** Picks a day on the open calendar, in the month shown or the next. */

@@ -29,10 +29,11 @@ async function control(path: string, body: object = {}): Promise<unknown> {
 
 /**
  * Shows the payment page in place of PayMongo's. The app only sends guests to an https page, so
- * the browser's request for it is answered here, without a certificate or the internet.
+ * the browser's request for it is answered here, without a certificate or the internet. In every
+ * tab of the visitor: the widget opens it in a new one.
  */
 export async function servePaymentPage(page: Page) {
-  await page.route(`${CHECKOUT_ORIGIN}/**`, async (route) => {
+  await page.context().route(`${CHECKOUT_ORIGIN}/**`, async (route) => {
     const [, checkoutId = '', action] = new URL(route.request().url()).pathname.split('/');
     const res = await fetch(`${PAYMONGO_ORIGIN}/stand-in/checkouts/${checkoutId}`);
     const checkout = (await res.json()) as {
