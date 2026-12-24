@@ -4,9 +4,10 @@ import type { NextConfig } from 'next';
 
 // Local development keeps one .env at the repository root. Next.js only reads .env files from
 // this app's directory, so load the root file here. Existing variables are not overridden, and
-// only NEXT_PUBLIC_* variables are ever exposed to the browser.
+// only NEXT_PUBLIC_* variables are ever exposed to the browser. The browser tests set
+// SKIP_ROOT_ENV and give every setting themselves (apps/e2e).
 const rootEnv = resolve(process.cwd(), '../../.env');
-if (existsSync(rootEnv)) {
+if (process.env['SKIP_ROOT_ENV'] !== 'true' && existsSync(rootEnv)) {
   process.loadEnvFile(rootEnv);
 }
 

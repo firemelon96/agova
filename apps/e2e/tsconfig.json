@@ -1,0 +1,10 @@
+{
+  "extends": "@agova/config/tsconfig/base.json",
+  "compilerOptions": {
+    "module": "Preserve",
+    "noEmit": true,
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"]
+  },
+  "include": ["setup", "tests", "playwright.config.ts"]
+}

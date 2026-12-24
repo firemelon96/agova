@@ -11,6 +11,9 @@ node_modules/
 dist/
 .next/
 coverage/
+
+# Browser tests: traces and screenshots of failed tests
+test-results/
 *.tsbuildinfo
 
 # Generated Prisma client

@@ -4,5 +4,6 @@ node_modules
 dist
 .next
 coverage
+test-results
 # Markdown docs are hand-edited and not reformatted for now.
 *.md

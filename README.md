@@ -127,6 +127,7 @@ Run from the repository root.
 | `pnpm typecheck` | TypeScript in every workspace |
 | `pnpm test` | Unit tests (no database needed) |
 | `pnpm test:integration` | Integration tests against PostgreSQL (`pnpm db:up` first) |
+| `pnpm test:e2e` | Browser tests, on a development machine only; needs Docker and Google Chrome. Builds and starts both apps with their own empty database and ports (3200, 4200, 5440), never reads `.env`, and can run beside `pnpm dev`. `E2E_SKIP_BUILD=1` reuses the last build |
 | `pnpm format` / `pnpm format:check` | Prettier (Markdown is excluded) |
 | `pnpm db:up` / `pnpm db:stop` | Start / stop local PostgreSQL |
 | `pnpm db:generate` | Regenerate the Prisma client |
