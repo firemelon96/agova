@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { createBusiness } from '../setup/business';
-import { asOwner, dateIn, pickDay, publishRental, publishTour } from './actions';
+import { asOwner, dateIn, pickDay, publishRental, publishTour, rentOut } from './actions';
 import { expect, test } from './fixtures';
 
 /** A business with a tour and a rental, so New booking asks which. */
@@ -80,6 +80,35 @@ test('staff add a rental booking, and cannot rent out more than is free', async 
   await expect(dialog.getByTestId('rental-free')).toContainText('Only 1 free');
   await next.click();
   await expect(dialog.getByRole('alert')).toContainText('Only 1 free');
+});
+
+test('staff correct the guest and notes of a rental booking', async ({ page }) => {
+  const organizationId = await asOwner(page, await createBusiness('Rental Desk'));
+  const serviceId = await publishRental(page, organizationId, 'Scooter', 1);
+  await rentOut(page, organizationId, serviceId, dateIn(3).iso);
+  await page.goto(`/o/${organizationId}/bookings?view=list`);
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /Ben Santos/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Edit booking' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Edit booking' });
+  await expect(dialog).toContainText('Scooter · Ref.');
+  await expect(dialog.getByLabel(/Pick up/)).toHaveCount(0);
+  await dialog.getByLabel('Phone').fill('12');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(dialog.getByLabel('Phone')).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByLabel('Name', { exact: true }).fill('Bea Santos');
+  await dialog.getByLabel('Phone').fill('0918 555 0142');
+  await dialog.getByLabel('Notes').fill('Two helmets');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Bea Santos' })).toBeVisible();
+  await expect(page.getByText('Two helmets')).toBeVisible();
+  await expect(page.getByTestId('booking-status')).toHaveText('Confirmed');
 });
 
 test('the Bookings filters come from the server with their text', async ({ page }) => {

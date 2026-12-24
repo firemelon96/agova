@@ -3,6 +3,7 @@
 import { EDITABLE_STATUSES } from '@agova/booking';
 import { REQUEST_PAY_MIN_MINUTES } from '@agova/validation';
 import {
+  departureBooking,
   type DepartureBooking as Booking,
   type DepartureBookingDetail as BookingDetail,
 } from '@/lib/bookings';
@@ -219,7 +220,7 @@ function BookingPanel({
           onCancel={() => setEditing(false)}
           onSaved={(saved) => {
             setEditing(false);
-            onSaved(saved);
+            onSaved(departureBooking(saved));
           }}
         />
       ) : (

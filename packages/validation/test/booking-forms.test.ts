@@ -316,6 +316,15 @@ describe('editBookingFormSchema', () => {
     expect(paths).toEqual(expect.arrayContaining(['guestName', 'guestPhone', 'guestEmail']));
   });
 
+  it('sends no places for a rental booking, which has no departure (ADR-0021)', () => {
+    const values = editBookingForm({ ...booking, departure: null });
+    expect(editBookingFormSchema.parse(values)).toEqual({
+      guest: expect.objectContaining({ name: booking.guest.name }) as object,
+      sourceNote: booking.sourceNote,
+      notes: booking.notes,
+    });
+  });
+
   describe('a transfer booking (ADR-0020)', () => {
     const transfer = {
       ...booking,

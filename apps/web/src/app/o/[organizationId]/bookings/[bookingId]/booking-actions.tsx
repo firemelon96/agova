@@ -67,7 +67,7 @@ function bookingPath(organizationId: string, booking: BookingDetail) {
 
 /**
  * The page's own actions, beside the guest's name (Current app board, Booking): marking the
- * booking completed or no-show once its departure has started, and editing the guest's details.
+ * booking completed or no-show once its departure or rental has started, and editing the guest's details.
  */
 export function BookingHeaderActions({
   organizationId,
@@ -82,9 +82,7 @@ export function BookingHeaderActions({
   const [editing, setEditing] = useState(false);
   const base = bookingPath(organizationId, booking);
   const markable = started && ['CONFIRMED', 'COMPLETED', 'NO_SHOW'].includes(booking.status);
-  // A rental's guest and party are not edited here yet (ADR-0021: no Change dates).
-  const departure = booking.departure;
-  const editable = departure !== null && EDITABLE.has(booking.status);
+  const editable = EDITABLE.has(booking.status);
   if (!markable && !editable) return null;
 
   function mark(status: 'COMPLETED' | 'NO_SHOW', done: string) {
@@ -124,27 +122,25 @@ export function BookingHeaderActions({
           Edit booking
         </Button>
       )}
-      {departure !== null && (
-        <Dialog open={editing} onOpenChange={setEditing}>
-          <DialogContent className="max-h-[90dvh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Edit booking</DialogTitle>
-              <DialogDescription>
-                {departure.serviceName} · Ref. {booking.reference}
-              </DialogDescription>
-            </DialogHeader>
-            <EditBookingForm
-              organizationId={organizationId}
-              booking={{ ...booking, departure }}
-              onCancel={() => setEditing(false)}
-              onSaved={() => {
-                setEditing(false);
-                router.refresh();
-              }}
-            />
-          </DialogContent>
-        </Dialog>
-      )}
+      <Dialog open={editing} onOpenChange={setEditing}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit booking</DialogTitle>
+            <DialogDescription>
+              {(booking.departure ?? booking.rental)?.serviceName} · Ref. {booking.reference}
+            </DialogDescription>
+          </DialogHeader>
+          <EditBookingForm
+            organizationId={organizationId}
+            booking={booking}
+            onCancel={() => setEditing(false)}
+            onSaved={() => {
+              setEditing(false);
+              router.refresh();
+            }}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

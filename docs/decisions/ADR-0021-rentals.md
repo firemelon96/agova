@@ -170,6 +170,7 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
       bookings at a business at once, and an internet connection at most 5. The connection is kept
       in the API's memory only, never saved. A deposit paid late on a rental archived meanwhile is
       owed back
+- [x] Edit booking on a rental's booking page: the guest and notes (decision 11; 2026-12-24)
 
 ## References
 

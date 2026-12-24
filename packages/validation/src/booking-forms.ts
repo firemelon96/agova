@@ -321,7 +321,8 @@ export function editBookingForm(booking: {
   notes: string;
   pickupPlace: string | null;
   dropoffPlace: string | null;
-  departure: { routeFrom: string | null };
+  /** Null for a rental, which has no places (ADR-0021). */
+  departure: { routeFrom: string | null } | null;
 }): EditBookingFormValues {
   return {
     guestName: booking.guest.name,
@@ -329,7 +330,7 @@ export function editBookingForm(booking: {
     guestEmail: booking.guest.email ?? '',
     sourceNote: booking.sourceNote,
     notes: booking.notes,
-    transfer: booking.departure.routeFrom !== null,
+    transfer: (booking.departure?.routeFrom ?? null) !== null,
     pickupPlace: booking.pickupPlace ?? '',
     dropoffPlace: booking.dropoffPlace ?? '',
   };

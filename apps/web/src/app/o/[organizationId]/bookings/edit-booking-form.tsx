@@ -4,14 +4,11 @@ import {
   bookingResponseSchema,
   editBookingForm,
   editBookingFormSchema,
+  type Booking,
+  type BookingDetail,
   type EditBookingFormOutput,
   type EditBookingFormValues,
 } from '@agova/validation';
-import {
-  departureBooking,
-  type DepartureBooking as Booking,
-  type DepartureBookingDetail as BookingDetail,
-} from '@/lib/bookings';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -26,7 +23,7 @@ import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client
 /**
  * Edits a booking's guest details and notes (owner decision, 2026-12-09), and a transfer's
  * pick-up and drop-off (ADR-0020). Party, departure, price and status are changed elsewhere,
- * since they move seats or money.
+ * since they move seats or money; a rental's period and items can't be changed yet (ADR-0021).
  */
 export function EditBookingForm({
   organizationId,
@@ -44,6 +41,7 @@ export function EditBookingForm({
     resolver: zodResolver(editBookingFormSchema),
     defaultValues: editBookingForm(booking),
   });
+  const departure = booking.departure;
   const pending = form.formState.isSubmitting;
 
   async function onSubmit(request: EditBookingFormOutput) {
@@ -64,7 +62,7 @@ export function EditBookingForm({
         return;
       }
       notify.success('Booking updated.');
-      onSaved(departureBooking(parsed.data.booking));
+      onSaved(parsed.data.booking);
     } catch {
       notify.networkError();
     }
@@ -107,12 +105,12 @@ export function EditBookingForm({
           />
         </div>
       </FieldSet>
-      {booking.departure.routeFrom !== null && (
+      {departure && departure.routeFrom !== null && (
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField
             control={form.control}
             name="pickupPlace"
-            label={`Pick up in ${booking.departure.routeFrom}`}
+            label={`Pick up in ${departure.routeFrom}`}
             maxLength={200}
             autoComplete="off"
             required
@@ -121,7 +119,7 @@ export function EditBookingForm({
           <FormField
             control={form.control}
             name="dropoffPlace"
-            label={`Drop off in ${booking.departure.routeTo ?? ''}`}
+            label={`Drop off in ${departure.routeTo ?? ''}`}
             maxLength={200}
             autoComplete="off"
             hint="Optional."
