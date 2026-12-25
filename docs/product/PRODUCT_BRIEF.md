@@ -10,7 +10,7 @@ Kumpas is a multi-tenant booking and scheduling SaaS for service businesses. It 
 
 - Initial validation geography: Palawan, Philippines.
 - Expansion ambition: broader Philippines, then international markets.
-- Initial customer segment: small and mid-sized Palawan tour and activity operators (island hopping, dive trips, scheduled transfers), decided 2026-12-06 (PD-001). Other segments come after the pilot, based on evidence.
+- Initial customer segment: small and mid-sized Palawan tour and activity operators (island hopping, dive trips, scheduled transfers), decided 2026-12-06 (PD-001). Amended 2026-12-25: plus one business offering tours, transfers, rentals and accommodation. Other segments come after the pilot, based on evidence.
 - Initial booking model: capacity-based departures, priced per person, decided 2026-12-06 (PD-002, ADR-0004). Details come from the [pilot interviews](pilot-interview-guide.md).
 
 ## Users
@@ -61,7 +61,7 @@ Out of initial scope unless approved:
 
 | Decision | Status | Notes |
 |---|---|---|
-| First pilot segment | Decided (2026-12-06) | Small and mid-sized Palawan tour and activity operators; scale to other segments afterwards. |
+| First pilot segment | Decided (2026-12-06, amended 2026-12-25) | Small and mid-sized Palawan tour and activity operators, plus one business offering tours, transfers, rentals and accommodation; scale to other segments afterwards. |
 | First booking model | Decided (2026-12-06) | Capacity-based departures (ADR-0004). |
 | Confirmation policy | Decided (2026-12-06) | Instant for staff and unpaid bookings; paid bookings held 15 minutes until the gateway confirms; "on request" per service. |
 | Payment policy | Decided (2026-12-06) | Deposit per service (1–100%) through the gateway; balance on the day; staff record offline payments. |

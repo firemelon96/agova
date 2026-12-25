@@ -607,7 +607,7 @@ The canonical phase list is `docs/planning/IMPLEMENTATION_ROADMAP.md`; keep this
 
 | Decision | Current recommendation | Status |
 |---|---|---|
-| First MVP customer segment | Small and mid-sized Palawan tour and activity operators. | Decided 2026-12-06 (PD-001). |
+| First MVP customer segment | Small and mid-sized Palawan tour and activity operators, plus one business offering tours, transfers, rentals and accommodation. | Decided 2026-12-06, amended 2026-12-25 (PD-001). |
 | First booking model | Capacity-based departures, priced per person; transfers (ADR-0020) and rentals (ADR-0021) added since. | Decided 2026-12-06 (PD-002, ADR-0004). |
 | Payment policy | A deposit set per service, paid online; the balance on the day; staff record offline payments. | Decided 2026-12-06 (PD-004). |
 | Payment account ownership | Each business connects its own PayMongo account. | Decided 2026-12-07 (PD-006, ADR-0005); PayMongo's answer on platform use is still awaited. |
