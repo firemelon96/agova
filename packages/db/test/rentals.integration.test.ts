@@ -1,12 +1,13 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createDbClient } from '../src/index';
 
 // The database rules rentals rest on (ADR-0021), against a real PostgreSQL: a unit is never held
 // twice at overlapping times; a pending or confirmed rental booking holds exactly its units, for
 // exactly its period, which never changes; holds stay within one rental and one organization.
+// Items out of use hold units as bookings do (decisions 13-19).
 // The API checks the same rules first; these prove the database refuses what slips past it.
 config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)), quiet: true });
 
@@ -170,6 +171,7 @@ beforeAll(async () => {
 afterAll(async () => {
   const orgs = [orgA, orgB];
   await db.booking.deleteMany({ where: { organizationId: { in: orgs } } });
+  await db.rentalOutage.deleteMany({ where: { organizationId: { in: orgs } } });
   await db.organization.deleteMany({ where: { id: { in: orgs } } });
   await db.$disconnect();
 });
@@ -371,5 +373,229 @@ describe('rental bookings and holds', () => {
 
   it('keeps a rental that has bookings', async () => {
     await expect(db.service.delete({ where: { id: kayaks } })).rejects.toThrow();
+  });
+});
+
+describe('items out of use', () => {
+  // A rental of its own, so its two units are free but for these tests.
+  const bikes = randomUUID();
+  const bike = [randomUUID(), randomUUID()] as const;
+
+  beforeAll(async () => {
+    await db.service.create({
+      data: {
+        ...rental,
+        id: bikes,
+        organizationId: orgA,
+        name: 'Bike',
+        defaultCapacity: 2,
+        hourlyPrice: 10000,
+        minHours: 1,
+        durationMinutes: 60,
+      },
+    });
+    await db.rentalUnit.createMany({
+      data: bike.map((id, i) => ({ id, organizationId: orgA, serviceId: bikes, number: i + 1 })),
+    });
+  });
+
+  afterEach(async () => {
+    await db.booking.deleteMany({ where: { rentalServiceId: bikes } });
+    await db.rentalOutage.deleteMany({ where: { serviceId: bikes } });
+  });
+
+  interface Out {
+    units: readonly string[];
+    from: string;
+    /** Null: until further notice. */
+    to: string | null;
+    count?: number;
+    /** The holds' own end, when it should differ from the outage's. */
+    holdTo?: string | null;
+    note?: string;
+    service?: string;
+    organizationId?: string;
+  }
+
+  async function holdOut(tx: Tx | typeof db, outageId: string, unitId: string, o: Out) {
+    const to = o.holdTo === undefined ? o.to : o.holdTo;
+    await tx.$executeRaw`
+      INSERT INTO rental_hold (id, "organizationId", "serviceId", "outageId", "unitId", period)
+      VALUES (${randomUUID()}::uuid, ${orgA}::uuid, ${bikes}::uuid, ${outageId}::uuid,
+        ${unitId}::uuid,
+        tstzrange(${at(o.from)}::timestamptz, ${to === null ? null : at(to)}::timestamptz, '[)'))`;
+  }
+
+  async function takeOut(o: Out): Promise<string> {
+    return db.$transaction(async (tx) => {
+      const { id } = await tx.rentalOutage.create({
+        data: {
+          organizationId: o.organizationId ?? orgA,
+          serviceId: o.service ?? bikes,
+          unitCount: o.count ?? o.units.length,
+          startsAt: at(o.from),
+          endsAt: o.to === null ? null : at(o.to),
+          note: o.note ?? '',
+        },
+      });
+      for (const unit of o.units) await holdOut(tx, id, unit, o);
+      return id;
+    });
+  }
+
+  const outHolds = async (id: string) =>
+    (
+      await db.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM rental_hold WHERE "outageId" = ${id}::uuid`
+    )[0]?.n;
+
+  it('keeps an item out of use from being booked, and a booked item from going out', async () => {
+    await takeOut({ units: [bike[0]], from: '09:00', to: '13:00' });
+    await expect(
+      rent({ service: bikes, units: [bike[0]], from: '12:00', to: '14:00' }),
+    ).rejects.toThrow(/rental_hold_no_overlap/);
+    // Back at 13:00, bookable from 13:00; the other bike is not affected.
+    await rent({ service: bikes, units: [bike[0]], from: '13:00', to: '15:00' });
+    await rent({ service: bikes, units: [bike[1]], from: '09:00', to: '11:00' });
+    await expect(takeOut({ units: [bike[1]], from: '08:00', to: '10:00' })).rejects.toThrow(
+      /rental_hold_no_overlap/,
+    );
+  });
+
+  it('holds an item with no end until it is back in use', async () => {
+    const id = await takeOut({ units: [bike[0]], from: '09:00', to: null, note: 'Flat tyre' });
+    const later = { service: bikes, units: [bike[0]], from: '15:00', to: '16:00' };
+    await expect(rent(later)).rejects.toThrow(/rental_hold_no_overlap/);
+    // It is held for good, so it can't be removed either.
+    await expect(
+      db.rentalUnit.update({ where: { id: bike[0] }, data: { removedAt: new Date() } }),
+    ).rejects.toThrow(/rental_unit_removable/);
+
+    await db.$transaction(async (tx) => {
+      await tx.rentalOutage.update({ where: { id }, data: { endsAt: at('12:00') } });
+      await tx.$executeRaw`
+        UPDATE rental_hold h SET period = tstzrange(o."startsAt", o."endsAt", '[)')
+        FROM rental_outage o WHERE o.id = h."outageId" AND o.id = ${id}::uuid`;
+    });
+    await rent(later);
+  });
+
+  it('refuses an outage whose holds are fewer than it says, or for another period', async () => {
+    await expect(
+      takeOut({ units: [bike[0]], count: 2, from: '09:00', to: '10:00' }),
+    ).rejects.toThrow(/rental_outage_holds_complete/);
+    await expect(
+      takeOut({ units: [bike[0]], from: '09:00', to: '10:00', holdTo: null }),
+    ).rejects.toThrow(/period differs/);
+    const id = await takeOut({ units: [bike[0]], from: '09:00', to: '12:00' });
+    // Ended early without shortening its hold, or a hold taken away.
+    await expect(
+      db.rentalOutage.update({ where: { id }, data: { endsAt: at('10:00') } }),
+    ).rejects.toThrow(/rental_outage_holds_complete/);
+    await expect(
+      db.$executeRaw`DELETE FROM rental_hold WHERE "outageId" = ${id}::uuid`,
+    ).rejects.toThrow(/rental_outage_holds_complete/);
+  });
+
+  it('only ever ends earlier', async () => {
+    const id = await takeOut({ units: [bike[0]], from: '09:00', to: '12:00' });
+    for (const data of [
+      { endsAt: at('13:00') },
+      { endsAt: null },
+      { startsAt: at('08:00') },
+      { unitCount: 2 },
+    ]) {
+      await expect(db.rentalOutage.update({ where: { id }, data })).rejects.toThrow(
+        /rental_outage_fixed/,
+      );
+    }
+  });
+
+  it('frees its items when it is removed', async () => {
+    const id = await takeOut({ units: bike, from: '09:00', to: null });
+    expect(await outHolds(id)).toBe(2);
+    await db.rentalOutage.delete({ where: { id } });
+    expect(await outHolds(id)).toBe(0);
+    await rent({ service: bikes, units: bike, from: '09:00', to: '10:00' });
+  });
+
+  it('refuses a hold for both a booking and an outage, for neither, or passed on', async () => {
+    const booking = await rent({ service: bikes, units: [bike[0]], from: '09:00', to: '10:00' });
+    const outage = await takeOut({ units: [bike[1]], from: '09:00', to: '10:00' });
+    const insert = (b: string | null, o: string | null) => db.$executeRaw`
+      INSERT INTO rental_hold (id, "organizationId", "serviceId", "bookingId", "outageId", "unitId",
+        period)
+      VALUES (${randomUUID()}::uuid, ${orgA}::uuid, ${bikes}::uuid, ${b}::uuid, ${o}::uuid,
+        ${bike[1]}::uuid, tstzrange(${at('09:00')}::timestamptz, ${at('10:00')}::timestamptz, '[)'))`;
+    await expect(insert(booking, outage)).rejects.toThrow(/rental_hold_owner_check/);
+    await expect(insert(null, null)).rejects.toThrow();
+    await expect(
+      db.$executeRaw`UPDATE rental_hold SET "bookingId" = NULL, "outageId" = ${outage}::uuid
+        WHERE "bookingId" = ${booking}::uuid`,
+    ).rejects.toThrow(/does not pass/);
+  });
+
+  it("refuses a booking's hold with no end", async () => {
+    await expect(
+      db.$transaction(async (tx) => {
+        const r = { service: bikes, units: [bike[0]], from: '09:00', to: '10:00' };
+        const id = await insertBooking(tx, r);
+        await tx.$executeRaw`
+          INSERT INTO rental_hold (id, "organizationId", "serviceId", "bookingId", "unitId", period)
+          VALUES (${randomUUID()}::uuid, ${orgA}::uuid, ${bikes}::uuid, ${id}::uuid,
+            ${bike[0]}::uuid, tstzrange(${at('09:00')}::timestamptz, NULL, '[)'))`;
+      }),
+    ).rejects.toThrow(/period differs|rental_hold_period_check/);
+  });
+
+  it('refuses a bad count, period or note', async () => {
+    const data = { organizationId: orgA, serviceId: bikes, unitCount: 1, startsAt: at('09:00') };
+    for (const bad of [
+      { unitCount: 0 },
+      { endsAt: at('09:00') },
+      { note: 'x'.repeat(201) },
+      { note: 'two\nlines' },
+    ]) {
+      await expect(db.rentalOutage.create({ data: { ...data, ...bad } })).rejects.toThrow(
+        /rental_outage_check/,
+      );
+    }
+  });
+
+  it('stays within a rental and its organization', async () => {
+    const o = { units: [], count: 1, from: '09:00', to: '10:00' };
+    await expect(takeOut({ ...o, service: tour })).rejects.toThrow(/rental_kind_matches/);
+    await expect(takeOut({ ...o, organizationId: orgB })).rejects.toThrow(/foreign key/i);
+    // Another rental's unit, free at that time.
+    await expect(takeOut({ ...o, from: '05:00', to: '06:00', units: [scooter] })).rejects.toThrow(
+      /foreign key/i,
+    );
+  });
+
+  it("moves a booking's hold to another unit within one transaction", async () => {
+    const r = { service: bikes, from: '09:00', to: '10:00' };
+    const id = await rent({ ...r, units: [bike[0]] });
+    await db.$transaction(async (tx) => {
+      await tx.$executeRaw`DELETE FROM rental_hold WHERE "bookingId" = ${id}::uuid`;
+      await insertHold(tx, id, bike[1], r);
+    });
+    await takeOut({ units: [bike[0]], from: '08:00', to: null });
+    expect(await holdsOf(id)).toBe(1);
+  });
+
+  it('lets one of a booking and an outage racing for the last item win', async () => {
+    const results = await Promise.allSettled([
+      db.$transaction(async (tx) => {
+        const r = { service: bikes, units: [bike[0]], from: '14:00', to: '16:00' };
+        const id = await insertBooking(tx, r);
+        await insertHold(tx, id, bike[0], r);
+        await tx.$executeRaw`SELECT pg_sleep(0.3)`;
+      }),
+      db.$executeRaw`SELECT pg_sleep(0.1)`.then(() =>
+        takeOut({ units: [bike[0]], from: '09:00', to: null }),
+      ),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+    expect(await db.rentalOutage.count({ where: { serviceId: bikes } })).toBe(0);
   });
 });

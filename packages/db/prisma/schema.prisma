@@ -305,6 +305,7 @@ model Service {
   closedDates       ServiceClosedDate[]
   photos            ServicePhoto[]
   rentalUnits       RentalUnit[]
+  rentalOutages     RentalOutage[]
   rentalBookings    Booking[]
 
   // Target of composite foreign keys, so child rows cannot point at another organization's service.
@@ -552,23 +553,51 @@ model RentalUnit {
   @@map("rental_unit")
 }
 
-/// A rental booking's hold on one unit for its period (ADR-0021). An exclusion constraint
-/// (rental_hold_no_overlap, hand-written in the migration) refuses two holds on one unit whose
-/// periods overlap; periods are half-open, so an item due back at 13:00 is free at 13:00.
-/// Written with raw SQL: Prisma cannot write the range column. Deleted when the booking is
-/// cancelled or expires.
+/// Some of a rental's items out of use, such as for a repair (ADR-0021 decisions 13-19): counted,
+/// not named, from startsAt up to endsAt, or until further notice when endsAt is null. It holds
+/// as many units as it says, for its whole period, so nothing can book them. Never edited: "Back
+/// in use" ends it early, and one that has not started is deleted.
+model RentalOutage {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @db.Uuid
+  serviceId      String       @db.Uuid
+  service        Service      @relation(fields: [serviceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  unitCount      Int
+  startsAt       DateTime     @db.Timestamptz(3)
+  endsAt         DateTime?    @db.Timestamptz(3)
+  /// Why, for staff, such as "Flat tyre". Never shown to guests.
+  note           String       @default("")
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  holds          RentalHold[]
+
+  // Target of the holds' composite foreign key, so a hold stays within one rental.
+  @@unique([id, serviceId, organizationId])
+  @@index([organizationId])
+  @@index([serviceId, organizationId])
+  @@map("rental_outage")
+}
+
+/// A hold on one unit for a period (ADR-0021), for a rental booking or for items out of use:
+/// exactly one of the two. An exclusion constraint (rental_hold_no_overlap, hand-written in the
+/// migration) refuses two holds on one unit whose periods overlap; periods are half-open, so an
+/// item due back at 13:00 is free at 13:00. Only an outage's hold may have no end. Written with
+/// raw SQL: Prisma cannot write the range column. Deleted when the booking is cancelled or
+/// expires, or the outage is removed.
 model RentalHold {
   id             String                   @id @default(uuid(7)) @db.Uuid
   organizationId String                   @db.Uuid
   serviceId      String                   @db.Uuid
-  bookingId      String                   @db.Uuid
-  booking        Booking                  @relation(fields: [bookingId, serviceId, organizationId], references: [id, rentalServiceId, organizationId], onDelete: Cascade)
+  bookingId      String?                  @db.Uuid
+  booking        Booking?                 @relation(fields: [bookingId, serviceId, organizationId], references: [id, rentalServiceId, organizationId], onDelete: Cascade)
+  outageId       String?                  @db.Uuid
+  outage         RentalOutage?            @relation(fields: [outageId, serviceId, organizationId], references: [id, serviceId, organizationId], onDelete: Cascade)
   unitId         String                   @db.Uuid
   unit           RentalUnit               @relation(fields: [unitId, serviceId, organizationId], references: [id, serviceId, organizationId], onDelete: Restrict)
   period         Unsupported("tstzrange")
   createdAt      DateTime                 @default(now()) @db.Timestamptz(3)
 
   @@unique([bookingId, unitId])
+  @@unique([outageId, unitId])
   @@index([organizationId])
   /// Availability and calendars read a rental's holds.
   @@index([serviceId])
