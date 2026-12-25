@@ -20,6 +20,8 @@ The code looks like this:
 - The first line loads the booking window. A page needs it once, even with several buttons.
 - The second line is the button. Change its words, and style it as you like; keep the
   `data-kumpas-book` mark and the address.
+- With the first line on a page, every link on it to one of your trips opens the booking window,
+  including buttons made with your website builder.
 - If the first line cannot load, the button still works: it opens the trip's booking page in a
   new tab.
 
@@ -29,7 +31,9 @@ There are three ways to add booking. The first works on every builder that has a
 
 1. **Your builder's own button.** Add a button as you usually do and set its link to the address
    from **Copy link**. Guests book on the trip's booking page. No code, and no paid plan needed for
-   code.
+   code. To open the booking over your page instead, also add the first line of the code to your
+   whole site, where the builder has a setting for site-wide code (often called custom code or code
+   injection).
 2. **The code.** Paste it in the builder's code block. The booking opens over your page where the
    builder allows it, and in a new tab where it does not.
 3. **The booking page inside your page.** Some builders can show another page by its address. Take
@@ -41,7 +45,7 @@ There are three ways to add booking. The first works on every builder that has a
 | ------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | WordPress     | The code, in a **Custom HTML** block     | Opens over your page. WordPress removes the first line for users not allowed to add scripts, and WordPress.com on plans without plugins: the button then opens a new tab.                                                            |
 | Squarespace   | The code, in a **Code** block            | Opens over your page on the Core, Plus and Advanced plans. On Basic, use Squarespace's own button.                                                                                                                                  |
-| Wix           | Wix's own button with the link           | Wix shows pasted code in a small frame, so the code opens a new tab. To keep guests on your page, use **Embed a Site** with the `/embed` address.                                                                                    |
+| Wix           | Wix's own button with the link           | Wix shows pasted code in a small frame, so the code opens a new tab. To keep guests on your page, add the first line under **Custom Code** in Wix's settings (it may need a paid plan and your own domain), or use **Embed a Site** with the `/embed` address.                                                                                    |
 | Google Sites  | Its own button with the link             | We expect pasted code to be framed as on Wix, so it opens a new tab. To keep guests on your page, use **Embed**, **By URL**, with the `/embed` address.                                                                               |
 | Anything else | The code if it takes code, else a button | After pasting, publish the page and try the button on the live site. A preview inside the builder often opens a new tab even where the live site does not.                                                                           |
 
