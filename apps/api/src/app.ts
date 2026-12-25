@@ -10,10 +10,10 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
-import { MEMORY_MEDIA_PATH, type Env } from './env';
+import { LOCAL_MEDIA_PATH, type Env } from './env';
 import { createErrorHandler, notFoundHandler } from './errors';
-import { memoryMediaRouter } from './media/memory-media';
-import { isMemoryImageStorage, type ImageStorage } from './media/storage';
+import { localMediaRouter } from './media/local-media';
+import { isLocalImageStorage, type ImageStorage } from './media/storage';
 import { organizationsRouter } from './organizations/routes';
 import { requireTrustedOrigin } from './origin-check';
 import type { SupportContact } from './organizations/emails';
@@ -170,8 +170,8 @@ export function createApp({
     }),
   );
 
-  if (imageStorage && isMemoryImageStorage(imageStorage)) {
-    app.use(MEMORY_MEDIA_PATH, memoryMediaRouter(imageStorage));
+  if (imageStorage && isLocalImageStorage(imageStorage)) {
+    app.use(LOCAL_MEDIA_PATH, localMediaRouter(imageStorage));
   }
 
   app.use(notFoundHandler);

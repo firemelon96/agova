@@ -44,7 +44,7 @@ for (const kind of ['uncaughtException', 'unhandledRejection'] as const) {
 }
 const db = createDbClient(env.DATABASE_URL);
 const emailSender = createEmailSender(env);
-// Trip photos (ADR-0018): R2, memory outside production, or null when uploads are off.
+// Trip photos (ADR-0018): R2, memory or a folder outside production, or null when uploads are off.
 const imageStorage = createImageStorage(env.images);
 const auth = createAuth({
   db,
