@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { AwsClient } from 'aws4fetch';
 import type { ImageSettings } from '../env';
 
 /**
- * Where images are kept (ADR-0018): Cloudflare R2, or memory for tests and local development.
+ * Where images are kept (ADR-0018): Cloudflare R2, or memory or a folder outside production.
  * The API writes and deletes; guests and staff read each object from its public address.
  */
 export interface ImageStorage {
@@ -45,18 +47,24 @@ function checkKey(key: string): string {
  */
 export const IMAGE_CACHE_CONTROL = 'public, max-age=86400';
 
-/** In memory: for tests, and for local development without a Cloudflare account. */
-export interface MemoryImageStorage extends ImageStorage {
-  readonly objects: Map<string, { body: Uint8Array; contentType: string }>;
+/** Kept on this computer, so the API serves the photos itself (localMediaRouter). */
+export interface LocalImageStorage extends ImageStorage {
+  readonly servedByApi: true;
 }
 
-export function isMemoryImageStorage(storage: ImageStorage): storage is MemoryImageStorage {
-  return 'objects' in storage;
+export function isLocalImageStorage(storage: ImageStorage): storage is LocalImageStorage {
+  return 'servedByApi' in storage;
+}
+
+/** In memory: for tests, and for local development without a Cloudflare account. */
+export interface MemoryImageStorage extends LocalImageStorage {
+  readonly objects: Map<string, { body: Uint8Array; contentType: string }>;
 }
 
 export function createMemoryImageStorage(publicUrl: string): MemoryImageStorage {
   const objects = new Map<string, { body: Uint8Array; contentType: string }>();
   return {
+    servedByApi: true,
     objects,
     // Async, so a bad key is a rejected promise here too, as with R2.
     async put(key, body, contentType) {
@@ -70,6 +78,32 @@ export function createMemoryImageStorage(publicUrl: string): MemoryImageStorage 
     async get(key) {
       await Promise.resolve();
       return objects.get(checkKey(key))?.body ?? null;
+    },
+    url: (key) => `${publicUrl}/${checkKey(key)}`,
+  };
+}
+
+/** In a folder: for staging on a developer's computer, where photos should outlast a restart. */
+export function createDiskImageStorage(publicUrl: string, dir: string): LocalImageStorage {
+  // checkKey allows only "i/<uuid>.webp", so a key can't lead out of the folder.
+  const path = (key: string) => join(dir, checkKey(key));
+  return {
+    servedByApi: true,
+    async put(key, body) {
+      const file = path(key);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, body);
+    },
+    async delete(key) {
+      await rm(path(key), { force: true });
+    },
+    async get(key) {
+      try {
+        return new Uint8Array(await readFile(path(key)));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        throw err;
+      }
     },
     url: (key) => `${publicUrl}/${checkKey(key)}`,
   };
@@ -174,6 +208,8 @@ export function createImageStorage(
       return createR2ImageStorage(settings, fetchImpl);
     case 'memory':
       return createMemoryImageStorage(settings.publicUrl);
+    case 'disk':
+      return createDiskImageStorage(settings.publicUrl, settings.dir);
     case 'off':
       return null;
   }

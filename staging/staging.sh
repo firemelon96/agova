@@ -3,7 +3,7 @@
 #   staging.sh up [branch]  builds a branch's last commit (this checkout's by default), applies its
 #                           migrations to staging's database and starts it; made-up data goes in once
 #   staging.sh stop         stops it and keeps its database
-#   staging.sh reset        deletes staging's database and saved emails, nothing else
+#   staging.sh reset        deletes staging's database, saved emails and photos, nothing else
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -36,7 +36,7 @@ up() {
   say "building $(git log -1 --format='%h %s' "$commit")"
   compose --profile tools build migrate api web
   compose run --rm migrate
-  mkdir -p .outbox
+  mkdir -p .outbox .photos
   compose up --detach --wait api web
 
   if [ "$(query 'SELECT count(*) FROM organization')" = 0 ]; then
@@ -67,7 +67,7 @@ case "${1:-}" in
   stop) compose stop ;;
   reset)
     compose down --volumes
-    rm -rf .outbox
+    rm -rf .outbox .photos
     ;;
   *)
     echo "Usage: staging.sh up [branch] | stop | reset" >&2

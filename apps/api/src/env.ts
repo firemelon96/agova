@@ -112,6 +112,9 @@ const baseSchema = z.object({
   // production, refused in production) keeps them until the API stops. Unset in production,
   // photo uploads are off.
   IMAGE_STORAGE: z.preprocess(emptyAsUnset, z.enum(['r2', 'memory']).optional()),
+  // A folder to keep photos in instead of memory, so they outlast a restart. For staging on a
+  // developer's computer; refused in production.
+  IMAGE_DISK_DIR: z.preprocess(emptyAsUnset, z.string().trim().optional()),
   R2_ACCOUNT_ID: z.preprocess(
     emptyAsUnset,
     z
@@ -176,6 +179,7 @@ const baseSchema = z.object({
 export type ImageSettings =
   | { storage: 'off' }
   | { storage: 'memory'; publicUrl: string }
+  | { storage: 'disk'; publicUrl: string; dir: string }
   | {
       storage: 'r2';
       accountId: string;
@@ -188,15 +192,18 @@ export type ImageSettings =
     };
 
 /**
- * In memory, photos are served by the API itself under /api/media (memoryMediaRouter), which the
- * browser reaches through the web app's origin like the rest of the API (ADR-0009).
+ * Photos in memory or on disk are served by the API itself under /api/media (localMediaRouter),
+ * which the browser reaches through the web app's origin like the rest of the API (ADR-0009).
  */
-export const MEMORY_MEDIA_PATH = '/api/media';
+export const LOCAL_MEDIA_PATH = '/api/media';
 
 function imageSettings(env: z.infer<typeof baseSchema>): ImageSettings {
   const storage = env.IMAGE_STORAGE ?? (env.NODE_ENV === 'production' ? 'off' : 'memory');
   if (storage === 'memory') {
-    return { storage, publicUrl: `${env.BETTER_AUTH_URL}${MEMORY_MEDIA_PATH}` };
+    const publicUrl = `${env.BETTER_AUTH_URL}${LOCAL_MEDIA_PATH}`;
+    return env.IMAGE_DISK_DIR
+      ? { storage: 'disk', publicUrl, dir: env.IMAGE_DISK_DIR }
+      : { storage, publicUrl };
   }
   if (
     storage === 'r2' &&
@@ -278,6 +285,13 @@ const envSchema = baseSchema
         code: 'custom',
         path: ['IMAGE_STORAGE'],
         message: 'Must not be "memory" in production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.IMAGE_DISK_DIR !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['IMAGE_DISK_DIR'],
+        message: 'Must not be set in production',
       });
     }
     if (env.IMAGE_STORAGE === 'r2') {

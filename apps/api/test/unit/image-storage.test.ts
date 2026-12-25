@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import express from 'express';
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { localMediaRouter } from '../../src/media/local-media';
 import {
+  createDiskImageStorage,
   createImageStorage,
   createMemoryImageStorage,
   createR2ImageStorage,
@@ -70,6 +77,54 @@ describe('memory storage', () => {
       'Not an image key',
     );
     expect(() => storage.url('i/x.webp')).toThrow('Not an image key');
+  });
+});
+
+describe('disk storage', () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'kumpas-photos-'));
+  });
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+
+  const body = new Uint8Array([1, 2, 3]);
+
+  it('keeps an object across restarts, and deletes it', async () => {
+    const key = newImageKey();
+    await createDiskImageStorage('http://media.localhost', dir).put(key, body, 'image/webp');
+
+    const restarted = createDiskImageStorage('http://media.localhost', dir);
+    expect(await restarted.get(key)).toEqual(body);
+    expect(restarted.url(key)).toBe(`http://media.localhost/${key}`);
+    await restarted.delete(key);
+    await restarted.delete(key);
+    expect(await restarted.get(key)).toBeNull();
+  });
+
+  it('never leaves its folder', async () => {
+    const storage = createDiskImageStorage('http://media.localhost', dir);
+    for (const key of ['../secret', 'i/../../secret.webp', '/etc/hosts']) {
+      await expect(storage.put(key, body, 'image/webp')).rejects.toThrow('Not an image key');
+      await expect(storage.get(key)).rejects.toThrow('Not an image key');
+      await expect(storage.delete(key)).rejects.toThrow('Not an image key');
+    }
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('is served by the API, only for keys it made', async () => {
+    const storage = createDiskImageStorage('http://media.localhost', dir);
+    const key = newImageKey();
+    await storage.put(key, body, 'image/webp');
+    const app = express().use(localMediaRouter(storage));
+
+    const res = await request(app).get(`/${key}`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('image/webp');
+    expect(res.headers['cache-control']).toBe('public, max-age=86400');
+    expect(new Uint8Array(res.body as Buffer)).toEqual(body);
+    for (const path of [`/${newImageKey()}`, '/i/..%2F..%2Fpackage.json', '/i/x.webp']) {
+      expect((await request(app).get(path)).status).toBe(404);
+    }
   });
 });
 

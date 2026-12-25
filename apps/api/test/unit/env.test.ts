@@ -74,6 +74,16 @@ describe('parseEnv', () => {
       ]);
     });
 
+    it('go to a folder when one is set, which production refuses', () => {
+      expect(parseEnv({ ...valid, IMAGE_DISK_DIR: '/app/.photos' }).images).toMatchObject({
+        storage: 'disk',
+        dir: '/app/.photos',
+      });
+      expect(problemsFor({ ...PROD, ...R2, ...PURGE, IMAGE_DISK_DIR: '/app/.photos' })).toEqual([
+        'IMAGE_DISK_DIR: Must not be set in production',
+      ]);
+    });
+
     it('go to R2 with every R2 setting, and name each one missing without its value', () => {
       expect(parseEnv({ ...PROD, ...R2, ...PURGE }).images).toEqual({
         storage: 'r2',

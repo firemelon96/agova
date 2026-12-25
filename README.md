@@ -99,6 +99,7 @@ One `.env` at the repository root is used for local development; [.env.example](
 | `PAYMONGO_API_URL` | apps/api | Development and tests only: a stand-in for `https://api.paymongo.com`. Refused in production. |
 | `API_INTERNAL_URL` | apps/web (server only) | Base URL the web server uses to reach the API |
 | `IMAGE_STORAGE` | apps/api | `memory` (default locally: photos last until the API stops) or `r2`. In production, photo uploads are off until it is `r2` (ADR-0018). |
+| `IMAGE_DISK_DIR` | apps/api | A folder to keep photos in instead of memory; used by staging on your Mac. Refused in production. |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | apps/api | The R2 bucket and an API token for that bucket only; required with `r2`. The key is a secret. |
 | `MEDIA_PUBLIC_URL` | apps/api, apps/web (also a web build argument) | The bucket's public origin, such as `https://media.example.com`; the web app allows images from it and resizes them |
 | `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_PURGE_TOKEN` | apps/api | Clear a removed photo from Cloudflare's cache at once. Both or neither locally; required in production with `r2`. The token is a secret. |
@@ -138,7 +139,7 @@ Run from the repository root.
 | `pnpm --filter @agova/api email:test --to <address>` | Send one test email through the configured transport (checks the Resend key and DNS) |
 | `pnpm app:up` / `pnpm app:stop` | Build and run PostgreSQL, API, and web as containers / stop them |
 | `pnpm staging:up [branch]` | Run a branch as staging at http://127.0.0.1:3100, beside `pnpm dev` ([below](#staging-on-your-mac)) |
-| `pnpm staging:stop` / `pnpm staging:reset` | Stop staging and keep its data / delete its database and saved emails |
+| `pnpm staging:stop` / `pnpm staging:reset` | Stop staging and keep its data / delete its database, saved emails and photos |
 
 `pnpm app:up` uses the same ports (3000, 4000) as `pnpm dev`, so run one or the other. The API container runs in production mode, so it needs `EMAIL_FROM` and `RESEND_API_KEY` in `.env`. The containers are for local verification; production hosting is not decided yet (PD-007).
 
@@ -157,7 +158,8 @@ The first start adds made-up businesses, tours and bookings. Everyone's password
 - **To rehearse a release:** `pnpm staging:reset`, `pnpm staging:up main`, then `pnpm staging:up <branch>`. The branch's migrations then run on a database that already holds bookings, as they will in production.
 - **Going back to an older branch** needs `pnpm staging:reset` first, because migrations only go forward; `staging:up` says so and stops.
 - **Emails** are saved as text files in `staging/.outbox/`, never sent.
-- **Off:** online payments, Google sign-in and R2. Photos are kept in memory until staging stops.
+- **Photos** are saved in `staging/.photos/`. A branch from before that setting keeps them in memory, so they are lost when it stops.
+- **Off:** online payments, Google sign-in and R2.
 - **Not covered:** nginx, HTTPS, the server's speed and email delivery. The [release checklist](deploy/RELEASE_CHECKLIST.md) still applies.
 
 All its settings are made up and written in [staging/compose.yaml](staging/compose.yaml); it never reads `.env` and only this computer can open it.

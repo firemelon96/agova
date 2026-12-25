@@ -53,9 +53,12 @@ services:
       BETTER_AUTH_URL: http://127.0.0.1:3100
       BETTER_AUTH_SECRET: staging-made-up-secret-used-only-on-this-computer
       EMAIL_TRANSPORT: outbox
+      # Branches from before this setting ignore it and keep photos in memory.
+      IMAGE_DISK_DIR: /app/.photos
       CONTACT_EMAIL: team@example.test
     volumes:
       - ./.outbox:/app/.outbox
+      - ./.photos:/app/.photos
 
   web:
     build:
