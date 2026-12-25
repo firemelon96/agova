@@ -62,7 +62,8 @@ export function BookButtonSnippet({ slug, serviceId }: { slug: string; serviceId
         <p className="text-sm text-muted-foreground">
           Paste this where your Book button goes. Guests book and pay without leaving your site. The
           script line is needed once per page, even with several buttons. You can change the
-          button&apos;s words and style.
+          button&apos;s words and style. With the script line on your site, any button that links to
+          this trip opens the booking window.
         </p>
         <pre
           className="overflow-x-auto rounded-lg border bg-muted p-3 text-xs leading-5"
