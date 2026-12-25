@@ -97,6 +97,7 @@ const app = createApp({
   imageStorage,
   errorReporter,
   ...(env.support ? { support: env.support } : {}),
+  contactEmail: env.CONTACT_EMAIL,
   checkDatabase: async () => {
     await db.$queryRaw`SELECT 1`;
   },

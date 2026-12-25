@@ -103,6 +103,9 @@ const baseSchema = z.object({
       .optional(),
   ),
   SUPPORT_CONTACT_EMAIL: z.preprocess(emptyAsUnset, z.email('Must be an email address').optional()),
+  // Where the marketing site's "Request access" form is emailed. The web app shows the same
+  // address as "Contact". Unset: the form can't send.
+  CONTACT_EMAIL: z.preprocess(emptyAsUnset, z.email('Must be an email address').optional()),
   // PayMongo's API address, for tests and local stand-ins only; refused in production.
   PAYMONGO_API_URL: z.preprocess(emptyAsUnset, origin.optional()),
   // Images (ADR-0018). "r2" keeps them on Cloudflare R2; "memory" (the default outside

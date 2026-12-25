@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  ORGANIZATION_SLUG_MAX_LENGTH,
+  ORGANIZATION_SLUG_MIN_LENGTH,
+  RESERVED_ORGANIZATION_SLUGS,
+} from './slug';
 
 // Organizations and memberships (ADR-0002, ADR-0012). Shape only: who may see or change what is
 // decided by the API.
@@ -180,51 +185,6 @@ export const BRAND_LOOK_ALIKE_NAME = 'Choose a name that does not look like Kump
 
 export const organizationIdSchema = z.uuid();
 
-export const ORGANIZATION_SLUG_MIN_LENGTH = 3;
-export const ORGANIZATION_SLUG_MAX_LENGTH = 40;
-
-/**
- * Words that cannot be a public page's address: they name Kumpas's own pages and roles, or could
- * pass for Kumpas itself (or AGOVA, its former name) on a page a business controls.
- */
-export const RESERVED_ORGANIZATION_SLUGS: ReadonlySet<string> = new Set([
-  'about',
-  'account',
-  'admin',
-  'agova',
-  'api',
-  'app',
-  'auth',
-  'b',
-  'billing',
-  'book',
-  'booking',
-  'bookings',
-  'dashboard',
-  'design-system',
-  'docs',
-  'find',
-  'forgot-password',
-  'help',
-  'kumpas',
-  'login',
-  'new',
-  'o',
-  'privacy',
-  'reset-password',
-  'root',
-  'security',
-  'settings',
-  'sign-in',
-  'sign-out',
-  'sign-up',
-  'status',
-  'support',
-  'system',
-  'terms',
-  'www',
-]);
-
 /**
  * The public booking page's address, /b/<slug> (ADR-0004 slice 2): lowercase letters and digits
  * in groups joined by single hyphens. The database checks the same shape.
@@ -240,32 +200,6 @@ export const organizationSlugSchema = z
     'Use lowercase letters, digits and single hyphens, without a hyphen at either end.',
   )
   .refine((value) => !RESERVED_ORGANIZATION_SLUGS.has(value), 'This address is reserved.');
-
-/** The address used when a name gives nothing usable (owner decision, 2026-12-07). */
-export const FALLBACK_ORGANIZATION_SLUG = 'business';
-
-/**
- * The public page's address made from the organization's name (owner decision, 2026-12-07):
- * accents removed, lowercase, every other run of characters a single hyphen, at most 40
- * characters. A name too short or reserved gets "-business" added; one with nothing usable is
- * "business". The backfill migration 20261207120000_organization_slug_from_name repeats these
- * rules in SQL.
- */
-export function slugFromName(name: string): string {
-  const slug = name
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, ORGANIZATION_SLUG_MAX_LENGTH)
-    .replace(/-+$/, '');
-  if (slug === '') return FALLBACK_ORGANIZATION_SLUG;
-  if (slug.length < ORGANIZATION_SLUG_MIN_LENGTH || RESERVED_ORGANIZATION_SLUGS.has(slug)) {
-    return `${slug}-${FALLBACK_ORGANIZATION_SLUG}`;
-  }
-  return slug;
-}
 
 /**
  * The n-th address to try for `base` when it is taken: n = 1 is `base`, then `base-2`, `base-3`
