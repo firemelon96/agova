@@ -1,7 +1,8 @@
 # Pilot readiness plan (roadmap phase 7)
 
 - Status: In progress. Proposed 2026-12-12; D1 and D2 decided 2026-12-13 (ADR-0008); D3 decided
-  2026-12-19 (Sentry); D5 and D6 still need the owner. The first deployment started 2026-12-14.
+  2026-12-19 (Sentry); D4 done 2026-12-18; D5 decided 2026-12-20. D6 (privacy review) is started
+  and still needs the owner. The first deployment started 2026-12-14.
 - Leads to: ADR-0008 (deployment), accepted 2026-12-13 (D1, D2 decided).
 - Sources: SAD §6, §15, §16, §17.1 and Appendix B; ADR-0005, ADR-0010, ADR-0011.
 
@@ -150,7 +151,8 @@ and the main booking paths are tried before production (SAD §17.1).
 
 Small steps, in order. "Owner" steps are decisions or accounts only the owner can make.
 
-1. Owner: decide D1 to D5; start D6. D1 and D2 decided, D4 for now (2026-12-13).
+1. Done (2026-12-20): D1 to D5 decided and D6 started (2026-12-19). What is still
+   open in D6 is listed under D6 above.
 2. Done (2026-12-13): ADR-0008 from D1 and D2.
 3. Done (2026-12-13): the deployment guide, `deploy/README.md`.
 4. Done in part (2026-12-13): nginx with TLS, migrations as a one-off `migrate` container, and CI
