@@ -136,8 +136,30 @@ Run from the repository root.
 | `pnpm --filter @agova/api org:set-slug --organization <id> --slug <address>` | Change the organization's public booking page address (ADR-0004; only the operator changes it); `--clear` removes the page |
 | `pnpm --filter @agova/api email:test --to <address>` | Send one test email through the configured transport (checks the Resend key and DNS) |
 | `pnpm app:up` / `pnpm app:stop` | Build and run PostgreSQL, API, and web as containers / stop them |
+| `pnpm staging:up [branch]` | Run a branch as staging at http://127.0.0.1:3100, beside `pnpm dev` ([below](#staging-on-your-mac)) |
+| `pnpm staging:stop` / `pnpm staging:reset` | Stop staging and keep its data / delete its database and saved emails |
 
 `pnpm app:up` uses the same ports (3000, 4000) as `pnpm dev`, so run one or the other. The API container runs in production mode, so it needs `EMAIL_FROM` and `RESEND_API_KEY` in `.env`. The containers are for local verification; production hosting is not decided yet (PD-007).
+
+### Staging on your Mac
+
+`pnpm staging:up feat/some-branch` builds the production images from that branch's last commit, applies its migrations to staging's own database, and starts it at http://127.0.0.1:3100. You don't need to switch branches or stop `pnpm dev`. Without a branch it uses the current checkout's last commit; uncommitted changes are never included. It needs only Docker and Node. A branch's first build can take about 10 minutes; after that, starting it again takes about a minute.
+
+The first start adds made-up businesses, tours and bookings. Everyone's password is `staging-password`:
+
+| Sign in as | Who |
+|---|---|
+| `owner@example.test` | Owner of Bacuit Bay Tours, public page `/b/bacuit-bay` |
+| `staff@example.test` | Staff at the same business |
+| `other-owner@example.test` | Owner of Honda Bay Boats, public page `/b/honda-bay` |
+
+- **To rehearse a release:** `pnpm staging:reset`, `pnpm staging:up main`, then `pnpm staging:up <branch>`. The branch's migrations then run on a database that already holds bookings, as they will in production.
+- **Going back to an older branch** needs `pnpm staging:reset` first, because migrations only go forward; `staging:up` says so and stops.
+- **Emails** are saved as text files in `staging/.outbox/`, never sent.
+- **Off:** online payments, Google sign-in and R2. Photos are kept in memory until staging stops.
+- **Not covered:** nginx, HTTPS, the server's speed and email delivery. The [release checklist](deploy/RELEASE_CHECKLIST.md) still applies.
+
+All its settings are made up and written in [staging/compose.yaml](staging/compose.yaml); it never reads `.env` and only this computer can open it.
 
 ## Continuous integration
 

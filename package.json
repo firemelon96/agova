@@ -19,7 +19,10 @@
     "db:generate": "turbo run db:generate",
     "db:migrate": "pnpm --filter @agova/db db:migrate",
     "app:up": "docker compose --profile app up -d --build --wait",
-    "app:stop": "docker compose --profile app stop"
+    "app:stop": "docker compose --profile app stop",
+    "staging:up": "./staging/staging.sh up",
+    "staging:stop": "./staging/staging.sh stop",
+    "staging:reset": "./staging/staging.sh reset"
   },
   "devDependencies": {
     "prettier": "3.10.2",
