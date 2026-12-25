@@ -9,6 +9,7 @@ import {
 } from '@agova/validation';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createRentalOutage } from '../../src/bookings/rental-outages';
 import { DEPOSIT_UNAVAILABLE_MESSAGE, RENTAL_COOLDOWN_MESSAGE } from '../../src/bookings/bookings';
 import {
   RENTAL_DATE_CLOSED,
@@ -86,6 +87,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await db.payment.deleteMany({ where: { organizationId: { in: orgIds } } });
   await db.booking.deleteMany({ where: { organizationId: { in: orgIds } } });
+  await db.rentalOutage.deleteMany({ where: { organizationId: { in: orgIds } } });
   await db.organization.deleteMany({ where: { id: { in: orgIds } } });
   await db.user.deleteMany({ where: { email: ownerEmail } });
   await db.$disconnect();
@@ -229,6 +231,49 @@ describe('what is free for a guest', () => {
     expect((await book(plain.slug, body(other))).status).toBe(404);
     expect((await book(plain.slug, body(draft))).status).toBe(404);
     expect(await db.booking.count({ where: { rentalServiceId: { in: [other, draft] } } })).toBe(0);
+  });
+});
+
+describe('items out of use', () => {
+  const takeOut = async (orgId: string, serviceId: string, count: number) => {
+    const result = await createRentalOutage(db, { id: orgId, timezone: 'Asia/Manila' }, serviceId, {
+      idempotencyKey: randomUUID(),
+      count,
+      startDate: null,
+      lastDate: null,
+      note: 'Private: broken brakes',
+    });
+    expect('outage' in result).toBe(true);
+  };
+
+  it('are not free for guests, whose online share is of the ones left', async () => {
+    const id = await rental(plain.id);
+    await takeOut(plain.id, id, 2);
+    expect(await freeOf(free(plain.slug, id))).toEqual([2, 1]);
+    const two = await book(plain.slug, body(id, { count: 2 }));
+    expect(two.status).toBe(409);
+    expect(errorOf(two).message).toBe(rentalShareMessage(1));
+    const three = await book(plain.slug, body(id, { count: 3 }));
+    expect(errorOf(three).message).toBe(rentalFreeMessage(2, 3));
+    viewOf(await book(plain.slug, body(id)));
+
+    const withDeposit = await rental(paid.id, { depositPercent: 30 });
+    await takeOut(paid.id, withDeposit, 2);
+    expect(await freeOf(free(paid.slug, withDeposit))).toEqual([2, 1]);
+  });
+
+  it('are never told to guests', async () => {
+    const id = await rental(plain.id);
+    await takeOut(plain.id, id, 4);
+    const answers = await Promise.all([
+      request(app).get(`/api/v1/public/organizations/${plain.slug}`),
+      free(plain.slug, id),
+      book(plain.slug, body(id)),
+    ]);
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 409]);
+    for (const a of answers) {
+      expect(JSON.stringify(a.body)).not.toMatch(/broken brakes|out of use|outage/i);
+    }
   });
 });
 

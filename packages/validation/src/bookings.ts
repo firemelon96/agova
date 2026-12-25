@@ -18,7 +18,7 @@ import {
   serviceIdSchema,
   serviceKindSchema,
 } from './services';
-import { RENTAL_ITEMS_MAX } from './rentals';
+import { RENTAL_ITEMS_MAX, rentalOutageSchema } from './rentals';
 
 // Bookings (ADR-0004, booking slice 1). Staff enter them in this slice; guests book in slice 2.
 // Amounts are whole minor units of the organization's currency. The database checks the same
@@ -273,8 +273,10 @@ export const rentalDaySchema = z.object({
   date: localDateSchema,
   /** The fewest items free at any moment that day (the busiest moment). */
   free: z.int(),
-  /** Items held at some point that day. */
+  /** Items out with a booking at some point that day. */
   out: z.int(),
+  /** The most items out of use at once that day (ADR-0021 decision 19). */
+  outOfUse: z.int(),
   /** Closed for pick-ups that day (closed dates). */
   closed: z.boolean(),
 });
@@ -289,6 +291,8 @@ export const rentalDaysSchema = z.object({
   hourlyPrice: z.int().nullable(),
   dailyPrice: z.int().nullable(),
   days: z.array(rentalDaySchema),
+  /** Its items out of use at some point in the range, by when they went out. */
+  outages: z.array(rentalOutageSchema),
 });
 export type RentalDays = z.infer<typeof rentalDaysSchema>;
 export const rentalDaysResponseSchema = z.object({ rentals: z.array(rentalDaysSchema) });

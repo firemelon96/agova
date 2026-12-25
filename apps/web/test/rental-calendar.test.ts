@@ -93,9 +93,10 @@ describe('free and out', () => {
     guestsPerUnit: 2,
     hourlyPrice: null,
     dailyPrice: 50000,
+    outages: [],
     days: [
-      { date: '2026-12-13', free: 5, out: 1, closed: false },
-      { date: '2026-12-14', free: 6, out: 0, closed: false },
+      { date: '2026-12-13', free: 5, out: 1, outOfUse: 0, closed: false },
+      { date: '2026-12-14', free: 6, out: 0, outOfUse: 0, closed: false },
     ],
   };
   const kayaks: RentalDays = {
@@ -105,8 +106,8 @@ describe('free and out', () => {
     itemCount: 8,
     hourlyPrice: 20000,
     days: [
-      { date: '2026-12-13', free: 4, out: 4, closed: false },
-      { date: '2026-12-14', free: 8, out: 0, closed: false },
+      { date: '2026-12-13', free: 4, out: 4, outOfUse: 0, closed: false },
+      { date: '2026-12-14', free: 8, out: 0, outOfUse: 0, closed: false },
     ],
   };
 

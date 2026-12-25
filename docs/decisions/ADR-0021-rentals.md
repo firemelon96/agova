@@ -203,7 +203,8 @@ Confirmed by the owner with the boards, 2026-12-25:
 - [x] Items out of use: owner confirms decisions 16–19 and the boards (2026-12-25)
 - [x] Items out of use: migration, with database tests, rehearsed on a copy of the staging data and
       on a database with rental bookings (2026-12-25, `feat/rental-out-of-use`)
-- [ ] Items out of use: API, with concurrency and tenant-isolation tests
+- [x] Items out of use: API, with concurrency and tenant-isolation tests (2026-12-25). What guests
+      may take online is half of the items not out of use
 - [ ] Items out of use: the rental's page
 - [ ] Items out of use: Bookings Week, Month and the day sheet
 - [ ] Items out of use: browser test, SAD and progress log

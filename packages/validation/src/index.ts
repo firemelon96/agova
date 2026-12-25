@@ -14,6 +14,7 @@ export * from './departures';
 export * from './departure-forms';
 export * from './closed-dates';
 export * from './bookings';
+export * from './rental-outages';
 export * from './payments';
 export * from './gateway';
 export * from './booking-forms';

@@ -28,8 +28,11 @@ import {
 export const NOT_A_RENTAL = 'This service is not a rental.';
 
 /** Staff are told how far down "how many you have" can go. */
-export function unitsHeldMessage(held: number, wanted: number): string {
-  return `${held} ${held === 1 ? 'item is' : 'items are'} booked for rentals still to come, so you can't go below ${held}. You asked for ${wanted}.`;
+export function unitsHeldMessage(held: number, wanted: number, outOfUse = false): string {
+  const why = outOfUse
+    ? 'booked for rentals still to come or out of use'
+    : 'booked for rentals still to come';
+  return `${held} ${held === 1 ? 'item is' : 'items are'} ${why}, so you can't go below ${held}. You asked for ${wanted}.`;
 }
 
 /** Locks the rental's row and returns it; not found unless it is this organization's. */
@@ -58,7 +61,7 @@ async function lockRental(tx: Tx, organizationId: string, serviceId: string) {
 /**
  * Makes the rental's units not removed match `count` (decision 10), under the rental's lock:
  * more brings back removed units, lowest number first, then adds new numbers; fewer removes the
- * highest-numbered units not held for a rental still to come, or refuses. The database refuses
+ * highest-numbered units not held for a rental still to come or out of use, or refuses. The database refuses
  * removing a held unit too (rental_unit_removable).
  */
 async function setUnitCount(
@@ -95,15 +98,21 @@ async function setUnitCount(
     return;
   }
   if (count === active.length) return;
-  const held = await tx.$queryRaw<{ unitId: string }[]>`
-    SELECT DISTINCT "unitId" FROM rental_hold
+  // An outage until further notice has no end, so upper() is null.
+  const held = await tx.$queryRaw<{ unitId: string; outOfUse: boolean }[]>`
+    SELECT "unitId", bool_or("outageId" IS NOT NULL) AS "outOfUse" FROM rental_hold
     WHERE "organizationId" = ${organizationId}::uuid AND "serviceId" = ${serviceId}::uuid
-      AND upper(period) > now()`;
+      AND (upper_inf(period) OR upper(period) > now())
+    GROUP BY "unitId"`;
   const heldIds = new Set(held.map((h) => h.unitId));
   const free = active.filter((u) => !heldIds.has(u.id)).reverse();
   const remove = active.length - count;
   if (free.length < remove) {
-    throw new DomainError('CONFLICT', unitsHeldMessage(active.length - free.length, count));
+    const outOfUse = held.some((h) => h.outOfUse);
+    throw new DomainError(
+      'CONFLICT',
+      unitsHeldMessage(active.length - free.length, count, outOfUse),
+    );
   }
   await tx.rentalUnit.updateMany({
     where: { id: { in: free.slice(0, remove).map((u) => u.id) } },

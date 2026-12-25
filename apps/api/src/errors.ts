@@ -4,12 +4,14 @@ import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 import { REPORTED } from './logger';
 import { redactUrl } from './redact';
 
-export function sendError(res: Response, status: number, code: ErrorCode, message: string): void {
+/** The standard error envelope, with the request's id. */
+export function errorBody(res: Response, code: ErrorCode, message: string): ErrorResponse {
   const requestId = res.getHeader('x-request-id');
-  const body: ErrorResponse = {
-    error: { code, message, ...(typeof requestId === 'string' ? { requestId } : {}) },
-  };
-  res.status(status).json(body);
+  return { error: { code, message, ...(typeof requestId === 'string' ? { requestId } : {}) } };
+}
+
+export function sendError(res: Response, status: number, code: ErrorCode, message: string): void {
+  res.status(status).json(errorBody(res, code, message));
 }
 
 export const notFoundHandler: RequestHandler = (_req, res) => {

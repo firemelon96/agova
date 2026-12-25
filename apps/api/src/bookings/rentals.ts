@@ -10,6 +10,7 @@ import {
   type PublicRentalAvailabilityResponse,
   type RentalAvailability,
   type RentalDays,
+  type RentalOutage,
   type RentalPeriodUnit,
   type createRentalBookingRequestSchema,
   type rentalDaysQuerySchema,
@@ -341,8 +342,30 @@ async function checkPickupDate(
 }
 
 /**
+ * A rental's items not out of use at any time in a period (ADR-0021 decision 16): what the shares
+ * guests may take online are counted from.
+ */
+async function workingItems(
+  db: Tx | PrismaClient,
+  organizationId: string,
+  serviceId: string,
+  from: Date,
+  to: Date,
+): Promise<number> {
+  const [row] = await db.$queryRaw<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM rental_unit u
+    WHERE u."organizationId" = ${organizationId}::uuid AND u."serviceId" = ${serviceId}::uuid
+      AND u."removedAt" IS NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM rental_hold h
+        WHERE h."unitId" = u.id AND h."outageId" IS NOT NULL
+          AND h.period && tstzrange(${from}, ${to}, '[)'))`;
+  return row?.n ?? 0;
+}
+
+/**
  * Items unpaid holds may still take for a period: as for a departure's seats, unpaid bookings
- * together take at most half of a rental's items, rounded up (holdLimit, ADR-0005). An item held
+ * together take at most half of a rental's working items, rounded up (holdLimit, ADR-0005). An item held
  * unpaid at any time in the period counts.
  */
 async function unpaidHoldsLeft(
@@ -352,16 +375,13 @@ async function unpaidHoldsLeft(
   from: Date,
   to: Date,
 ): Promise<number> {
-  const [row] = await db.$queryRaw<{ items: number; held: number }[]>`
-    SELECT
-      (SELECT count(*)::int FROM rental_unit u
-        WHERE u."organizationId" = ${organizationId}::uuid AND u."serviceId" = ${serviceId}::uuid
-          AND u."removedAt" IS NULL) AS items,
-      (SELECT count(DISTINCT h."unitId")::int FROM rental_hold h
-        JOIN booking b ON b.id = h."bookingId"
-        WHERE h."organizationId" = ${organizationId}::uuid AND h."serviceId" = ${serviceId}::uuid
-          AND b.status = 'PENDING' AND h.period && tstzrange(${from}, ${to}, '[)')) AS held`;
-  return Math.max(0, holdLimit(row?.items ?? 0) - (row?.held ?? 0));
+  const [row] = await db.$queryRaw<{ held: number }[]>`
+    SELECT count(DISTINCT h."unitId")::int AS held FROM rental_hold h
+    JOIN booking b ON b.id = h."bookingId"
+    WHERE h."organizationId" = ${organizationId}::uuid AND h."serviceId" = ${serviceId}::uuid
+      AND b.status = 'PENDING' AND h.period && tstzrange(${from}, ${to}, '[)')`;
+  const items = await workingItems(db, organizationId, serviceId, from, to);
+  return Math.max(0, holdLimit(items) - (row?.held ?? 0));
 }
 
 /**
@@ -444,7 +464,10 @@ export async function publicRentalAvailability(
   const free = await countFree(db, organization.id, serviceId, startsAt, endsAt);
   const onlineFree =
     service.depositPercent === null
-      ? Math.min(free, holdLimit(config.itemCount))
+      ? Math.min(
+          free,
+          holdLimit(await workingItems(db, organization.id, serviceId, startsAt, endsAt)),
+        )
       : Math.min(free, await unpaidHoldsLeft(db, organization.id, serviceId, startsAt, endsAt));
   return {
     startsAt: startsAt.toISOString(),
@@ -503,7 +526,15 @@ async function pricedRental(
     /** The most items one booking takes: a guest's without a deposit has a limit. */
     most:
       channel.kind === 'GUEST' && depositAmount === null
-        ? holdLimit(config.itemCount)
+        ? holdLimit(
+            await workingItems(
+              db,
+              organization.id,
+              input.serviceId,
+              period.startsAt,
+              period.endsAt,
+            ),
+          )
         : config.itemCount,
   };
 }
@@ -857,7 +888,7 @@ export async function createRentalBooking(
 }
 
 /** The most intervals open at once (half-open: one ending as another starts is not both). */
-function busiest(intervals: { from: number; to: number }[]): number {
+export function busiest(intervals: { from: number; to: number }[]): number {
   const events = intervals.flatMap((i) => [
     { at: i.from, step: 1 },
     { at: i.to, step: -1 },
@@ -872,10 +903,55 @@ function busiest(intervals: { from: number; to: number }[]): number {
   return most;
 }
 
+/** A unit held for a period, by a booking or an outage; no end until further notice. */
+interface RentalHoldRow {
+  serviceId: string;
+  unitId: string;
+  outageId: string | null;
+  startsAt: Date;
+  endsAt: Date | null;
+}
+
+export const RENTAL_OUTAGE_SELECT = {
+  id: true,
+  serviceId: true,
+  unitCount: true,
+  startsAt: true,
+  endsAt: true,
+  note: true,
+} as const;
+
+export function toRentalOutage(
+  row: {
+    id: string;
+    serviceId: string;
+    unitCount: number;
+    startsAt: Date;
+    endsAt: Date | null;
+    note: string;
+  },
+  timeZone: string,
+  now: Date,
+): RentalOutage {
+  const { id, serviceId, unitCount: count, startsAt, endsAt, note } = row;
+  return {
+    id,
+    serviceId,
+    count,
+    state: startsAt > now ? 'PLANNED' : endsAt !== null && endsAt <= now ? 'PAST' : 'NOW',
+    startsAt: startsAt.toISOString(),
+    endsAt: endsAt?.toISOString() ?? null,
+    startDate: toLocal(startsAt, timeZone).date,
+    // An end at midnight is the end of the day before.
+    lastDate: endsAt && toLocal(new Date(endsAt.getTime() - 1), timeZone).date,
+    note,
+  };
+}
+
 /**
  * Each rental's items day by day from `from` to `to` (ADR-0021 task 8): the fewest free at any
- * moment that day, the items held at some point that day, and whether the day is closed for
- * pick-ups. Archived rentals are left out. Holds exist only for pending and confirmed bookings,
+ * moment that day, the items out with a booking at some point that day, the most out of use at
+ * once, and whether the day is closed for pick-ups; and the outages in the range. Archived rentals are left out. Holds exist only for pending and confirmed bookings,
  * and completed ones, so cancelled and expired bookings free their items here too.
  */
 export async function rentalDays(
@@ -904,14 +980,15 @@ export async function rentalDays(
   const dates = datesBetween(query.from, query.to);
   const rangeStart = localInstant(query.from, 0, organization.timezone);
   const rangeEnd = localInstant(query.to, 1440, organization.timezone);
-  const [units, holds, closed] = await Promise.all([
+  const [units, holds, closed, outages] = await Promise.all([
     db.rentalUnit.groupBy({
       by: ['serviceId'],
       where: { organizationId: organization.id, serviceId: { in: ids }, removedAt: null },
       _count: { _all: true },
     }),
-    db.$queryRaw<{ serviceId: string; unitId: string; startsAt: Date; endsAt: Date }[]>`
-      SELECT h."serviceId", h."unitId", lower(h.period) AS "startsAt", upper(h.period) AS "endsAt"
+    db.$queryRaw<RentalHoldRow[]>`
+      SELECT h."serviceId", h."unitId", h."outageId", lower(h.period) AS "startsAt",
+        upper(h.period) AS "endsAt"
       FROM rental_hold h
       WHERE h."organizationId" = ${organization.id}::uuid
         AND h."serviceId" = ANY(${ids}::uuid[])
@@ -924,11 +1001,22 @@ export async function rentalDays(
       },
       select: { serviceId: true, date: true },
     }),
+    db.rentalOutage.findMany({
+      where: {
+        organizationId: organization.id,
+        serviceId: { in: ids },
+        startsAt: { lt: rangeEnd },
+        OR: [{ endsAt: null }, { endsAt: { gt: rangeStart } }],
+      },
+      select: RENTAL_OUTAGE_SELECT,
+      orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+    }),
   ]);
   const itemCounts = new Map(units.map((u) => [u.serviceId, u._count._all]));
   const closedSet = new Set(
     closed.map((c) => `${c.serviceId}|${c.date.toISOString().slice(0, 10)}`),
   );
+  const now = new Date();
   const windows = dates.map((date) => ({
     date,
     from: localInstant(date, 0, organization.timezone).getTime(),
@@ -948,17 +1036,22 @@ export async function rentalDays(
         const inDay = own
           .map((h) => ({
             unitId: h.unitId,
+            outOfUse: h.outageId !== null,
             from: Math.max(h.startsAt.getTime(), w.from),
-            to: Math.min(h.endsAt.getTime(), w.to),
+            to: Math.min(h.endsAt?.getTime() ?? Infinity, w.to),
           }))
           .filter((i) => i.to > i.from);
         return {
           date: w.date,
           free: Math.max(0, itemCount - busiest(inDay)),
-          out: new Set(inDay.map((i) => i.unitId)).size,
+          out: new Set(inDay.filter((i) => !i.outOfUse).map((i) => i.unitId)).size,
+          outOfUse: busiest(inDay.filter((i) => i.outOfUse)),
           closed: closedSet.has(`${service.id}|${w.date}`),
         };
       }),
+      outages: outages
+        .filter((o) => o.serviceId === service.id)
+        .map((o) => toRentalOutage(o, organization.timezone, now)),
     };
   });
 }

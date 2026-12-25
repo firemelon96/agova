@@ -1,11 +1,13 @@
 import type { PrismaClient } from '@agova/db';
 import {
   closeDateRequestSchema,
+  createRentalOutageRequestSchema,
   createRentalRequestSchema,
   createServiceRequestSchema,
   listClosedDatesQuerySchema,
   localDateSchema,
   rentalAvailabilityQuerySchema,
+  rentalOutageIdSchema,
   replaceServiceFeesRequestSchema,
   serviceIdSchema,
   updateRentalRequestSchema,
@@ -13,15 +15,25 @@ import {
   type ClosedDateResponse,
   type ClosedDatesResponse,
   type RentalAvailabilityResponse,
+  type RentalOutageClashResponse,
+  type RentalOutageResponse,
+  type RentalOutagesResponse,
   type Service,
   type ServiceResponse,
   type ServicesResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
-import { sendError } from '../errors';
+import { errorBody, sendError } from '../errors';
 import { handle, parseBody, pathId } from '../http';
 import { getMembership, requirePermission } from '../organizations/membership';
 import { rentalAvailability } from '../bookings/rentals';
+import {
+  createRentalOutage,
+  endRentalOutage,
+  listRentalOutages,
+  OUTAGE_NOT_FOUND,
+  RENTAL_OUTAGE_CLASH_MESSAGE,
+} from '../bookings/rental-outages';
 import { closeDate, listClosedDates, reopenDate } from './closed-dates';
 import { createRental, updateRental } from './rentals';
 import {
@@ -291,6 +303,79 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
         { event: 'service.date_reopened', organizationId: orgId(res), serviceId, date },
         'Service date reopened',
       );
+      res.status(204).end();
+    }),
+  );
+
+  // Items out of use (ADR-0021 decisions 13-19): everyone on the team, staff too, takes them out
+  // and puts them back. Notes are for the team, so never logged or shown to guests.
+  router.get(
+    '/:serviceId/outages',
+    requirePermission('bookings:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const { id, timezone } = getMembership(res).organization;
+      const body: RentalOutagesResponse = {
+        outages: await listRentalOutages(db, { id, timezone }, serviceId),
+      };
+      res.json(body);
+    }),
+  );
+
+  router.post(
+    '/:serviceId/outages',
+    requirePermission('bookings:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const input = parseBody(createRentalOutageRequestSchema, req, res);
+      if (!input) return;
+      const { id, timezone } = getMembership(res).organization;
+      const result = await createRentalOutage(db, { id, timezone }, serviceId, input);
+      if ('clash' in result) {
+        const body: RentalOutageClashResponse = {
+          ...errorBody(res, 'CONFLICT', RENTAL_OUTAGE_CLASH_MESSAGE),
+          clash: result.clash,
+        };
+        res.status(409).json(body);
+        return;
+      }
+      const { outage, replayed } = result;
+      if (!replayed) {
+        req.log.info(
+          {
+            event: 'rental.items_out',
+            organizationId: id,
+            serviceId,
+            outageId: outage.id,
+            count: outage.count,
+          },
+          'Rental items taken out of use',
+        );
+      }
+      const body: RentalOutageResponse = { outage };
+      res.status(replayed ? 200 : 201).json(body);
+    }),
+  );
+
+  // "Back in use" for items out now, "Remove" for planned ones.
+  router.delete(
+    '/:serviceId/outages/:outageId',
+    requirePermission('bookings:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const outageId = pathId(rentalOutageIdSchema, 'outageId', OUTAGE_NOT_FOUND, req, res);
+      if (!outageId) return;
+      const { id } = getMembership(res).organization;
+      const changed = await endRentalOutage(db, id, serviceId, outageId);
+      if (changed) {
+        req.log.info(
+          { event: 'rental.items_back', organizationId: id, serviceId, outageId },
+          'Rental items back in use',
+        );
+      }
       res.status(204).end();
     }),
   );

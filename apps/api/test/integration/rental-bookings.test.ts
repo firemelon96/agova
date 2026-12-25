@@ -108,6 +108,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await db.payment.deleteMany({ where: { organizationId: { in: orgIds } } });
   await db.booking.deleteMany({ where: { organizationId: { in: orgIds } } });
+  await db.rentalOutage.deleteMany({ where: { organizationId: { in: orgIds } } });
   await db.organization.deleteMany({ where: { id: { in: orgIds } } });
   await db.user.deleteMany({ where: { email: { in: userEmails } } });
   await db.$disconnect();
@@ -487,11 +488,11 @@ describe('rentals in the Bookings views (ADR-0021 task 8)', () => {
     expect(kayak).toMatchObject({ serviceId: id, itemCount: 3, guestsPerUnit: 2 });
     expect(kayak?.days).toEqual([
       // The 13:00 item takes the lowest-numbered unit back from 11:00: two items went out.
-      { date: day, free: 1, out: 2, closed: false },
-      { date: ahead(81), free: 0, out: 3, closed: false },
+      { date: day, free: 1, out: 2, outOfUse: 0, closed: false },
+      { date: ahead(81), free: 0, out: 3, outOfUse: 0, closed: false },
       // Back at 09:00: none free until then.
-      { date: ahead(82), free: 0, out: 3, closed: false },
-      { date: ahead(83), free: 3, out: 0, closed: true },
+      { date: ahead(82), free: 0, out: 3, outOfUse: 0, closed: false },
+      { date: ahead(83), free: 3, out: 0, outOfUse: 0, closed: true },
     ]);
   });
 
@@ -654,6 +655,22 @@ describe('holds that end and late deposits (ready for guests booking rentals)', 
     const { booking, checkoutId } = await pendingWithAttempt(id, ahead(82));
     await sweepHolds(deps());
     await booked(id, { date: ahead(82), length: 1 });
+    expect((await payLate(checkoutId)).outcome).toBe('REFUND_DUE');
+    expect(await statusOf(booking.id)).toBe('EXPIRED');
+    expect(await holdsOf(booking.id)).toBe(0);
+  });
+
+  it('owes a late deposit back when the items went out of use meanwhile', async () => {
+    const id = await rental({ itemCount: 1 });
+    const { booking, checkoutId } = await pendingWithAttempt(id, ahead(85));
+    await sweepHolds(deps());
+    const out = await send('post', staff, orgA, `/services/${id}/outages`, {
+      idempotencyKey: randomUUID(),
+      count: 1,
+      startDate: null,
+      lastDate: null,
+    });
+    expect(out.status, JSON.stringify(out.body)).toBe(201);
     expect((await payLate(checkoutId)).outcome).toBe('REFUND_DUE');
     expect(await statusOf(booking.id)).toBe('EXPIRED');
     expect(await holdsOf(booking.id)).toBe(0);

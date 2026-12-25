@@ -1,9 +1,11 @@
 import { z } from 'zod';
+import { localDateSchema } from './departures';
 import {
   depositPercentSchema,
   moneySchema,
   oneLineText,
   serviceDescriptionSchema,
+  serviceIdSchema,
   serviceNameSchema,
 } from './services';
 
@@ -148,3 +150,20 @@ export const updateRentalRequestSchema = z
   .partial()
   .refine((value) => Object.keys(value).length > 0, 'Change at least one field.');
 export type UpdateRentalRequest = z.input<typeof updateRentalRequestSchema>;
+
+export const rentalOutageIdSchema = z.uuid();
+
+/** Some of a rental's items out of use (ADR-0021 decisions 13-19; requests in rental-outages.ts). */
+export const rentalOutageSchema = z.object({
+  id: rentalOutageIdSchema,
+  serviceId: serviceIdSchema,
+  count: z.int(),
+  state: z.enum(['PAST', 'NOW', 'PLANNED']),
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime().nullable(),
+  /** The first and last local days it touches; no last day until further notice. */
+  startDate: localDateSchema,
+  lastDate: localDateSchema.nullable(),
+  note: z.string(),
+});
+export type RentalOutage = z.infer<typeof rentalOutageSchema>;
