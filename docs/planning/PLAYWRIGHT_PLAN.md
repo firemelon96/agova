@@ -72,6 +72,7 @@ own Chromium no longer supports macOS 13, which the owner's Mac runs.
 | 10 | Tenant isolation: a member of business A opens business B's addresses and sees nothing of it | Desktop |
 | 11 | Marketing home page: name field, plan buttons, videos on Play, links, search details, no scripts | Both |
 | 12 | Request access: the form is emailed; missing answers; a failed send and a second try | Both |
+| 13 | Staff take a rental's item out of use, guests can't book it, and it goes back in use; bookings in the way are listed and kept | Desktop |
 
 ## Acceptance criteria
 
@@ -122,6 +123,8 @@ is unknown until task 2 measures it, and GitHub minutes ran out this month, so:
    (`marketing-home.spec.ts`, `marketing-request-access.spec.ts`; 60 tests in all, of which 2 are for
    the other size and skipped). The request's email is read from the outbox. Not covered: the page
    when `CONTACT_EMAIL` is unset, and the limits on how many requests can be sent.
+8. Done (2026-12-25): flow 13 on desktop (`rental-out-of-use.spec.ts`, 2 more tests, 62 in all with the
+   2 skipped; 20 of 20 over ten runs).
 
 If time is short, tasks 1, 2 and 4 give the most: they cover sign-in, a booking and a payment.
 

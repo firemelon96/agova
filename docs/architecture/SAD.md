@@ -339,7 +339,7 @@ agova/
 | ServiceMedia | Images and media associated with a service. |
 | AvailabilityRule | Recurring operating hours or schedule rules. |
 | AvailabilityException | Blocked dates, special hours, closures. |
-| Resource / Inventory | Optional staff, unit, or capacity resource depending on booking model. A rental's items are hidden numbered units (`rental_unit`), one per item, never shown to staff (ADR-0021). |
+| Resource / Inventory | Optional staff, unit, or capacity resource depending on booking model. A rental's items are hidden numbered units (`rental_unit`), one per item, never shown to staff. Some can be out of use, such as for a repair: a `rental_outage` says how many, from when, until when (or until further notice) and a note only the team sees (ADR-0021 decisions 13–19). |
 | Booking | Customer reservation, organization, service, dates/slot, quantity, status. A transfer booking also holds the guest's pick-up place (required) and drop-off place (optional), shown on the booking and never in emails (ADR-0020). A booking has either a departure or a rental period, never both and never neither; a rental booking holds specific units for its period (`rental_hold`, ADR-0021). |
 | BookingGuest / Customer | Customer contact details associated with bookings. |
 | BookingStatusHistory | Audit trail of status transitions. |
@@ -375,7 +375,7 @@ The platform can share customer details, booking references, status history, not
 
 - Perform availability validation and allocation within a database transaction.
 - For capacity-based departures, atomically reserve quantity against the departure's remaining capacity; use row locks or conditional updates and verify affected row counts.
-- For date-range inventory, model overlap and unit allocation explicitly. A simple availability read followed by an insert is unsafe under concurrency. Rentals (ADR-0021): in one transaction, lock the rental's service row, pick the lowest-numbered units with no overlapping hold and insert their holds; a PostgreSQL exclusion constraint (`btree_gist`, `unit_id WITH =, period WITH &&`, half-open ranges) refuses overlapping holds on a unit, so an item due back at 13:00 is free at 13:00. Cancelling or expiring a booking deletes its holds in the same transaction.
+- For date-range inventory, model overlap and unit allocation explicitly. A simple availability read followed by an insert is unsafe under concurrency. Rentals (ADR-0021): in one transaction, lock the rental's service row, pick the lowest-numbered units with no overlapping hold and insert their holds; a PostgreSQL exclusion constraint (`btree_gist`, `unit_id WITH =, period WITH &&`, half-open ranges) refuses overlapping holds on a unit, so an item due back at 13:00 is free at 13:00. Cancelling or expiring a booking deletes its holds in the same transaction. Items out of use hold units in the same table under the same lock and constraint, each hold belonging to exactly one booking or outage, so everything that counts what is free counts them. Taking items out never cancels or changes a booking: if too few are free for the whole time it is refused, naming the bookings in the way.
 - For appointments, enforce unique/overlap constraints appropriate to staff/resource and time interval, potentially using PostgreSQL range/exclusion constraints where suitable.
 - Use temporary holds only with expiry and a reliable release process.
 - Do not rely on Redis distributed locks as the only protection against overbooking.
@@ -476,7 +476,7 @@ Guest customers should receive a secure booking reference/access mechanism. Avoi
 | Auth / session | /api/v1/auth/* |
 | Organizations | /api/v1/organizations/* |
 | Members | /api/v1/organizations/:orgId/members/* |
-| Services | /api/v1/organizations/:orgId/services/* |
+| Services | /api/v1/organizations/:orgId/services/* (a rental's items out of use: `:serviceId/outages`, for staff too) |
 | Public catalog | /api/v1/public/:slug/services/* |
 | Availability | /api/v1/public/:slug/availability/* |
 | Bookings | /api/v1/bookings/* and /api/v1/public/:slug/bookings |

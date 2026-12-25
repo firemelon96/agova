@@ -180,7 +180,10 @@ export function TypeCalendar({
     setNewDate(start);
   }
   const open = (day: string, first: string | null = null) => setSelected({ day, first });
-  const rentalsTab = kind === 'RENTAL';
+  // A business with one type has no tabs: it sees that type as on its tab, so one with only
+  // rentals gets its bars in the week.
+  const shownKind = kind ?? (kinds.length === 1 ? (kinds[0] ?? null) : null);
+  const rentalsTab = shownKind === 'RENTAL';
   const rentalWeek =
     rentals.length > 0 ? (
       <RentalWeekRows
@@ -250,7 +253,7 @@ export function TypeCalendar({
         {filters}
         <div className="hidden sm:contents">{toolbar}</div>
       </div>
-      <Legend kinds={kinds} kind={kind} />
+      <Legend kinds={kinds} kind={shownKind} />
       {children}
       {bookings === null ? (
         <Notice tone="error">

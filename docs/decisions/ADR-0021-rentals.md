@@ -132,7 +132,7 @@ Confirmed by the owner with the boards, 2026-12-25:
   with no overlapping hold, insert their holds, and fail with "taken" if fewer are free. The lock
   keeps two bookings from choosing the same units; the constraint is the backstop if any path
   forgets it. Every read and write is scoped by organization (ADR-0002).
-- Items out of use (decisions 13–19; planned, not built): a `rental_outage` table (organization,
+- Items out of use (decisions 13–19): a `rental_outage` table (organization,
   service, count, start, optional end, note). A `rental_hold` belongs to either a booking or an
   outage, exactly one, so the same exclusion constraint covers both and every count of what is
   free includes them. Only an outage's hold may have no end. Taking items out locks the service
@@ -207,7 +207,7 @@ Confirmed by the owner with the boards, 2026-12-25:
       may take online is half of the items not out of use
 - [x] Items out of use: the rental's page (2026-12-25)
 - [x] Items out of use: Bookings Week, Month and the day sheet (2026-12-25)
-- [ ] Items out of use: browser test, SAD and progress log
+- [x] Items out of use: browser test, SAD and progress log (2026-12-25)
 
 ## References
 
