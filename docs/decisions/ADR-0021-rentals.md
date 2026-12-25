@@ -1,7 +1,8 @@
 # ADR-0021: Rentals: numbered units held over a period
 
 - Status: Accepted (owner, 2026-12-22: option A and decisions 1–3 in planning, 4–12 as written
-  and drawn on the boards)
+  and drawn on the boards). Amended 2026-12-25: items out of use (decisions 13–19, by
+  the owner, with the boards)
 - Date: 2026-12-22
 - Decision owner: Product owner
 
@@ -94,6 +95,28 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
 12. **The kind is chosen at creation** and can't change once the service has bookings (ADR-0020
     decision 9).
 
+Owner decisions, 2026-12-25, on items out of use (a flat tyre, a repair, a yearly service):
+
+13. **Everyone on the team can take items out of use and put them back**, staff too (whoever has
+    `bookings:manage`). Changing how many items the rental has stays with owners and admins
+    (`services:manage`).
+14. **Bookings in the way are never cancelled by Kumpas.** If too few items are free for the whole
+    period, nothing changes, and staff see which bookings are in the way. They can cancel one,
+    take out fewer, or end before the clash.
+15. **"Until further notice" is allowed**: an item can be out with no end date.
+
+Confirmed by the owner with the boards, 2026-12-25:
+
+16. **Items are counted, not named**: "1 of 6 out of use", with an optional note of up to 200
+    characters that only the team sees. Guests see only that fewer are free.
+17. **Whole days, except now.** It starts now or at the start of a later day, and ends at the end
+    of its last day, in the organization's timezone.
+18. **"Back in use" works at once** and returns everything in that entry; items coming back on
+    different days are entered separately. An entry isn't edited: to extend it, staff add another
+    from the next day.
+19. **Where it shows.** On the rental's page, above Details, and in Bookings Week, Month and the
+    day sheet, as a count beside what is free.
+
 ### How it is built
 
 - `service_kind` gains `RENTAL`; the rental's settings are columns on the service, null for other
@@ -109,6 +132,12 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
   with no overlapping hold, insert their holds, and fail with "taken" if fewer are free. The lock
   keeps two bookings from choosing the same units; the constraint is the backstop if any path
   forgets it. Every read and write is scoped by organization (ADR-0002).
+- Items out of use (decisions 13–19; planned, not built): a `rental_outage` table (organization,
+  service, count, start, optional end, note). A `rental_hold` belongs to either a booking or an
+  outage, exactly one, so the same exclusion constraint covers both and every count of what is
+  free includes them. Only an outage's hold may have no end. Taking items out locks the service
+  row as a booking does. If enough items are free at every moment but no single unit is free for
+  the whole period, holds that haven't started yet move between the hidden units.
 - The booking contract gains a `rental` part (null for tours and transfers) and `departure`
   becomes nullable; every path that reads a booking's departure branches on kind and is tested for
   all three kinds.
@@ -171,6 +200,12 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
       in the API's memory only, never saved. A deposit paid late on a rental archived meanwhile is
       owed back
 - [x] Edit booking on a rental's booking page: the guest and notes (decision 11; 2026-12-24)
+- [x] Items out of use: owner confirms decisions 16–19 and the boards (2026-12-25)
+- [ ] Items out of use: migration, with database tests and a rehearsal on staging
+- [ ] Items out of use: API, with concurrency and tenant-isolation tests
+- [ ] Items out of use: the rental's page
+- [ ] Items out of use: Bookings Week, Month and the day sheet
+- [ ] Items out of use: browser test, SAD and progress log
 
 ## References
 
@@ -179,4 +214,4 @@ Confirmed by the owner as written and drawn on the boards, 2026-12-22:
   (payments, holds), ADR-0014 (service kind), ADR-0015 (closed dates), ADR-0020 (transfers; kind
   locked once booked)
 - Wireframes canvas, page "Services by type": Rentals tab, New rental, and the "Rentals
-  (proposal)" row
+  (proposal)" and "Rental items out of use (proposal)" rows
