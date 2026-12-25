@@ -50,7 +50,7 @@ The code follows PayMongo's documentation. These points were checked only agains
 - **Event ids:** if the same event id arrives on two businesses' webhooks, each one is processed once.
 - **Expiry:** leave a test checkout unpaid for 15 minutes. The booking becomes `EXPIRED`, its seats come back, and the checkout page no longer accepts payment.
 - **Late webhook:** pay, then stop the tunnel before the webhook arrives. When the hold ends, the sweep should confirm the booking.
-- **Hosted flow** (checked 2026-12-08 on a phone and a laptop through ngrok): pay and come back to the booking link. Also try "back" from PayMongo's page and a cancelled payment.
+- **Hosted flow** (checked 2026-12-08 on a phone and a laptop through ngrok, and 2026-12-25 with a tour on staging): pay and come back to the booking link. Also try "back" from PayMongo's page and a cancelled payment.
 
 ## 4. Going live
 
