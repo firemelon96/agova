@@ -7,9 +7,9 @@ import {
   organizationSlugSchema,
   organizationsResponseSchema,
   slugCandidate,
-  slugFromName,
   timezoneSchema,
 } from '../src/organizations';
+import { slugFromName } from '../src/slug';
 
 describe('timezoneSchema', () => {
   it.each(['Asia/Manila', 'UTC', 'America/New_York', ' Asia/Manila '])('accepts %j', (tz) => {

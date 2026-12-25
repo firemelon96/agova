@@ -96,6 +96,8 @@ services:
       WEBHOOK_BASE_URL: ${WEBHOOK_BASE_URL:-}
       SUPPORT_CONTACT_NAME: ${SUPPORT_CONTACT_NAME:-}
       SUPPORT_CONTACT_EMAIL: ${SUPPORT_CONTACT_EMAIL:-}
+      # Where "Request access" is emailed; the web app shows the same address.
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       IMAGE_STORAGE: ${IMAGE_STORAGE:-}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
