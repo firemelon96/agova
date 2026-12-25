@@ -29,7 +29,12 @@ export default defineConfig({
   },
   projects: [
     { name: 'desktop', use: devices['Desktop Chrome'] },
-    // Guests book mostly on phones; the business's own screens are tested on a desktop.
-    { name: 'phone', use: devices['Pixel 7'], testMatch: 'guest-*.spec.ts' },
+    // Guests book mostly on phones, and many owners first see Kumpas on one; the business's own
+    // screens are tested on a desktop.
+    {
+      name: 'phone',
+      use: devices['Pixel 7'],
+      testMatch: ['guest-*.spec.ts', 'marketing-*.spec.ts'],
+    },
   ],
 });

@@ -22,6 +22,9 @@ export const CHECKOUT_ORIGIN = 'https://checkout.stand-in.test';
 /** The database in compose.yaml, never one from the environment: tests can't reach another. */
 export const DATABASE_URL = 'postgresql://e2e:e2e_made_up@127.0.0.1:5440/agova_e2e';
 
+/** Where the marketing site's "Request access" form is emailed. */
+export const CONTACT_EMAIL = 'team@example.test';
+
 /** What the programs need to run at all. Nothing else is passed on from the developer's shell. */
 const system = Object.fromEntries(
   ['PATH', 'HOME', 'TMPDIR', 'PNPM_HOME'].flatMap((name) => {
@@ -43,6 +46,7 @@ export const apiEnv: Record<string, string> = {
   BETTER_AUTH_SECRET: 'e2e-made-up-secret-used-only-by-browser-tests',
   BETTER_AUTH_URL: WEB_ORIGIN,
   EMAIL_TRANSPORT: 'outbox',
+  CONTACT_EMAIL,
   PAYMENT_KEYS_SECRET: 'e2e-made-up-payment-secret-used-only-by-browser-tests',
   PAYMONGO_API_URL: PAYMONGO_ORIGIN,
 };
@@ -53,4 +57,5 @@ export const webEnv: Record<string, string> = {
   SKIP_ROOT_ENV: 'true',
   NEXT_TELEMETRY_DISABLED: '1',
   API_INTERNAL_URL: API_ORIGIN,
+  CONTACT_EMAIL,
 };

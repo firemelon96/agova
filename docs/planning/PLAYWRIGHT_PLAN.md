@@ -70,6 +70,8 @@ own Chromium no longer supports macOS 13, which the owner's Mac runs.
 | 8 | Staff add a tour and a rental booking | Desktop |
 | 9 | Widget: a page on another address opens the iframe and a guest books in it | Both |
 | 10 | Tenant isolation: a member of business A opens business B's addresses and sees nothing of it | Desktop |
+| 11 | Marketing home page: name field, plan buttons, videos on Play, links, search details, no scripts | Both |
+| 12 | Request access: the form is emailed; missing answers; a failed send and a second try | Both |
 
 ## Acceptance criteria
 
@@ -116,6 +118,10 @@ is unknown until task 2 measures it, and GitHub minutes ran out this month, so:
    size uses normal screen density, because desktop Chrome imitating a phone lays out a frame from
    another site too small.
 6. Left out: the CI job. The release checklist has `pnpm test:e2e` (2026-12-24).
+7. Done (2026-12-25, owner request): the marketing home page and the request form, on both sizes
+   (`marketing-home.spec.ts`, `marketing-request-access.spec.ts`; 60 tests in all, of which 2 are for
+   the other size and skipped). The request's email is read from the outbox. Not covered: the page
+   when `CONTACT_EMAIL` is unset, and the limits on how many requests can be sent.
 
 If time is short, tasks 1, 2 and 4 give the most: they cover sign-in, a booking and a payment.
 

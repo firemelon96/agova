@@ -2,15 +2,19 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { OUTBOX_DIR, WEB_ORIGIN } from './settings';
 
-/** The newest email to this address in the outbox, as text. */
+/** The emails in the outbox with this header line, newest first, as text. */
+export async function emailsWith(header: string): Promise<string[]> {
+  // File names start with the time, so the last is the newest. No folder: nothing was sent yet.
+  const files = (await readdir(OUTBOX_DIR).catch(() => [])).sort().reverse();
+  const emails = await Promise.all(files.map((file) => readFile(join(OUTBOX_DIR, file), 'utf8')));
+  return emails.filter((email) => email.split('\n').includes(header));
+}
+
+/** The newest email to this address. */
 export async function latestEmailTo(address: string): Promise<string> {
-  // File names start with the time, so the last is the newest.
-  const files = (await readdir(OUTBOX_DIR)).sort().reverse();
-  for (const file of files) {
-    const content = await readFile(join(OUTBOX_DIR, file), 'utf8');
-    if (content.split('\n').includes(`To: ${address}`)) return content;
-  }
-  throw new Error(`No email to ${address} in the outbox.`);
+  const [email] = await emailsWith(`To: ${address}`);
+  if (!email) throw new Error(`No email to ${address} in the outbox.`);
+  return email;
 }
 
 /** The link in an invitation email. */
