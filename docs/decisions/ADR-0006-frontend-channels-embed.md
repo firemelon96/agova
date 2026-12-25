@@ -108,8 +108,12 @@ Trade-offs:
      `Cross-Origin-Opener-Policy` there. Guests' pages (`/b/*`, `/embed/b/*`) therefore send
      `unsafe-none`; without it, a guest who had paid came back to a browser error. These pages hold
      no session. Every other page keeps `same-origin`.
+   - *Builders' own buttons*, which can't carry the `data-kumpas-book` mark (*owner decision,
+     2026-12-25*): where the script is loaded, any link to a trip page on the script's own origin
+     opens the widget. The site can't keep such a link as a plain one. Other links, also to the
+     business's page, are left alone.
    - *Speed tools that merge or inline scripts*: when `embed.js` can't tell its own address, it uses
-     the address of the marked link that was clicked. Otherwise it still opens only its own
+     the address of the marked link that was clicked, and leaves unmarked links alone. Otherwise it still opens only its own
      origin's trip pages.
    - *Themes that hide empty `div`s*: the widget's outer element sets its own display.
    - The `/embed/b/*` pages may also be placed in a site by address, without `embed.js`.

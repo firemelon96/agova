@@ -1,8 +1,10 @@
 /*!
  * Kumpas booking widget (ADR-0006).
  *
- * Load it once on your site, from https://<kumpas>/embed.js, and mark each Book link:
+ * Load it once on your site, from https://<kumpas>/embed.js. Every link to a trip's booking page
+ * then opens the widget, a website builder's own buttons too:
  *   <a href="https://<kumpas>/b/<business>/services/<trip>" target="_blank" data-kumpas-book>
+ * The `data-kumpas-book` mark is needed only where a speed tool merges this script into another.
  * (Never write a closing script tag in this file, even here: speed tools paste it into pages.)
  *
  * A click opens the booking over your page. If this script does not load, the link still opens
@@ -17,7 +19,8 @@
   'use strict';
   if (window.KumpasEmbed) return;
   // Kumpas's address, from this script's own. Null when the site's speed tools merged this script
-  // into another file or into the page: then it is the address each marked Book link goes to.
+  // into another file or into the page: then it is the address each marked Book link goes to,
+  // and links without the mark are left alone: they could be any site's.
   var script = document.currentScript;
   var source = script && script.src ? new URL(script.src) : null;
   var ORIGIN = source && source.pathname === '/embed.js' ? source.origin : null;
@@ -175,7 +178,8 @@
     // A new tab or window, as the guest asked: leave it to the browser.
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     var target = event.target;
-    var link = target && target.closest ? target.closest('a[data-kumpas-book]') : null;
+    var link =
+      target && target.closest ? target.closest(ORIGIN ? 'a[href]' : 'a[data-kumpas-book]') : null;
     if (!link) return;
     var trip = tripOf(link.href);
     if (!trip) return;
