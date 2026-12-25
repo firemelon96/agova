@@ -28,7 +28,7 @@ describe('bookButtonSnippet', () => {
     expect(bookButtonSnippet('https://app.kumpas.test', trip)).toBe(
       [
         '<script src="https://app.kumpas.test/embed.js" async></script>',
-        `<a href="${trip}" data-kumpas-book>Book now</a>`,
+        `<a href="${trip}" target="_blank" data-kumpas-book>Book now</a>`,
       ].join('\n'),
     );
   });

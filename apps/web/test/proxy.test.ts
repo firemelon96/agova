@@ -121,6 +121,17 @@ describe('next.config headers', () => {
     }
   });
 
+  it('lets only guests’ pages open from a website builder’s restricted frame', async () => {
+    for (const url of ['/b/x', '/b/x/bookings/ABCD2345', '/embed/b/x/services/y']) {
+      const headers = await headersFor(url);
+      expect(headers.get('cross-origin-opener-policy'), url).toBe('unsafe-none');
+    }
+    for (const url of ['/o/x', '/account', '/sign-in', '/reset-password', '/embed/o/x', '/bx']) {
+      const headers = await headersFor(url);
+      expect(headers.get('cross-origin-opener-policy'), url).toBe('same-origin');
+    }
+  });
+
   it('keeps the widget’s booking link out of referrers', async () => {
     expect((await headersFor('/embed/b/x/bookings/ABCD2345')).get('referrer-policy')).toBe(
       'no-referrer',

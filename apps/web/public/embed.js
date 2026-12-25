@@ -1,21 +1,28 @@
 /*!
  * Kumpas booking widget (ADR-0006).
  *
- * Paste once on your site:
- *   <script src="https://<kumpas>/embed.js" async></script>
- * and mark each Book link:
- *   <a href="https://<kumpas>/b/<business>/services/<trip>" data-kumpas-book>Book now</a>
+ * Load it once on your site, from https://<kumpas>/embed.js, and mark each Book link:
+ *   <a href="https://<kumpas>/b/<business>/services/<trip>" target="_blank" data-kumpas-book>
+ * (Never write a closing script tag in this file, even here: speed tools paste it into pages.)
  *
  * A click opens the booking over your page. If this script does not load, the link still opens
- * the trip's booking page. The window's top bar names the business. When a booking is made, the link fires a `kumpas:booked` event whose
- * `detail.status` is the booking's status (PENDING, CONFIRMED, ...).
+ * the trip's booking page. The window's top bar names the business. When a booking is made, the
+ * link fires a `kumpas:booked` event whose `detail.status` is the booking's status (PENDING,
+ * CONFIRMED, ...).
+ *
+ * Website builders such as Wix run pasted code in a small frame of its own, which a window can't
+ * leave: there, a click opens the trip's booking page in a new tab instead.
  */
 (function () {
   'use strict';
   if (window.KumpasEmbed) return;
+  // Kumpas's address, from this script's own. Null when the site's speed tools merged this script
+  // into another file or into the page: then it is the address each marked Book link goes to.
   var script = document.currentScript;
-  if (!script || !script.src) return;
-  var ORIGIN = new URL(script.src).origin;
+  var source = script && script.src ? new URL(script.src) : null;
+  var ORIGIN = source && source.pathname === '/embed.js' ? source.origin : null;
+  // Reading `self` and `top` is allowed across sites; only their contents are not.
+  var FRAMED = window.self !== window.top;
   // A business's trip page, the only page the widget opens.
   var TRIP = /^\/b\/[a-z0-9-]{3,40}\/services\/[0-9a-f-]{36}\/?$/;
 
@@ -41,15 +48,16 @@
     '@media (max-width:640px){.backdrop{padding:0}' +
     '.dialog{max-width:none;height:100%;border-radius:0}}';
 
-  /** The widget's address for a Book link, or null for a link it does not handle. */
-  function widgetUrl(href) {
+  /** A Book link's trip page and widget addresses, or null for a link it does not handle. */
+  function tripOf(href) {
     var url;
     try {
       url = new URL(href, document.baseURI);
     } catch {
       return null;
     }
-    if (url.origin !== ORIGIN || !TRIP.test(url.pathname)) return null;
+    if (!/^https?:$/.test(url.protocol) || !TRIP.test(url.pathname)) return null;
+    if (ORIGIN && url.origin !== ORIGIN) return null;
     // Only the trip page's own choices (a date, the first date card) go through.
     var query = new URLSearchParams();
     ['date', 'from'].forEach(function (key) {
@@ -57,7 +65,8 @@
       if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) query.set(key, value);
     });
     var search = query.toString();
-    return ORIGIN + '/embed' + url.pathname.replace(/\/$/, '') + (search ? '?' + search : '');
+    var path = url.pathname.replace(/\/$/, '') + (search ? '?' + search : '');
+    return { origin: url.origin, page: url.origin + path, widget: url.origin + '/embed' + path };
   }
 
   var current = null;
@@ -82,11 +91,13 @@
     }
   }
 
-  function open(src, trigger) {
+  function open(trip, trigger) {
     close();
     var label = ((trigger && trigger.textContent) || '').replace(/\s+/g, ' ').trim();
     var host = document.createElement('div');
     host.setAttribute('data-kumpas-widget', '');
+    // Some themes hide every empty `div`, which this one looks like to their styles.
+    host.style.setProperty('display', 'block', 'important');
     var root = host.attachShadow({ mode: 'open' });
     var style = document.createElement('style');
     style.textContent = STYLE;
@@ -118,7 +129,7 @@
     loading.textContent = 'Loading…';
     var frame = document.createElement('iframe');
     frame.title = label ? label : 'Book online';
-    frame.src = src;
+    frame.src = trip.widget;
     frame.addEventListener('load', function () {
       loading.remove();
     });
@@ -147,6 +158,7 @@
     current = {
       host: host,
       frame: frame,
+      origin: trip.origin,
       title: title,
       trigger: trigger,
       inerted: inerted,
@@ -165,17 +177,22 @@
     var target = event.target;
     var link = target && target.closest ? target.closest('a[data-kumpas-book]') : null;
     if (!link) return;
-    var src = widgetUrl(link.href);
-    if (!src) return;
+    var trip = tripOf(link.href);
+    if (!trip) return;
+    if (FRAMED) {
+      // The browser follows the link itself, so no pop-up blocker stops it.
+      link.target = '_blank';
+      link.relList.add('noopener');
+      return;
+    }
     event.preventDefault();
-    open(src, link);
+    open(trip, link);
   });
 
   // Only the widget's own frame is heard, and only its three messages.
   window.addEventListener('message', function (event) {
-    if (!current || event.origin !== ORIGIN || event.source !== current.frame.contentWindow) {
-      return;
-    }
+    if (!current || event.origin !== current.origin) return;
+    if (event.source !== current.frame.contentWindow) return;
     var data = event.data;
     if (!data || data.source !== 'kumpas') return;
     if (data.type === 'close') {
@@ -192,9 +209,10 @@
   window.KumpasEmbed = {
     /** Opens the widget for a trip page's address, as a click on its Book link would. */
     open: function (href) {
-      var src = widgetUrl(href);
-      if (src) open(src, document.activeElement);
-      return src !== null;
+      var trip = tripOf(href);
+      if (trip && FRAMED) window.open(trip.page, '_blank', 'noopener');
+      else if (trip) open(trip, document.activeElement);
+      return trip !== null;
     },
     close: close,
   };
