@@ -35,6 +35,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     // The head script sets the theme class before React hydrates, so <html> may differ.
     <html
       lang="en"
+      // Next.js then opens a new page at its place at once, even where scrolling is smooth.
+      data-scroll-behavior="smooth"
       className={`${inter.variable} ${spaceGrotesk.variable}`}
       suppressHydrationWarning
     >

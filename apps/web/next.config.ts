@@ -34,6 +34,9 @@ const mediaPatterns = media
 
 const nextConfig: NextConfig = {
   images: { remotePatterns: mediaPatterns },
+  // The board's "How it works" is part of the home page.
+  redirects: () =>
+    Promise.resolve([{ source: '/how-it-works', destination: '/#how', permanent: true }]),
   reactStrictMode: true,
   poweredByHeader: false,
   allowedDevOrigins,

@@ -1,20 +1,23 @@
 import { Check } from 'lucide-react';
-import type { Metadata } from 'next';
 import { Faq, type FaqItem } from '@/components/marketing/faq';
-import { RequestAccess } from '@/components/marketing/request-access';
+import { type PlanParam, RequestAccess } from '@/components/marketing/request-access';
+import { SITE_WIDTH } from '@/components/marketing/styles';
 import { Badge } from '@/components/ui/badge';
+import { marketingMetadata } from '@/lib/site';
+import { cn } from '@/lib/utils';
 
-export const metadata: Metadata = {
+export const metadata = marketingMetadata({
+  path: '/pricing',
   title: 'Pricing · Kumpas',
   description:
     'Two plans, a booking page and widget or a full website, both free for businesses in the Palawan pilot. Paid plans will be announced before the pilot ends, with notice before any charge.',
-};
+});
 
 /** In both plans (ADR-0017: every business keeps the basic booking page). */
 const included = [
   'Your own booking page, on phones and computers',
   'A booking widget for your own website',
-  'As many trips, departures and bookings as you need',
+  'As many departures and bookings as you need',
   'Online deposits to your own PayMongo account',
   'Trips on request, approved by you',
   'Phone and walk-in bookings, with recorded payments',
@@ -24,7 +27,7 @@ const included = [
 ];
 
 interface Plan {
-  id: string;
+  id: PlanParam;
   name: string;
   summary: string;
   features: string[];
@@ -85,7 +88,7 @@ const faq: FaqItem[] = [
 export default function PricingPage() {
   return (
     <main className="flex flex-col">
-      <section className="mx-auto grid w-full max-w-6xl gap-12 px-4 py-16 sm:px-6 sm:py-24">
+      <section className={cn(SITE_WIDTH, 'grid gap-12 py-16 sm:py-24')}>
         <div>
           <p className="text-sm font-medium text-primary">Pricing</p>
           <h1 className="mt-3 font-display text-4xl font-bold tracking-tight sm:text-5xl lg:text-hero">
@@ -128,7 +131,7 @@ export default function PricingPage() {
                   </li>
                 ))}
               </ul>
-              <RequestAccess className="mt-auto w-full" />
+              <RequestAccess plan={plan.id} planName={plan.name} className="mt-auto w-full" />
             </section>
           ))}
         </div>

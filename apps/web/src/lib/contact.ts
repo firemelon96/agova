@@ -1,14 +1,13 @@
 /**
  * The marketing pages' contact link (owner decision, 2026-12-09): a plain `mailto:` link to
- * CONTACT_EMAIL, with a subject. No form, nothing stored. Null when no address is set: the
- * pages then say contact details are coming soon.
+ * CONTACT_EMAIL, with a subject. Null when no address is set. "Request access" is a form instead
+ * (/request-access, owner decision 2026-12-25).
  */
 export function contactHref(email: string | undefined, subject: string): string | null {
   if (!email) return null;
   return `mailto:${email}?subject=${encodeURIComponent(subject)}`;
 }
 
-export const REQUEST_ACCESS_SUBJECT = 'Request access to Kumpas';
 export const CONTACT_SUBJECT = 'Question about Kumpas';
 
 /** Business names in a request's subject stay this short; the id names the business anyway. */

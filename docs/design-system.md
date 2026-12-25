@@ -19,10 +19,18 @@ How Kumpas looks, and how to build screens that stay consistent. The tokens live
   `app/apple-icon.png`. Emails keep a text wordmark: they carry no images.
 - **Positioning copy** describes booking and business management for service businesses.
   The pilot segment is decided (PD-001: Palawan tour and activity operators), so marketing
-  pages may say Kumpas is starting with them, but the brand itself stays general: say "starting
-  with", not "for tour operators" ([OPEN_DECISIONS.md](architecture/OPEN_DECISIONS.md)).
-- **Marketing pages** (`/`, `/pricing`, `/privacy`, `/terms`, 2026-12-09) claim only what
-  Kumpas does today: no testimonials, customer logos, statistics or stock photos.
+  pages may name them, but the brand itself stays general
+  ([OPEN_DECISIONS.md](architecture/OPEN_DECISIONS.md)). The home page is written for them, so
+  that they find it by searching: "Online booking system for tour operators in Palawan" (owner
+  decision, 2026-12-25).
+- **Marketing pages** (`/`, `/pricing`, `/request-access`, `/privacy`, `/terms`) claim only what
+  Kumpas does today: no testimonials, customer logos, statistics or stock photos. The people and
+  the trip photo in the home page's pictures are examples, drawn as Kumpas's own screens.
+- **The home page** follows the board "Marketing page, improved for search and requests". Its
+  blue bands carry `.light`, because white words are readable on the light theme's blue only.
+  Every word is in the HTML, closed answers and both videos' steps included; videos load on Play;
+  nothing fades in on scroll. `lib/site.ts` holds the canonical address, link previews and
+  structured data.
 
 ## Colour
 

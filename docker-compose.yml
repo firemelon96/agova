@@ -57,6 +57,8 @@ services:
       # Named in security emails (ADR-0005); both or neither.
       SUPPORT_CONTACT_NAME: ${SUPPORT_CONTACT_NAME:-}
       SUPPORT_CONTACT_EMAIL: ${SUPPORT_CONTACT_EMAIL:-}
+      # Where "Request access" is emailed; the web app shows the same address.
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       # Trip photos (ADR-0018): off in this image unless IMAGE_STORAGE=r2 and every R2 setting
       # is set.
       IMAGE_STORAGE: ${IMAGE_STORAGE:-}

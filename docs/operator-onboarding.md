@@ -171,6 +171,17 @@ docker compose --env-file .env.production exec api node dist/org-set-plan.js --o
 It prints, for example, `"El Nido Island Tours" is now on the Website plan.` The owner sees the
 change the next time a page loads.
 
+### When a business requests access
+
+The form at `/request-access` is emailed to `CONTACT_EMAIL` with the subject "Access request:"
+and the business's name. Kumpas saves nothing: that email is the only copy, so keep it until the
+business is set up. Reply to it to reach the person. The booking page link they ask for is not
+checked by the form; if it is taken, suggest another. Then create the business as described above,
+with the plan, link and sign-in email from the request.
+
+The API sends at most 40 of these emails a day, and takes 10 tries an hour from one connection.
+Without `CONTACT_EMAIL` on the server, the page says requests are not open yet.
+
 ### When an owner asks for a website
 
 On the Booking page and widget plan, the owner and admins see a **Request a website** button

@@ -200,6 +200,7 @@ interface BuildAppOptions {
   support?: SupportContact;
   /** Where trip photos go: memory by default, returned as `images`; null turns uploads off. */
   imageStorage?: ImageStorage | null;
+  contactEmail?: string;
 }
 
 /** Builds the app with captured log output, mirroring server.ts wiring. */
@@ -213,6 +214,7 @@ export function buildTestApp({
   liveKeysOnly = false,
   support,
   imageStorage = createMemoryImageStorage(MEDIA_ORIGIN),
+  contactEmail,
 }: BuildAppOptions = {}) {
   const lines: string[] = [];
   const destination = new Writable({
@@ -251,6 +253,7 @@ export function buildTestApp({
       liveKeysOnly,
     },
     ...(support ? { support } : {}),
+    contactEmail,
     imageStorage,
   });
   return {

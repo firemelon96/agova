@@ -10,6 +10,7 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { accessRequestsRouter } from './access-requests/routes';
 import { MEMORY_MEDIA_PATH, type Env } from './env';
 import { createErrorHandler, notFoundHandler } from './errors';
 import { memoryMediaRouter } from './media/memory-media';
@@ -56,6 +57,8 @@ export interface AppDependencies {
   notifier?: BookingNotifier;
   /** AGOVA's support contact, named in security emails (SUPPORT_CONTACT_*); none when unset. */
   support?: SupportContact;
+  /** Where "Request access" on the marketing site goes (CONTACT_EMAIL); refused when unset. */
+  contactEmail?: string | undefined;
   /** Where trip photos are kept (ADR-0018); null when uploads are off. */
   imageStorage: ImageStorage | null;
   /** Reports unexpected errors to Sentry (PILOT_READINESS D3); off when not given. */
@@ -74,6 +77,7 @@ export function createApp({
   emailSender,
   payments,
   support,
+  contactEmail,
   imageStorage,
   errorReporter = createErrorReporter({ dsn: undefined, service: 'api', environment: 'test' }),
   notifier = createBookingNotifier({
@@ -143,6 +147,8 @@ export function createApp({
   app.use('/api/v1/me', meRouter(auth));
   app.use('/api/v1/session', sessionRouter(auth));
   app.use('/api/v1/auth/providers', authProvidersRouter(auth));
+  // The marketing site's "Request access" form: no session, rate-limited per client IP.
+  app.use('/api/v1/access-requests', accessRequestsRouter({ sender: emailSender, contactEmail }));
   // The public booking page (ADR-0004 slice 2): no session, rate-limited per client IP.
   app.use(
     '/api/v1/public',
