@@ -25,5 +25,6 @@ next-env.d.ts
 # Development email outbox (ADR-0010): messages may contain sign-in links
 .outbox/
 
-# Staging's photos (staging/compose.yaml)
+# Staging's photos and the secret that encrypts its PayMongo test keys (staging/)
 staging/.photos/
+staging/.payment-secret

@@ -5,7 +5,9 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 
-const ORIGIN = 'http://127.0.0.1:3100';
+const SITE = 'http://127.0.0.1:3100';
+/** The address the API trusts: the tunnel's when there is one (staging.sh). */
+const ORIGIN = process.env.STAGING_ORIGIN || SITE;
 const PASSWORD = 'staging-password';
 const OUTBOX = new URL('.outbox/', import.meta.url);
 
@@ -13,7 +15,7 @@ const OUTBOX = new URL('.outbox/', import.meta.url);
 function visitor(address) {
   let cookie = '';
   return async function call(method, path, body) {
-    const res = await fetch(`${ORIGIN}${path}`, {
+    const res = await fetch(`${SITE}${path}`, {
       method,
       headers: {
         'content-type': 'application/json',
