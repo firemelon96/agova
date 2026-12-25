@@ -11,11 +11,13 @@ export function publicBase(slug: string, channel: PublicChannel): string {
 
 /**
  * The code a business pastes on its own site for one trip's Book button (ADR-0006 decision 2):
- * the loader, and a plain link to the trip page that still works without it.
+ * the loader, and a plain link to the trip page that still works without it. The link opens a new
+ * tab when the loader is missing: website builders may show the code in a frame, where the trip
+ * page refuses to load.
  */
 export function bookButtonSnippet(origin: string, tripUrl: string): string {
   return [
     `<script src="${origin}/embed.js" async></script>`,
-    `<a href="${tripUrl}" data-kumpas-book>Book now</a>`,
+    `<a href="${tripUrl}" target="_blank" data-kumpas-book>Book now</a>`,
   ].join('\n');
 }

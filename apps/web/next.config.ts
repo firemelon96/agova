@@ -101,6 +101,13 @@ const nextConfig: NextConfig = {
         source: '/:path((?!api/|embed/b/).*)',
         headers: [{ key: 'X-Frame-Options', value: 'DENY' }],
       },
+      // Guests' booking pages, which hold no session, open in new tabs from website builders'
+      // restricted frames (Wix), and come back from paying there. Browsers refuse a page with an
+      // opener policy in such a tab (ADR-0006 decision 7). Listed after the general rule, so it wins.
+      ...['/b/:path*', '/embed/b/:path*'].map((source) => ({
+        source,
+        headers: [{ key: 'Cross-Origin-Opener-Policy', value: 'unsafe-none' }],
+      })),
       // The reset page's URL carries a single-use token: never send it as a referrer (ADR-0010).
       // Listed after the general rule, so it wins.
       {

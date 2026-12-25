@@ -14,16 +14,38 @@ The code looks like this:
 
 ```html
 <script src="https://<kumpas-address>/embed.js" async></script>
-<a href="https://<kumpas-address>/b/<your-page>/services/<trip>" data-kumpas-book>Book now</a>
+<a href="https://<kumpas-address>/b/<your-page>/services/<trip>" target="_blank" data-kumpas-book>Book now</a>
 ```
 
 - The first line loads the booking window. A page needs it once, even with several buttons.
 - The second line is the button. Change its words, and style it as you like; keep the
   `data-kumpas-book` mark and the address.
-- If the first line cannot load, the button still works: it opens the trip's booking page.
+- If the first line cannot load, the button still works: it opens the trip's booking page in a
+  new tab.
 
-Website builders such as WordPress, Wix and Squarespace take this in an "HTML" or "Embed code"
-block.
+## Website builders
+
+There are three ways to add booking. The first works on every builder that has a button.
+
+1. **Your builder's own button.** Add a button as you usually do and set its link to the address
+   from **Copy link**. Guests book on the trip's booking page. No code, and no paid plan needed for
+   code.
+2. **The code.** Paste it in the builder's code block. The booking opens over your page where the
+   builder allows it, and in a new tab where it does not.
+3. **The booking page inside your page.** Some builders can show another page by its address. Take
+   the address from **Copy link** and add `/embed` before `/b/`:
+   `https://<kumpas-address>/embed/b/<your-page>/services/<trip>`. Make the box at least 700 pixels
+   high.
+
+| Builder       | Best way                                 | What to know                                                                                                                                                                                                                        |
+| ------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WordPress     | The code, in a **Custom HTML** block     | Opens over your page. WordPress removes the first line for users not allowed to add scripts, and WordPress.com on plans without plugins: the button then opens a new tab.                                                            |
+| Squarespace   | The code, in a **Code** block            | Opens over your page on the Core, Plus and Advanced plans. On Basic, use Squarespace's own button.                                                                                                                                  |
+| Wix           | Wix's own button with the link           | Wix shows pasted code in a small frame, so the code opens a new tab. To keep guests on your page, use **Embed a Site** with the `/embed` address.                                                                                    |
+| Google Sites  | Its own button with the link             | We expect pasted code to be framed as on Wix, so it opens a new tab. To keep guests on your page, use **Embed**, **By URL**, with the `/embed` address.                                                                               |
+| Anything else | The code if it takes code, else a button | After pasting, publish the page and try the button on the live site. A preview inside the builder often opens a new tab even where the live site does not.                                                                           |
+
+After adding a button, always open your published site and press it once.
 
 ## Payment
 
@@ -37,7 +59,7 @@ Messenger or WhatsApp; it shows the trip's name and your business.
 
 ## For developers
 
-When a booking is made, the button fires a `kumpas:booked` event. Its `detail.status` is the
+When a booking is made in the window over your page, the button fires a `kumpas:booked` event. Its `detail.status` is the
 booking's status: `PENDING` while a deposit or your answer is awaited, `CONFIRMED` once
 confirmed.
 
@@ -47,5 +69,6 @@ document.addEventListener('kumpas:booked', (event) => {
 });
 ```
 
-`window.KumpasEmbed.open(tripAddress)` opens the booking window from your own code, and
+`window.KumpasEmbed.open(tripAddress)` opens the booking window from your own code (a new tab when
+your page is itself inside a frame), and
 `window.KumpasEmbed.close()` closes it.
