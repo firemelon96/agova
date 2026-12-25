@@ -9,7 +9,7 @@ PD-003 to PD-005 are based on real work, not guesses.
 - **Who:** 5–8 small and mid-sized operators. Aim for a mix: at least 3 island-hopping or tour
   operators, 1–2 dive shops, 1–2 scheduled van transfers. Talk to the person who takes the
   bookings, plus the owner if that is someone else.
-- **Length:** 30–40 minutes, in person if possible. Avoid departure and return times; it is peak
+- **Length:** 40–45 minutes, in person if possible. Avoid departure and return times; it is peak
   season.
 - **Language:** whichever the operator is most comfortable in. Translate the questions freely;
   keep their meaning.
@@ -74,14 +74,24 @@ There are no wrong answers."
 23. Have you tried any booking software or online travel sites? What did you like or stop using,
     and why?
 
-## 6. Closing (4 minutes) — PD-008, PD-011
+## 6. Closing (8 minutes) — PD-008, PD-011
 
-Now you may describe Kumpas in two or three sentences.
+Now you may describe Kumpas in two or three sentences. Ask the price questions in this order, and
+don't mention a price of your own before question 30: the first number said changes the answers.
 
-24. If something fixed the problem you mentioned in question 21, what would that be worth to you
+24. What did missed, double or no-show bookings cost you last month, roughly?
+25. If something fixed the problem you mentioned in question 21, what would that be worth to you
     each month?
-25. What would it need to do on day one for you to try it with real guests?
-26. Would you try it during the pilot? Who else should I talk to?
+26. At what price a month would this be too expensive, so you would not consider it?
+27. At what price a month would it be so cheap that you would doubt it is any good?
+28. What would it need to do on day one for you to try it with real guests?
+29. Would you try it during the pilot? Who else should I talk to?
+30. After the free pilot, would you pay ₱999 a month for a booking page and widget, or ₱1,999 with a
+    website made for you? Which one, and what would stop you?
+
+The prices in question 30 are proposals to test, not an offer
+([OPEN_DECISIONS.md](../architecture/OPEN_DECISIONS.md), PD-008). Say so if they ask. A "yes" is
+polite; whether they really pay later tells you more.
 
 Thank them, and ask whether you may follow up with a question or two.
 
@@ -101,7 +111,10 @@ Thank them, and ask whether you may follow up with a question or two.
 | Cancellation and no-show handling | |
 | Current tools | |
 | Biggest pain, in their words | |
+| Cost of missed, double or no-show bookings last month | |
 | Value per month they mentioned | |
+| Too expensive at; doubtfully cheap at | |
+| ₱999 or ₱1,999 after the pilot: which, and what would stop them | |
 | Willing to pilot? Referrals | |
 
 ## After the interviews
@@ -115,5 +128,7 @@ answer:
 4. Share of bookings entered by staff compared with guests booking themselves. (question 4)
 5. Recommended confirmation policy (PD-003) and payment policy (PD-004).
 6. Operators willing to pilot.
+7. Pricing (PD-008): the range of "too expensive" and "too cheap" answers, how many would pay ₱999 or
+   ₱1,999, and what stopped the others.
 
 Then the booking schema can be planned.
