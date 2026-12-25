@@ -129,6 +129,39 @@ test('a booking page placed in the website by its address takes a booking and a 
   await expect(placed.getByTestId('booking-status')).toHaveText('Confirmed', { timeout: 40_000 });
 });
 
+test('a builder’s own button to a trip opens the widget, and other links stay links', async ({
+  page,
+  staffPage,
+  site,
+}) => {
+  const trip = WEB_ORIGIN + (await transfer(staffPage, 'Button Vans'));
+  const businessPage = trip.slice(0, trip.indexOf('/services/'));
+  const buttons = `<a href="${trip}" target="_blank"><span>Reserve</span></a>
+    <a href="${businessPage}">All trips</a>
+    <a href="${trip.replace(WEB_ORIGIN, site.url)}">Elsewhere</a>`;
+  site.pages = {
+    '/': html(SCRIPT + buttons),
+    [trip.slice(WEB_ORIGIN.length)]: html('<h1>Another site</h1>'),
+  };
+
+  await page.goto(site.url);
+  await page.waitForFunction(() => 'KumpasEmbed' in window);
+  await page.getByText('Reserve').click();
+  const dialog = page.getByRole('dialog', { name: 'Reserve' });
+  await expect(dialog).toContainText('Button Vans');
+  await bookTransfer(page.frameLocator('[data-kumpas-widget] iframe'));
+  await dialog.getByRole('button', { name: 'Close booking' }).click();
+  await expect(page.getByRole('link', { name: 'Reserve' })).toBeFocused();
+
+  // A link to the business's whole page, or to an address like a trip's on another site.
+  await page.getByRole('link', { name: 'All trips' }).click();
+  await expect(page).toHaveURL(businessPage);
+  await page.goto(site.url);
+  await page.waitForFunction(() => 'KumpasEmbed' in window);
+  await page.getByRole('link', { name: 'Elsewhere' }).click();
+  await expect(page.getByRole('heading', { name: 'Another site' })).toBeVisible();
+});
+
 test('the widget opens when a site merges or inlines scripts, and hides empty boxes', async ({
   page,
   staffPage,
