@@ -137,8 +137,8 @@ Run from the repository root.
 | `pnpm --filter @agova/api org:set-slug --organization <id> --slug <address>` | Change the organization's public booking page address (ADR-0004; only the operator changes it); `--clear` removes the page |
 | `pnpm --filter @agova/api email:test --to <address>` | Send one test email through the configured transport (checks the Resend key and DNS) |
 | `pnpm app:up` / `pnpm app:stop` | Build and run PostgreSQL, API, and web as containers / stop them |
-| `pnpm staging:up [branch]` | Run a branch as staging at http://127.0.0.1:3100, beside `pnpm dev` ([below](#staging-on-your-mac)) |
-| `pnpm staging:stop` / `pnpm staging:reset` | Stop staging and keep its data / delete its database, saved emails and photos |
+| `pnpm staging:up [branch] [https address]` | Run a branch as staging at http://127.0.0.1:3100, beside `pnpm dev` ([below](#staging-on-your-mac)) |
+| `pnpm staging:stop` / `pnpm staging:reset` | Stop staging and keep its data / delete its database, saved emails, photos and payment secret |
 
 `pnpm app:up` uses the same ports (3000, 4000) as `pnpm dev`, so run one or the other. The API container runs in production mode, so it needs `EMAIL_FROM` and `RESEND_API_KEY` in `.env`. The containers are for local verification; production hosting is not decided yet (PD-007).
 
@@ -158,10 +158,19 @@ The first start adds made-up businesses, tours and bookings. Everyone's password
 - **Going back to an older branch** needs `pnpm staging:reset` first, because migrations only go forward; `staging:up` says so and stops.
 - **Emails** are saved as text files in `staging/.outbox/`, never sent.
 - **Photos** are saved in `staging/.photos/`. A branch from before that setting keeps them in memory, so they are lost when it stops.
-- **Off:** online payments, Google sign-in and R2.
+- **Off:** Google sign-in and R2, and online payments unless you give a tunnel's address (below).
 - **Not covered:** nginx, HTTPS, the server's speed and email delivery. The [release checklist](deploy/RELEASE_CHECKLIST.md) still applies.
 
-All its settings are made up and written in [staging/compose.yaml](staging/compose.yaml); it never reads `.env` and only this computer can open it.
+All its settings are made up and written in [staging/compose.yaml](staging/compose.yaml); it never reads `.env`, and only this computer can open it unless you start a tunnel.
+
+**Online payments with PayMongo test keys.** PayMongo needs an https address it can reach, so the whole site opens at a tunnel:
+
+1. Run `ngrok http 3100` and copy its https address.
+2. Run `pnpm staging:up <branch> https://<address>`, and open staging at that address, on this computer too.
+3. Sign in as `owner@example.test`, open **Payments** and connect your PayMongo **test** keys (`pk_test_…`, `sk_test_…`). Never live keys: staging does not refuse them, and they would take real money.
+4. Give an instant service a deposit, then book it from `/b/bacuit-bay` and pay with a PayMongo test card. [docs/paymongo.md](docs/paymongo.md#3-what-to-check-with-real-test-keys) lists what to check.
+
+If the tunnel's address changes, run step 2 with the new one and use "Replace keys". When you are done, stop the tunnel, as anyone with the address can open staging and its password is written here; then run `pnpm staging:up <branch>` without an address to turn payments off again.
 
 ## Continuous integration
 

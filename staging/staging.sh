@@ -1,21 +1,37 @@
 #!/usr/bin/env bash
 # Staging on the developer's Mac (README, "Staging on your Mac").
-#   staging.sh up [branch]  builds a branch's last commit (this checkout's by default), applies its
-#                           migrations to staging's database and starts it; made-up data goes in once
+#   staging.sh up [branch] [https address]
+#                           builds a branch's last commit (this checkout's by default), applies its
+#                           migrations to staging's database and starts it; made-up data goes in once.
+#                           With a tunnel's https address, online payments are on
 #   staging.sh stop         stops it and keeps its database
-#   staging.sh reset        deletes staging's database, saved emails and photos, nothing else
+#   staging.sh reset        deletes staging's database, saved emails, photos and payment secret,
+#                           nothing else
 set -euo pipefail
 
 cd "$(dirname "$0")"
 REPO="$(git rev-parse --show-toplevel)"
-ORIGIN=http://127.0.0.1:3100
+LOCAL=http://127.0.0.1:3100
 
 say() { echo "staging: $*"; }
 compose() { docker compose --file compose.yaml "$@"; }
 query() { compose exec -T db psql -U staging -d staging -Atc "$1"; }
 
 up() {
-  local ref="${1:-HEAD}" commit
+  local ref="${1:-HEAD}" tunnel="${2:-}" commit
+  tunnel="${tunnel%/}"
+  if [ -n "$tunnel" ]; then
+    if [[ ! "$tunnel" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
+      say "the tunnel must be an https address with no path, such as https://example.ngrok-free.app"
+      exit 1
+    fi
+    # PayMongo refuses return links that are not https, so the whole site opens at the tunnel.
+    export STAGING_ORIGIN="$tunnel"
+    # Kept between starts: keys saved with another secret can't be read.
+    [ -s .payment-secret ] || (umask 077 && openssl rand -hex 32 >.payment-secret)
+    STAGING_PAYMENT_SECRET="$(cat .payment-secret)"
+    export STAGING_PAYMENT_SECRET
+  fi
   commit="$(git rev-parse --verify --quiet "$ref^{commit}")" || {
     say "there is no branch or commit called \"$ref\" here."
     exit 1
@@ -45,8 +61,12 @@ up() {
       exit 1
     }
   fi
-  say "$ref ($(git rev-parse --short "$commit")) is running at $ORIGIN"
+  say "$ref ($(git rev-parse --short "$commit")) is running at ${tunnel:-$LOCAL}"
   say "sign in as owner@example.test, password: staging-password"
+  if [ -n "$tunnel" ]; then
+    say "online payments are on. Connect PayMongo TEST keys only (pk_test_, sk_test_): live keys"
+    say "would take real money. Anyone with the address can open it until you stop the tunnel."
+  fi
 }
 
 # Migrations only go forward: code from before one of them may not work with this database.
@@ -63,14 +83,14 @@ refuse_older_code() {
 }
 
 case "${1:-}" in
-  up) up "${2:-}" ;;
+  up) up "${2:-}" "${3:-}" ;;
   stop) compose stop ;;
   reset)
     compose down --volumes
-    rm -rf .outbox .photos
+    rm -rf .outbox .photos .payment-secret
     ;;
   *)
-    echo "Usage: staging.sh up [branch] | stop | reset" >&2
+    echo "Usage: staging.sh up [branch] [https address] | stop | reset" >&2
     exit 2
     ;;
 esac

@@ -1,7 +1,8 @@
 # Staging on the developer's Mac: the production images of any branch, beside `pnpm dev`, with a
 # database of its own. Started by staging.sh (README, "Staging on your Mac").
-# Every setting is made up and written here in full: the root .env is never read, so staging can't
-# reach the development database, send real email, or use the photo bucket or PayMongo.
+# Every setting is made up and written here, but for the two staging.sh gives for online payments.
+# The root .env is never read, so staging can't reach the development database, send real email or
+# use the photo bucket.
 name: kumpas-staging
 
 services:
@@ -48,9 +49,11 @@ services:
       API_HOST: 0.0.0.0
       API_PORT: 4000
       # 127.0.0.1, not localhost: browsers share cookies between ports, so signing in here would
-      # sign you out of `pnpm dev` at localhost:3000.
-      CORS_ALLOWED_ORIGINS: http://127.0.0.1:3100
-      BETTER_AUTH_URL: http://127.0.0.1:3100
+      # sign you out of `pnpm dev` at localhost:3000. With a tunnel, its https address.
+      CORS_ALLOWED_ORIGINS: ${STAGING_ORIGIN:-http://127.0.0.1:3100}
+      BETTER_AUTH_URL: ${STAGING_ORIGIN:-http://127.0.0.1:3100}
+      # Empty: online payments are off. Encrypts the PayMongo test keys the owner enters.
+      PAYMENT_KEYS_SECRET: ${STAGING_PAYMENT_SECRET:-}
       BETTER_AUTH_SECRET: staging-made-up-secret-used-only-on-this-computer
       EMAIL_TRANSPORT: outbox
       # Branches from before this setting ignore it and keep photos in memory.
