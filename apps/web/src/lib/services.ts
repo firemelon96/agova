@@ -5,11 +5,13 @@ import {
   serviceResponseSchema,
   type ClosedDate,
   servicesResponseSchema,
+  rentalOutagesResponseSchema,
   servicePhotosResponseSchema,
   type StoredImage,
   type ConfirmationMode,
   type FeeCollection,
   type PrivateTier,
+  type RentalOutage,
   type Service,
   type ServiceStatus,
 } from '@agova/validation';
@@ -154,6 +156,33 @@ export async function getClosedDates(
   return parsed.success
     ? { state: 'ok', closedDates: parsed.data.closedDates }
     : { state: 'unavailable' };
+}
+
+export type RentalOutagesResult =
+  | { state: 'ok'; outages: RentalOutage[] }
+  | { state: 'not-found' }
+  | { state: 'signed-out' }
+  | { state: 'unavailable' };
+
+/** A rental's items out of use now or planned (ADR-0021 decision 13), soonest first. */
+export async function getRentalOutages(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  serviceId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<RentalOutagesResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const result = await getJson(
+    `${servicesUrl(apiBaseUrl, organizationId, serviceId)}/outages`,
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  if (result.status === 404) return { state: 'not-found' };
+  const parsed = rentalOutagesResponseSchema.safeParse(result.body);
+  return parsed.success ? { state: 'ok', outages: parsed.data.outages } : { state: 'unavailable' };
 }
 
 /**

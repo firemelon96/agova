@@ -124,6 +124,8 @@ interface RentalFormProps {
   layout?: 'stack' | 'page';
   /** Off the Website plan the description is not shown or sent (ADR-0017); what is saved stays. */
   plan: OrganizationPlan;
+  /** Items out of use now (ADR-0021 decision 16): they count in "How many you have". */
+  outOfUse?: number;
   /** In the drawer, the button beside Create rental that closes it. */
   cancel?: ReactNode;
 }
@@ -140,6 +142,7 @@ export function RentalForm({
   service,
   layout = 'stack',
   plan,
+  outOfUse = 0,
   cancel,
 }: RentalFormProps) {
   const full = plan === 'WEBSITE';
@@ -230,7 +233,11 @@ export function RentalForm({
           inputMode="numeric"
           maxLength={3}
           required
-          hint={`Guests can’t book more than this at once. Up to ${RENTAL_ITEMS_MAX}.`}
+          hint={
+            outOfUse > 0
+              ? `Count the ones out of use too: ${outOfUse} ${outOfUse === 1 ? 'is' : 'are'} out now.`
+              : `Guests can’t book more than this at once. Up to ${RENTAL_ITEMS_MAX}.`
+          }
         />
         <FormField
           control={form.control}

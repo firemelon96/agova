@@ -13,6 +13,7 @@ import {
   tripCardPrice,
   tourTypeLabel,
   getService,
+  getRentalOutages,
   getServicePhotos,
   getServices,
   serviceRoom,
@@ -64,6 +65,35 @@ describe('getServicePhotos', () => {
     expect(await at(404, {})).toEqual({ state: 'not-found' });
     expect(await at(200, { photos: [{ ...photo, url: 'not a url' }] })).toEqual({
       state: 'unavailable',
+    });
+  });
+});
+
+describe('getRentalOutages', () => {
+  const url = `${BASE}/api/v1/organizations/${ORG_ID}/services/${SERVICE_ID}/outages`;
+  const outage = {
+    id: '019a0000-0000-7000-8000-000000000009',
+    serviceId: SERVICE_ID,
+    count: 1,
+    state: 'NOW',
+    startsAt: '2026-12-15T02:00:00.000Z',
+    endsAt: null,
+    startDate: '2026-12-15',
+    lastDate: null,
+    note: 'Flat tyre',
+  };
+
+  it('returns what is out, and maps signed-out, not found and a broken answer', async () => {
+    const at = (status: number, body: unknown) =>
+      getRentalOutages(BASE, COOKIE, ORG_ID, SERVICE_ID, respondWith(url, status, body));
+    expect(await at(200, { outages: [outage] })).toEqual({ state: 'ok', outages: [outage] });
+    expect(await at(401, {})).toEqual({ state: 'signed-out' });
+    expect(await at(404, {})).toEqual({ state: 'not-found' });
+    expect(await at(200, { outages: [{ ...outage, count: 'one' }] })).toEqual({
+      state: 'unavailable',
+    });
+    expect(await getRentalOutages(BASE, null, ORG_ID, SERVICE_ID, neverCalled)).toEqual({
+      state: 'signed-out',
     });
   });
 });

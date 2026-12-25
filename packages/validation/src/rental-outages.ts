@@ -73,3 +73,47 @@ export const rentalOutageClashResponseSchema = errorResponseSchema.extend({
   clash: rentalOutageClashSchema,
 });
 export type RentalOutageClashResponse = z.infer<typeof rentalOutageClashResponseSchema>;
+
+/** The "Take out of use" dialog of a rental with `itemCount` items (board OutOfUseTake). */
+export function rentalOutageFormSchema(itemCount: number) {
+  return z
+    .object({
+      count: z
+        .string()
+        .trim()
+        .regex(/^\d{1,3}$/, 'Enter a whole number.')
+        .transform(Number)
+        .pipe(z.int().min(1, 'Take out at least 1.').max(itemCount, `You have ${itemCount}.`)),
+      /** Now, or from the start of `startDate`. */
+      from: z.enum(['NOW', 'DAY']),
+      startDate: z.string(),
+      /** Until the end of `lastDate`, or until further notice. */
+      until: z.enum(['DAY', 'NOTICE']),
+      lastDate: z.string(),
+      note: oneLineText(RENTAL_OUTAGE_NOTE_MAX_LENGTH),
+    })
+    .superRefine((v, ctx) => {
+      const day = (path: 'startDate' | 'lastDate') => {
+        const valid = localDateSchema.safeParse(v[path]).success;
+        if (!valid) ctx.addIssue({ code: 'custom', path: [path], message: 'Pick a day.' });
+        return valid;
+      };
+      const started = v.from === 'NOW' || day('startDate');
+      const ended = v.until === 'NOTICE' || day('lastDate');
+      if (started && ended && v.from === 'DAY' && v.until === 'DAY' && v.lastDate < v.startDate) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['lastDate'],
+          message: 'End on or after the first day out.',
+        });
+      }
+    })
+    .transform((v): Omit<CreateRentalOutageRequest, 'idempotencyKey'> => ({
+      count: v.count,
+      startDate: v.from === 'NOW' ? null : v.startDate,
+      lastDate: v.until === 'NOTICE' ? null : v.lastDate,
+      note: v.note,
+    }));
+}
+export type RentalOutageFormValues = z.input<ReturnType<typeof rentalOutageFormSchema>>;
+export type RentalOutageFormOutput = z.output<ReturnType<typeof rentalOutageFormSchema>>;

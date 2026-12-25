@@ -23,6 +23,7 @@ import {
   tourTypeLabel,
   formatMoney,
   getClosedDates,
+  getRentalOutages,
   getService,
   getServicePhotos,
   privateTierLabel,
@@ -33,7 +34,9 @@ import { RentalForm } from '../rental-form';
 import { ServiceForm } from '../service-form';
 import { openingHoursLabel, rentedByLabel } from '@/lib/service-list';
 import { addDays, getDepartures, todayIn } from '@/lib/departures';
+import { itemsOutNow } from '@/lib/rental-outages';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
+import { OutOfUseCard } from './out-of-use-card';
 import { ServiceFeesForm } from './service-fees-form';
 import { serviceTypeOf } from '@/lib/service-types';
 import { ServicePhotos } from './service-photos';
@@ -135,6 +138,12 @@ export default async function ServicePage({ params }: ServicePageProps) {
 
   if (service.kind === 'RENTAL' && service.rental) {
     const rental = service.rental;
+    // Staff too take items out of use and put them back (ADR-0021 decision 13).
+    const outOfUse = current.permissions.includes('bookings:manage')
+      ? await getRentalOutages(apiBaseUrl, cookieHeader, organizationId, service.id)
+      : null;
+    if (outOfUse?.state === 'signed-out') redirect('/sign-in');
+    const outages = outOfUse?.state === 'ok' ? outOfUse.outages : null;
     const closedDatesCard = canManage && service.status !== 'ARCHIVED' && (
       <Card>
         <CardHeader>
@@ -195,6 +204,17 @@ export default async function ServicePage({ params }: ServicePageProps) {
             )
           }
         />
+        {outOfUse && (
+          <OutOfUseCard
+            organizationId={current.organization.id}
+            serviceId={service.id}
+            serviceName={service.name}
+            itemCount={rental.itemCount}
+            archived={service.status === 'ARCHIVED'}
+            timezone={current.organization.timezone}
+            outages={outages}
+          />
+        )}
         {canManage ? (
           <RentalForm
             organizationId={current.organization.id}
@@ -202,6 +222,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
             service={service}
             layout="page"
             plan={current.organization.plan}
+            outOfUse={itemsOutNow(outages ?? [])}
           />
         ) : (
           <RentalDetails service={service} currency={currency} />
