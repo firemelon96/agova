@@ -99,6 +99,24 @@ Trade-offs:
    for the business's link its live website's cover, else its first trip's first photo. The API
    makes it as a 1200 × 630 JPEG (Facebook does not take WebP there) at
    `/api/v1/public/organizations/<slug>/share-image`.
+7. **Website builders** (*added 2026-12-24, owner request that the widget work in WordPress, Google
+   Sites, Wix and similar*). Builders change where and how the pasted code runs:
+   - *Pasted code in a frame* (Wix): a window can't leave that frame. When `embed.js` finds itself
+     in a frame, the Book link opens the hosted trip page in a new tab. The snippet's link carries
+     `target="_blank"`, so it does the same if the builder removes the script.
+   - *A frame's restrictions pass to the tabs it opens*, and browsers refuse a page with a
+     `Cross-Origin-Opener-Policy` there. Guests' pages (`/b/*`, `/embed/b/*`) therefore send
+     `unsafe-none`; without it, a guest who had paid came back to a browser error. These pages hold
+     no session. Every other page keeps `same-origin`.
+   - *Builders' own buttons*, which can't carry the `data-kumpas-book` mark (*owner decision,
+     2026-12-25*): where the script is loaded, any link to a trip page on the script's own origin
+     opens the widget. The site can't keep such a link as a plain one. Other links, also to the
+     business's page, are left alone.
+   - *Speed tools that merge or inline scripts*: when `embed.js` can't tell its own address, it uses
+     the address of the marked link that was clicked, and leaves unmarked links alone. Otherwise it still opens only its own
+     origin's trip pages.
+   - *Themes that hide empty `div`s*: the widget's outer element sets its own display.
+   - The `/embed/b/*` pages may also be placed in a site by address, without `embed.js`.
 
 ## Consequences
 
@@ -125,6 +143,8 @@ Trade-offs:
 
 - [ ] Embed pages, framing headers, embed return address, `embed.js`, dashboard snippet, link
       previews (this slice).
+- [ ] Try the widget on real WordPress, Wix, Google Sites and Squarespace sites once this version is
+      in production.
 - [ ] Revisit a per-business list of allowed domains if framing is abused.
 - [ ] Revisit an inline (Option B) widget only if pilots need a widget styled into their page.
 
