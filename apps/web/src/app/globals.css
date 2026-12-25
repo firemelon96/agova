@@ -178,3 +178,10 @@
 body:has([data-own-chrome]) [data-site-chrome] {
   display: none;
 }
+
+/* The home page's links to its own sections glide there, unless the device asks for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has([data-smooth-scroll]) {
+    scroll-behavior: smooth;
+  }
+}

@@ -76,6 +76,11 @@ export default function PrivacyPage() {
             encrypted.
           </li>
           <li>
+            <strong>Requests for access:</strong> when you ask for a Kumpas account on this site,
+            your name, mobile number, email address and what you tell us about your business. They
+            are emailed to the Kumpas team and not saved in Kumpas itself.
+          </li>
+          <li>
             <strong>Emails:</strong> copies of some emails we send to businesses (such as security
             notices), with the address they were sent to.
           </li>
@@ -90,6 +95,7 @@ export default function PrivacyPage() {
       <section>
         <h2>4. Why we use it</h2>
         <ul>
+          <li>To set up an account you asked for, and contact you about it.</li>
           <li>To provide Kumpas: accounts, bookings, booking pages, payments and emails.</li>
           <li>
             To keep Kumpas secure: sign-in checks, limits on repeated requests, and investigating
@@ -99,9 +105,9 @@ export default function PrivacyPage() {
           <li>To meet legal obligations, such as tax and accounting rules.</li>
         </ul>
         <p>
-          We rely on our agreement with you (to provide the service), our legitimate interest in
-          keeping Kumpas secure, and our legal obligations. We do not sell personal information and
-          do not use it for advertising.
+          We rely on your consent (for requests for access), our agreement with you (to provide the
+          service), our legitimate interest in keeping Kumpas secure, and our legal obligations. We
+          do not sell personal information and do not use it for advertising.
         </p>
       </section>
 
@@ -165,6 +171,10 @@ export default function PrivacyPage() {
             <strong>When a business leaves, or asks us to:</strong> we delete its information,
             including its guests&apos; details, within 30 days. A guest who asks us directly is
             referred to the business, and we help it answer.
+          </li>
+          <li>
+            <strong>Requests for access:</strong> in our mailbox while we set up your account and
+            keep in touch about it. Ask us to delete yours at any time.
           </li>
           <li>
             <strong>Backups:</strong> copies of our database expire within 8 weeks, so deleted
