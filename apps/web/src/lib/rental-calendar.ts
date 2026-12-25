@@ -1,5 +1,6 @@
-import type { Booking, RentalDay, RentalDays } from '@agova/validation';
+import type { Booking, RentalDay, RentalDays, RentalOutage } from '@agova/validation';
 import { addDays } from './departures';
+import { shortDate } from './rental-outages';
 import { rentedByLabel } from './service-list';
 
 // Rentals in Bookings Week, Month and the day sheet (ADR-0021 task 8; boards RentalBookingsWeek,
@@ -26,25 +27,71 @@ export function outOn(r: RentalBooking['rental'], date: string): boolean {
   return r.localDate <= date && date <= lastDayOut(r);
 }
 
-/**
- * A booking's bar in the week: the days it covers, cut at the week's edges. Null when it is out
- * on none of them.
- */
-export function rentalBar(
-  r: RentalBooking['rental'],
-  days: readonly string[],
-): { start: number; span: number; fromBefore: boolean; goesOn: boolean } | null {
+export interface WeekBar {
+  start: number;
+  span: number;
+  fromBefore: boolean;
+  goesOn: boolean;
+}
+
+/** The days from `begin` to `end` (null: no end), cut at the week's edges; null for none. */
+function weekBar(begin: string, end: string | null, days: readonly string[]): WeekBar | null {
   const first = days[0];
   const last = days.at(-1);
   if (!first || !last) return null;
-  const end = lastDayOut(r);
-  if (end < first || r.localDate > last) return null;
-  const from = r.localDate < first ? first : r.localDate;
-  const to = end > last ? last : end;
-  const start = days.indexOf(from);
-  const stop = days.indexOf(to);
+  if ((end !== null && end < first) || begin > last) return null;
+  const goesOn = end === null || end > last;
+  const start = days.indexOf(begin < first ? first : begin);
+  const stop = days.indexOf(goesOn ? last : end);
   if (start < 0 || stop < start) return null;
-  return { start, span: stop - start + 1, fromBefore: r.localDate < first, goesOn: end > last };
+  return { start, span: stop - start + 1, fromBefore: begin < first, goesOn };
+}
+
+/** A booking's bar in the week: the days its items are out. Null when that is none of them. */
+export function rentalBar(r: RentalBooking['rental'], days: readonly string[]): WeekBar | null {
+  return weekBar(r.localDate, lastDayOut(r), days);
+}
+
+/** The bar of items out of use (ADR-0021 decision 19; board OutOfUseWeek). */
+export function outageBar(
+  o: Pick<RentalOutage, 'startDate' | 'lastDate'>,
+  days: readonly string[],
+): WeekBar | null {
+  return weekBar(o.startDate, o.lastDate, days);
+}
+
+/** Whether these items are out of use at some point on `date`. */
+export function outageOn(o: Pick<RentalOutage, 'startDate' | 'lastDate'>, date: string): boolean {
+  return o.startDate <= date && (o.lastDate === null || o.lastDate >= date);
+}
+
+/** "Tue → Fri" within the week shown, "Tue, 15 Dec → Fri" from before it, or with no end. */
+export function outageSpan(
+  o: Pick<RentalOutage, 'startDate' | 'lastDate'>,
+  days: readonly string[],
+): string {
+  const day = (date: string) =>
+    days.includes(date) ? shortDate(date).slice(0, 3) : shortDate(date);
+  if (o.lastDate === null) return `${day(o.startDate)} → further notice`;
+  if (o.lastDate === o.startDate) return day(o.startDate);
+  return `${day(o.startDate)} → ${day(o.lastDate)}`;
+}
+
+/** "until the end of Fri, 18 Dec", for the day sheet. */
+export function outageUntil(o: Pick<RentalOutage, 'state' | 'lastDate'>): string {
+  if (o.lastDate === null) return 'until further notice';
+  // Items put back early did not stay out to the end of the day.
+  return `until ${o.state === 'PAST' ? '' : 'the end of '}${shortDate(o.lastDate)}`;
+}
+
+/** "1 out of use", or null for none. */
+export function outOfUseLabel(day: Pick<RentalDay, 'outOfUse'> | null): string | null {
+  return day && day.outOfUse > 0 ? `${day.outOfUse} out of use` : null;
+}
+
+/** The most items out of use on `date`, added up over every rental. */
+export function outOfUseTotal(rentals: readonly RentalDays[], date: string): number {
+  return rentals.reduce((n, r) => n + (rentalDay(r, date)?.outOfUse ?? 0), 0);
 }
 
 /** What a booking does on a day, for the day sheet. */

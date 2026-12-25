@@ -206,7 +206,7 @@ Confirmed by the owner with the boards, 2026-12-25:
 - [x] Items out of use: API, with concurrency and tenant-isolation tests (2026-12-25). What guests
       may take online is half of the items not out of use
 - [x] Items out of use: the rental's page (2026-12-25)
-- [ ] Items out of use: Bookings Week, Month and the day sheet
+- [x] Items out of use: Bookings Week, Month and the day sheet (2026-12-25)
 - [ ] Items out of use: browser test, SAD and progress log
 
 ## References

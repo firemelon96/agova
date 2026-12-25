@@ -1,18 +1,27 @@
 'use client';
 
-import type { RentalDays } from '@agova/validation';
+import type { RentalDays, RentalOutage } from '@agova/validation';
+import { Wrench } from 'lucide-react';
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { ServiceTypeIcon } from '@/components/service-type-badge';
+import { TextLink } from '@/components/text-link';
 import { bookingStatusLabel } from '@/lib/bookings';
 import {
   dayRole,
   firstName,
   freeLabel,
+  outageBar,
+  outageOn,
+  outageSpan,
+  outageUntil,
+  outOfUseLabel,
   outOn,
   rentalBar,
   rentalDay,
   rentalRowLine,
   type RentalBooking,
+  type WeekBar,
 } from '@/lib/rental-calendar';
 import { rentalSpan } from '@/lib/rental-booking';
 import { cn } from '@/lib/utils';
@@ -20,7 +29,8 @@ import { cn } from '@/lib/utils';
 // Rentals in Bookings Week, Month and the day sheet (ADR-0021 task 8). On the Rentals tab each
 // item shows the fewest free each day and each booking from pick-up to return
 // (RentalBookingsWeek); on All, the fewest free only, with names in the day sheet
-// (TypeBookingsWeek).
+// (TypeBookingsWeek). Items out of use are counted beside what is free, with their own grey bars
+// and rows (ADR-0021 decision 19; boards OutOfUseWeek and OutOfUseMonth).
 
 const FREE_TONE = {
   all: 'text-muted-foreground',
@@ -47,6 +57,91 @@ function barTone(b: RentalBooking): string {
     : 'border-rental-border bg-rental-subtle text-rental-text';
 }
 
+/** The spanner and how many are out of use, where there is no room for words. */
+export function OutOfUseMark({ count }: { count: number }) {
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground tabular-nums"
+      title={`${count} out of use`}
+      data-testid="out-of-use-mark"
+    >
+      <Wrench className="size-3" aria-hidden="true" />
+      {count}
+    </span>
+  );
+}
+
+const OUTAGE_TONE = 'border-border bg-muted text-muted-foreground';
+
+function OutageText({ outage, days }: { outage: RentalOutage; days: readonly string[] }) {
+  return (
+    <>
+      <Wrench className="mr-1 inline size-3 align-[-1px]" aria-hidden="true" />
+      <b className="font-semibold">Out of use × {outage.count}</b>
+      {` · ${outageSpan(outage, days)}`}
+      {outage.note && ` · ${outage.note}`}
+    </>
+  );
+}
+
+/** A row under an item with one bar: a booking, or items out of use. It opens its page. */
+function BarRow({
+  name,
+  bar,
+  days,
+  href,
+  title,
+  tone,
+  testId,
+  children,
+}: {
+  name: string;
+  bar: WeekBar;
+  days: readonly string[];
+  href: string;
+  title: string;
+  tone: string;
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
+    <tr className="border-b last:border-b-0">
+      <th scope="row" className="px-3 py-1 font-normal">
+        <span className="sr-only">{name}</span>
+      </th>
+      <td colSpan={days.length} className="p-0">
+        <div
+          className="grid py-1"
+          style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
+        >
+          <div
+            className={cn(
+              'min-w-0',
+              bar.fromBefore ? 'pl-0' : 'pl-1',
+              bar.goesOn ? 'pr-0' : 'pr-1',
+            )}
+            style={{ gridColumn: `${bar.start + 1} / span ${bar.span}` }}
+          >
+            <Link
+              href={href}
+              title={title}
+              className={cn(
+                'block truncate border px-1.5 py-1 text-xs leading-4 hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
+                tone,
+                bar.fromBefore ? 'rounded-l-none border-l-0' : 'rounded-l-lg',
+                bar.goesOn ? 'rounded-r-none border-r-0' : 'rounded-r-lg',
+              )}
+              data-testid={testId}
+            >
+              {children}
+            </Link>
+          </div>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 /**
  * The rentals' rows in the week table: a group heading, then each item with the fewest free each
  * day and, on the Rentals tab, a row per booking.
@@ -69,7 +164,6 @@ export function RentalWeekRows({
   detailed: boolean;
   onOpen: (day: string) => void;
 }) {
-  const columns = { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` };
   return (
     <tbody data-testid="week-rentals">
       <tr className="border-b bg-muted/40">
@@ -79,8 +173,8 @@ export function RentalWeekRows({
             <span className="font-semibold">Rentals</span>
             <span className="text-xs font-normal text-muted-foreground">
               {detailed
-                ? 'The fewest free at any moment each day, and each booking from pick-up to return'
-                : 'The fewest of each item free at any moment that day'}
+                ? 'The fewest free at any moment each day, without those out of use, and each booking from pick-up to return'
+                : 'The fewest of each item free at any moment that day, without those out of use'}
             </span>
           </span>
         </th>
@@ -100,6 +194,7 @@ export function RentalWeekRows({
             {days.map((day) => {
               const d = rentalDay(r, day);
               const label = d ? freeLabel(d, r.itemCount) : null;
+              const outOfUse = outOfUseLabel(d);
               return (
                 <td
                   key={day}
@@ -109,10 +204,15 @@ export function RentalWeekRows({
                     type="button"
                     onClick={() => onOpen(day)}
                     className="w-full rounded-md px-1 py-2 text-xs font-semibold tabular-nums hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-                    aria-label={`${r.name}, ${day}: ${label?.text ?? ''}${d?.closed ? ', closed for pick-ups' : ''}. Open the day`}
+                    aria-label={`${r.name}, ${day}: ${label?.text ?? ''}${outOfUse ? `, ${outOfUse}` : ''}${d?.closed ? ', closed for pick-ups' : ''}. Open the day`}
                     data-testid="rental-free-cell"
                   >
                     <span className={cn(label && FREE_TONE[label.tone])}>{label?.text}</span>
+                    {outOfUse && (
+                      <span className="block text-[11px] font-normal text-muted-foreground">
+                        {outOfUse}
+                      </span>
+                    )}
                     {d?.closed && (
                       <span className="block text-[11px] font-normal text-muted-foreground">
                         Closed
@@ -124,44 +224,43 @@ export function RentalWeekRows({
             })}
           </tr>,
           ...(detailed
-            ? own.map((b) => {
-                const bar = rentalBar(b.rental, days)!;
-                return (
-                  <tr key={b.id} className="border-b last:border-b-0">
-                    <th scope="row" className="px-3 py-1 font-normal">
-                      <span className="sr-only">{r.name}</span>
-                    </th>
-                    <td colSpan={days.length} className="p-0">
-                      <div className="grid py-1" style={columns}>
-                        <div
-                          className={cn(
-                            'min-w-0',
-                            bar.fromBefore ? 'pl-0' : 'pl-1',
-                            bar.goesOn ? 'pr-0' : 'pr-1',
-                          )}
-                          style={{ gridColumn: `${bar.start + 1} / span ${bar.span}` }}
-                        >
-                          <Link
-                            href={`/o/${organizationId}/bookings/${b.id}`}
-                            title={`${b.guest.name}, ${b.rental.serviceName} × ${b.rental.count}, ${rentalSpan(b.rental)}, ${bookingStatusLabel(b.status)}`}
-                            className={cn(
-                              'block truncate border px-1.5 py-1 text-xs leading-4 hover:brightness-95 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-                              barTone(b),
-                              bar.fromBefore ? 'rounded-l-none border-l-0' : 'rounded-l-lg',
-                              bar.goesOn ? 'rounded-r-none border-r-0' : 'rounded-r-lg',
-                            )}
-                            data-testid="rental-bar"
-                          >
-                            <b className="font-semibold">{barText(b).split(' · ')[0]}</b>
-                            {' · '}
-                            {barText(b).split(' · ').slice(1).join(' · ')}
-                          </Link>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
+            ? [
+                ...r.outages.map((o) => {
+                  const bar = outageBar(o, days);
+                  return (
+                    bar && (
+                      <BarRow
+                        key={o.id}
+                        name={r.name}
+                        bar={bar}
+                        days={days}
+                        href={`/o/${organizationId}/services/${r.serviceId}`}
+                        title={`${r.name}, ${o.count} out of use, ${outageUntil(o)}${o.note ? `: ${o.note}` : ''}`}
+                        tone={OUTAGE_TONE}
+                        testId="outage-bar"
+                      >
+                        <OutageText outage={o} days={days} />
+                      </BarRow>
+                    )
+                  );
+                }),
+                ...own.map((b) => (
+                  <BarRow
+                    key={b.id}
+                    name={r.name}
+                    bar={rentalBar(b.rental, days)!}
+                    days={days}
+                    href={`/o/${organizationId}/bookings/${b.id}`}
+                    title={`${b.guest.name}, ${b.rental.serviceName} × ${b.rental.count}, ${rentalSpan(b.rental)}, ${bookingStatusLabel(b.status)}`}
+                    tone={barTone(b)}
+                    testId="rental-bar"
+                  >
+                    <b className="font-semibold">{barText(b).split(' · ')[0]}</b>
+                    {' · '}
+                    {barText(b).split(' · ').slice(1).join(' · ')}
+                  </BarRow>
+                )),
+              ]
             : []),
         ];
       })}
@@ -194,6 +293,7 @@ export function RentalWeekPhone({
         const own = bookings.filter(
           (b) => b.rental.serviceId === r.serviceId && rentalBar(b.rental, days),
         );
+        const outages = r.outages.filter((o) => outageBar(o, days));
         return (
           <div key={r.serviceId} className="grid gap-2 rounded-xl border bg-card p-3">
             <div>
@@ -204,6 +304,7 @@ export function RentalWeekPhone({
               {days.map((day) => {
                 const d = rentalDay(r, day);
                 const label = d ? freeLabel(d, r.itemCount) : null;
+                const outOfUse = outOfUseLabel(d);
                 return (
                   <button
                     key={day}
@@ -213,7 +314,7 @@ export function RentalWeekPhone({
                       'grid min-h-11 place-items-center rounded-md border px-0.5 py-1 text-center',
                       day === today && 'border-primary',
                     )}
-                    aria-label={`${r.name}, ${day}: ${label?.text ?? ''}. Open the day`}
+                    aria-label={`${r.name}, ${day}: ${label?.text ?? ''}${outOfUse ? `, ${outOfUse}` : ''}. Open the day`}
                   >
                     <span className="text-[11px] text-muted-foreground">
                       {weekday(day)} {Number(day.slice(8, 10))}
@@ -226,12 +327,30 @@ export function RentalWeekPhone({
                     >
                       {d?.closed ? 'Closed' : label?.tone === 'all' ? 'All' : (d?.free ?? '')}
                     </span>
+                    {d && outOfUse && (
+                      <span className="text-[11px]">
+                        <OutOfUseMark count={d.outOfUse} />
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
-            {own.length > 0 && (
+            {own.length + outages.length > 0 && (
               <ul className="grid gap-1">
+                {outages.map((o) => (
+                  <li key={o.id}>
+                    <Link
+                      href={`/o/${organizationId}/services/${r.serviceId}`}
+                      className={cn(
+                        'block truncate rounded-lg border px-2 py-1.5 text-xs',
+                        OUTAGE_TONE,
+                      )}
+                    >
+                      <OutageText outage={o} days={days} />
+                    </Link>
+                  </li>
+                ))}
                 {own.map((b) => (
                   <li key={b.id}>
                     <Link
@@ -277,8 +396,11 @@ export function RentalMonthLines({
             className="flex justify-between gap-1 text-xs leading-4 whitespace-nowrap"
           >
             <span className="truncate text-muted-foreground">{r.name}</span>
-            <span className={cn('font-semibold tabular-nums', FREE_TONE[label.tone])}>
-              {d.closed ? 'closed' : label.text.replace('All free', 'all free')}
+            <span className="flex gap-1.5">
+              {d.outOfUse > 0 && <OutOfUseMark count={d.outOfUse} />}
+              <span className={cn('font-semibold tabular-nums', FREE_TONE[label.tone])}>
+                {d.closed ? 'closed' : label.text.replace('All free', 'all free')}
+              </span>
             </span>
           </span>
         );
@@ -314,6 +436,7 @@ export function RentalDaySection({
         const own = bookings.filter(
           (b) => b.rental.serviceId === r.serviceId && outOn(b.rental, date),
         );
+        const outages = r.outages.filter((o) => outageOn(o, date));
         const free = d
           ? d.free >= r.itemCount
             ? `All ${r.itemCount} free`
@@ -324,10 +447,12 @@ export function RentalDaySection({
             <h4 className="flex justify-between gap-2 text-sm font-semibold">
               <span className="min-w-0 truncate">{r.name}</span>
               <span className="flex-none font-medium text-muted-foreground">
-                {d?.closed ? `Closed for pick-ups · ${free}` : free}
+                {[d?.closed ? 'Closed for pick-ups' : null, free, outOfUseLabel(d)]
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
             </h4>
-            {own.length > 0 && (
+            {own.length + outages.length > 0 && (
               <ul className="grid">
                 {own.map((b) => (
                   <li key={b.id} className="border-t first:border-t-0">
@@ -348,6 +473,33 @@ export function RentalDaySection({
                         {dayRole(b.rental, date)}
                       </span>
                     </Link>
+                  </li>
+                ))}
+                {outages.map((o) => (
+                  <li
+                    key={o.id}
+                    className="flex justify-between gap-3 border-t py-2 first:border-t-0"
+                    data-testid="day-outage"
+                  >
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1.5 font-medium">
+                        <Wrench
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        Out of use × {o.count}
+                      </span>
+                      <span className="block text-xs break-words text-muted-foreground">
+                        {o.note ? `${o.note} · ${outageUntil(o)}` : outageUntil(o)}
+                      </span>
+                    </span>
+                    <TextLink
+                      href={`/o/${organizationId}/services/${r.serviceId}`}
+                      className="flex-none text-xs max-sm:py-2.5"
+                      aria-label={`Open rental ${r.name}`}
+                    >
+                      Open rental
+                    </TextLink>
                   </li>
                 ))}
               </ul>

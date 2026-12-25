@@ -25,7 +25,7 @@ export function itemsOutOn(outages: readonly RentalOutage[], date: string): numb
 }
 
 /** "Fri, 18 Dec" of a calendar date: without its year. */
-function shortDate(date: string): string {
+export function shortDate(date: string): string {
   return formatLocalDate(date).replace(/ \d{4}$/, '');
 }
 

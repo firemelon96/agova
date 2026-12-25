@@ -6,6 +6,12 @@ import {
   firstName,
   freeLabel,
   lastDayOut,
+  outageBar,
+  outageOn,
+  outageSpan,
+  outageUntil,
+  outOfUseLabel,
+  outOfUseTotal,
   outOn,
   rentalBar,
   rentalBookingsOf,
@@ -130,6 +136,54 @@ describe('free and out', () => {
 
   it('gives a bar the first name', () => {
     expect(firstName('  Ana  Reyes ')).toBe('Ana');
+  });
+});
+
+describe('items out of use', () => {
+  const tueToFri = { startDate: '2026-12-15', lastDate: '2026-12-18' };
+  const noEnd = { startDate: '2026-12-10', lastDate: null };
+
+  it('draws them on the days they are out, cut at the week’s edges', () => {
+    const cut = { fromBefore: false, goesOn: false };
+    expect(outageBar(tueToFri, WEEK)).toEqual({ start: 2, span: 4, ...cut });
+    expect(outageBar(noEnd, WEEK)).toEqual({ start: 0, span: 7, fromBefore: true, goesOn: true });
+    expect(outageBar({ startDate: '2026-12-20', lastDate: null }, WEEK)).toBeNull();
+    expect(outageBar({ startDate: '2026-12-01', lastDate: '2026-12-12' }, WEEK)).toBeNull();
+  });
+
+  it('is out from its first day to the end of its last', () => {
+    const on = (date: string) => outageOn(tueToFri, date);
+    expect([on('2026-12-14'), on('2026-12-15'), on('2026-12-18'), on('2026-12-19')]).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+    expect(outageOn(noEnd, '2027-12-10')).toBe(true);
+  });
+
+  it('says from when until when, with the date for a day outside the week', () => {
+    expect(outageSpan(tueToFri, WEEK)).toBe('Tue → Fri');
+    expect(outageSpan(noEnd, WEEK)).toBe('Thu, 10 Dec → further notice');
+    expect(outageSpan({ ...tueToFri, lastDate: '2026-12-22' }, WEEK)).toBe('Tue → Tue, 22 Dec');
+    expect(outageSpan({ ...tueToFri, lastDate: '2026-12-15' }, WEEK)).toBe('Tue');
+    expect(outageUntil({ state: 'NOW', lastDate: '2026-12-18' })).toBe(
+      'until the end of Fri, 18 Dec',
+    );
+    expect(outageUntil({ state: 'NOW', lastDate: null })).toBe('until further notice');
+    // Put back early: not to the end of that day.
+    expect(outageUntil({ state: 'PAST', lastDate: '2026-12-18' })).toBe('until Fri, 18 Dec');
+  });
+
+  it('counts them beside what is free', () => {
+    const rentals = [1, 2].map((outOfUse) => ({
+      days: [{ date: '2026-12-15', free: 3, out: 0, outOfUse, closed: false }],
+    })) as unknown as RentalDays[];
+    expect(outOfUseTotal(rentals, '2026-12-15')).toBe(3);
+    expect(outOfUseTotal(rentals, '2026-12-16')).toBe(0);
+    expect(outOfUseLabel({ outOfUse: 1 })).toBe('1 out of use');
+    expect(outOfUseLabel({ outOfUse: 0 })).toBeNull();
+    expect(outOfUseLabel(null)).toBeNull();
   });
 });
 

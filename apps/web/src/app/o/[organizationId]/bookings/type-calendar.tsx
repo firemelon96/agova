@@ -5,7 +5,7 @@ import {
   type DepartureBooking as Booking,
   type DepartureBookingDetail as BookingDetail,
 } from '@/lib/bookings';
-import { Lock, Plus, X } from 'lucide-react';
+import { Lock, Plus, Wrench, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -33,12 +33,19 @@ import { cn } from '@/lib/utils';
 import { BookingDialog } from './booking-dialogs';
 import { NewRentalBookingDialog } from './new-rental-booking';
 import {
+  OutOfUseMark,
   RentalDaySection,
   RentalMonthLines,
   RentalWeekPhone,
   RentalWeekRows,
 } from './rental-calendar';
-import { outOn, rentalsOutLine, type RentalBooking } from '@/lib/rental-calendar';
+import {
+  outOfUseLabel,
+  outOfUseTotal,
+  outOn,
+  rentalsOutLine,
+  type RentalBooking,
+} from '@/lib/rental-calendar';
 import { NewBookingSteps } from './new-booking-steps';
 import { NewBookingTrigger } from './new-booking-trigger';
 
@@ -196,6 +203,7 @@ export function TypeCalendar({
       bookable={selected.day >= today && selected.day <= latest}
       showType={showType}
       rentalCount={rentalBookings.filter((b) => outOnDay(b, selected.day)).length}
+      outOfUse={outOfUseTotal(rentals, selected.day) > 0}
       rentals={
         <RentalDaySection
           organizationId={organizationId}
@@ -324,6 +332,9 @@ export function TypeCalendar({
                         <span className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-rental-text">
                           <ServiceTypeIcon kind="RENTAL" className="size-3" />
                           <span className="truncate">{line}</span>
+                          {outOfUseTotal(rentals, day) > 0 && (
+                            <OutOfUseMark count={outOfUseTotal(rentals, day)} />
+                          )}
                         </span>
                       ) : null;
                     }
@@ -336,11 +347,20 @@ export function TypeCalendar({
                       ? rentals
                           .map((r) => {
                             const d = r.days.find((x) => x.date === day);
-                            return d ? `${r.name} ${d.free} of ${r.itemCount} free` : '';
+                            return d
+                              ? [`${r.name} ${d.free} of ${r.itemCount} free`, outOfUseLabel(d)]
+                                  .filter(Boolean)
+                                  .join(', ')
+                              : '';
                           })
                           .filter(Boolean)
                           .join(', ')
-                      : `Rentals ${rentalsOutLine(rentals, day) ?? ''}`
+                      : [
+                          `Rentals ${rentalsOutLine(rentals, day) ?? ''}`,
+                          outOfUseLabel({ outOfUse: outOfUseTotal(rentals, day) }),
+                        ]
+                          .filter(Boolean)
+                          .join(', ')
             }
             rentalOut={(day) =>
               rentals.some((r) => (r.days.find((x) => x.date === day)?.out ?? 0) > 0)
@@ -937,6 +957,7 @@ function DayPanel({
   bookable,
   showType,
   rentalCount,
+  outOfUse,
   rentals,
   onBooking,
   onNew,
@@ -950,6 +971,8 @@ function DayPanel({
   showType: boolean;
   /** Rental bookings out that day. */
   rentalCount: number;
+  /** Some items are out of use that day, so it is not empty. */
+  outOfUse: boolean;
   /** The rentals' section, after the departures. */
   rentals: ReactNode;
   onBooking: (bookingId: string) => void;
@@ -973,7 +996,7 @@ function DayPanel({
                 : null,
             ]
               .filter(Boolean)
-              .join(' · ') || 'Nothing on.'}
+              .join(' · ') || (outOfUse ? 'No bookings.' : 'Nothing on.')}
           </SheetDescription>
         </div>
         <Button
@@ -1080,6 +1103,11 @@ function Legend({ kinds, kind }: { kinds: readonly ServiceKind[]; kind: ServiceK
               : 'Tour departure: seats booked of seats'}
         </li>
       ))}
+      {shown.includes('RENTAL') && (
+        <li className="inline-flex items-center gap-1.5">
+          <Wrench aria-hidden="true" className="size-3" /> Rental items out of use
+        </li>
+      )}
       <li className="inline-flex items-center gap-1.5">
         <span className="font-semibold text-foreground">Bold</span>: full, or booked by one group
       </li>
