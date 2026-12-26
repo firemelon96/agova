@@ -83,9 +83,6 @@ export async function pickDay(page: Page, iso: string) {
 export async function openBooking(staffPage: Page, organizationId: string, guest = 'Ana Cruz') {
   await staffPage.goto(`/o/${organizationId}/bookings?view=list`);
   const main = staffPage.getByRole('main');
-  // The known fault in staff-booking.spec.ts: the filters get their text late and move the list, so
-  // a click before then misses.
-  await expect(main.getByRole('combobox', { name: 'Status' })).toHaveText(/\S/);
   await main.getByRole('link', { name: guest }).first().click();
   await expect(staffPage.getByRole('heading', { name: guest })).toBeVisible();
 }

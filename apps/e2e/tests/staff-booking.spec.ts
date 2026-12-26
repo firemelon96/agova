@@ -69,9 +69,7 @@ test('staff correct the guest and notes of a tour booking', async ({ page }) => 
   await expect(page.getByTestId('booking-status')).toHaveText('Confirmed');
 });
 
-// A known fault on main, fixed on feat/rentals (d143ee0). `fail` expects it: once the fix is here, this
-// test is reported, and `.fail` is to be removed.
-test.fail('the Bookings filters come from the server with their text', async ({ page }) => {
+test('the Bookings filters come from the server with their text', async ({ page }) => {
   // Filled in only later, they wrapped to a second row and moved the list under a click.
   const organizationId = await asOwner(page, await createBusiness('Steady List'));
   const res = await page.request.get(`/o/${organizationId}/bookings?view=list`);
