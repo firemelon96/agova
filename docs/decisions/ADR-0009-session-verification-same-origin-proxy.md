@@ -205,7 +205,7 @@ Trade-offs:
 
 - [x] Owner review: accepted 2026-12-06; spike branch merged into `main`.
 - [ ] Decide organization roles (PD-010) before the membership and organization schema (ADR-0002). Evaluate Better Auth's organization plugin against our tenancy rules at that point.
-- [ ] Add Playwright end-to-end tests for sign-in, account, and sign-out when Playwright is introduced.
+- [x] Add Playwright end-to-end tests for sign-in, account, and sign-out when Playwright is introduced. Done (2026-12-24): `apps/e2e`, run on a development machine.
 - [ ] Choose an email provider; then enable email verification and password reset, and decide whether to reopen public sign-up.
 - [ ] Add a change-password screen for invited users.
 - [ ] Revisit the session lifetime (7 days, refreshed daily) with pilot businesses.

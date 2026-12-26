@@ -1,0 +1,18 @@
+{
+  "name": "@agova/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@agova/config": "workspace:*",
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.7",
+    "eslint": "9.39.5",
+    "typescript": "6.0.3"
+  }
+}
