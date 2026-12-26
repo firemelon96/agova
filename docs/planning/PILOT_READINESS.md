@@ -1,13 +1,38 @@
 # Pilot readiness plan (roadmap phase 7)
 
 - Status: In progress. Proposed 2026-12-12; D1 and D2 decided 2026-12-13 (ADR-0008); D3 decided
-  2026-12-19 (Sentry); D5 and D6 still need the owner. The first deployment started 2026-12-14.
+  2026-12-19 (Sentry); D5 decided 2026-12-20; D6 still needs the owner. The first deployment
+  started 2026-12-14.
+- Pilot scope (owner, 2026-12-25): tours only, on `main` as deployed (`3039806`). See "Before the
+  first real booking" below.
 - Leads to: ADR-0008 (deployment), accepted 2026-12-13 (D1, D2 decided).
 - Sources: SAD §6, §15, §16, §17.1 and Appendix B; ADR-0005, ADR-0010, ADR-0011.
 
 Phase 7's exit criterion is "a small controlled pilot can be supported operationally". The product
 side is ready for that (phases 1 to 6). This plan covers what is still missing: somewhere to run
 it, backups, monitoring, a staging copy, a privacy review and support procedures.
+
+## Before the first real booking
+
+Checked 2026-12-25 from outside the server. None of these needs new code.
+
+- [ ] Terms and privacy policy: both live pages still say "Draft, not yet in effect". The terms'
+      placeholders and both dates are to be filled in (D6).
+- [ ] The legal review, and whether NPC registration applies (D6), before real guests' details are
+      taken.
+- [ ] PayMongo's answer on platform use. Until then, no live keys and no online deposits: staff
+      record offline payments.
+- [ ] The addresses in `CONTACT_EMAIL` and `SUPPORT_CONTACT_EMAIL` receive mail, and a request sent
+      from `/request-access` arrives.
+- [ ] A booking email to Gmail and to Outlook passes DMARC. The DNS records are in place (seen
+      2026-12-25: DKIM for `mail.getkumpas.com`, DMARC `p=reject`).
+- [ ] The Sentry monitor `kumpas-backup` shows a recent OK.
+- [ ] Resend's open and click tracking are off (ADR-0009).
+- [ ] The API's rate limits see each visitor's address through nginx and the web app (ADR-0008).
+- [ ] Owner: record starting without a staging copy, which the exit criteria still ask for.
+
+Can wait: a backup person, Google sign-in (not on the live sign-in page), encrypting backups
+before upload (ADR-0008).
 
 ## Where we stand
 
@@ -19,7 +44,7 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 | Email | Resend, with a retrying database outbox, sending from `mail.getkumpas.com` (2026-12-18) | Mail to the domain is routed by Cloudflare Email Routing (MX records seen 2026-12-20); `privacy@getkumpas.com` delivers (owner, 2026-12-20); still to confirm the contact and support addresses, and that sent mail passes DMARC (`p=reject`, strict alignment) |
 | Logs | Structured JSON logs (pino), tokens and guest details kept out | Nothing for the pilot: 14 days, then deleted (2026-12-20); containers log to the server's journal, nginx's files rotate daily |
 | Errors | Sentry from the API and the web server (`packages/error-reporting`), live in production since 2026-12-19: EU project, alert on new issues emails the owner (D3) | Nothing for the pilot |
-| Backups | Hourly copies to a private R2 bucket with bucket lock, kept hourly 2 days, daily 14, weekly 56 (`deploy/backup`, since 2026-12-15) | Restore rehearsed and timed 2026-12-19 (about 6 s from R2); repeat monthly (SAD §16, Appendix B). Each backup checks in with a Sentry cron monitor, which alerts after two failed or missed hours (2026-12-21, not deployed yet) |
+| Backups | Hourly copies to a private R2 bucket with bucket lock, kept hourly 2 days, daily 14, weekly 56 (`deploy/backup`, since 2026-12-15) | Restore rehearsed and timed 2026-12-19 (about 6 s from R2); repeat monthly (SAD §16, Appendix B). Each backup checks in with a Sentry cron monitor, which alerts after two failed or missed hours (2026-12-21; deployed 2026-12-25, its first OK still to be seen in Sentry) |
 | Staging | None | A copy to try releases on before production (SAD §15) |
 | Secrets | Read from the environment and documented in `.env.example`; PayMongo keys encrypted with `PAYMENT_KEYS_SECRET` | Nothing for the pilot: kept in `.env.production` on the server and the owner's password manager; changing each one is in [deploy/SECRETS.md](../../deploy/SECRETS.md) (2026-12-20). `PAYMENT_KEYS_SECRET` has no re-encryption tool |
 | Privacy | Privacy policy with the operator, privacy contact, processors and how long data is kept (D6, 2026-12-19); draft terms | The legal review (D6), whether NPC registration applies, and the terms' placeholders (operator name and address, data on leaving, liability cap, contact). Deleting a business's data is done by hand for the pilot |
