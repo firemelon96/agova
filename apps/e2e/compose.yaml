@@ -1,0 +1,20 @@
+# The browser tests' own PostgreSQL (docs/planning/PLAYWRIGHT_PLAN.md): a separate container with
+# made-up credentials, kept in memory, so it starts empty and never touches development data.
+name: kumpas-e2e
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: e2e
+      POSTGRES_PASSWORD: e2e_made_up
+      POSTGRES_DB: agova_e2e
+    ports:
+      - '127.0.0.1:5440:5432'
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U e2e -d agova_e2e']
+      interval: 1s
+      timeout: 5s
+      retries: 60

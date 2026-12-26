@@ -92,6 +92,7 @@ The layout (2026-12-20):
 apps/
   web/                 # Next.js dashboard, hosted public pages, /embed pages and embed.js (the widget, ADR-0006)
   api/                 # Express REST API; also expires unpaid holds (ADR-0005, no worker)
+  e2e/                 # Browser tests (Playwright), run on a development machine only
 packages/
   db/                  # Prisma schema, migrations, database client
   auth/                # Auth configuration and shared helpers

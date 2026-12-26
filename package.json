@@ -14,6 +14,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:integration": "turbo run test:integration",
+    "test:e2e": "pnpm --filter @agova/e2e test:e2e",
     "db:up": "docker compose up -d --wait db",
     "db:stop": "docker compose stop db",
     "db:generate": "turbo run db:generate",
