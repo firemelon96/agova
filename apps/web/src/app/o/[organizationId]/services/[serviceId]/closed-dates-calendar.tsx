@@ -88,7 +88,9 @@ export function ClosedDatesCalendar({
       <Calendar
         mode="multiple"
         selected={closedDates.map((c) => toPickerDate(c.date))}
-        onDayClick={(day, modifiers) => {
+        // Handled here, so only closed dates are marked: without onSelect the calendar marks each
+        // day clicked by itself, and keeps it marked when the dialog is cancelled.
+        onSelect={(_dates, day, modifiers) => {
           if (!modifiers.disabled) pick(fromPickerDate(day));
         }}
         defaultMonth={toPickerDate(today)}
