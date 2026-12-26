@@ -1,10 +1,10 @@
 # AGOVA Open Decisions
 
-These are intentionally unresolved. Claude must not turn them into requirements without owner approval.
+Rows marked "Decided" are settled; the others are intentionally unresolved. Claude must not turn them into requirements without owner approval.
 
 | ID | Decision | Recommendation / hypothesis | Required before |
 |---|---|---|---|
-| PD-001 | First pilot segment | **Decided 2026-12-06:** small and mid-sized Palawan tour and activity operators (island hopping, dive trips, scheduled transfers); other segments after the pilot | MVP backlog approval |
+| PD-001 | First pilot segment | **Decided 2026-12-06:** small and mid-sized Palawan tour and activity operators (island hopping, dive trips, scheduled transfers); other segments after the pilot. **Amended 2026-12-25:** plus one business offering tours, transfers, rentals and accommodation, which starts with tours and gets each other type as it is released, accommodation last | MVP backlog approval |
 | PD-002 | First booking model | **Decided 2026-12-06:** capacity-based departures, priced per person ([ADR-0004](../decisions/ADR-0004-booking-architecture-capacity-first.md)); first-release scope follows market defaults, revised by the [pilot interviews](../product/pilot-interview-guide.md) | Booking schema/design |
 | PD-003 | Booking confirmation | **Decided 2026-12-06:** staff bookings and unpaid guest bookings are confirmed at once; a guest booking that needs payment holds its seats for 15 minutes until the gateway confirms; "on request" services hold seats until the business approves (24 hours) ([ADR-0004](../decisions/ADR-0004-booking-architecture-capacity-first.md)) | Booking state machine |
 | PD-004 | Payment policy | **Decided 2026-12-06:** guests pay a deposit set per service (1–100%, 100 = full) through the gateway; the balance is paid on the day. Staff record offline payments (GCash, Maya, bank transfer, cash) from the first slice; online payment arrives with the gateway (PD-005) | Payment implementation |

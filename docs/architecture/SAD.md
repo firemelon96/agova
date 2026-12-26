@@ -484,6 +484,7 @@ Guest customers should receive a secure booking reference/access mechanism. Avoi
 | Webhooks | /api/v1/webhooks/:provider |
 | Reports | /api/v1/organizations/:orgId/reports/* (built: `reports/overview`, ADR-0016) |
 | Website | /api/v1/organizations/:orgId/website (read; `draft`, `publish`, `unpublish`) and /api/v1/public/organizations/:slug/website (built, ADR-0017) |
+| Access requests | /api/v1/access-requests (built: `POST` only, no session; emails the Kumpas team and stores nothing; rate limited) |
 
 ## 15. Infrastructure and deployment
 
@@ -602,35 +603,48 @@ The canonical phase list is `docs/planning/IMPLEMENTATION_ROADMAP.md`; keep this
 | AI-generated architecture drift | Inconsistent codebase | Agent rules, ADRs, small tasks, human code review. |
 | Low willingness to pay | Weak SaaS economics | Pilot with real businesses; validate pricing and operational savings early. |
 
-## 21. Open decisions requiring product-owner confirmation
+## 21. Product-owner decisions
 
 | Decision | Current recommendation | Status |
 |---|---|---|
-| First MVP customer segment | Palawan tour/activity operators are a strong initial hypothesis. | Confirm with pilot interviews. |
-| First booking model | Capacity-based tours/activities if initial pilots support this workflow. | Not finalized. |
-| Payment policy | Support policy-driven payment modes eventually; decide MVP behavior first. | Not finalized. |
-| Payment account ownership | Each business connects its own provider account. | Recommended; verify provider model. |
-| Initial gateway | Select one of Xendit or PayMongo after capability/onboarding comparison. | Not finalized. |
-| Booking confirmation | Define whether confirmed immediately, pending payment, or manual approval. | Not finalized. |
-| Customer booking channel | Hosted booking page first; widget as an additional channel. | Recommended. |
-| Hosting | Docker Compose on Hostinger VPS as cost-conscious baseline. | Not confirmed. |
-| SaaS pricing | Test pricing with pilot businesses; do not hard-code tiers prematurely. | Not finalized. |
-| Organization roles | Owner/admin/staff initially; refine from actual workflows. | Proposed. |
+| First MVP customer segment | Small and mid-sized Palawan tour and activity operators, plus one business offering tours, transfers, rentals and accommodation. | Decided 2026-12-06, amended 2026-12-25 (PD-001). |
+| First booking model | Capacity-based departures, priced per person. | Decided 2026-12-06 (PD-002, ADR-0004). |
+| Payment policy | A deposit set per service, paid online; the balance on the day; staff record offline payments. | Decided 2026-12-06 (PD-004). |
+| Payment account ownership | Each business connects its own PayMongo account. | Decided 2026-12-07 (PD-006, ADR-0005); PayMongo's answer on platform use is still awaited. |
+| Initial gateway | PayMongo. | Decided 2026-12-07 (PD-005, ADR-0005). |
+| Booking confirmation | At once without a deposit; held 15 minutes while a deposit is paid; "on request" services wait for the business. | Decided 2026-12-06 (PD-003, ADR-0004). |
+| Customer booking channel | Hosted booking pages and an iframe widget. | Decided 2026-12-12 (PD-009, ADR-0006). |
+| Hosting | Docker Compose on one Hostinger VPS, at getkumpas.com. | Decided 2026-12-13 (PD-007, ADR-0008). |
+| SaaS pricing | Test pricing with pilot businesses; do not hard-code tiers prematurely. | Open (PD-008). |
+| Organization roles | Owner, admin and staff, with one transferable owner. | Decided 2026-12-06 (PD-010, ADR-0012). |
+| Pilot success criteria | Choose targets from the product brief's success measures. | Open (PD-011). |
 
-These decisions should be converted into explicit acceptance criteria and ADRs before the relevant implementation phase.
+[OPEN_DECISIONS.md](OPEN_DECISIONS.md) holds the details and is the list to keep current. A decision still open needs acceptance criteria, and an ADR where it is architectural, before its implementation phase.
 
 ## 22. Initial Architecture Decision Record (ADR) register
 
-| ADR | Decision topic | Proposed outcome |
+| ADR | Decision topic | Outcome |
 |---|---|---|
 | ADR-0001 | Application architecture | Modular monolith first; no microservices for MVP. |
 | ADR-0002 | Multi-tenancy | Shared PostgreSQL database/schema with organization-scoped records. |
 | ADR-0003 | Backend contract | Express REST API with shared Zod schemas as the API contract; OpenAPI deferred. |
 | ADR-0004 | Booking architecture | Shared lifecycle with model-specific availability/allocation strategies. |
-| ADR-0005 | Payments | Provider adapters; business-owned merchant account model pending provider validation. |
-| ADR-0006 | Frontend channels | Accepted: Next.js hosted pages plus an iframe widget served by the web app. |
+| ADR-0005 | Payments | PayMongo first, behind a provider adapter, on each business's own account. |
+| ADR-0006 | Frontend channels | Next.js hosted pages plus an iframe widget served by the web app. |
 | ADR-0007 | Authentication | Better Auth with explicit API session verification boundary. |
-| ADR-0008 | Deployment | Dockerized deployment; VPS baseline pending owner approval. |
+| ADR-0008 | Deployment | Docker Compose on one VPS behind its nginx. |
+| ADR-0009 | Session verification | A same-origin proxy from the web app to the API. |
+| ADR-0010 | Account lifecycle | Verification, password reset and invitations over email. |
+| ADR-0011 | OAuth sign-in | Google, for invited users only. |
+| ADR-0012 | Organization roles | Owner, admin and staff; one owner. |
+| ADR-0013 | Product name | Kumpas; AGOVA stays the internal codename. |
+| ADR-0014 | Tour services | Day and package tours, joiner and private. |
+| ADR-0015 | Tour availability | Open by default, with closed dates. |
+| ADR-0016 | Dashboard reporting | Basic reports; revenue for owners and admins. |
+| ADR-0017 | Business websites | From a preset, with plans and domains. |
+| ADR-0018 | Images | Cloudflare R2, uploaded through the API. |
+
+The [decision index](../decisions/README.md) holds each ADR's status.
 
 ## Appendix A. Suggested initial documentation set
 
