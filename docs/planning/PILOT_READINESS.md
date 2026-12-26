@@ -16,8 +16,14 @@ it, backups, monitoring, a staging copy, a privacy review and support procedures
 
 Checked 2026-12-25 from outside the server. None of these needs new code.
 
-- [ ] Terms and privacy policy: both live pages still say "Draft, not yet in effect". The terms'
-      placeholders and both dates are to be filled in (D6).
+- [ ] Terms and privacy policy: both live pages still say "Draft, not yet in effect" (D6). To do:
+  - [ ] Owner: confirm the wording filled in on 2026-12-26 in the terms (operator, address, data on
+        leaving, courts, contact). It is not committed or deployed until then.
+  - [ ] Owner: `help@getkumpas.com` and `privacy@getkumpas.com` receive mail.
+  - [ ] Lawyer: the liability limit, since the pilot is free (the one placeholder left in the terms).
+  - [ ] Lawyer: whether "doing business as Kumpas" is fine before the DTI registration.
+  - [ ] Lawyer: whether the courts of Puerto Princesa City are the right choice.
+  - [ ] After the review: set both "Last updated" dates, remove the draft notice, and deploy.
 - [ ] The legal review, and whether NPC registration applies (D6), before real guests' details are
       taken.
 - [ ] PayMongo's answer on platform use. Until then, no live keys and no online deposits: staff
