@@ -3,7 +3,7 @@
 - Status: In progress. Proposed 2026-12-12; D1 and D2 decided 2026-12-13 (ADR-0008); D3 decided
   2026-12-19 (Sentry); D5 decided 2026-12-20; D6 still needs the owner. The first deployment
   started 2026-12-14.
-- Pilot scope (owner, 2026-12-25): tours only, on `main` as deployed (`3039806`). See "Before the
+- Pilot scope (owner, 2026-12-25): tours only, on `main` as deployed (`e95f0a4`, 2026-12-26). See "Before the
   first real booking" below.
 - Leads to: ADR-0008 (deployment), accepted 2026-12-13 (D1, D2 decided).
 - Sources: SAD §6, §15, §16, §17.1 and Appendix B; ADR-0005, ADR-0010, ADR-0011.
