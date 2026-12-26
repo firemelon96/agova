@@ -1,6 +1,7 @@
 # ADR-0019: Platform operator access and the Kumpas dashboard
 
-- Status: Accepted
+- Status: Accepted. Amended 2026-12-26: setup progress (decision 8, by the owner; its board waits for
+  approval)
 - Date: 2026-12-21
 - Decision owner: Product owner (decisions of 2026-12-21)
 
@@ -80,6 +81,23 @@ Option A on all three (owner, 2026-12-21):
    operators see a "Kumpas dashboard" item in their account menu (`/api/v1/me` says whether the
    person is an operator). Nobody else sees a link to it.
 
+Owner decision, 2026-12-26:
+
+8. **Setup progress.** Each business shows how far it has got, in three steps, and the next one to
+   help it with:
+   - **Owner joined:** the owner's account email is verified (invitation accepted, or Google).
+   - **Tour published:** at least one service is published now.
+   - **First online booking:** a booking made online that is confirmed, completed or a no-show.
+     Pending, expired and cancelled ones don't count, so test bookings drop out once cancelled.
+
+   The dashboard counts the businesses at each step, and "Worth a look" has one "Setup" entry per
+   stuck business, for the first that applies: the owner has not joined 3 days after the business
+   was created (when the invitation link expires); no published tour after 7 days; no booking of
+   any kind after 14 days, which replaces the "No booking yet" entry. A business taking only staff
+   bookings is not listed as stuck. The steps are worked out on request from existing tables, as
+   they stand now, so one can go back to not done (its only published tour archived, for example).
+   When a tour was first published is not recorded; the operator notes it if needed.
+
 ## Consequences
 
 ### Positive
@@ -112,6 +130,8 @@ Option A on all three (owner, 2026-12-21):
 - [x] The `/platform` page and the account menu item, toward the canvas board
 - [x] Settings in `.env.example`, `deploy/.env.production.example` and `deploy/compose.yml`;
       security review
+- [ ] Setup progress (decision 8): the owner approves the board; then the contract and query, the
+      page, tests for each rule, and a security review
 - [ ] Later, if needed: actions that replace the server commands (a new decision), two-factor
       sign-in for operators
 
