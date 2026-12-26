@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createCredentialUser } from '@agova/auth';
+import type { BookingStatus } from '@agova/validation';
 import { errorResponseSchema, meResponseSchema, platformOverviewSchema } from '@agova/validation';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -107,7 +108,7 @@ async function booking(
     adults = 1,
     children = 0,
   }: {
-    status?: 'CONFIRMED' | 'CANCELLED';
+    status?: BookingStatus;
     source?: 'WALK_IN' | 'ONLINE';
     adults?: number;
     children?: number;
@@ -120,6 +121,8 @@ async function booking(
       idempotencyKey: randomUUID(),
       reference: reference(),
       status,
+      // The database asks this of every pending booking.
+      holdExpiresAt: status === 'PENDING' ? new Date(createdAt.getTime() + 900_000) : null,
       adults,
       children,
       seatsHeld: adults + children,
@@ -258,6 +261,7 @@ describe('platform overview figures (ADR-0019)', () => {
       lastBookingAt: day(1).toISOString(),
       gateway: 'LIVE',
       websitePublished: true,
+      setup: { ownerJoined: true, servicePublished: true, onlineBooking: true },
       createdAt: day(3).toISOString(),
     });
     expect(b).toMatchObject({
@@ -270,6 +274,8 @@ describe('platform overview figures (ADR-0019)', () => {
       lastBookingAt: day(6).toISOString(),
       gateway: 'NONE',
       websitePublished: false,
+      // Published, with a staff booking only.
+      setup: { ownerJoined: true, servicePublished: true, onlineBooking: false },
     });
   });
 
@@ -305,6 +311,48 @@ describe('platform overview figures (ADR-0019)', () => {
     expect(totals.byPlan.BOOKING_PAGE + totals.byPlan.WEBSITE).toBe(businesses.length);
     expect(totals.members).toBe(businesses.reduce((n, b) => n + b.members, 0));
     expect(totals.bookingsMade).toBe(businesses.reduce((n, b) => n + b.bookingsMade, 0));
+  });
+
+  it('works out each setup step by its own rule', async () => {
+    const owner = await person('ownerc');
+    const org = (
+      await createOrganization(db, { name: `C ${tag}`, timezone: TZ, ownerUserId: owner.id })
+    ).id;
+    orgIds.push(org);
+    const setup = async () => (await overview('7d')).businesses.find((b) => b.id === org)?.setup;
+    const verified = (emailVerified: boolean) =>
+      db.user.update({ where: { id: owner.id }, data: { emailVerified } });
+
+    // Invited, not joined; drafts and archived services are not published.
+    await verified(false);
+    await service(org, 'DRAFT');
+    const tour = await service(org, 'ARCHIVED');
+    const none = { ownerJoined: false, servicePublished: false, onlineBooking: false };
+    expect(await setup()).toEqual(none);
+
+    await verified(true);
+    expect(await setup()).toEqual({ ...none, ownerJoined: true });
+
+    await db.service.update({ where: { id: tour }, data: { status: 'PUBLISHED' } });
+    const published = { ownerJoined: true, servicePublished: true, onlineBooking: false };
+    expect(await setup()).toEqual(published);
+
+    // A staff booking, and online ones that did not go through, are not a first online booking.
+    const dep = await departure(org, tour);
+    await booking(org, dep, day(1));
+    const online = await booking(org, dep, day(1), { source: 'ONLINE', status: 'PENDING' });
+    for (const status of ['PENDING', 'EXPIRED', 'CANCELLED'] as const) {
+      await db.booking.update({ where: { id: online }, data: { status } });
+      expect(await setup(), status).toEqual(published);
+    }
+    for (const status of ['CONFIRMED', 'COMPLETED', 'NO_SHOW'] as const) {
+      await db.booking.update({ where: { id: online }, data: { status } });
+      expect(await setup(), status).toEqual({ ...published, onlineBooking: true });
+    }
+
+    // As things stand now: archiving the only published tour undoes that step.
+    await db.service.update({ where: { id: tour }, data: { status: 'ARCHIVED' } });
+    expect(await setup()).toEqual({ ...published, servicePublished: false, onlineBooking: true });
   });
 
   it('never carries a guest detail', async () => {

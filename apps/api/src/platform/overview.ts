@@ -35,40 +35,62 @@ export async function platformOverview(
     receivedAt: { gte: since, lte: until },
   };
 
-  const [organizations, services, bookingsInPeriod, lastBookings, bySource, guests, moneyRows] =
-    await Promise.all([
-      db.organization.findMany({
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          plan: true,
-          serviceLimit: true,
-          createdAt: true,
-          gateway: { select: { mode: true } },
-          site: { select: { live: true } },
-          memberships: { where: { role: 'OWNER' }, select: { user: { select: { email: true } } } },
-          _count: { select: { memberships: true } },
+  const [
+    organizations,
+    services,
+    bookingsInPeriod,
+    lastBookings,
+    bookedOnline,
+    bySource,
+    guests,
+    moneyRows,
+  ] = await Promise.all([
+    db.organization.findMany({
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        plan: true,
+        serviceLimit: true,
+        createdAt: true,
+        gateway: { select: { mode: true } },
+        site: { select: { live: true } },
+        memberships: {
+          where: { role: 'OWNER' },
+          select: { user: { select: { email: true, emailVerified: true } } },
         },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      }),
-      // What counts against the limit: drafts and published (ADR-0012 service limit).
-      db.service.groupBy({
-        by: ['organizationId'],
-        where: { status: { not: 'ARCHIVED' } },
-        _count: { _all: true },
-      }),
-      db.booking.groupBy({ by: ['organizationId'], where: made, _count: { _all: true } }),
-      db.booking.groupBy({ by: ['organizationId'], _max: { createdAt: true } }),
-      db.booking.groupBy({ by: ['source'], where: made, _count: { _all: true } }),
-      db.booking.aggregate({
-        where: { ...made, status: { notIn: ['CANCELLED', 'EXPIRED'] } },
-        _sum: { adults: true, children: true, infants: true },
-      }),
-      db.payment.groupBy({ by: ['currency', 'kind'], where: money, _sum: { amount: true } }),
-    ]);
+        _count: { select: { memberships: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    }),
+    // What counts against the limit: drafts and published (ADR-0012 service limit).
+    db.service.groupBy({
+      by: ['organizationId', 'status'],
+      where: { status: { not: 'ARCHIVED' } },
+      _count: { _all: true },
+    }),
+    db.booking.groupBy({ by: ['organizationId'], where: made, _count: { _all: true } }),
+    db.booking.groupBy({ by: ['organizationId'], _max: { createdAt: true } }),
+    // Businesses with an online booking that went through, at any time (setup, decision 8).
+    db.booking.groupBy({
+      by: ['organizationId'],
+      where: { source: 'ONLINE', status: { in: ['CONFIRMED', 'COMPLETED', 'NO_SHOW'] } },
+    }),
+    db.booking.groupBy({ by: ['source'], where: made, _count: { _all: true } }),
+    db.booking.aggregate({
+      where: { ...made, status: { notIn: ['CANCELLED', 'EXPIRED'] } },
+      _sum: { adults: true, children: true, infants: true },
+    }),
+    db.payment.groupBy({ by: ['currency', 'kind'], where: money, _sum: { amount: true } }),
+  ]);
 
-  const servicesOf = new Map(services.map((r) => [r.organizationId, r._count._all]));
+  const servicesOf = new Map<string, number>();
+  const withPublished = new Set<string>();
+  for (const row of services) {
+    servicesOf.set(row.organizationId, (servicesOf.get(row.organizationId) ?? 0) + row._count._all);
+    if (row.status === 'PUBLISHED') withPublished.add(row.organizationId);
+  }
+  const withOnlineBooking = new Set(bookedOnline.map((r) => r.organizationId));
   const bookingsOf = new Map(bookingsInPeriod.map((r) => [r.organizationId, r._count._all]));
   const lastOf = new Map(lastBookings.map((r) => [r.organizationId, r._max.createdAt]));
 
@@ -109,6 +131,8 @@ export async function platformOverview(
         .map(([currency, amount]) => ({ currency, amount })),
     },
     businesses: organizations.map((org) => {
+      // Every organization has exactly one owner (database constraint, ADR-0012).
+      const owner = org.memberships[0]?.user;
       const last = lastOf.get(org.id) ?? null;
       const gateway: PlatformGatewayState = org.gateway ? org.gateway.mode : 'NONE';
       return {
@@ -116,8 +140,7 @@ export async function platformOverview(
         name: org.name,
         slug: org.slug,
         plan: org.plan,
-        // Every organization has exactly one owner (database constraint, ADR-0012).
-        ownerEmail: org.memberships[0]?.user.email ?? '',
+        ownerEmail: owner?.email ?? '',
         members: org._count.memberships,
         services: servicesOf.get(org.id) ?? 0,
         serviceLimit: org.serviceLimit,
@@ -125,6 +148,11 @@ export async function platformOverview(
         lastBookingAt: last ? last.toISOString() : null,
         gateway,
         websitePublished: org.site?.live === true,
+        setup: {
+          ownerJoined: owner?.emailVerified === true,
+          servicePublished: withPublished.has(org.id),
+          onlineBooking: withOnlineBooking.has(org.id),
+        },
         createdAt: org.createdAt.toISOString(),
       };
     }),

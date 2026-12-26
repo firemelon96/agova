@@ -1,7 +1,7 @@
 # ADR-0019: Platform operator access and the Kumpas dashboard
 
-- Status: Accepted. Amended 2026-12-26: setup progress (decision 8, by the owner; its board waits for
-  approval)
+- Status: Accepted. Amended 2026-12-26: setup progress (decision 8, by the owner; board
+  approved the same day)
 - Date: 2026-12-21
 - Decision owner: Product owner (decisions of 2026-12-21)
 
@@ -130,8 +130,8 @@ Owner decision, 2026-12-26:
 - [x] The `/platform` page and the account menu item, toward the canvas board
 - [x] Settings in `.env.example`, `deploy/.env.production.example` and `deploy/compose.yml`;
       security review
-- [ ] Setup progress (decision 8): the owner approves the board; then the contract and query, the
-      page, tests for each rule, and a security review
+- [x] Setup progress (decision 8): the board approved, the contract and query, the page, tests for
+      each rule, and a security check (2026-12-26)
 - [ ] Later, if needed: actions that replace the server commands (a new decision), two-factor
       sign-in for operators
 

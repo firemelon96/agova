@@ -6,6 +6,7 @@ import {
   googleSignInReturn,
   getPlatformOverview,
   lastBookingLabel,
+  setupProgress,
   shortDate,
 } from '../src/lib/platform';
 
@@ -39,6 +40,7 @@ function business(overrides: Partial<PlatformBusiness> = {}): PlatformBusiness {
     lastBookingAt: daysAgo(1),
     gateway: 'LIVE',
     websitePublished: false,
+    setup: { ownerJoined: true, servicePublished: true, onlineBooking: true },
     createdAt: daysAgo(30),
     ...overrides,
   };
@@ -104,19 +106,69 @@ describe('attentionList', () => {
     ]);
   });
 
-  it('calls a business with no booking quiet only once it is two weeks old', () => {
-    const fresh = business({ lastBookingAt: null, createdAt: daysAgo(3) });
-    const old = business({ lastBookingAt: null, createdAt: daysAgo(20) });
-    expect(attentionList([fresh], NOW)).toEqual([]);
-    expect(attentionList([old], NOW)).toEqual([
-      { business: old, reason: 'No booking yet', tag: 'Quiet' },
+  const stuck = (days: number, setup: Partial<PlatformBusiness['setup']>, last: string | null) =>
+    attentionList(
+      [
+        business({
+          createdAt: daysAgo(days),
+          lastBookingAt: last,
+          setup: { ownerJoined: true, servicePublished: true, onlineBooking: false, ...setup },
+        }),
+      ],
+      NOW,
+    ).map(({ reason, tag }) => [tag, reason]);
+
+  it('lists an owner who has not joined after 3 days', () => {
+    const setup = { ownerJoined: false, servicePublished: false };
+    expect(stuck(2, setup, null)).toEqual([]);
+    expect(stuck(3, setup, null)).toEqual([['Setup', 'Owner has not joined after 3 days']]);
+  });
+
+  it('lists a business with no published tour after 7 days', () => {
+    expect(stuck(6, { servicePublished: false }, null)).toEqual([]);
+    expect(stuck(7, { servicePublished: false }, null)).toEqual([
+      ['Setup', 'No published tour after 7 days'],
     ]);
+  });
+
+  it('lists a business with no booking after 14 days, once, and not as quiet', () => {
+    expect(stuck(13, {}, null)).toEqual([]);
+    expect(stuck(14, {}, null)).toEqual([['Setup', 'No booking after 14 days']]);
+  });
+
+  it('gives only the first reason a business is stuck', () => {
+    expect(stuck(30, { ownerJoined: false, servicePublished: false }, null)).toEqual([
+      ['Setup', 'Owner has not joined after 30 days'],
+    ]);
+  });
+
+  it('does not call a business stuck when it only takes staff bookings', () => {
+    expect(stuck(60, { onlineBooking: false }, daysAgo(1))).toEqual([]);
+  });
+
+  it('lists stuck businesses first', () => {
+    const quiet = business({ lastBookingAt: daysAgo(19) });
+    const waiting = business({ lastBookingAt: null, createdAt: daysAgo(20) });
+    expect(attentionList([quiet, waiting], NOW).map((a) => a.tag)).toEqual(['Setup', 'Quiet']);
   });
 
   it('leaves out a business that is fine, and one with a limit of 0', () => {
     expect(attentionList([business(), business({ services: 0, serviceLimit: 0 })], NOW)).toEqual(
       [],
     );
+  });
+});
+
+describe('setupProgress', () => {
+  it('counts the steps done and names the next one', () => {
+    const at = (ownerJoined: boolean, servicePublished: boolean, onlineBooking: boolean) =>
+      setupProgress({ ownerJoined, servicePublished, onlineBooking });
+    expect(at(false, false, false)).toEqual({ steps: '0 of 3', next: 'Next: owner joins' });
+    expect(at(true, false, false)).toEqual({ steps: '1 of 3', next: 'Next: publish a tour' });
+    expect(at(true, true, false)).toEqual({ steps: '2 of 3', next: 'Next: first online booking' });
+    expect(at(true, true, true)).toEqual({ steps: '3 of 3', next: 'All done' });
+    // Steps can be done out of order: the next is the first one missing.
+    expect(at(false, true, false)).toEqual({ steps: '1 of 3', next: 'Next: owner joins' });
   });
 });
 

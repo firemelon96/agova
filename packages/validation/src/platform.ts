@@ -22,6 +22,20 @@ const moneySchema = z.object({ currency: z.string(), amount: z.number().int() })
 export const platformGatewayStateSchema = z.enum(['NONE', 'TEST', 'LIVE']);
 export type PlatformGatewayState = z.infer<typeof platformGatewayStateSchema>;
 
+/**
+ * How far a business has got in setting up (ADR-0019 decision 8), as it stands now: a step can go
+ * back to not done, such as when its only published service is archived.
+ */
+export const platformSetupSchema = z.object({
+  /** The owner's account email is verified: they accepted the invitation, or used Google. */
+  ownerJoined: z.boolean(),
+  /** At least one service is published. */
+  servicePublished: z.boolean(),
+  /** A booking made online was confirmed: pending, expired and cancelled ones don't count. */
+  onlineBooking: z.boolean(),
+});
+export type PlatformSetup = z.infer<typeof platformSetupSchema>;
+
 export const platformBusinessSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -40,6 +54,7 @@ export const platformBusinessSchema = z.object({
   lastBookingAt: instant.nullable(),
   gateway: platformGatewayStateSchema,
   websitePublished: z.boolean(),
+  setup: platformSetupSchema,
   createdAt: instant,
 });
 export type PlatformBusiness = z.infer<typeof platformBusinessSchema>;

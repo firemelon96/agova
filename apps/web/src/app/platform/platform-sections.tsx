@@ -1,4 +1,4 @@
-import type { PlatformGatewayState, PlatformOverview } from '@agova/validation';
+import type { PlatformGatewayState, PlatformOverview, PlatformSetup } from '@agova/validation';
 import {
   Building2,
   CalendarDays,
@@ -22,6 +22,8 @@ import {
   GATEWAY_LABELS,
   lastBookingLabel,
   PLAN_LABELS,
+  SETUP_STEPS,
+  setupProgress,
   shortDate,
   type Attention,
 } from '@/lib/platform';
@@ -168,6 +170,7 @@ export function SetupBreakdown({ overview }: { overview: PlatformOverview }) {
   const count = (test: (b: (typeof businesses)[number]) => boolean) =>
     businesses.filter(test).length;
   const rows = [
+    ...SETUP_STEPS.map((step) => ({ label: step.label, n: count((b) => b.setup[step.key]) })),
     { label: PLAN_LABELS.WEBSITE, n: totals.byPlan.WEBSITE },
     { label: PLAN_LABELS.BOOKING_PAGE, n: totals.byPlan.BOOKING_PAGE },
     { label: 'PayMongo live', n: count((b) => b.gateway === 'LIVE') },
@@ -201,7 +204,8 @@ export function SetupBreakdown({ overview }: { overview: PlatformOverview }) {
   );
 }
 
-const ATTENTION_BADGE: Record<Attention['tag'], 'secondary' | 'warning'> = {
+const ATTENTION_BADGE: Record<Attention['tag'], 'info' | 'secondary' | 'warning'> = {
+  Setup: 'info',
   Quiet: 'secondary',
   'Test mode': 'warning',
   'At limit': 'warning',
@@ -244,6 +248,16 @@ const GATEWAY_BADGE: Record<PlatformGatewayState, 'success' | 'warning' | 'secon
   NONE: 'secondary',
 };
 
+function SetupCell({ setup }: { setup: PlatformSetup }) {
+  const { steps, next } = setupProgress(setup);
+  return (
+    <span className="grid">
+      <span className="font-medium tabular-nums">{steps}</span>
+      <span className="text-xs text-muted-foreground">{next}</span>
+    </span>
+  );
+}
+
 export function BusinessesTable({ overview, now }: { overview: PlatformOverview; now?: Date }) {
   const { businesses } = overview;
   const periodWords = PERIOD_LABELS[overview.period.preset].toLowerCase();
@@ -265,10 +279,11 @@ export function BusinessesTable({ overview, now }: { overview: PlatformOverview;
         </div>
       ) : (
         <>
-          <Table className="min-w-[1080px]" data-testid="platform-businesses">
+          <Table className="min-w-[1240px]" data-testid="platform-businesses">
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Business</TableHead>
+                <TableHead>Setup</TableHead>
                 <TableHead>Plan</TableHead>
                 <TableHead>Owner</TableHead>
                 <TableHead className="text-right">Members</TableHead>
@@ -290,6 +305,9 @@ export function BusinessesTable({ overview, now }: { overview: PlatformOverview;
                         {b.slug ? `/b/${b.slug}` : 'No public page'}
                       </span>
                     </span>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <SetupCell setup={b.setup} />
                   </TableCell>
                   <TableCell>
                     <Badge variant={b.plan === 'WEBSITE' ? 'info' : 'outline'}>
@@ -321,9 +339,9 @@ export function BusinessesTable({ overview, now }: { overview: PlatformOverview;
             </TableBody>
           </Table>
           <p className="border-t px-5 py-3 text-xs text-muted-foreground">
-            Bookings: made in the {periodWords}, staff and online. Services: drafts and published,
-            of the business&apos;s limit. Plans and limits are changed on the server. Dates in
-            Asia/Manila.
+            Setup: owner joined, tour published, first online booking. Bookings: made in the{' '}
+            {periodWords}, staff and online. Services: drafts and published, of the business&apos;s
+            limit. Plans and limits are changed on the server. Dates in Asia/Manila.
           </p>
         </>
       )}

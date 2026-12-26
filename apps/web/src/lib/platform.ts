@@ -4,6 +4,7 @@ import {
   type PlatformBusiness,
   type PlatformGatewayState,
   type PlatformOverview,
+  type PlatformSetup,
   type ReportPeriod,
 } from '@agova/validation';
 import { getJson } from './organizations';
@@ -58,32 +59,72 @@ export const GATEWAY_LABELS: Record<PlatformGatewayState, string> = {
   LIVE: 'Live',
 };
 
+/** The setup steps in order (ADR-0019 decision 8), and what to help a business with next. */
+export const SETUP_STEPS: { key: keyof PlatformSetup; label: string; next: string }[] = [
+  { key: 'ownerJoined', label: 'Owner joined', next: 'Next: owner joins' },
+  { key: 'servicePublished', label: 'Tour published', next: 'Next: publish a tour' },
+  { key: 'onlineBooking', label: 'First online booking', next: 'Next: first online booking' },
+];
+
+/** "2 of 3" and "Next: first online booking", or "All done". */
+export function setupProgress(setup: PlatformSetup): { steps: string; next: string } {
+  const done = SETUP_STEPS.filter((step) => setup[step.key]).length;
+  return {
+    steps: `${done} of ${SETUP_STEPS.length}`,
+    next: SETUP_STEPS.find((step) => !setup[step.key])?.next ?? 'All done',
+  };
+}
+
+/** Days after a business is created before a missing step shows under "Worth a look". */
+export const OWNER_JOINS_WITHIN_DAYS = 3; // The invitation link expires after 72 hours.
+export const TOUR_PUBLISHED_WITHIN_DAYS = 7;
+export const FIRST_BOOKING_WITHIN_DAYS = 14;
+
+/**
+ * Where a business is stuck in setting up: the first that applies, or null. The last asks for a
+ * booking of any kind, so one that only takes staff bookings is not stuck.
+ */
+function stuckReason(business: PlatformBusiness, now: Date): string | null {
+  const days = Math.floor((now.getTime() - new Date(business.createdAt).getTime()) / 86_400_000);
+  if (!business.setup.ownerJoined && days >= OWNER_JOINS_WITHIN_DAYS) {
+    return `Owner has not joined after ${days} days`;
+  }
+  if (!business.setup.servicePublished && days >= TOUR_PUBLISHED_WITHIN_DAYS) {
+    return `No published tour after ${days} days`;
+  }
+  if (business.lastBookingAt === null && days >= FIRST_BOOKING_WITHIN_DAYS) {
+    return `No booking after ${days} days`;
+  }
+  return null;
+}
+
 /** How long without a booking before a business shows under "Worth a look". */
 export const QUIET_DAYS = 14;
 
 export interface Attention {
   business: PlatformBusiness;
   reason: string;
-  tag: 'Quiet' | 'Test mode' | 'At limit';
+  tag: 'Setup' | 'Quiet' | 'Test mode' | 'At limit';
 }
 
 /**
- * Businesses that may need a message from the operator: no booking for QUIET_DAYS (or none
- * yet, once the business is that old), PayMongo still in test mode, the service limit reached.
- * One entry per reason, in that order.
+ * Businesses that may need a message from the operator: stuck in setting up, no booking for
+ * QUIET_DAYS since their last, PayMongo still in test mode, the service limit reached. One entry
+ * per reason, in that order.
  */
 export function attentionList(businesses: PlatformBusiness[], now: Date = new Date()): Attention[] {
   const quietSince = now.getTime() - QUIET_DAYS * 86_400_000;
+  const setup: Attention[] = [];
   const quiet: Attention[] = [];
   const test: Attention[] = [];
   const full: Attention[] = [];
   for (const business of businesses) {
+    const stuck = stuckReason(business, now);
+    if (stuck) setup.push({ business, reason: stuck, tag: 'Setup' });
     const last = business.lastBookingAt ? new Date(business.lastBookingAt).getTime() : null;
     if (last !== null && last < quietSince) {
       const days = Math.floor((now.getTime() - last) / 86_400_000);
       quiet.push({ business, reason: `No booking in ${days} days`, tag: 'Quiet' });
-    } else if (last === null && new Date(business.createdAt).getTime() < quietSince) {
-      quiet.push({ business, reason: 'No booking yet', tag: 'Quiet' });
     }
     if (business.gateway === 'TEST') {
       test.push({ business, reason: 'PayMongo still in test mode', tag: 'Test mode' });
@@ -96,7 +137,7 @@ export function attentionList(businesses: PlatformBusiness[], now: Date = new Da
       });
     }
   }
-  return [...quiet, ...test, ...full];
+  return [...setup, ...quiet, ...test, ...full];
 }
 
 /** "Today, 09:12", "Yesterday", "18 Dec", "None yet", in the dashboard's timezone. */
