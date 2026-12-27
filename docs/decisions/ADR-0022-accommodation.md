@@ -1,8 +1,8 @@
 # ADR-0022: Accommodation: rooms booked by the night
 
 - Status: Option A accepted by the owner (2026-12-27), with prices by season and a fee for extra
-  guests in the first version; the pilot business answered the main questions the same day. Items
-  marked "proposed" and the open questions are not decided
+  guests in the first version; the pilot business answered the main questions the same day,
+  and the owner then approved every proposed part. The open questions are for the pilot business
 - Date: 2026-12-25
 - Decision owner: Product owner
 
@@ -72,27 +72,29 @@ closed dates that stop only pick-ups. Not recommended.
    night is charged at its own date's price, so a stay may cross into a season. Computed in
    `packages/booking`, and saved on the booking night by night, so later price changes never alter
    it. The business prices its peak season, holidays and Christmas, so seasons overlap: Holy Week
-   falls inside the peak season. Proposed: where they do, the season with fewer nights sets the
+   falls inside the peak season. Where they do, the season with fewer nights sets the
    price, and two of equal length can't overlap. Seasons are dates, not repeated each year. No
    weekend prices.
 7. **Party and extra guests** (owner, 2026-12-27). Guests can't exceed rooms × the most guests per
    room. Adults above rooms × the adults included pay the extra guest fee, each, per night.
    **Children never pay** (pilot business, 2026-12-27), so a booking saves adults and children
-   apart. Proposed: the fee is the same in every season; children count toward the most guests;
+   apart. The fee is the same in every season; children count toward the most guests;
    infants are not counted.
 8. **A closed date is a closed night**: no new stay may include it. Stays already booked across it
    stay booked. This differs from rentals, where only pick-ups are refused.
 9. **Rooms out of use** work as ADR-0021 decisions 13–19. Staff can also use them to block rooms
    sold elsewhere, with a note only the team sees.
 10. **Status, holds and deposits** as for tours and rentals (ADR-0004, ADR-0005). A cancelled or
-    expired booking frees its rooms at once. Proposed defaults, which each business can change: a
+    expired booking frees its rooms at once. Defaults (owner, 2026-12-27), which each business can change: a
     50% deposit with the rest at check-in, returned in full up to 14 days before check-in and kept
     after that. The terms are shown before the guest pays and saved on the booking. If the business
     cancels, the deposit is returned in full. Kumpas shows what is due back; staff send the refund.
 11. **Staff first, then guests online**, with limits on abuse of online booking at least as strict
-    as those for rentals.
+    as those for rentals. Guests can book tonight online until the check-in time; staff can book it
+    at any time. A stay booked online is at most 30 nights, as for rentals by the day (owner,
+    2026-12-27).
 12. **Released last**, after transfers and rentals. It does not hold up the pilot.
-13. **Listing details** (proposed, 2026-12-27). An accommodation also has a type of place (entire
+13. **Listing details** (owner, 2026-12-27). An accommodation also has a type of place (entire
     house, cottage or room), its bedrooms with the beds in each, how many bathrooms, an optional
     floor area, amenities and house rules (smoking, pets, parties, quiet hours and free text).
     Amenities are ticked from one fixed list kept in the code, plus free text, so every business
@@ -100,7 +102,7 @@ closed dates that stop only pick-ups. Not recommended.
     guests or what is free.
 14. **An entire house, whole and by the room** (pilot business, 2026-12-27: it is rented both
     ways). The house and each room type in it are separate accommodations, with their own prices.
-    Proposed: the house has no unit of its own. It lists the room types it is made of, and its
+    The house has no unit of its own. It lists the room types it is made of, and its
     booking holds every room in them for those nights. So:
     - booking the house closes its rooms, and booking one room closes the house but not the other
       rooms;
@@ -148,19 +150,14 @@ For the pilot business. An answer may change the decision named.
 | 2 | What are the dates and prices of the peak season, the holidays and Christmas? | 6 |
 | 3 | How many adults does each room's price include, what is the fee for one more, and up to what age is a guest a child? | 7 |
 | 4 | When sync is taken up: which sites sell the rooms, how many of each type on each, and is a channel manager already in use? | Sync |
-| 5 | Does the proposed deposit and refund (50%, returned up to 14 days before) suit the business, at Christmas too? | 10 |
+| 5 | Do the default deposit and refund (50%, returned up to 14 days before) suit the business, at Christmas too? | 10 |
 | 6 | When are check-in and check-out, and is there a shortest stay? | 3, 4 |
 | 7 | How often does one guest book several things (room, van, tour), and do they pay once? If often, combined bookings need their own decision, across every kind | scope |
 | 10 | Which rooms are in the house, and is any room type partly outside it? | 14 |
 | 11 | Is there a cleaning fee for each stay? | 6: one amount per booking, not per night |
 | 12 | Is a refundable security deposit held at check-in? | 13: shown as a note, as for rentals; Kumpas records no money for it |
 
-For the owner:
-
-| # | Question | Recommendation |
-|---|---|---|
-| 8 | How late can a guest book online for tonight? | Until check-in time; staff at any time |
-| 9 | What is the longest stay guests can book online? | 30 nights, as for rentals by the day |
+Questions 8 and 9, for the owner, are answered in decision 11.
 
 ## Consequences
 
@@ -189,10 +186,10 @@ For the owner:
 
 ## Follow-up actions
 
-- [ ] The pilot business's answers to questions 1–7; the owner's to 8 and 9
+- [ ] The pilot business's answers to the open questions
 - [ ] Boards on the wireframes canvas, shown to the pilot business before any code
 - [x] Owner accepts option A, season prices and the extra guest fee (2026-12-27)
-- [ ] Owner confirms the proposed parts with the boards; SAD §3.3, §10.1 and §11.2 updated
+- [x] Owner approves the proposed parts, the check-in time limit and 30 nights (2026-12-27); SAD §3.3, §10.1 and §11.2 updated
 - [ ] Migrations: the kind, its settings, and the rental checks and triggers widened, with database
       tests and a database review
 - [ ] Decide on sync with other sites (question 4)
