@@ -1,7 +1,7 @@
 # ADR-0022: Accommodation: rooms booked by the night
 
-- Status: Proposed (drafted 2026-12-25). Nothing here is decided until the owner accepts it; the
-  open questions below wait for the pilot business's answers
+- Status: Option A accepted by the owner (2026-12-27), with prices by season and a fee for extra
+  guests in the first version. Items marked "proposed" and the open questions are not decided
 - Date: 2026-12-25
 - Decision owner: Product owner
 
@@ -50,14 +50,14 @@ Benefits: almost no work.
 Trade-offs: the wrong rules: days instead of nights, opening hours and half-hour pick-ups, and
 closed dates that stop only pick-ups. Not recommended.
 
-## Proposed decision
+## Decision
 
 1. **Option A.** A room type is a service, such as "Fan room": how many there are and how many
    guests each sleeps. Dormitory beds are a room type whose units are beds for one guest.
 2. **Rooms are counted, not named**, as rental items are. Staff choose the actual room on arrival.
-3. **Settings.** Name, description, photos, how many rooms, guests per room, the price per night,
-   the shortest stay in nights, check-in and check-out times, the deposit (%) and the address or
-   place.
+3. **Settings.** Name, description, photos, how many rooms, guests included in the price, the most
+   guests per room, the fee per extra guest, the normal price per night, season prices, the
+   shortest stay in nights, check-in and check-out times, the deposit (%) and the address or place.
 4. **Nights are what is held.** A stay holds its nights as whole local dates in the organization's
    timezone: from the arrival date up to, not including, the departure date. A room left in the
    morning can be taken again that afternoon. The check-in and check-out times are saved on the
@@ -66,9 +66,16 @@ closed dates that stop only pick-ups. Not recommended.
 5. **One room for the whole stay.** A guest never changes room mid-stay. If enough rooms are free
    every night but no single one for the whole stay, holds of stays that have not started may move
    between the hidden units, as ADR-0021 does for items out of use.
-6. **Price** is rooms × nights × the nightly price, computed in `packages/booking` and saved on the
-   booking like the others.
-7. **Party.** Guests are counted, and can't exceed rooms × guests per room. No fee for extra guests.
+6. **Price, by season** (owner, 2026-12-27). A room type has a normal nightly price and may have
+   season prices: a name, a first and last night, and a nightly price, such as "Holy Week". Each
+   night is charged at its own date's price, so a stay may cross into a season. Computed in
+   `packages/booking`, and saved on the booking night by night, so later price changes never alter
+   it. Proposed: a room type's seasons can't overlap (the database refuses it), and seasons are
+   dates, not repeated each year. No weekend prices.
+7. **Party and extra guests** (owner, 2026-12-27). Guests can't exceed rooms × the most guests per
+   room. Guests above rooms × the guests included pay the extra guest fee, each, per night.
+   Proposed: one fee for adults and children, the same in every season, and infants free and not
+   counted.
 8. **A closed date is a closed night**: no new stay may include it. Stays already booked across it
    stay booked. This differs from rentals, where only pick-ups are refused.
 9. **Rooms out of use** work as ADR-0021 decisions 13–19. Staff can also use them to block rooms
@@ -79,9 +86,29 @@ closed dates that stop only pick-ups. Not recommended.
     as those for rentals.
 12. **Released last**, after transfers and rentals. It does not hold up the pilot.
 
-Not in the first version: syncing with Airbnb, Agoda or Booking.com, prices by season or weekday,
-housekeeping, meal plans, changing a booking's dates or rooms, choosing a particular room, and one
-booking that combines a room with a tour, transfer or rental.
+Not in the first version: prices by weekday or length of stay, housekeeping, meal plans, changing a
+booking's dates or rooms, choosing a particular room, and one booking that combines a room with a
+tour, transfer or rental.
+
+## Rooms also sold on other sites
+
+The pilot business sells its rooms on Airbnb, Agoda or Booking.com too, so blocking them by hand
+(decision 9) risks double bookings. What those sites offer, checked 2026-12-27:
+
+| | Calendar links (iCal) | Channel manager |
+|---|---|---|
+| How | Each side reads the other's calendar of taken dates | A paid service passes rooms, prices and bookings both ways |
+| Speed | Hours: [Airbnb](https://www.airbnb.com/help/article/99) reads every 3 hours | Close to immediate |
+| Several rooms of one type | [Booking.com](https://partner.booking.com/en-gb/help/rates-availability/extranet-calendar/syncing-your-bookingcom-calendar-third-party-calendars) and [Agoda](https://partnerhub.agoda.com/how-do-i-connect-my-agoda-calendar-with-other-websites/) take calendars only for room types with one room (from search summaries; their pages could not be opened) | Yes |
+| Cost | None | For example [Channex](https://channex.io/pricing): $130 a month, plus $7 per property |
+
+Neither removes every double booking: with calendar links, two guests can book the same night
+within the same few hours.
+
+**Proposed:** build stays first, without sync, and decide on sync as a second step once question 4
+is answered. Until then the business gives Kumpas its own rooms: some rooms are sold only through
+Kumpas and the rest only on the other sites, so the two can never clash. If she already pays for a
+channel manager, whether Kumpas can connect to it comes first.
 
 ## Open questions
 
@@ -90,9 +117,9 @@ For the pilot business. An answer may change the decision named.
 | # | Question | Changes |
 |---|---|---|
 | 1 | Which room types, how many of each, and is a guest ever promised a particular room? | 1, 2 |
-| 2 | Do prices change by season, weekend or length of stay? | 3, 6 |
-| 3 | Is there a fee for extra guests, children or extra beds? | 7 |
-| 4 | How many bookings come from Airbnb, Agoda or Booking.com? If most do, blocking rooms by hand may not be enough and calendar sync may belong in the first version | 9, scope |
+| 2 | Which seasons does she use, with what dates and prices? (Prices do change by season: decision 6) | 6 |
+| 3 | How many guests does each room's price include, what is the fee, and do children or infants pay it? (There is a fee: decision 7) | 7 |
+| 4 | Which sites sell her rooms, how many rooms of each type are listed on each, and does she already use a channel manager? | Sync |
 | 5 | What deposit is taken, and what happens when a guest cancels? | 10 |
 | 6 | When are check-in and check-out, and is there a shortest stay? | 3, 4 |
 | 7 | How often does one guest book several things (room, van, tour), and do they pay once? If often, combined bookings need their own decision, across every kind | scope |
@@ -114,7 +141,7 @@ For the owner:
 ### Negative / trade-offs
 
 - Tables named for rentals also hold rooms.
-- Rooms sold on other sites must be blocked by hand.
+- Until sync is decided, rooms sold on other sites must be kept apart or blocked by hand.
 - A guest who wants a room and a tour makes two bookings, each with its own deposit.
 
 ### Risks
@@ -129,9 +156,11 @@ For the owner:
 
 - [ ] The pilot business's answers to questions 1–7; the owner's to 8 and 9
 - [ ] Boards on the wireframes canvas, shown to the pilot business before any code
-- [ ] Owner accepts this ADR; SAD §3.3, §10.1 and §11.2 updated
+- [x] Owner accepts option A, season prices and the extra guest fee (2026-12-27)
+- [ ] Owner confirms the proposed parts with the boards; SAD §3.3, §10.1 and §11.2 updated
 - [ ] Migrations: the kind, its settings, and the rental checks and triggers widened, with database
       tests and a database review
+- [ ] Decide on sync with other sites (question 4)
 - [ ] Price and night rules in `packages/booking`; the contract in `packages/validation`
 - [ ] Services API, the form and the service's page
 - [ ] Staff booking, with concurrency and tenant-isolation tests
