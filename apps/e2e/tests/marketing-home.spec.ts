@@ -164,3 +164,10 @@ test.describe('without scripts', () => {
     await expect(page.getByLabel('Business name')).toHaveValue('Coron Bay Dives');
   });
 });
+
+test('both pages with plans say how many trips a business may have', async ({ page }) => {
+  for (const path of ['/', '/pricing']) {
+    await page.goto(path);
+    await expect(page.getByText('Up to 50 trips. Need more? Just ask.').first()).toBeVisible();
+  }
+});

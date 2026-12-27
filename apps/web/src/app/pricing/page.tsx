@@ -1,3 +1,4 @@
+import { SERVICE_LIMIT_DEFAULT } from '@agova/validation';
 import { Check } from 'lucide-react';
 import { Faq, type FaqItem } from '@/components/marketing/faq';
 import { type PlanParam, RequestAccess } from '@/components/marketing/request-access';
@@ -17,6 +18,7 @@ export const metadata = marketingMetadata({
 const included = [
   'Your own booking page, on phones and computers',
   'A booking widget for your own website',
+  `Up to ${SERVICE_LIMIT_DEFAULT} trips. Need more? Just ask.`,
   'As many departures and bookings as you need',
   'Online deposits to your own PayMongo account',
   'Trips on request, approved by you',
