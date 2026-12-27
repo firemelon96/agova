@@ -2,7 +2,7 @@
 
 - Status: Option A accepted by the owner (2026-12-27), with prices by season and a fee for extra
   guests in the first version; the pilot business answered the main questions the same day,
-  and the owner then approved every proposed part. The open questions are for the pilot business
+  and the owner then approved every proposed part. The pilot business's remaining answers are assumed for now, not confirmed
 - Date: 2026-12-25
 - Decision owner: Product owner
 
@@ -140,24 +140,27 @@ decision. Until then the business gives Kumpas its own rooms: some rooms are sol
 Kumpas and the rest only on the other sites, so the two can never clash. If she already pays for a
 channel manager, whether Kumpas can connect to it comes first.
 
-## Open questions
+## Assumed answers for the pilot
 
-For the pilot business. An answer may change the decision named.
+The owner chose (2026-12-27) to go ahead on assumed answers and correct them later. **None of these
+is confirmed by the pilot business.** The rooms, dates and prices are the samples on the wireframes
+canvas, to be replaced with the business's own.
 
-| # | Question | Changes |
-|---|---|---|
-| 1 | Which room types, how many of each, and is a guest ever promised a particular room? | 1, 2 |
-| 2 | What are the dates and prices of the peak season, the holidays and Christmas? | 6 |
-| 3 | How many adults does each room's price include, what is the fee for one more, and up to what age is a guest a child? | 7 |
-| 4 | When sync is taken up: which sites sell the rooms, how many of each type on each, and is a channel manager already in use? | Sync |
-| 5 | Do the default deposit and refund (50%, returned up to 14 days before) suit the business, at Christmas too? | 10 |
-| 6 | When are check-in and check-out, and is there a shortest stay? | 3, 4 |
-| 7 | How often does one guest book several things (room, van, tour), and do they pay once? If often, combined bookings need their own decision, across every kind | scope |
-| 10 | Which rooms are in the house, and is any room type partly outside it? | 14 |
-| 11 | Is there a cleaning fee for each stay? | 6: one amount per booking, not per night |
-| 12 | Is a refundable security deposit held at check-in? | 13: shown as a note, as for rentals; Kumpas records no money for it |
+| # | Question | Assumed | If it is wrong |
+|---|---|---|---|
+| 1 | Which room types, how many of each, and is a guest ever promised a particular room? | Garden room (2) and Beachfront cottage (1); no guest is promised a particular room. A room that must be promised is listed as its own type | Settings |
+| 2 | What are the dates and prices of the peak season, the holidays and Christmas? | Christmas and New Year, nights of 20 Dec 2026 to 3 Jan 2027; peak season, 4 Jan to 31 May 2027; Holy Week, 21 to 28 Mar 2027. Garden room: ₱3,000 normally, then ₱4,500, ₱3,500 and ₱4,000 | Settings |
+| 3 | How many adults does each room's price include, what is the fee for one more, and up to what age is a guest a child? | Garden room: 2 adults, at most 3 guests, ₱500 per extra adult per night. Children are 2 to 11, infants under 2; from 12 a guest counts as an adult | Settings; the ages are wording shown to guests |
+| 5 | Do the default deposit and refund (50%, returned up to 14 days before) suit the business, at Christmas too? | Yes, the same all year | Settings; different terms by season would change decision 10 |
+| 6 | When are check-in and check-out, and is there a shortest stay? | Check-in from 14:00, check-out by 11:00; 1 night for a room, 2 for the house | Settings; a longer shortest stay in some seasons would change decision 6 |
+| 7 | How often does one guest book several things (room, van, tour), and do they pay once? | Rarely; each is its own booking with its own deposit | Combined bookings need their own decision, across every kind |
+| 10 | Which rooms are in the house, and is any room type partly outside it? | Palm House has three bedrooms, each its own room type and all inside it. The Garden room and the cottage are not part of it | Settings; a type partly outside would change decision 14 |
+| 11 | Is there a cleaning fee for each stay? | No, the price includes it | One amount per booking is added to decision 6 |
+| 12 | Is a refundable security deposit held at check-in? | No. If there is one, the business says so in its house rules; Kumpas records no money for it | A line of its own, as for rentals |
 
-Questions 8 and 9, for the owner, are answered in decision 11.
+Question 4 waits until sync is taken up: which sites sell the rooms, how many of each type on each,
+and is a channel manager already in use? Questions 8 and 9, for the owner, are answered in
+decision 11.
 
 ## Consequences
 
@@ -186,7 +189,7 @@ Questions 8 and 9, for the owner, are answered in decision 11.
 
 ## Follow-up actions
 
-- [ ] The pilot business's answers to the open questions
+- [ ] The pilot business confirms or corrects the assumed answers, before its real rooms go live
 - [ ] Boards on the wireframes canvas, shown to the pilot business before any code
 - [x] Owner accepts option A, season prices and the extra guest fee (2026-12-27)
 - [x] Owner approves the proposed parts, the check-in time limit and 30 nights (2026-12-27); SAD §3.3, §10.1 and §11.2 updated
