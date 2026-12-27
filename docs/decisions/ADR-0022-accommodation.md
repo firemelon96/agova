@@ -85,10 +85,19 @@ closed dates that stop only pick-ups. Not recommended.
 11. **Staff first, then guests online**, with limits on abuse of online booking at least as strict
     as those for rentals.
 12. **Released last**, after transfers and rentals. It does not hold up the pilot.
+13. **Listing details** (proposed, 2026-12-27). An accommodation also has a type of place (entire
+    house, cottage or room), its bedrooms with the beds in each, how many bathrooms, an optional
+    floor area, amenities and house rules (smoking, pets, parties, quiet hours and free text).
+    Amenities are ticked from one fixed list kept in the code, plus free text, so every business
+    uses the same words. These details are only shown: they never change the price, the most
+    guests or what is free.
+14. **An entire house** (proposed, 2026-12-27) is an accommodation with one unit. Nights, seasons,
+    extra guests, the deposit and closed nights need no new rules. Selling the same house both
+    whole and by the room does: each booking would have to close the other listing (question 10).
 
-Not in the first version: prices by weekday or length of stay, housekeeping, meal plans, changing a
-booking's dates or rooms, choosing a particular room, and one booking that combines a room with a
-tour, transfer or rental.
+Not in the first version: guest reviews, a map, filtering by amenity, prices by weekday or length
+of stay, housekeeping, meal plans, changing a booking's dates or rooms, choosing a particular room,
+and one booking that combines a room with a tour, transfer or rental.
 
 ## Rooms also sold on other sites
 
@@ -123,6 +132,9 @@ For the pilot business. An answer may change the decision named.
 | 5 | What deposit is taken, and what happens when a guest cancels? | 10 |
 | 6 | When are check-in and check-out, and is there a shortest stay? | 3, 4 |
 | 7 | How often does one guest book several things (room, van, tour), and do they pay once? If often, combined bookings need their own decision, across every kind | scope |
+| 10 | Is a whole house also rented by the room? | 2, 14: linked listings need their own design |
+| 11 | Is there a cleaning fee for each stay? | 6: one amount per booking, not per night |
+| 12 | Is a refundable security deposit held at check-in? | 13: shown as a note, as for rentals; Kumpas records no money for it |
 
 For the owner:
 
