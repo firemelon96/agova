@@ -1,7 +1,8 @@
 # ADR-0022: Accommodation: rooms booked by the night
 
 - Status: Option A accepted by the owner (2026-12-27), with prices by season and a fee for extra
-  guests in the first version. Items marked "proposed" and the open questions are not decided
+  guests in the first version; the pilot business answered the main questions the same day. Items
+  marked "proposed" and the open questions are not decided
 - Date: 2026-12-25
 - Decision owner: Product owner
 
@@ -70,18 +71,24 @@ closed dates that stop only pick-ups. Not recommended.
    season prices: a name, a first and last night, and a nightly price, such as "Holy Week". Each
    night is charged at its own date's price, so a stay may cross into a season. Computed in
    `packages/booking`, and saved on the booking night by night, so later price changes never alter
-   it. Proposed: a room type's seasons can't overlap (the database refuses it), and seasons are
-   dates, not repeated each year. No weekend prices.
+   it. The business prices its peak season, holidays and Christmas, so seasons overlap: Holy Week
+   falls inside the peak season. Proposed: where they do, the season with fewer nights sets the
+   price, and two of equal length can't overlap. Seasons are dates, not repeated each year. No
+   weekend prices.
 7. **Party and extra guests** (owner, 2026-12-27). Guests can't exceed rooms × the most guests per
-   room. Guests above rooms × the guests included pay the extra guest fee, each, per night.
-   Proposed: one fee for adults and children, the same in every season, and infants free and not
-   counted.
+   room. Adults above rooms × the adults included pay the extra guest fee, each, per night.
+   **Children never pay** (pilot business, 2026-12-27), so a booking saves adults and children
+   apart. Proposed: the fee is the same in every season; children count toward the most guests;
+   infants are not counted.
 8. **A closed date is a closed night**: no new stay may include it. Stays already booked across it
    stay booked. This differs from rentals, where only pick-ups are refused.
 9. **Rooms out of use** work as ADR-0021 decisions 13–19. Staff can also use them to block rooms
    sold elsewhere, with a note only the team sees.
 10. **Status, holds and deposits** as for tours and rentals (ADR-0004, ADR-0005). A cancelled or
-    expired booking frees its rooms at once.
+    expired booking frees its rooms at once. Proposed defaults, which each business can change: a
+    50% deposit with the rest at check-in, returned in full up to 14 days before check-in and kept
+    after that. The terms are shown before the guest pays and saved on the booking. If the business
+    cancels, the deposit is returned in full. Kumpas shows what is due back; staff send the refund.
 11. **Staff first, then guests online**, with limits on abuse of online booking at least as strict
     as those for rentals.
 12. **Released last**, after transfers and rentals. It does not hold up the pilot.
@@ -91,9 +98,21 @@ closed dates that stop only pick-ups. Not recommended.
     Amenities are ticked from one fixed list kept in the code, plus free text, so every business
     uses the same words. These details are only shown: they never change the price, the most
     guests or what is free.
-14. **An entire house** (proposed, 2026-12-27) is an accommodation with one unit. Nights, seasons,
-    extra guests, the deposit and closed nights need no new rules. Selling the same house both
-    whole and by the room does: each booking would have to close the other listing (question 10).
+14. **An entire house, whole and by the room** (pilot business, 2026-12-27: it is rented both
+    ways). The house and each room type in it are separate accommodations, with their own prices.
+    Proposed: the house has no unit of its own. It lists the room types it is made of, and its
+    booking holds every room in them for those nights. So:
+    - booking the house closes its rooms, and booking one room closes the house but not the other
+      rooms;
+    - a room out of use closes the house for those nights;
+    - a closed night closes only the listing it is set on, so staff can close the rooms over
+      Christmas and still sell the whole house;
+    - the existing database rule, one hold per unit at a time, refuses a double sale even when two
+      guests book at the same moment;
+    - every room of a listed type must be in the house, a room type belongs to one house at most,
+      and a house can't be part of another.
+
+    A house rented only whole is an accommodation with one unit and needs none of this.
 
 Not in the first version: guest reviews, a map, filtering by amenity, prices by weekday or length
 of stay, housekeeping, meal plans, changing a booking's dates or rooms, choosing a particular room,
@@ -114,8 +133,8 @@ The pilot business sells its rooms on Airbnb, Agoda or Booking.com too, so block
 Neither removes every double booking: with calendar links, two guests can book the same night
 within the same few hours.
 
-**Proposed:** build stays first, without sync, and decide on sync as a second step once question 4
-is answered. Until then the business gives Kumpas its own rooms: some rooms are sold only through
+**Decided (owner, 2026-12-27):** no sync for now. Stays are built first and sync is a later
+decision. Until then the business gives Kumpas its own rooms: some rooms are sold only through
 Kumpas and the rest only on the other sites, so the two can never clash. If she already pays for a
 channel manager, whether Kumpas can connect to it comes first.
 
@@ -126,13 +145,13 @@ For the pilot business. An answer may change the decision named.
 | # | Question | Changes |
 |---|---|---|
 | 1 | Which room types, how many of each, and is a guest ever promised a particular room? | 1, 2 |
-| 2 | Which seasons does she use, with what dates and prices? (Prices do change by season: decision 6) | 6 |
-| 3 | How many guests does each room's price include, what is the fee, and do children or infants pay it? (There is a fee: decision 7) | 7 |
-| 4 | Which sites sell her rooms, how many rooms of each type are listed on each, and does she already use a channel manager? | Sync |
-| 5 | What deposit is taken, and what happens when a guest cancels? | 10 |
+| 2 | What are the dates and prices of the peak season, the holidays and Christmas? | 6 |
+| 3 | How many adults does each room's price include, what is the fee for one more, and up to what age is a guest a child? | 7 |
+| 4 | When sync is taken up: which sites sell the rooms, how many of each type on each, and is a channel manager already in use? | Sync |
+| 5 | Does the proposed deposit and refund (50%, returned up to 14 days before) suit the business, at Christmas too? | 10 |
 | 6 | When are check-in and check-out, and is there a shortest stay? | 3, 4 |
 | 7 | How often does one guest book several things (room, van, tour), and do they pay once? If often, combined bookings need their own decision, across every kind | scope |
-| 10 | Is a whole house also rented by the room? | 2, 14: linked listings need their own design |
+| 10 | Which rooms are in the house, and is any room type partly outside it? | 14 |
 | 11 | Is there a cleaning fee for each stay? | 6: one amount per booking, not per night |
 | 12 | Is a refundable security deposit held at check-in? | 13: shown as a note, as for rentals; Kumpas records no money for it |
 
@@ -153,6 +172,10 @@ For the owner:
 ### Negative / trade-offs
 
 - Tables named for rentals also hold rooms.
+- A house booking holds units of other listings. Today a hold, its booking and its unit must name
+  the same service (foreign keys on `rental_hold`), so that rule is widened with care, and tested.
+- One room booked early closes the whole house for those nights. Staff can close nights on the rooms
+  to keep a busy week for whole-house groups (decision 14).
 - Until sync is decided, rooms sold on other sites must be kept apart or blocked by hand.
 - A guest who wants a room and a tour makes two bookings, each with its own deposit.
 
