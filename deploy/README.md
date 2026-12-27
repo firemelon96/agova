@@ -188,6 +188,9 @@ docker compose --env-file .env.production run --rm backup restore.sh list
 docker compose --env-file .env.production run --rm backup restore.sh rehearse latest
 ```
 
+Names have the time to the second since the fix of 2026-12-27 (`…T014348Z.dump`; before, `…T0143Z.dump`).
+A version from before it lists the new names but refuses to restore them: use a newer backup image.
+
 Write down how long it took. **If the server is lost** (the whole checklist is
 [SERVER_LOST.md](SERVER_LOST.md)): set up a new one as above with the same
 `.env.production` (from the password manager, above all `PAYMENT_KEYS_SECRET` and
