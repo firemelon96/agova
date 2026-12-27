@@ -44,7 +44,14 @@ test('each video is fetched and played only on Play', async ({ page }) => {
     if (pathname.startsWith('/videos/')) fetched.add(pathname);
   });
   const video = page.locator('video');
-  const isPlaying = () => video.evaluate((v: HTMLVideoElement) => v.currentTime > 0);
+  // It starts without sound. Chrome takes a second or more to start its audio for the first video
+  // with a sound track, and longer on a busy machine.
+  const expectPlaying = async () => {
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime > 0), { timeout: 20_000 })
+      .toBe(true);
+    await expect(video).toHaveJSProperty('muted', true);
+  };
 
   await page.goto('/');
   const first = page.getByRole('button', { name: 'Play: add a Book button to your website' });
@@ -53,14 +60,14 @@ test('each video is fetched and played only on Play', async ({ page }) => {
   expect([...fetched]).toEqual([]);
 
   await first.click();
-  await expect.poll(isPlaying).toBe(true);
+  await expectPlaying();
   expect([...fetched]).toEqual(['/videos/book-button.mp4']);
 
   await page.getByRole('button', { name: 'I need a website' }).click();
   await expect(video).toHaveCount(0);
   await expect(page.getByText('Your website is live')).toBeVisible();
   await page.getByRole('button', { name: 'Play: get a website that takes bookings' }).click();
-  await expect.poll(isPlaying).toBe(true);
+  await expectPlaying();
   expect([...fetched]).toEqual(['/videos/book-button.mp4', '/videos/website.mp4']);
 });
 
@@ -99,6 +106,30 @@ test("on a phone, a request button follows once the first one's gone", async ({
   await expect(bar).toBeInViewport();
   await bar.getByRole('link', { name: 'Request free access' }).click();
   await expect(page).toHaveURL('/request-access');
+});
+
+test('the phone button follows when a busy browser reports the scroll late', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Wide screens keep the button in the header.');
+  // "In view" and "gone" then arrive in one call, the oldest first.
+  await page.addInitScript(() => {
+    const Native = window.IntersectionObserver;
+    window.IntersectionObserver = class extends Native {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        const waiting: IntersectionObserverEntry[] = [];
+        super((entries, observer) => {
+          waiting.push(...entries);
+          if (waiting.some((entry) => !entry.isIntersecting)) callback(waiting.splice(0), observer);
+        }, options);
+      }
+    };
+  });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await page.mouse.wheel(0, 2500);
+  await expect(page.getByTestId('phone-bar')).toBeVisible();
 });
 
 test('tells search engines what the page is', async ({ page }) => {
