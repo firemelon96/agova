@@ -11,7 +11,9 @@ export function PhoneBar() {
   useEffect(() => {
     const form = document.querySelector(`[${HERO_FORM_MARKER}]`);
     if (!form) return;
-    const observer = new IntersectionObserver(([entry]) => {
+    const observer = new IntersectionObserver((entries) => {
+      // The latest: a busy browser reports several changes in one call, the oldest first.
+      const entry = entries.at(-1);
       if (entry) setShown(!entry.isIntersecting && entry.boundingClientRect.top < 0);
     });
     observer.observe(form);
