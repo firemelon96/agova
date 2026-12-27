@@ -1,3 +1,4 @@
+import { SERVICE_LIMIT_DEFAULT } from '@agova/validation';
 import { Check } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { BookingScene } from '@/components/marketing/booking-scene';
@@ -93,6 +94,7 @@ const plans: { id: PlanParam; name: string; summary: string; features: string[] 
       'Deposits to your PayMongo account',
       'Phone, walk-in and on-request bookings',
       // Not "unlimited trips", as on the board: each business has a limit on its services.
+      `Up to ${SERVICE_LIMIT_DEFAULT} trips. Need more? Just ask.`,
       'Unlimited bookings, with team accounts',
     ],
   },
