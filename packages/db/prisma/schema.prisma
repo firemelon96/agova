@@ -223,6 +223,8 @@ enum ServiceKind {
   TOUR
   TRANSFER
   RENTAL
+  /// A room type booked by the night, or an entire house (ADR-0022).
+  ACCOMMODATION
 
   @@map("service_kind")
 }
@@ -282,7 +284,7 @@ model Service {
   /// A rental's settings (ADR-0021), null on tours and transfers (checked in the database). On a
   /// rental, defaultCapacity is how many it has (its units not removed, kept in step by the API)
   /// and durationMinutes its shortest rental.
-  /// Each takes: guests per item, 1-20.
+  /// Each takes: guests per item, 1-20; on accommodation, the most guests per room.
   guestsPerUnit     Int?
   /// The price per hour and per day; null when not rented that way, at least one set.
   hourlyPrice       Int?
@@ -294,10 +296,29 @@ model Service {
   /// half hour: pick-ups start every 30 minutes while open, and hour rentals are back by closing.
   opensAtMinute     Int?
   closesAtMinute    Int?
-  /// Where guests pick up and bring back the items, one line.
+  /// Where guests pick up and bring back the items, one line; accommodation's address.
   rentalPlace       String?
   /// What staff hold at pick-up, such as "₱2,000 or an ID per scooter": shown, never tracked.
   heldAtPickup      String?
+  /// Accommodation's settings (ADR-0022), null on every other kind (checked in the database). It
+  /// also uses guestsPerUnit and rentalPlace; defaultCapacity is how many rooms like it there are
+  /// (1 for a house) and durationMinutes one night.
+  /// The price per night with no season price, for one room and the adults included.
+  nightlyPrice      Int?
+  adultsIncluded    Int?
+  /// For each adult above those included, per night, in every season. Children never pay.
+  extraAdultFee     Int?
+  /// Shortest stay, 1-30 nights.
+  minNights         Int?
+  /// Check-in from and check-out by, in minutes after local midnight, on the half hour. Shown and
+  /// kept on the booking; whole nights are what is held.
+  checkInMinute     Int?
+  checkOutMinute    Int?
+  /// The deposit is returned in full up to this many days before check-in; set with a deposit.
+  refundDays        Int?
+  /// Type of place, bedrooms, bathrooms, amenities and house rules: information for guests,
+  /// checked with Zod when read.
+  listingDetails    Json?
   createdAt         DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime            @updatedAt @db.Timestamptz(3)
   fees              ServiceFee[]
@@ -307,6 +328,10 @@ model Service {
   rentalUnits       RentalUnit[]
   rentalOutages     RentalOutage[]
   rentalBookings    Booking[]
+  seasons           ServiceSeason[]
+  /// A house's rooms, and the house a room type is in (ADR-0022 decision 14).
+  houseRooms        HouseRoom[]         @relation("HouseRooms")
+  roomOf            HouseRoom?          @relation("RoomOfHouse")
 
   // Target of composite foreign keys, so child rows cannot point at another organization's service.
   @@unique([id, organizationId])
@@ -354,6 +379,42 @@ model ServiceClosedDate {
   @@unique([serviceId, date])
   @@index([organizationId, date])
   @@map("service_closed_date")
+}
+
+/// A nightly price for some dates of accommodation (ADR-0022 decision 6), such as "Holy Week": its
+/// first and last night, both at this price. Where seasons overlap, the one with fewer nights sets
+/// the price; two of equal length never overlap (service_season_no_equal_overlap, hand-written).
+model ServiceSeason {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @db.Uuid
+  serviceId      String   @db.Uuid
+  service        Service  @relation(fields: [serviceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  name           String
+  firstNight     DateTime @db.Date
+  lastNight      DateTime @db.Date
+  nightlyPrice   Int
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([organizationId])
+  @@index([serviceId, organizationId])
+  @@map("service_season")
+}
+
+/// A room type that is part of an entire house (ADR-0022 decision 14), in one house at most. A
+/// house with rooms has no unit of its own: its booking holds every unit of its rooms. Not changed
+/// while the house has a booking not yet over (checked in the database).
+model HouseRoom {
+  roomServiceId  String   @id @db.Uuid
+  room           Service  @relation("RoomOfHouse", fields: [roomServiceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  houseServiceId String   @db.Uuid
+  house          Service  @relation("HouseRooms", fields: [houseServiceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  organizationId String   @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([roomServiceId, organizationId])
+  @@index([organizationId])
+  @@index([houseServiceId, organizationId])
+  @@map("house_room")
 }
 
 // Images (ADR-0018): photos stored on Cloudflare R2, uploaded through the API.
@@ -457,6 +518,12 @@ model Booking {
   rentalEndsAt       DateTime?             @db.Timestamptz(3)
   rentalUnitCount    Int?
   rentalPeriodUnit   RentalPeriodUnit?
+  /// A stay's check-in and check-out times and refund terms, as when booked (ADR-0022). A stay
+  /// holds whole nights: rentalStartsAt and rentalEndsAt are the local midnights of the arrival
+  /// and departure dates, and rentalUnitCount the rooms held, for a house all of its rooms.
+  checkInMinute      Int?
+  checkOutMinute     Int?
+  refundDays         Int?
   /// Sent by the client with each new booking: a retried or repeated request returns the booking
   /// it already made instead of booking the seats twice.
   idempotencyKey     String                @db.Uuid
@@ -525,10 +592,12 @@ model Booking {
   @@map("booking")
 }
 
-/// Whether a rental booking is priced by the hour or the day (ADR-0021).
+/// Whether a rental booking is priced by the hour or the day (ADR-0021), or is a stay, by the night.
 enum RentalPeriodUnit {
   HOUR
   DAY
+  /// Accommodation only (ADR-0022).
+  NIGHT
 
   @@map("rental_period_unit")
 }
@@ -592,7 +661,10 @@ model RentalHold {
   outageId       String?                  @db.Uuid
   outage         RentalOutage?            @relation(fields: [outageId, serviceId, organizationId], references: [id, serviceId, organizationId], onDelete: Cascade)
   unitId         String                   @db.Uuid
-  unit           RentalUnit               @relation(fields: [unitId, serviceId, organizationId], references: [id, serviceId, organizationId], onDelete: Restrict)
+  /// Whose unit it is: serviceId, or a room of the house that serviceId is (ADR-0022). Filled in
+  /// by the database when left out.
+  unitServiceId  String                   @db.Uuid
+  unit           RentalUnit               @relation(fields: [unitId, unitServiceId, organizationId], references: [id, serviceId, organizationId], onDelete: Restrict)
   period         Unsupported("tstzrange")
   createdAt      DateTime                 @default(now()) @db.Timestamptz(3)
 
@@ -601,6 +673,7 @@ model RentalHold {
   @@index([organizationId])
   /// Availability and calendars read a rental's holds.
   @@index([serviceId])
+  @@index([unitServiceId])
   @@map("rental_hold")
 }
 

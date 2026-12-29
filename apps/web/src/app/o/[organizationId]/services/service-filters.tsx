@@ -87,6 +87,7 @@ const MENUS: Record<TypeTab, Menu[]> = {
     },
     STATUS,
   ],
+  accommodation: [STATUS],
 };
 
 /**

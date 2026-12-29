@@ -50,16 +50,18 @@ import { NewBookingSteps } from './new-booking-steps';
 import { NewBookingTrigger } from './new-booking-trigger';
 
 // The type's colours (Services by type tokens): a tour's slots blue, a transfer's teal, a
-// rental's amber.
+// rental's amber, accommodation's violet.
 const SLOT_TONE: Record<ServiceKind, string> = {
   TOUR: 'border-tour-border bg-tour-subtle text-tour-text',
   TRANSFER: 'border-transfer-border bg-transfer-subtle text-transfer-text',
   RENTAL: 'border-rental-border bg-rental-subtle text-rental-text',
+  ACCOMMODATION: 'border-stay-border bg-stay-subtle text-stay-text',
 };
 const DOT_TONE: Record<ServiceKind, string> = {
   TOUR: 'bg-tour-text',
   TRANSFER: 'bg-transfer-text',
   RENTAL: 'bg-rental-text',
+  ACCOMMODATION: 'bg-stay-text',
 };
 const CLOSED = 'border-dashed border-border bg-muted text-muted-foreground';
 
@@ -68,6 +70,7 @@ const GROUP_HINT: Record<ServiceKind, string> = {
   TOUR: 'Departures: seats booked of seats',
   TRANSFER: 'Trips: seats booked of seats, or the whole vehicle',
   RENTAL: 'Items out of items you have',
+  ACCOMMODATION: 'Rooms free each night',
 };
 
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short' });

@@ -115,8 +115,11 @@ export const depositPercentSchema = z
 // Tours (ADR-0014). Every service is a tour for now: a DAY tour (minutes) or a PACKAGE tour
 // (days and nights, an itinerary and what it includes), sold to joiners, private groups or both.
 
-/** A tour, or a one-way transfer on trips staff schedule (ADR-0020). */
-export const serviceKindSchema = z.enum(['TOUR', 'TRANSFER', 'RENTAL']);
+/**
+ * A tour, a one-way transfer on trips staff schedule (ADR-0020), a rental of items for a period
+ * (ADR-0021), or accommodation: a room type or an entire house by the night (ADR-0022).
+ */
+export const serviceKindSchema = z.enum(['TOUR', 'TRANSFER', 'RENTAL', 'ACCOMMODATION']);
 export type ServiceKind = z.infer<typeof serviceKindSchema>;
 
 /**
@@ -127,12 +130,13 @@ export const departureServiceKindSchema = z.enum(['TOUR', 'TRANSFER']);
 export type DepartureServiceKind = z.infer<typeof departureServiceKindSchema>;
 
 /**
- * A kind that runs on departures (tours and transfers). A rental never has a departure: its
- * bookings hold items over a period (ADR-0021). Reaching a rental in departure code is a bug, so
- * this throws rather than guess.
+ * A kind that runs on departures (tours and transfers). A rental or accommodation never has a
+ * departure: its bookings hold items or rooms over a period (ADR-0021, ADR-0022). Reaching one in
+ * departure code is a bug, so this throws rather than guess.
  */
 export function departureKind(kind: ServiceKind): DepartureServiceKind {
   if (kind === 'RENTAL') throw new Error('A rental has no departures (ADR-0021).');
+  if (kind === 'ACCOMMODATION') throw new Error('Accommodation has no departures (ADR-0022).');
   return kind;
 }
 

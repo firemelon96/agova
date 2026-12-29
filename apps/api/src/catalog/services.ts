@@ -297,8 +297,10 @@ export function requireWebsitePlanForDetails(
 }
 
 export const RENTAL_OWN_FORM = 'A rental is changed with its own settings.';
+export const ACCOMMODATION_OWN_FORM = 'Accommodation is changed with its own settings.';
 
 export const RENTAL_NO_FEES = 'A rental has no per-person fees.';
+export const ACCOMMODATION_NO_FEES = 'Accommodation has no per-person fees.';
 
 export const KIND_LOCKED =
   'This service has bookings, so it cannot change between tour and transfer. Create a new service instead.';
@@ -334,6 +336,9 @@ export async function updateService(
     );
     // A rental has its own settings and endpoint (ADR-0021).
     if (current.kind === 'RENTAL') throw new DomainError('BAD_REQUEST', RENTAL_OWN_FORM);
+    if (current.kind === 'ACCOMMODATION') {
+      throw new DomainError('BAD_REQUEST', ACCOMMODATION_OWN_FORM);
+    }
     // A package's stored minutes are derived: turning it into a day tour needs its own minutes.
     if (
       current.tourType === 'PACKAGE' &&
@@ -468,6 +473,7 @@ export async function replaceServiceFees(
       select: { kind: true },
     });
     if (kind === 'RENTAL') throw new DomainError('BAD_REQUEST', RENTAL_NO_FEES);
+    if (kind === 'ACCOMMODATION') throw new DomainError('BAD_REQUEST', ACCOMMODATION_NO_FEES);
     await tx.serviceFee.deleteMany({ where: { serviceId, organizationId } });
     if (fees.length > 0) {
       await tx.serviceFee.createMany({

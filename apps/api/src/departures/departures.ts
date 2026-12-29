@@ -424,6 +424,9 @@ export async function setStartCapacity(
     if (service.kind === 'RENTAL') {
       throw new DomainError('BAD_REQUEST', 'A rental has no departures to change.');
     }
+    if (service.kind === 'ACCOMMODATION') {
+      throw new DomainError('BAD_REQUEST', 'Accommodation has no departures to change.');
+    }
     // A transfer has no open starts: its trips are scheduled and changed one by one (ADR-0020).
     if (service.kind === 'TRANSFER') {
       throw new DomainError(

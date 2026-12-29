@@ -69,7 +69,7 @@ export default async function NewServicePage({ params, searchParams }: NewServic
                     organizationId={current.organization.id}
                     currency={current.organization.currency}
                     plan={current.organization.plan}
-                    {...(type ? { kind: type.kind } : {})}
+                    {...(type && type.kind !== 'ACCOMMODATION' ? { kind: type.kind } : {})}
                   />
                 )}
               </CardContent>

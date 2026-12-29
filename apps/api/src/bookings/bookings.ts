@@ -280,6 +280,7 @@ export const PICKUP_REQUIRED_MESSAGE = 'Enter where to pick you up.';
 export const PLACES_ONLY_TRANSFER_MESSAGE = 'Only a transfer takes pick-up and drop-off places.';
 export const TRANSFER_TRIP_MESSAGE = 'Pick one of the trips scheduled for this transfer.';
 export const RENTAL_NOT_DEPARTURE = 'A rental is booked for a period, not on a trip.';
+export const STAY_NOT_DEPARTURE = 'Accommodation is booked by the night, not on a trip.';
 
 /**
  * A transfer booking needs a pick-up place; a tour booking takes neither place (ADR-0020
@@ -431,7 +432,7 @@ interface BookingRow {
   rentalStartsAt: Date | null;
   rentalEndsAt: Date | null;
   rentalUnitCount: number | null;
-  rentalPeriodUnit: 'HOUR' | 'DAY' | null;
+  rentalPeriodUnit: 'HOUR' | 'DAY' | 'NIGHT' | null;
   rentalService: {
     id: string;
     name: string;
@@ -476,6 +477,8 @@ function rentalOf(row: BookingRow, timezone: string): Booking['rental'] {
   ) {
     return null;
   }
+  // Nothing makes stays yet: they get their own part of the contract (ADR-0022).
+  if (row.rentalPeriodUnit === 'NIGHT') throw new Error('A stay is not a rental (ADR-0022).');
   const start = toLocal(row.rentalStartsAt, timezone);
   const end = toLocal(row.rentalEndsAt, timezone);
   return {
@@ -1133,6 +1136,7 @@ async function insertBooking(
   }
   // A rental is booked for a period, never on a departure (ADR-0021).
   if (service.kind === 'RENTAL') throw new DomainError('BAD_REQUEST', RENTAL_NOT_DEPARTURE);
+  if (service.kind === 'ACCOMMODATION') throw new DomainError('BAD_REQUEST', STAY_NOT_DEPARTURE);
   checkPlaces(service.kind, input);
   // A transfer is booked only on a trip staff scheduled (ADR-0020 decision 3).
   if (service.kind === 'TRANSFER' && !found) {

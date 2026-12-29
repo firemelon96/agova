@@ -171,7 +171,7 @@ function NewServiceMenu({
                   organizationId={organizationId}
                   currency={currency}
                   plan={plan}
-                  kind={shown}
+                  {...(shown === 'ACCOMMODATION' ? {} : { kind: shown })}
                 />
               )}
             </div>

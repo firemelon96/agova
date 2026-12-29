@@ -87,8 +87,13 @@ export async function getPublicCatalog(
   imageStorage: ImageStorage | null,
 ): Promise<PublicCatalogResponse> {
   const services = await db.service.findMany({
-    // Rentals are listed apart: booked for a period, not on a departure (ADR-0021).
-    where: { organizationId: organization.id, status: 'PUBLISHED', kind: { not: 'RENTAL' } },
+    // Rentals are listed apart: booked for a period, not on a departure (ADR-0021). Accommodation
+    // is not listed until guests can book it (ADR-0022).
+    where: {
+      organizationId: organization.id,
+      status: 'PUBLISHED',
+      kind: { in: ['TOUR', 'TRANSFER'] },
+    },
     select: {
       id: true,
       name: true,
@@ -247,7 +252,7 @@ export async function listPublicDepartures(
     where: {
       organizationId: organization.id,
       status: 'PUBLISHED',
-      kind: { not: 'RENTAL' },
+      kind: { in: ['TOUR', 'TRANSFER'] },
       ...(query.serviceId ? { id: query.serviceId } : {}),
     },
     select: { ...OPEN_DATES_SERVICE_SELECT, ...serviceSelect },

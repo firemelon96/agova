@@ -113,6 +113,11 @@ closed dates that stop only pick-ups. Not recommended.
       guests book at the same moment;
     - every room of a listed type must be in the house, a room type belongs to one house at most,
       and a house can't be part of another.
+    - which rooms the house has, and how many, does not change while it has a booking not yet over,
+      because that booking holds the rooms it had (owner, 2026-12-29);
+    - online, the house counts as one item, so one unpaid guest can hold it for 15 minutes; the
+      usual limit, half of the units, would keep it from ever being booked online (owner,
+      2026-12-29).
 
     A house rented only whole is an accommodation with one unit and needs none of this.
 
@@ -185,6 +190,10 @@ decision 11.
   path gets a test with a stay.
 - Widening the rental checks and triggers touches tables with live data by then: back up first,
   database review before it runs, and the whole rentals suite again.
+- Once any accommodation exists, an API from before this release cannot read it: do not roll back
+  past it. If a migration stops on a lock timeout, mark it rolled back
+  (`prisma migrate resolve --rolled-back <name>`) before running it again.
+- Code locks the house before its rooms, rooms in order of id, and treats a deadlock as "taken".
 - One business is the only evidence for this model. Find a second before adding anything complex.
 
 ## Follow-up actions
@@ -193,8 +202,8 @@ decision 11.
 - [ ] Boards on the wireframes canvas, shown to the pilot business before any code
 - [x] Owner accepts option A, season prices and the extra guest fee (2026-12-27)
 - [x] Owner approves the proposed parts, the check-in time limit and 30 nights (2026-12-27); SAD §3.3, §10.1 and §11.2 updated
-- [ ] Migrations: the kind, its settings, and the rental checks and triggers widened, with database
-      tests and a database review
+- [x] Migrations: the kind, its settings, and the rental checks and triggers widened, with database
+      tests and a database review (2026-12-29)
 - [ ] Decide on sync with other sites (question 4)
 - [ ] Price and night rules in `packages/booking`; the contract in `packages/validation`
 - [ ] Services API, the form and the service's page

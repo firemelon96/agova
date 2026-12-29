@@ -62,6 +62,10 @@
   --rental-subtle: oklch(0.987 0.022 95.28); /* #FFFBEB */
   --rental-border: oklch(0.879 0.169 91.61); /* #FCD34D */
   --rental-text: oklch(0.473 0.137 46.2); /* #92400E */
+  /* Accommodation's is violet (Stay boards, ADR-0022). */
+  --stay-subtle: oklch(0.969 0.016 293.76); /* #F5F3FF */
+  --stay-border: oklch(0.894 0.057 293.28); /* #DDD6FE */
+  --stay-text: oklch(0.491 0.27 292.58); /* #6D28D9 */
   --destructive-subtle: oklch(0.971 0.013 17.38); /* #FEF2F2 */
   --destructive-text: oklch(0.444 0.161 26.9); /* #991B1B */
 
@@ -122,6 +126,9 @@
   --rental-subtle: oklch(0.279 0.077 45.64); /* #451A03 */
   --rental-border: oklch(0.414 0.112 45.9); /* #78350F */
   --rental-text: oklch(0.879 0.169 91.61); /* #FCD34D */
+  --stay-subtle: oklch(0.283 0.141 291.09); /* #2E1065 */
+  --stay-border: oklch(0.38 0.189 293.75); /* #4C1D95 */
+  --stay-text: oklch(0.811 0.111 293.57); /* #C4B5FD */
   --destructive-subtle: oklch(0.258 0.089 26.04); /* #450A0A */
   --destructive-text: oklch(0.808 0.103 19.57); /* #FCA5A5 */
 }
@@ -189,6 +196,9 @@
   --color-rental-subtle: var(--rental-subtle);
   --color-rental-border: var(--rental-border);
   --color-rental-text: var(--rental-text);
+  --color-stay-subtle: var(--stay-subtle);
+  --color-stay-border: var(--stay-border);
+  --color-stay-text: var(--stay-text);
   --color-destructive-subtle: var(--destructive-subtle);
   --color-destructive-text: var(--destructive-text);
 }

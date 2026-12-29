@@ -12,7 +12,9 @@ import { formatMoney, privateTierLabel } from '@/lib/services';
  * deposit the business cannot take online stops it: on-request services are requested online.
  */
 export function notBookableMessage(service: { kind: ServiceKind }, businessName: string): string {
-  const what = { TOUR: 'trip', TRANSFER: 'transfer', RENTAL: 'rental' }[service.kind];
+  const what = { TOUR: 'trip', TRANSFER: 'transfer', RENTAL: 'rental', ACCOMMODATION: 'stay' }[
+    service.kind
+  ];
   return `This ${what} needs a deposit paid online, which ${businessName} has not set up. Contact them to book it.`;
 }
 

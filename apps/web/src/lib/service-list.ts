@@ -16,7 +16,7 @@ import { formatMoney, privatePriceLabel, runsOnLabel } from './services';
 export const SERVICES_PAGE_SIZE = 10;
 
 /** The type tab: every service, or one type's. Shown only for the types a business has. */
-export type TypeTab = 'all' | 'tours' | 'transfers' | 'rentals';
+export type TypeTab = 'all' | 'tours' | 'transfers' | 'rentals' | 'accommodation';
 /** How a rental can be rented, on the Rentals tab (ServicesRentals board). */
 export type RentedByFilter = 'all' | 'hour' | 'day';
 /** Day or package, on the Tours tab. */
@@ -139,6 +139,7 @@ const TAB_OF: Record<ServiceKind, Exclude<TypeTab, 'all'>> = {
   TOUR: 'tours',
   TRANSFER: 'transfers',
   RENTAL: 'rentals',
+  ACCOMMODATION: 'accommodation',
 };
 
 /** A tab's address: the search and status stay, the other tab's filters go. */

@@ -363,6 +363,9 @@ export function bookingModesOf(
 export function serviceToFormValues(service: Service): ServiceFormValues {
   // A rental has its own settings and form (ADR-0021); this form is for tours and transfers.
   if (service.kind === 'RENTAL') throw new Error('A rental is not edited in the service form.');
+  if (service.kind === 'ACCOMMODATION') {
+    throw new Error('Accommodation is not edited in the service form.');
+  }
   const minutes = service.durationMinutes;
   const isPackage = service.tourType === 'PACKAGE';
   return {
