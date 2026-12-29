@@ -6,8 +6,9 @@
 #                                       discard it: the live database is never touched
 #   restore.sh latest|<path> <new-db>   restore into a new database on the server, for recovery
 #                                       (needs a login that may create databases: the owner)
-# <path> is a name from `list`, such as hourly/kumpas-2026-12-13T1600Z.dump. Only such names
-# are accepted, and the target must be a new database: nothing existing is overwritten.
+# <path> is a name from `list`, such as hourly/kumpas-2026-12-28T160000Z.dump (copies made by
+# versions before the fix of 2026-12-27 have no seconds: T1600Z). Only such names are accepted, and
+# the target must be a new database: nothing existing is overwritten.
 set -eu
 export RCLONE_CONFIG=""
 
@@ -43,7 +44,7 @@ fetch() {
   fi
   # Only names backup.sh writes: a planted file with another name is never restored.
   if ! printf %s "$source_name" |
-    grep -Eq '^(hourly|daily|weekly)/kumpas-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}Z\.dump$'; then
+    grep -Eq '^(hourly|daily|weekly)/kumpas-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}([0-9]{2})?Z\.dump$'; then
     echo "Not a backup name: ${source_name}. See restore.sh list." >&2
     exit 2
   fi

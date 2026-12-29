@@ -213,21 +213,22 @@ Tell the owner before you move them back: guests lose the website immediately.
 
 ## 9. How many services a business may have
 
-For the pilot, each business may have **5 services** (owner decision, 2026-12-19). Drafts and
+Each business may have **50 services** (owner decision, 2026-12-27; 5 before), as the plans on
+the home and pricing pages say. Drafts and
 published services count; archived ones do not, so archiving a trip frees a place. At the limit,
 **New service** is greyed out on the Services page with an explanation, and the API refuses a
 new service or publishing an archived one again. The Services page shows, for example,
-"3 of 5 services".
+"3 of 50 services".
 
 To give one business more (or fewer), with the organization id:
 
 ```sh
 # Locally
-pnpm --filter @agova/api org:set-service-limit --organization <organization id> --limit 10
+pnpm --filter @agova/api org:set-service-limit --organization <organization id> --limit 80
 # In production
-docker compose --env-file .env.production exec api node dist/org-set-service-limit.js --organization <organization id> --limit 10
+docker compose --env-file .env.production exec api node dist/org-set-service-limit.js --organization <organization id> --limit 80
 ```
 
-It prints, for example, `"El Nido Island Tours" may now have 10 services (drafts and published);
-it has 4.` The limit is 0 to 200. Lowering it below what a business has removes nothing: its
+It prints, for example, `"El Nido Island Tours" may now have 80 services (drafts and published);
+it has 50.` The limit is 0 to 200. Lowering it below what a business has removes nothing: its
 services stay, and it adds none until it is under the limit again.

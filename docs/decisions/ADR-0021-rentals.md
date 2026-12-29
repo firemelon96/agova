@@ -174,7 +174,7 @@ Confirmed by the owner with the boards, 2026-12-25:
 - [x] SAD §3.3, §10.1 and §11.2 updated to the accepted decision (2026-12-22)
 - [x] Schema and migration: `RENTAL`, rental settings, units, rental periods, holds, `btree_gist`,
       the exclusion and check constraints; database review (2026-12-22, `feat/rentals`; triggers
-      also keep holds complete and periods fixed, see PROGRESS entry 82)
+      also keep holds complete and periods fixed, see PROGRESS entry 93)
 - [x] Price and limits in `packages/booking`, with tests (2026-12-22, `feat/rentals`)
 - [x] Services API and dashboard: the Rentals tab, New rental drawer and the rental's page
       (2026-12-23, `feat/rentals`)

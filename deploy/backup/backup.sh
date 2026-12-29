@@ -48,7 +48,9 @@ store() {
 }
 
 once() {
-  stamp=$(date -u +%Y-%m-%dT%H%MZ)
+  # To the second: a release's container backs up as it starts, often in the same minute as the
+  # copy deploy.sh has just made, and the bucket's lock refuses to overwrite that one.
+  stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
   name="kumpas-${stamp}.dump"
   file="/tmp/${name}"
   # The dump holds guests' details: never leave it behind, whether or not it was stored.

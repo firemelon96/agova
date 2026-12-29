@@ -267,7 +267,7 @@ describe('creating services', () => {
   });
 });
 
-describe('the service limit (owner decision 2026-12-19)', () => {
+describe('the service limit (owner decisions 2026-12-19 and 2026-12-27)', () => {
   // A new business is on the Booking page plan, which takes no description.
   const { description: _description, ...trip } = islandTour;
 
@@ -283,24 +283,36 @@ describe('the service limit (owner decision 2026-12-19)', () => {
     return id;
   }
 
-  it('starts at 5 drafts and published services, shown on the list, even under simultaneous requests', async () => {
+  it('starts at 50 drafts and published services, shown on the list, even under simultaneous requests', async () => {
     const org = await freshBusiness();
     const list = servicesResponseSchema.parse((await get(outsider, '', org)).body);
+    expect(SERVICE_LIMIT_DEFAULT).toBe(50);
     expect(list.serviceLimit).toBe(SERVICE_LIMIT_DEFAULT);
 
-    const four = await Promise.all([1, 2, 3, 4].map(() => create(outsider, trip, org)));
-    await write('post', outsider, `/${four[0]!.id}/publish`, {}, org);
+    // One place left, with a published service among the drafts.
+    const first = await create(outsider, trip, org);
+    await db.service.createMany({
+      data: Array.from({ length: SERVICE_LIMIT_DEFAULT - 2 }, (_, i) => ({
+        organizationId: org,
+        name: `Trip ${i + 2}`,
+        durationMinutes: 480,
+        defaultCapacity: 20,
+        adultPrice: 140000,
+      })),
+    });
+    await write('post', outsider, `/${first.id}/publish`, {}, org);
     const results = await Promise.all([1, 2, 3].map(() => write('post', outsider, '', trip, org)));
     expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
     expect(errorOf(results.find((r) => r.status === 409)!)).toMatchObject({
       code: 'CONFLICT',
-      message: serviceLimitReached(5),
+      message: serviceLimitReached(SERVICE_LIMIT_DEFAULT),
     });
-    expect(await db.service.count({ where: { organizationId: org } })).toBe(5);
+    expect(await db.service.count({ where: { organizationId: org } })).toBe(SERVICE_LIMIT_DEFAULT);
   });
 
   it('frees a place when a service is archived, and counts it again when it is published again', async () => {
     const org = await freshBusiness();
+    await setOrganizationServiceLimit(db, org, 5);
     const services = await Promise.all([1, 2, 3, 4, 5].map(() => create(outsider, trip, org)));
     const archived = services[0]!;
 
@@ -346,7 +358,7 @@ describe('the service limit (owner decision 2026-12-19)', () => {
 
     // The other business kept its own limit and services.
     expect(servicesResponseSchema.parse((await get(outsider, '', other)).body).serviceLimit).toBe(
-      5,
+      SERVICE_LIMIT_DEFAULT,
     );
     expect(await setOrganizationServiceLimit(db, randomUUID(), 5)).toBeNull();
   });

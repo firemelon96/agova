@@ -55,7 +55,8 @@ const DEMOS: [Demo, Demo] = [
 ];
 
 /**
- * The two one-minute recordings, one at a time. A video is fetched only once Play is pressed.
+ * The two one-minute recordings, one at a time. A video is fetched only once Play is pressed, and
+ * starts muted: its controls turn the sound on.
  * Both step lists are in the page, so what the videos show can also be read (and searched).
  */
 export function VideoDemo() {
@@ -142,7 +143,7 @@ export function VideoDemo() {
                 <Play aria-hidden="true" className="size-6.5 fill-current" />
               </span>
               <span className="absolute right-3 bottom-3 rounded-sm bg-brand px-2 py-0.5 text-sm font-semibold text-brand-foreground">
-                1:00, no sound
+                1:00
               </span>
             </button>
           )}

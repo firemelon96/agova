@@ -70,8 +70,11 @@ export const SERVICE_FEES_MAX = 10;
 export const FEE_NAME_MAX_LENGTH = 100;
 /** Services one organization may have, archived ones included. Also bounds the list response. */
 export const SERVICES_PER_ORGANIZATION_MAX = 200;
-/** The services, drafts and published, a new business may have (owner decision 2026-12-19). */
-export const SERVICE_LIMIT_DEFAULT = 5;
+/**
+ * The services, drafts and published, a new business may have (owner decision 2026-12-27). The
+ * public plans state it. Keep the default of organization.serviceLimit the same.
+ */
+export const SERVICE_LIMIT_DEFAULT = 50;
 
 // Control characters other than line breaks and tabs, line and paragraph separators, and every
 // invisible formatting character (direction marks and overrides, zero-width spaces, the tag

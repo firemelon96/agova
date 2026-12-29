@@ -16,8 +16,8 @@ On your own machine, in the repository, on an up-to-date `main`:
       Commits that change only documentation (`docs/`, `*.md`) skip CI and have no images either:
       `<tag>` is then the latest commit before them that changed code. Documentation needs no deploy.
 - [ ] **The browser tests pass**: `pnpm test:e2e` (sign-in, booking, deposits with a stand-in for
-      PayMongo; about a minute). If payment code changed, also make a real test payment
-      ([docs/paymongo.md](../docs/paymongo.md)).
+      PayMongo; about four minutes with the build). If payment code changed, also make a real test
+      payment ([docs/paymongo.md](../docs/paymongo.md)).
 - [ ] **Know what goes out**: `git log --oneline <live>..<tag>`.
 - [ ] **Migrations**: `git diff --stat <live>..<tag> -- packages/db/prisma/migrations`.
   - None: going back is a plain `./deploy.sh <live>`.

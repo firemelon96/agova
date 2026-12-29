@@ -3,6 +3,9 @@
 Status: Approved by the owner on 2026-12-24, for development machines only. The CI job (task 6) is
 left out until the owner asks for it. Tasks 1 to 5 are done (2026-12-24).
 
+**On `main` since 2026-12-26 (owner approval):** a copy for the tours pilot, without transfers and
+rentals. This branch has the full set.
+
 ## Outcome
 
 The paths a pilot business and its guests depend on are checked in a real browser before each

@@ -1,7 +1,7 @@
 # ADR-0017: Business websites from a preset, with plans and domains
 
-- Status: Accepted (domains: direction accepted, details confirmed after hosting, PD-007)
-- Date: 2026-12-12
+- Status: Accepted (domains: direction accepted, on hold until a pilot business asks)
+- Date: 2026-12-12; decision 8 amended 2026-12-26 (no subdomains)
 - Decision owner: Product owner (decisions of 2026-12-12)
 
 ## Context
@@ -119,9 +119,12 @@ Owner decisions, 2026-12-12:
 7. **Switching back.** A business moved from "Website" to "Booking page and widget" loses its
    published site at once: `/b/<slug>` shows the trip list again. Its draft is kept, so moving
    back to "Website" lets it publish again.
-8. **Domains (direction accepted; built after PD-007).**
-   - A subdomain per business on a separate sites domain (option B), then the business's own
-     domain, pointed at Kumpas by DNS and checked with a token before it is used.
+8. **Domains (direction accepted; on hold until a pilot business asks).**
+   - **Amended 2026-12-26 (owner):** no subdomains. Every business keeps `/b/<slug>` (option A), and
+     the next step is its own domain. This replaces "a subdomain per business on a separate sites
+     domain (option B)" first: it is less to build, and no second domain has to be bought.
+   - The business's own domain, new or one it already has, is pointed at Kumpas by DNS and checked
+     with a token before it is used.
    - On business domains, the web app serves only the public pages and the public booking API;
      sign-in, the dashboard and `/api/auth` return 404, so no sign-in cookie is set there.
      Requests are routed by host in `proxy.ts`, with a short cache.
@@ -165,8 +168,9 @@ Owner decisions, 2026-12-12:
 - [x] The Website editor at `/o/<id>/website`.
 - [x] Image uploads (ADR-0018): the logo, cover and about photo.
 - [ ] A gallery section, if wanted.
-- [ ] After PD-007: the sites domain and subdomains; then own domains as in decision 8, with a
-      security review.
+- [ ] On hold until a pilot business asks (owner, 2026-12-25): own domains as in decision 8, with
+      a security review. To decide then: which plan includes it, and how certificates are issued,
+      since the server's nginx does not issue them for new domains by itself.
 
 ## References
 

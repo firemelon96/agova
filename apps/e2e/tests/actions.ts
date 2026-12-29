@@ -120,9 +120,28 @@ export async function rentOut(page: Page, organizationId: string, serviceId: str
   return ((await res.json()) as { booking: { id: string } }).booking.id;
 }
 
+/** Staff book one adult on the 08:00 tour, through the API. Returns the booking's ID. */
+export async function bookTour(
+  page: Page,
+  organizationId: string,
+  serviceId: string,
+  date: string,
+) {
+  const res = await post(page, `/api/v1/organizations/${organizationId}/bookings`, {
+    idempotencyKey: randomUUID(),
+    // 08:00 in Manila is midnight UTC.
+    start: { serviceId, startsAt: `${date}T00:00:00.000Z` },
+    adults: 1,
+    source: 'WALK_IN',
+    guest: { name: 'Ben Santos', phone: '0918 765 4321' },
+  });
+  return ((await res.json()) as { booking: { id: string } }).booking.id;
+}
+
 /** Picks a day on the open calendar, in the month shown or the next. */
 export async function pickDay(page: Page, iso: string) {
-  const day = page.locator(`[data-day="${iso}"]`).getByRole('button');
+  // The first days of the next month also show, greyed out, at the end of this one.
+  const day = page.locator(`[data-day="${iso}"]:not([data-outside])`).getByRole('button');
   await expect(page.getByRole('grid')).toBeVisible();
   if ((await day.count()) === 0) {
     await page.getByRole('button', { name: /next month/i }).click();
@@ -130,15 +149,12 @@ export async function pickDay(page: Page, iso: string) {
   await day.click();
 }
 
-/** Opens Ana Cruz's booking from the business's list. */
-export async function openBooking(staffPage: Page, organizationId: string) {
+/** Opens a guest's booking from the business's list. */
+export async function openBooking(staffPage: Page, organizationId: string, guest = 'Ana Cruz') {
   await staffPage.goto(`/o/${organizationId}/bookings?view=list`);
-  await staffPage
-    .getByRole('main')
-    .getByRole('link', { name: /Ana Cruz/ })
-    .first()
-    .click();
-  await expect(staffPage.getByRole('heading', { name: 'Ana Cruz' })).toBeVisible();
+  const main = staffPage.getByRole('main');
+  await main.getByRole('link', { name: guest }).first().click();
+  await expect(staffPage.getByRole('heading', { name: guest })).toBeVisible();
 }
 
 /** A date `days` from today in the business's timezone: "2026-12-26" and "Sat, 26 Dec 2026". */
