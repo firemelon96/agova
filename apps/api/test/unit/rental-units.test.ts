@@ -85,11 +85,14 @@ describe('fitHolds', () => {
         ...holds.map((h) => ({ ...h, unitId: fit.moves.get(h.id) ?? h.unitId })),
         ...fit.units.map((unitId, i) => ({ id: `new${i}`, unitId, ...wanted })),
       ];
-      for (const [i, a] of after.entries()) {
-        for (const b of after.slice(i + 1)) {
-          expect(a.unitId === b.unitId && a.from < b.to && a.to > b.from).toBe(false);
-        }
-      }
+      // One assertion a round: one per pair is slow enough to time out on a busy computer.
+      const clashes = after.flatMap((a, i) =>
+        after
+          .slice(i + 1)
+          .filter((b) => a.unitId === b.unitId && a.from < b.to && a.to > b.from)
+          .map((b) => [a, b]),
+      );
+      expect(clashes).toEqual([]);
       for (const h of holds) if (h.from <= 0) expect(fit.moves.has(h.id)).toBe(false);
     }
     expect(fitted).toBeGreaterThan(200);

@@ -11,8 +11,6 @@ import {
   guestRequestExpiredEmail,
   guestRequestReceivedEmail,
   newOnlineBookingEmail,
-  tripName,
-  tripWhen,
 } from '../../src/bookings/emails';
 import { bookingLinkKey, bookingToken } from '../../src/public/bookings';
 import {
@@ -1082,9 +1080,10 @@ describe('emails about a rental (ADR-0021)', () => {
   });
 });
 
-describe('a stay in an email (ADR-0022)', () => {
-  it('is named by its rooms and dated by its check-in', () => {
-    const stay = booking({
+describe('emails about a stay (ADR-0022)', () => {
+  const place = 'Corong-Corong, El Nido';
+  const stay = (extra: Partial<NonNullable<BookingDetail['stay']>> = {}) =>
+    booking({
       departure: null,
       stay: {
         serviceId: '0190a000-0000-7000-8000-000000000003',
@@ -1096,10 +1095,39 @@ describe('a stay in an email (ADR-0022)', () => {
         checkInMinute: 14 * 60,
         checkOutMinute: 11 * 60,
         refundDays: 7,
-        place: 'Corong-Corong, El Nido',
+        place,
+        ...extra,
       },
     });
-    expect(tripName(stay)).toBe('Garden room × 2');
-    expect(tripWhen(stay)).toBe('18 Dec 2026, 14:00');
+  const guest = {
+    organizationName: 'Garden Stays',
+    timezone: 'Asia/Manila',
+    url: 'https://app.example.test/b/garden/bookings/ABCD2345?t=x',
+  };
+
+  it('confirm the rooms, check-in, check-out, nights, address and guests', () => {
+    const { subject, text } = guestConfirmationEmail('ana@example.test', {
+      ...guest,
+      booking: stay(),
+    });
+    expect(subject).toBe('Booking confirmed: Garden room × 2, 18 Dec 2026, 14:00 (ABCD2345)');
+    expect(text).toContain('Accommodation: Garden room × 2');
+    expect(text).toContain('Check-in: 18 Dec 2026, from 14:00 (Asia/Manila time)');
+    expect(text).toContain('Check-out: 21 Dec 2026, by 11:00 (Asia/Manila time)');
+    expect(text).toContain('For: 3 nights');
+    expect(text).toContain(`Address: ${place}`);
+    expect(text).toContain('Guests: 2 adults, 1 child');
+    expect(text).not.toMatch(/Trip:|Party:|Pick-up|seats|item/);
+  });
+
+  it('say rooms, not seats, about a request, and keep a link out of the guest’s inbox', () => {
+    const { text } = guestRequestReceivedEmail('ana@example.test', {
+      ...guest,
+      booking: stay({ rooms: 1, nights: 1, place: 'https://evil.example' }),
+      replyBy: '14 Dec 2026, 08:00',
+    });
+    expect(text).toContain('your room is held until then');
+    expect(text).toContain('For: 1 night');
+    expect(text).not.toContain('evil.example');
   });
 });

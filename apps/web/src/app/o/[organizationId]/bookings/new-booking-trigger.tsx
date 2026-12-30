@@ -24,6 +24,9 @@ export function NewBookingTrigger({
   kind,
   size = 'lg',
   className,
+  label = 'New booking',
+  variant,
+  testId = 'new-booking',
   onPick,
 }: {
   /** The types the business has, in the types' order. */
@@ -33,6 +36,9 @@ export function NewBookingTrigger({
   size?: 'sm' | 'default' | 'lg';
   /** Classes for the button, such as `w-full sm:w-auto` on the bookings page. */
   className?: string;
+  label?: string;
+  variant?: 'outline';
+  testId?: string;
   onPick: (kind: ServiceKind | null) => void;
 }) {
   if (kind !== null || kinds.length < 2) {
@@ -40,19 +46,26 @@ export function NewBookingTrigger({
       <Button
         type="button"
         size={size}
+        variant={variant}
         className={className}
         onClick={() => onPick(kind ?? (kinds.length === 1 ? kinds[0]! : null))}
-        data-testid="new-booking"
+        data-testid={testId}
       >
-        <Plus aria-hidden /> New booking
+        <Plus aria-hidden /> {label}
       </Button>
     );
   }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size={size} className={className} data-testid="new-booking">
-          <Plus aria-hidden /> New booking
+        <Button
+          type="button"
+          size={size}
+          variant={variant}
+          className={className}
+          data-testid={testId}
+        >
+          <Plus aria-hidden /> {label}
           <ChevronDown aria-hidden />
         </Button>
       </DropdownMenuTrigger>

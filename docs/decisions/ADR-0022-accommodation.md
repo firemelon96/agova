@@ -210,7 +210,7 @@ decision 11.
       rooms are linked later
 - [x] Staff booking, closed nights and rooms out of use, with concurrency and tenant-isolation
       tests (2026-12-30)
-- [ ] Bookings Week, Month, day sheet and List, the Overview and emails
+- [x] Bookings Week, Month, day sheet and List, the Overview and emails (2026-12-30)
 - [ ] Guests booking online: public API, pages, deposit and widget, with a security review and
       browser tests
 

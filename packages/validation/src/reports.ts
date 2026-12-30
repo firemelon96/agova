@@ -108,6 +108,10 @@ export const overviewReportSchema = z.object({
       rental: z
         .object({ count: z.int(), returnDate: localDateSchema, returnTime: localTimeSchema })
         .nullable(),
+      /** A stay's rooms and nights (ADR-0022); null on anything else. */
+      stay: z
+        .object({ rooms: z.int(), checkIn: localDateSchema, checkOut: localDateSchema })
+        .nullable(),
     }),
   ),
   /**

@@ -128,7 +128,7 @@ describe('rowCells', () => {
       kind: 'ACCOMMODATION',
       what: 'Garden room × 2',
       route: null,
-      when: '30 Dec 2026 – 2 Jan 2027 · 3 nights',
+      when: 'Wed 30 Dec – Sat 2 Jan · 3 nights',
       party: '2 adults, 1 child',
       rental: null,
     });

@@ -127,6 +127,26 @@ export async function publishRoom(
   return service.id;
 }
 
+/** Staff book a room for some nights, through the API. Returns the booking's ID. */
+export async function bookRoom(
+  page: Page,
+  organizationId: string,
+  serviceId: string,
+  stay: { checkIn: string; checkOut: string; guest: string },
+) {
+  const res = await post(page, `/api/v1/organizations/${organizationId}/bookings/stays`, {
+    idempotencyKey: randomUUID(),
+    serviceId,
+    checkIn: stay.checkIn,
+    checkOut: stay.checkOut,
+    rooms: 1,
+    adults: 2,
+    source: 'WALK_IN',
+    guest: { name: stay.guest, phone: '0918 765 4321' },
+  });
+  return ((await res.json()) as { booking: { id: string } }).booking.id;
+}
+
 /** Staff rent out one item for a day from 09:00, through the API. Returns the booking's ID. */
 export async function rentOut(page: Page, organizationId: string, serviceId: string, date: string) {
   const res = await post(page, `/api/v1/organizations/${organizationId}/bookings/rentals`, {

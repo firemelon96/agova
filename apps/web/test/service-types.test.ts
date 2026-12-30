@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOOKING_TYPES,
-  bookedInBookings,
   SERVICE_TYPES,
   bookLinkLabel,
   bookingTypeTab,
@@ -109,12 +108,12 @@ describe('catalogItems', () => {
 });
 
 describe('accommodation (ADR-0022)', () => {
-  it('is a type of its own, not shown in Bookings until it can be booked', () => {
+  it('is a type of its own, in Bookings too', () => {
     const room = { kind: 'ACCOMMODATION' as const, name: 'Garden room' };
     expect(groupByType([room, tour('Tour A')]).map((g) => g.type.slug)).toEqual([
       'tours',
       'accommodation',
     ]);
-    expect(kindsOf(bookedInBookings([room, tour('Tour A')]))).toEqual(['TOUR']);
+    expect(kindsOf([room, tour('Tour A')])).toEqual(['TOUR', 'ACCOMMODATION']);
   });
 });

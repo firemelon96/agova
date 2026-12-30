@@ -59,12 +59,17 @@ export function emailMoney(minor: number, currency: string): string {
 
 /** "8 Dec 2026, 08:00" from a local date and time; already in the organization's timezone. */
 export function localWhen(localDate: string, localTime: string): string {
+  return `${localDay(localDate)}, ${localTime}`;
+}
+
+/** "8 Dec 2026". */
+function localDay(localDate: string): string {
   const [year, month, day] = localDate.split('-').map(Number);
   const monthName = new Date(Date.UTC(year!, month! - 1, day)).toLocaleString('en-US', {
     month: 'short',
     timeZone: 'UTC',
   });
-  return `${day} ${monthName} ${year}, ${localTime}`;
+  return `${day} ${monthName} ${year}`;
 }
 
 /**
@@ -84,7 +89,7 @@ export function tripName(
 
 /**
  * "8 Dec 2026, Morning · 08:00", or "8 Dec 2026, 08:00" for a departure without a period. A
- * rental's is its pick-up, and a stay's its check-in (its own rows are ADR-0022's next step).
+ * rental's is its pick-up, and a stay's its check-in.
  */
 export function tripWhen(booking: Pick<BookingDetail, 'departure' | 'rental' | 'stay'>): string {
   if (booking.stay) {
@@ -131,7 +136,8 @@ function settingText(value: string): string {
 
 /**
  * What was booked, as details rows: the trip, its route, when and the party; or a rental's items,
- * pick-up, return, place and guests (ADR-0021). `timezone` is named in emails to guests, who are
+ * pick-up, return, place and guests (ADR-0021); or a stay's rooms, nights, address and guests
+ * (ADR-0022). `timezone` is named in emails to guests, who are
  * also told what the business holds at pick-up (decision 2).
  */
 function bookedRows(
@@ -139,7 +145,25 @@ function bookedRows(
   timezone: string | null = null,
 ): (readonly [string, string])[] {
   const zone = timezone === null ? '' : ` (${timezone} time)`;
-  const { rental } = booking;
+  const { rental, stay } = booking;
+  const place = (text: string) => (timezone === null ? singleLine(text) : settingText(text));
+  if (stay) {
+    const { nights } = stay;
+    return [
+      ['Accommodation', tripName(booking)],
+      [
+        'Check-in',
+        `${localDay(stay.checkIn)}, from ${minuteToTimeInput(stay.checkInMinute)}${zone}`,
+      ],
+      [
+        'Check-out',
+        `${localDay(stay.checkOut)}, by ${minuteToTimeInput(stay.checkOutMinute)}${zone}`,
+      ],
+      ['For', `${nights} ${nights === 1 ? 'night' : 'nights'}`],
+      ['Address', place(stay.place)],
+      ['Guests', party(booking)],
+    ];
+  }
   if (!rental) {
     return [
       ['Trip', tripName(booking)],
@@ -153,7 +177,7 @@ function bookedRows(
     ['Pick-up', `${tripWhen(booking)}${zone}`],
     ['Return', `${localWhen(rental.returnDate, rental.returnTime)}${zone}`],
     ['For', rentalLengthText(rental.unit, rental.length)],
-    ['Where', timezone === null ? singleLine(rental.place) : settingText(rental.place)],
+    ['Where', place(rental.place)],
     ['Guests', String(booking.adults)],
     ...(timezone !== null && rental.heldAtPickup
       ? [['Held at pick-up', settingText(rental.heldAtPickup)] as const]
@@ -190,7 +214,7 @@ export function newOnlineBookingEmail(
   const when = tripWhen(booking);
   const email = booking.guest.email ? guestText(booking.guest.email) : null;
   const isNewRequest = replyBy !== null;
-  const held = heldWords(booking.rental);
+  const held = heldWords(booking.rental, booking.stay);
   // A request confirmed later (approved, then paid) is announced again as confirmed.
   const intro = isNewRequest
     ? `A guest asked to book with ${organizationName}. Approve or decline the request by ${replyBy}; otherwise it expires and its ${held.name} ${held.go} back.`
@@ -330,7 +354,7 @@ export function guestRequestReceivedEmail(
   organizationName = singleLine(organizationName);
   const trip = tripName(booking);
   const when = tripWhen(booking);
-  const held = heldWords(booking.rental);
+  const held = heldWords(booking.rental, booking.stay);
   return composeEmail({
     to,
     brand,
@@ -373,7 +397,7 @@ export function guestRequestApprovedEmail(
   const trip = tripName(booking);
   const when = tripWhen(booking);
   const deposit = emailMoney(booking.depositAmount ?? 0, booking.currency);
-  const held = heldWords(booking.rental);
+  const held = heldWords(booking.rental, booking.stay);
   return composeEmail({
     to,
     brand,
@@ -407,7 +431,7 @@ export function guestRequestDeclinedEmail(
   organizationName = singleLine(organizationName);
   const trip = tripName(booking);
   const when = tripWhen(booking);
-  const held = heldWords(booking.rental);
+  const held = heldWords(booking.rental, booking.stay);
   return composeEmail({
     to,
     brand,
@@ -421,7 +445,7 @@ export function guestRequestDeclinedEmail(
       { kind: 'details', rows: requestRows(booking, timezone) },
       ...contactBlocks(
         organizationName,
-        `For another date or ${booking.rental ? 'item' : 'trip'}, contact`,
+        `For another date or ${booking.stay ? 'room' : booking.rental ? 'item' : 'trip'}, contact`,
         contact,
       ),
       { kind: 'link', intro: KEEP_PRIVATE, url, label: 'View your request' },
@@ -438,7 +462,7 @@ export function guestRequestExpiredEmail(
   organizationName = singleLine(organizationName);
   const trip = tripName(booking);
   const when = tripWhen(booking);
-  const held = heldWords(booking.rental);
+  const held = heldWords(booking.rental, booking.stay);
   return composeEmail({
     to,
     brand,

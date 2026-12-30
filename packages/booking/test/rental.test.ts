@@ -210,6 +210,8 @@ describe('rentalReturn', () => {
 describe('heldWords', () => {
   it('says seats for a trip, and one item or several for a rental', () => {
     expect(heldWords(null)).toEqual({ name: 'seats', are: 'are', were: 'were', go: 'go' });
+    expect(heldWords(null, { rooms: 1 }).name).toBe('room');
+    expect(heldWords(null, { rooms: 2 })).toMatchObject({ name: 'rooms', are: 'are' });
     expect(heldWords({ count: 1 })).toEqual({ name: 'item', are: 'is', were: 'was', go: 'goes' });
     expect(heldWords({ count: 2 })).toMatchObject({ name: 'items', are: 'are' });
   });

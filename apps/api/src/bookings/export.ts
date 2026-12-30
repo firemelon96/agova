@@ -132,6 +132,8 @@ export function bookingsCsv(bookings: Booking[], timezone: string): string {
       'Balance',
       'Payment',
       'Booked at',
+      'Until',
+      'Items or rooms',
     ],
     bookings.map((b) => [
       b.reference,
@@ -158,8 +160,18 @@ export function bookingsCsv(bookings: Booking[], timezone: string): string {
       amount(b.payment.balanceAmount),
       PAYMENT[b.payment.status],
       localStamp(b.createdAt, timezone),
+      ...untilCells(b),
     ]),
   );
+}
+
+/** A rental's return or a stay's check-out, and how many items or rooms; empty for a trip. */
+function untilCells(b: Booking): [string, number | null] {
+  if (b.stay) {
+    return [`${b.stay.checkOut} ${minuteToTimeInput(b.stay.checkOutMinute)}`, b.stay.rooms];
+  }
+  if (b.rental) return [`${b.rental.returnDate} ${b.rental.returnTime}`, b.rental.count];
+  return ['', null];
 }
 
 /** The trip's name, date and time: a departure's, a rental's pick-up, or a stay's check-in. */

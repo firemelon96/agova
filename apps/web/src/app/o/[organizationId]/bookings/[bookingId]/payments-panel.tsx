@@ -40,6 +40,8 @@ interface PaymentsPanelProps {
   timezone: string;
   /** Owners and admins void payments and record refunds (`payments:adjust`). */
   canAdjust: boolean;
+  /** False where the page already lists what makes up the price, as a stay's nights. */
+  showLines?: boolean;
 }
 
 type Mode = 'PAYMENT' | 'REFUND' | null;
@@ -50,6 +52,7 @@ export function PaymentsPanel({
   booking,
   timezone,
   canAdjust,
+  showLines = true,
 }: PaymentsPanelProps) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(null);
@@ -81,7 +84,7 @@ export function PaymentsPanel({
         Payments
       </h2>
       <dl className="grid gap-2 text-sm" data-testid="payment-summary">
-        {booking.price.lines.map((l, i) => (
+        {(showLines ? booking.price.lines : []).map((l, i) => (
           <div key={i} className={row}>
             <dt className="text-muted-foreground">
               {l.label}
@@ -92,7 +95,7 @@ export function PaymentsPanel({
             <dd className="tabular-nums">{formatMoney(l.amount, currency)}</dd>
           </div>
         ))}
-        {booking.price.overrideReason !== null && (
+        {showLines && booking.price.overrideReason !== null && (
           <div className={row}>
             <dt className="break-words text-muted-foreground">
               Price charged instead ({booking.price.overrideReason})
@@ -100,7 +103,7 @@ export function PaymentsPanel({
             <dd className="tabular-nums">{formatMoney(booking.price.priceAmount, currency)}</dd>
           </div>
         )}
-        <div className={`${row} border-t pt-2`}>
+        <div className={showLines ? `${row} border-t pt-2` : row}>
           <dt className="text-muted-foreground">Total</dt>
           <dd className="tabular-nums">{formatMoney(booking.price.totalAmount, currency)}</dd>
         </div>

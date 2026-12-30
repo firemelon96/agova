@@ -90,15 +90,6 @@ export function groupByType<T extends { kind: ServiceKind }>(
   })).filter((group) => group.services.length > 0);
 }
 
-/**
- * The services in Bookings' tabs, Week and Month, and in the trip steps. Accommodation has its own
- * New booking steps and is listed under All; ADR-0022's next step gives it the rest and removes
- * this.
- */
-export function bookedInBookings<T extends { kind: ServiceKind }>(services: readonly T[]): T[] {
-  return services.filter((s) => s.kind !== 'ACCOMMODATION');
-}
-
 /** What guests can book: a service on a departure, or a rental for a period (ADR-0021). */
 export type CatalogItem = PublicService | CatalogRental;
 type CatalogRental = PublicRental & { kind: 'RENTAL' };

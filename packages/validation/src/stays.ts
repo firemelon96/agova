@@ -11,6 +11,7 @@ import {
   staffBookingSourceSchema,
 } from './bookings';
 import { localDateSchema } from './departures';
+import { rentalOutageSchema } from './rentals';
 import { oneLineText, serviceIdSchema, BOOKING_AMOUNT_MAX_MINOR } from './services';
 import { RENTAL_OUTAGE_NOTE_MAX_LENGTH, type CreateRentalOutageRequest } from './rental-outages';
 
@@ -57,6 +58,38 @@ export const stayAvailabilitySchema = z.object({
 export type StayAvailability = z.infer<typeof stayAvailabilitySchema>;
 export const stayAvailabilityResponseSchema = z.object({ availability: stayAvailabilitySchema });
 export type StayAvailabilityResponse = z.infer<typeof stayAvailabilityResponseSchema>;
+
+/** A listing's night by the date it starts on, in Week and Month (board StayBookingsWeek). */
+export const stayNightSchema = z.object({
+  night: localDateSchema,
+  /** Rooms free, without those booked or out of use. */
+  free: z.int(),
+  booked: z.int(),
+  outOfUse: z.int(),
+  /** Closed to new stays (decision 8). */
+  closed: z.boolean(),
+  /** A season sets the price of this night. */
+  season: z.boolean(),
+});
+export type StayNight = z.infer<typeof stayNightSchema>;
+
+/**
+ * GET .../bookings/stay-nights?from=&to=[&serviceId=]: each accommodation's nights, with the query
+ * of rental-days (boards StayBookingsWeek and StayBookingsMonth).
+ */
+export const stayNightsSchema = z.object({
+  serviceId: serviceIdSchema,
+  name: z.string(),
+  /** The rooms it has now. */
+  roomCount: z.int(),
+  guestsPerRoom: z.int(),
+  nights: z.array(stayNightSchema),
+  /** Its rooms out of use for a night in the range or the one before it, by when they went out. */
+  outages: z.array(rentalOutageSchema),
+});
+export type StayNights = z.infer<typeof stayNightsSchema>;
+export const stayNightsResponseSchema = z.object({ accommodation: z.array(stayNightsSchema) });
+export type StayNightsResponse = z.infer<typeof stayNightsResponseSchema>;
 
 /**
  * POST /api/v1/organizations/:organizationId/bookings/stays: a staff booking of an

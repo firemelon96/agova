@@ -3,13 +3,15 @@ import type { PrismaClient } from '@agova/db';
 import {
   SCHEDULE_AHEAD_MAX_DAYS,
   type BookingDetail,
+  type rentalDaysQuerySchema,
   type StayAvailability,
+  type StayNights,
   type createStayBookingRequestSchema,
   type stayAvailabilityQuerySchema,
 } from '@agova/validation';
 import type { z } from 'zod';
 import { NOT_ACCOMMODATION } from '../catalog/accommodation';
-import { startOfLocalDay, toLocal } from '../departures/local-time';
+import { datesBetween, startOfLocalDay, toLocal } from '../departures/local-time';
 import { DomainError } from '../http';
 import {
   isUniqueViolation,
@@ -18,7 +20,14 @@ import {
   type BookingOrganization,
   type Tx,
 } from './bookings';
-import { insertHolds, isOverlapViolation, lockRentalService } from './rentals';
+import {
+  busiest,
+  insertHolds,
+  isOverlapViolation,
+  lockRentalService,
+  RENTAL_OUTAGE_SELECT,
+  toRentalOutage,
+} from './rentals';
 import { heldSpans } from './rental-units';
 import { BookingsBusyError, moveHolds, openHolds, placeUnits, type Hold } from './unit-holds';
 
@@ -77,6 +86,7 @@ const SERVICE_SELECT = {
 } as const;
 
 const dateString = (value: Date) => value.toISOString().slice(0, 10);
+const nextDay = (date: string) => dateString(new Date(Date.parse(date) + 86_400_000));
 
 /** The listing with its prices, or a refusal: not this organization's, or not accommodation. */
 async function readListing(db: Tx | PrismaClient, organizationId: string, serviceId: string) {
@@ -186,6 +196,120 @@ export async function stayAvailability(
   }));
   // Stays not started can move, so as many are free for the whole stay as on its fullest night.
   return { roomCount: rooms, free: Math.min(...nights.map((n) => n.free)), nights };
+}
+
+interface NightHoldRow {
+  unitServiceId: string;
+  outageId: string | null;
+  startsAt: Date;
+  endsAt: Date | null;
+}
+
+/**
+ * Each accommodation's nights, for Bookings Week, Month and the day sheet (boards StayBookingsWeek
+ * and StayBookingsMonth): rooms free, booked and out of use, closed nights and season prices.
+ * Archived ones are left out, as archived rentals are. Holds are read by whose rooms they are on.
+ */
+export async function stayNightsOf(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  query: z.output<typeof rentalDaysQuerySchema>,
+): Promise<StayNights[]> {
+  const { id: organizationId, timezone } = organization;
+  const services = await db.service.findMany({
+    where: {
+      organizationId,
+      kind: 'ACCOMMODATION',
+      status: { not: 'ARCHIVED' },
+      ...(query.serviceId ? { id: query.serviceId } : {}),
+    },
+    select: {
+      id: true,
+      name: true,
+      guestsPerUnit: true,
+      seasons: { select: { firstNight: true, lastNight: true } },
+    },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+  });
+  if (services.length === 0) return [];
+  const ids = services.map((s) => s.id);
+  const rangeStart = startOfLocalDay(query.from, timezone);
+  const rangeEnd = startOfLocalDay(nextDay(query.to), timezone);
+  const [units, holds, closed, outages] = await Promise.all([
+    db.rentalUnit.groupBy({
+      by: ['serviceId'],
+      where: { organizationId, serviceId: { in: ids }, removedAt: null },
+      _count: { _all: true },
+    }),
+    db.$queryRaw<NightHoldRow[]>`
+      SELECT h."unitServiceId", h."outageId", lower(h.period) AS "startsAt",
+        upper(h.period) AS "endsAt"
+      FROM rental_hold h
+      WHERE h."organizationId" = ${organizationId}::uuid
+        AND h."unitServiceId" = ANY(${ids}::uuid[])
+        AND h.period && tstzrange(${rangeStart}, ${rangeEnd}, '[)')`,
+    db.serviceClosedDate.findMany({
+      where: {
+        organizationId,
+        serviceId: { in: ids },
+        date: { gte: new Date(`${query.from}T00:00:00Z`), lte: new Date(`${query.to}T00:00:00Z`) },
+      },
+      select: { serviceId: true, date: true },
+    }),
+    db.rentalOutage.findMany({
+      where: {
+        organizationId,
+        serviceId: { in: ids },
+        startsAt: { lt: rangeEnd },
+        // One whose last night was the day before still shows until midday of the first day.
+        OR: [{ endsAt: null }, { endsAt: { gte: rangeStart } }],
+      },
+      select: RENTAL_OUTAGE_SELECT,
+      orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+    }),
+  ]);
+  const roomCounts = new Map(units.map((u) => [u.serviceId, u._count._all]));
+  const closedSet = new Set(closed.map((c) => `${c.serviceId}|${dateString(c.date)}`));
+  const now = new Date();
+  const windows = datesBetween(query.from, query.to).map((night) => ({
+    night,
+    from: startOfLocalDay(night, timezone).getTime(),
+    to: startOfLocalDay(nextDay(night), timezone).getTime(),
+  }));
+  return services.map((service) => {
+    const roomCount = roomCounts.get(service.id) ?? 0;
+    const own = holds.filter((h) => h.unitServiceId === service.id);
+    const seasons = service.seasons.map((s) => ({
+      first: dateString(s.firstNight),
+      last: dateString(s.lastNight),
+    }));
+    return {
+      serviceId: service.id,
+      name: service.name,
+      roomCount,
+      guestsPerRoom: service.guestsPerUnit ?? 1,
+      nights: windows.map((w) => {
+        const held = own
+          .map((h) => ({
+            outOfUse: h.outageId !== null,
+            from: Math.max(h.startsAt.getTime(), w.from),
+            to: Math.min(h.endsAt?.getTime() ?? Infinity, w.to),
+          }))
+          .filter((h) => h.to > h.from);
+        return {
+          night: w.night,
+          free: Math.max(0, roomCount - busiest(held)),
+          booked: busiest(held.filter((h) => !h.outOfUse)),
+          outOfUse: busiest(held.filter((h) => h.outOfUse)),
+          closed: closedSet.has(`${service.id}|${w.night}`),
+          season: seasons.some((s) => s.first <= w.night && w.night <= s.last),
+        };
+      }),
+      outages: outages
+        .filter((o) => o.serviceId === service.id)
+        .map((o) => toRentalOutage(o, timezone, now)),
+    };
+  });
 }
 
 async function insertStayBooking(

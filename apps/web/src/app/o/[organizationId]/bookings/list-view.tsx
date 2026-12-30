@@ -170,7 +170,9 @@ export async function ListView({
   const showType = tabbed && kind === null;
   // The Rentals tab has a rental's own columns (board RentalBookingsList); All words a rental's
   // What, When and Party like the other types (board TypeBookingsList).
-  const rentalsTab = kind === 'RENTAL' || (kinds.length === 1 && kinds[0] === 'RENTAL');
+  const onlyKind = kind ?? (kinds.length === 1 ? kinds[0] : null);
+  const rentalsTab = onlyKind === 'RENTAL';
+  const staysTab = onlyKind === 'ACCOMMODATION';
 
   return (
     <>
@@ -277,7 +279,7 @@ export async function ListView({
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
             <p aria-live="polite" data-testid="bookings-list-count">
               {pageRange(page, size, total)} {total === 1 ? 'booking' : 'bookings'} · sorted by{' '}
-              {rentalsTab ? 'pick-up' : 'trip date'}
+              {rentalsTab ? 'pick-up' : staysTab ? 'check-in' : 'trip date'}
             </p>
             {q && (
               <Link

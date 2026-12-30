@@ -50,6 +50,10 @@ interface PopularRow {
   name: string;
   bookings: bigint;
 }
+interface UpcomingRow {
+  bookings: bigint;
+  guests: bigint | null;
+}
 interface ServiceRevenueRow {
   serviceId: string;
   net: bigint;
@@ -106,19 +110,24 @@ export async function overviewReport(
         NOT: { isRequest: true, approvedAt: null },
       },
     }),
-    db.booking.findMany({
-      where: {
-        organizationId,
-        status: 'CONFIRMED',
-        departure: { status: 'SCHEDULED', startsAt: { gte: now, lt: w.upcomingLt } },
-      },
-      select: { adults: true, children: true, infants: true },
-    }),
+    // By departure, rental pick-up, or a stay's check-in time on its first day (ADR-0022).
+    db.$queryRaw<UpcomingRow[]>`
+      SELECT count(*) AS bookings, sum(b.adults + b.children + b.infants) AS guests
+      FROM booking b
+        LEFT JOIN departure d ON d.id = b."departureId" AND d."organizationId" = b."organizationId"
+      WHERE b."organizationId" = ${organizationId}::uuid AND b.status = 'CONFIRMED'
+        AND (
+          (d.status = 'SCHEDULED' AND d."startsAt" >= ${now} AND d."startsAt" < ${w.upcomingLt})
+          OR (b."rentalStartsAt" < ${w.upcomingLt}
+            AND b."rentalStartsAt" + make_interval(mins => COALESCE(b."checkInMinute", 0))
+              >= ${now})
+        )`,
     db.$queryRaw<PopularRow[]>`
       SELECT s.id AS "serviceId", s.name, count(*) AS bookings
       FROM booking b
-        JOIN departure d ON d.id = b."departureId" AND d."organizationId" = b."organizationId"
-        JOIN service s ON s.id = d."serviceId" AND s."organizationId" = d."organizationId"
+        LEFT JOIN departure d ON d.id = b."departureId" AND d."organizationId" = b."organizationId"
+        JOIN service s ON s.id = COALESCE(d."serviceId", b."rentalServiceId")
+          AND s."organizationId" = b."organizationId"
       WHERE b."organizationId" = ${organizationId}::uuid
         AND b."createdAt" >= ${w.gte} AND b."createdAt" <= ${now}
         AND b.status NOT IN ('CANCELLED', 'EXPIRED')
@@ -146,7 +155,7 @@ export async function overviewReport(
       take: OVERVIEW_LIST_MAX,
     }),
     db.booking.findMany({
-      // Tour, transfer and rental bookings (ADR-0021 task 8).
+      // Every type: tours, transfers, rentals (ADR-0021 task 8) and stays (ADR-0022).
       where: { organizationId },
       select: {
         id: true,
@@ -167,6 +176,7 @@ export async function overviewReport(
         rentalStartsAt: true,
         rentalEndsAt: true,
         rentalUnitCount: true,
+        rentalPeriodUnit: true,
         rentalService: { select: { kind: true } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -177,15 +187,16 @@ export async function overviewReport(
       : Promise.resolve([]),
     withRevenue
       ? db.$queryRaw<ServiceRevenueRow[]>`
-          SELECT d."serviceId" AS "serviceId",
+          SELECT COALESCE(d."serviceId", b."rentalServiceId") AS "serviceId",
             sum(CASE WHEN p.kind = 'REFUND' THEN -p.amount ELSE p.amount END) AS net
           FROM payment p
             JOIN booking b ON b.id = p."bookingId" AND b."organizationId" = p."organizationId"
-            JOIN departure d ON d.id = b."departureId" AND d."organizationId" = b."organizationId"
+            LEFT JOIN departure d ON d.id = b."departureId"
+              AND d."organizationId" = b."organizationId"
           WHERE p."organizationId" = ${organizationId}::uuid
             AND p.status = 'SUCCEEDED' AND p."voidedAt" IS NULL
             AND p."receivedAt" >= ${w.gte} AND p."receivedAt" <= ${now}
-          GROUP BY d."serviceId"`
+          GROUP BY 1`
       : Promise.resolve([] as ServiceRevenueRow[]),
   ]);
 
@@ -222,8 +233,8 @@ export async function overviewReport(
     pending: { requestsToAnswer, depositsDue },
     upcoming: {
       until: w.until,
-      bookings: upcomingRows.length,
-      guests: upcomingRows.reduce((n, b) => n + b.adults + b.children + b.infants, 0),
+      bookings: Number(upcomingRows[0]?.bookings ?? 0),
+      guests: Number(upcomingRows[0]?.guests ?? 0),
     },
     popularServices: popularRows.map((r) => ({
       serviceId: r.serviceId,
@@ -249,6 +260,7 @@ export async function overviewReport(
       const startsAt = b.departure?.startsAt ?? b.rentalStartsAt;
       if (!startsAt) throw new Error('A booking with neither a departure nor a rental period');
       const back = b.rentalEndsAt ? local(b.rentalEndsAt) : null;
+      const isStay = b.rentalPeriodUnit === 'NIGHT';
       return {
         id: b.id,
         reference: b.reference,
@@ -268,8 +280,12 @@ export async function overviewReport(
         isPrivate: b.isPrivate,
         totalAmount: b.totalAmount,
         rental:
-          back && b.rentalUnitCount !== null
+          back && b.rentalUnitCount !== null && !isStay
             ? { count: b.rentalUnitCount, returnDate: back.date, returnTime: back.time }
+            : null,
+        stay:
+          back && b.rentalUnitCount !== null && isStay
+            ? { rooms: b.rentalUnitCount, checkIn: local(startsAt).date, checkOut: back.date }
             : null,
       };
     }),

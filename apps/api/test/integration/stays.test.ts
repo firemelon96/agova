@@ -4,11 +4,13 @@ import {
   bookingResponseSchema,
   bookingsResponseSchema,
   errorResponseSchema,
+  overviewReportSchema,
   rentalOutageClashResponseSchema,
   rentalOutageResponseSchema,
   serviceResponseSchema,
   SERVICES_PER_ORGANIZATION_MAX,
   stayAvailabilityResponseSchema,
+  stayNightsResponseSchema,
   type StayAvailability,
 } from '@agova/validation';
 import request from 'supertest';
@@ -436,6 +438,7 @@ describe('booking a stay', () => {
       .set('cookie', owner.cookie);
     expect(csv.status).toBe(200);
     expect(csv.text).toContain(`${ahead(60)},14:00`);
+    expect(csv.text).toMatch(new RegExp(`,${ahead(62)} 11:00,1\\r\\n`));
 
     const early = await send('post', staff, orgA, `/bookings/${booking.id}/status`, {
       status: 'COMPLETED',
@@ -581,5 +584,88 @@ describe('rooms out of use', () => {
       const [stay, out] = await Promise.all([book(id, 90, 92), takeOut(id, 91, 93)]);
       expect([stay.status, out.status].sort()).toEqual([201, 409]);
     }
+  });
+});
+
+describe('nights in Bookings and the Overview', () => {
+  const nightsOf = async (id: string, from: number, to: number, who = staff, org = orgA) => {
+    const res = await request(app)
+      .get(api(org, '/bookings/stay-nights'))
+      .query({ from: ahead(from), to: ahead(to), serviceId: id })
+      .set('cookie', who.cookie);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return stayNightsResponseSchema.parse(res.body).accommodation;
+  };
+
+  it('counts each night: free, booked, out of use, closed and in season', async () => {
+    const id = await room({ roomCount: 3 });
+    await booked(id, 80, 82, { rooms: 2, adults: 3 });
+    const out = await send('post', staff, orgA, `/services/${id}/outages`, {
+      idempotencyKey: randomUUID(),
+      count: 1,
+      startDate: ahead(81),
+      lastDate: ahead(82),
+      note: 'Aircon',
+    });
+    expect(out.status, JSON.stringify(out.body)).toBe(201);
+    await send('put', owner, orgA, `/services/${id}/closed-dates/${ahead(83)}`, { note: '' });
+    const season = await send('post', owner, orgA, `/services/${id}/seasons`, {
+      name: 'Holiday',
+      firstNight: ahead(80),
+      lastNight: ahead(80),
+      nightlyPrice: 450_000,
+    });
+    expect(season.status).toBe(201);
+
+    const [garden, ...rest] = await nightsOf(id, 80, 83);
+    expect(rest).toEqual([]);
+    expect(garden).toMatchObject({ serviceId: id, roomCount: 3, guestsPerRoom: 3 });
+    const plain = { closed: false, season: false };
+    expect(garden?.nights).toEqual([
+      { ...plain, night: ahead(80), free: 1, booked: 2, outOfUse: 0, season: true },
+      { ...plain, night: ahead(81), free: 0, booked: 2, outOfUse: 1 },
+      // The guests left that morning.
+      { ...plain, night: ahead(82), free: 2, booked: 0, outOfUse: 1 },
+      { ...plain, night: ahead(83), free: 3, booked: 0, outOfUse: 0, closed: true },
+    ]);
+    expect(garden?.outages).toHaveLength(1);
+    // Its last night was the day before: it still shows until midday.
+    const [after] = await nightsOf(id, 83, 84);
+    expect(after?.outages).toHaveLength(1);
+    expect((await nightsOf(id, 84, 85))[0]?.outages).toEqual([]);
+  });
+
+  it('leaves out archived rooms, and never shows another organization’s', async () => {
+    const id = await room();
+    expect(await nightsOf(id, 1, 2, ownerB, orgB)).toEqual([]);
+    const across = await request(app)
+      .get(api(orgA, '/bookings/stay-nights'))
+      .query({ from: ahead(1), to: ahead(2) })
+      .set('cookie', ownerB.cookie);
+    expect(across.status).toBe(404);
+    await send('post', owner, orgA, `/services/${id}/archive`);
+    expect(await nightsOf(id, 1, 2)).toEqual([]);
+  });
+
+  it('counts a stay as upcoming and popular, with its rooms and nights in the newest', async () => {
+    const overview = async () => {
+      const res = await request(app)
+        .get(api(orgA, '/reports/overview'))
+        .query({ period: '7d' })
+        .set('cookie', owner.cookie);
+      return overviewReportSchema.parse(res.body);
+    };
+    const id = await room();
+    const before = await overview();
+    const stay = await booked(id, 2, 4, { rooms: 2, adults: 3, children: 1 });
+    const after = await overview();
+    expect(after.upcoming.bookings).toBe(before.upcoming.bookings + 1);
+    expect(after.upcoming.guests).toBe(before.upcoming.guests + 4);
+    expect(after.recentBookings[0]).toMatchObject({
+      id: stay.id,
+      serviceKind: 'ACCOMMODATION',
+      rental: null,
+      stay: { rooms: 2, checkIn: ahead(2), checkOut: ahead(4) },
+    });
   });
 });

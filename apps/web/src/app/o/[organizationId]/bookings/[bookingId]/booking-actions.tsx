@@ -147,17 +147,25 @@ export function BookingHeaderActions({
 }
 
 /** Cancelling a booking that still holds seats or items, at the foot of its Booking card. */
-export function CancelBooking({ organizationId, booking }: BookingActionsProps) {
+export function CancelBooking({
+  organizationId,
+  booking,
+  inHeader = false,
+}: BookingActionsProps & {
+  /** Beside the page's other actions, not at the foot of its card. */
+  inHeader?: boolean;
+}) {
   const { busy, run } = useBookingRequest();
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   if (booking.status !== 'PENDING' && booking.status !== 'CONFIRMED') return null;
 
   return (
-    <div className="flex justify-end border-t pt-4">
+    <div className={inHeader ? undefined : 'flex justify-end border-t pt-4'}>
       <Button
         type="button"
-        variant="destructive"
+        variant={inHeader ? 'outline' : 'destructive'}
+        size={inHeader ? 'lg' : 'default'}
         disabled={busy}
         onClick={() => {
           setError(null);

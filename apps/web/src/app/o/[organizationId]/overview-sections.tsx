@@ -1,4 +1,4 @@
-import type { OverviewReport } from '@agova/validation';
+import { nightsBetween, type OverviewReport } from '@agova/validation';
 import { guestsLabel, rentalSpan } from '@/lib/rental-booking';
 import {
   ArrowRight,
@@ -32,6 +32,7 @@ import {
   timeAgo,
 } from '@/lib/reports';
 import { formatMoney } from '@/lib/services';
+import { nightsLabel, stayPartyLabel, staySpan } from '@/lib/stay-booking';
 import { cn } from '@/lib/utils';
 
 // The Overview's sections (ADR-0016; Current app board, Main): counts and plain labelled bars, no
@@ -363,7 +364,21 @@ export function RecentBookings({
                       formatInstant(b.createdAt, report.period.timezone)}
                   </div>
                 </TableCell>
-                {b.rental ? (
+                {b.stay ? (
+                  <>
+                    <TableCell>
+                      <div>
+                        {b.serviceName}
+                        {b.stay.rooms > 1 && ` × ${b.stay.rooms}`}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {staySpan(b.stay)} ·{' '}
+                        {nightsLabel(nightsBetween(b.stay.checkIn, b.stay.checkOut))}
+                      </div>
+                    </TableCell>
+                    <TableCell>{stayPartyLabel(b)}</TableCell>
+                  </>
+                ) : b.rental ? (
                   <>
                     <TableCell>
                       <div>

@@ -96,12 +96,17 @@ describe('trips', () => {
     expect(privateOnly({ joinerEnabled: true, adultPrice: null })).toBe(true);
   });
 
-  it('leaves archived services out, by name', () => {
-    const s = (name: string, status: Service['status']) => ({ name, status }) as Service;
+  it('leaves out archived services, rentals and rooms, by name', () => {
+    const s = (name: string, status: Service['status'], kind: Service['kind'] = 'TOUR') =>
+      ({ name, status, kind }) as Service;
     expect(
-      bookableServices([s('b', 'PUBLISHED'), s('x', 'ARCHIVED'), s('a', 'DRAFT')]).map(
-        (x) => x.name,
-      ),
+      bookableServices([
+        s('b', 'PUBLISHED', 'TRANSFER'),
+        s('x', 'ARCHIVED'),
+        s('a', 'DRAFT'),
+        s('r', 'PUBLISHED', 'RENTAL'),
+        s('h', 'PUBLISHED', 'ACCOMMODATION'),
+      ]).map((x) => x.name),
     ).toEqual(['a', 'b']);
   });
 });

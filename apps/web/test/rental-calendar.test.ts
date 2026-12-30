@@ -204,6 +204,11 @@ describe('rental rows', () => {
   it('keeps the rental bookings, by pick-up', () => {
     const list = [later, tour, sooner] as unknown as Booking[];
     expect(rentalBookingsOf(list).map((b) => b.id)).toEqual(['b3', 'b2']);
+    const off = [
+      { ...later, status: 'CANCELLED' },
+      { ...sooner, status: 'EXPIRED' },
+    ];
+    expect(rentalBookingsOf(off as unknown as Booking[])).toEqual([]);
   });
 
   it('words a rental’s List row: item and count, its span, guests, and its own columns', () => {

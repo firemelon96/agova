@@ -1,14 +1,14 @@
 'use client';
 
-import type { RentalDays, ServiceKind } from '@agova/validation';
+import type { RentalDays, ServiceKind, StayNights } from '@agova/validation';
 import {
   type DepartureBooking as Booking,
   type DepartureBookingDetail as BookingDetail,
 } from '@/lib/bookings';
-import { Lock, Plus, Wrench, X } from 'lucide-react';
+import { Lock, Wrench, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { Notice } from '@/components/notice';
 import { PageHeader } from '@/components/page-header';
 import { ServiceTypeIcon } from '@/components/service-type-badge';
@@ -40,6 +40,7 @@ import {
   RentalWeekPhone,
   RentalWeekRows,
 } from './rental-calendar';
+import { StayDaySection, StayMonthLines, StayWeekPhone, StayWeekRows } from './stay-calendar';
 import {
   outOfUseLabel,
   outOfUseTotal,
@@ -47,6 +48,14 @@ import {
   rentalsOutLine,
   type RentalBooking,
 } from '@/lib/rental-calendar';
+import {
+  inSeason,
+  monthNightLabel,
+  roomsTakenLine,
+  stayNight,
+  stayOn,
+  type StayBooking,
+} from '@/lib/stay-calendar';
 import { NewBookingSteps } from './new-booking-steps';
 import { NewBookingTrigger } from './new-booking-trigger';
 
@@ -103,10 +112,11 @@ export function TypeCalendar({
   bookings,
   rentals,
   rentalBookings,
+  rooms,
+  stayBookings,
   seats,
   packageDays,
   kinds,
-  bookKinds,
   kind,
   rangeLabel,
   filtered,
@@ -143,13 +153,15 @@ export function TypeCalendar({
   rentals: readonly RentalDays[];
   /** The rental bookings out in the range. */
   rentalBookings: readonly RentalBooking[];
+  /** Each accommodation's nights (ADR-0022); empty on the other tabs. */
+  rooms: readonly StayNights[];
+  /** The stays in the range. */
+  stayBookings: readonly StayBooking[];
   /** Each departure's seats, by id, for the booking dialog. */
   seats: Record<string, { capacity: number; seatsTaken: number }>;
   /** Days of each package service, by id (ADR-0014). */
   packageDays: Record<string, number>;
   kinds: readonly ServiceKind[];
-  /** The types New booking offers. */
-  bookKinds: readonly ServiceKind[];
   kind: ServiceKind | null;
   /** "December 2026", or the week, for the messages. */
   rangeLabel: string;
@@ -196,9 +208,11 @@ export function TypeCalendar({
   // rentals gets its bars in the week.
   const shownKind = kind ?? (kinds.length === 1 ? (kinds[0] ?? null) : null);
   const rentalsTab = shownKind === 'RENTAL';
-  const rentalWeek =
-    rentals.length > 0 ? (
+  const staysTab = shownKind === 'ACCOMMODATION';
+  const weekRows = [
+    rentals.length > 0 && (
       <RentalWeekRows
+        key="rentals"
         organizationId={organizationId}
         rentals={rentals}
         bookings={rentalBookings}
@@ -207,7 +221,97 @@ export function TypeCalendar({
         detailed={rentalsTab}
         onOpen={(day) => open(day)}
       />
-    ) : null;
+    ),
+    rooms.length > 0 && (
+      <StayWeekRows
+        key="rooms"
+        organizationId={organizationId}
+        rooms={rooms}
+        bookings={stayBookings}
+        days={days}
+        today={today}
+        detailed={staysTab}
+        onOpen={(day) => open(day)}
+      />
+    ),
+  ].filter(Boolean);
+  // What the month's days say of rentals and rooms, which have no departures.
+  const monthExtras: MonthExtra[] = [
+    ...(rentals.length > 0
+      ? [
+          {
+            kind: 'RENTAL' as const,
+            line: (day: string) => {
+              if (rentalsTab) return <RentalMonthLines rentals={rentals} date={day} />;
+              const line = rentalsOutLine(rentals, day);
+              const out = outOfUseTotal(rentals, day);
+              return (
+                line && (
+                  <span className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-rental-text">
+                    <ServiceTypeIcon kind="RENTAL" className="size-3" />
+                    <span className="truncate">{line}</span>
+                    {out > 0 && <OutOfUseMark count={out} />}
+                  </span>
+                )
+              );
+            },
+            text: (day: string) =>
+              rentalsTab
+                ? rentals
+                    .map((r) => {
+                      const d = r.days.find((x) => x.date === day);
+                      return d
+                        ? [`${r.name} ${d.free} of ${r.itemCount} free`, outOfUseLabel(d)]
+                            .filter(Boolean)
+                            .join(', ')
+                        : '';
+                    })
+                    .filter(Boolean)
+                    .join(', ')
+                : [
+                    `Rentals ${rentalsOutLine(rentals, day) ?? ''}`,
+                    outOfUseLabel({ outOfUse: outOfUseTotal(rentals, day) }),
+                  ]
+                    .filter(Boolean)
+                    .join(', '),
+            on: (day: string) =>
+              rentals.some((r) => (r.days.find((x) => x.date === day)?.out ?? 0) > 0),
+          },
+        ]
+      : []),
+    ...(rooms.length > 0
+      ? [
+          {
+            kind: 'ACCOMMODATION' as const,
+            line: (day: string) =>
+              staysTab ? (
+                <StayMonthLines rooms={rooms} date={day} />
+              ) : (
+                <span className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-stay-text">
+                  <ServiceTypeIcon kind="ACCOMMODATION" className="size-3" />
+                  <span className="truncate">{roomsTakenLine(rooms, day)}</span>
+                </span>
+              ),
+            text: (day: string) =>
+              staysTab
+                ? rooms
+                    .flatMap((r) => {
+                      const n = stayNight(r, day);
+                      return n
+                        ? [
+                            `${r.name} ${monthNightLabel(n)}${n.outOfUse > 0 ? `, ${n.outOfUse} out of use` : ''}`,
+                          ]
+                        : [];
+                    })
+                    .concat(inSeason(rooms, day) ? ['Season price'] : [])
+                    .join(', ')
+                : `Accommodation ${roomsTakenLine(rooms, day)} taken`,
+            on: (day: string) => rooms.some((r) => (stayNight(r, day)?.booked ?? 0) > 0),
+          },
+        ]
+      : []),
+  ];
+  const staysOnDay = selected ? stayBookings.filter((b) => stayOn(b.stay, selected.day)).length : 0;
 
   const panel = selected && (
     <DayPanel
@@ -218,21 +322,36 @@ export function TypeCalendar({
       bookable={selected.day >= today && selected.day <= latest}
       showType={showType}
       rentalCount={rentalBookings.filter((b) => outOnDay(b, selected.day)).length}
-      outOfUse={outOfUseTotal(rentals, selected.day) > 0}
-      rentals={
-        <RentalDaySection
-          organizationId={organizationId}
-          rentals={rentals}
-          bookings={rentalBookings}
-          date={selected.day}
-          showType={showType}
-        />
+      stayCount={staysOnDay}
+      outOfUse={
+        outOfUseTotal(rentals, selected.day) > 0 ||
+        rooms.some((r) => (stayNight(r, selected.day)?.outOfUse ?? 0) > 0)
       }
+      extras={
+        <>
+          <RentalDaySection
+            organizationId={organizationId}
+            rentals={rentals}
+            bookings={rentalBookings}
+            date={selected.day}
+            showType={showType}
+          />
+          <StayDaySection
+            organizationId={organizationId}
+            rooms={rooms}
+            bookings={stayBookings}
+            date={selected.day}
+            showType={showType}
+          />
+        </>
+      }
+      kinds={kinds}
+      kind={kind}
       onBooking={(id) => {
         setEdited(null);
         setBookingId(id);
       }}
-      onNew={() => openNew(selected.day)}
+      onNew={(type) => openNew(selected.day, type)}
       onClose={() => setSelected(null)}
     />
   );
@@ -245,7 +364,7 @@ export function TypeCalendar({
         actionsClassName="w-full sm:w-auto"
         actions={
           <NewBookingTrigger
-            kinds={bookKinds}
+            kinds={kinds}
             kind={kind}
             className="h-11 w-full sm:h-10 sm:w-auto"
             onPick={(type) => openNew(today, type)}
@@ -265,7 +384,7 @@ export function TypeCalendar({
         {filters}
         <div className="hidden sm:contents">{toolbar}</div>
       </div>
-      <Legend kinds={kinds} kind={shownKind} />
+      <Legend kinds={kinds} kind={shownKind} view={view} />
       {children}
       {bookings === null ? (
         <Notice tone="error">
@@ -282,6 +401,8 @@ export function TypeCalendar({
         </Notice>
       ) : (
         slots.length === 0 &&
+        rentals.length === 0 &&
+        rooms.length === 0 &&
         filtered && (
           <Notice tone="info">
             <span data-testid="calendar-no-match">
@@ -311,9 +432,9 @@ export function TypeCalendar({
               today={today}
               selected={selected}
               onOpen={open}
-              extra={rentalWeek}
+              extra={weekRows.length > 0 ? weekRows : null}
             />
-            {!rentalsTab && (
+            {!rentalsTab && !staysTab && (
               <WeekByDay days={days} byDay={byDay} groups={groups} today={today} onOpen={open} />
             )}
             {rentals.length > 0 && (
@@ -321,6 +442,16 @@ export function TypeCalendar({
                 organizationId={organizationId}
                 rentals={rentals}
                 bookings={rentalBookings}
+                days={days}
+                today={today}
+                onOpen={(day) => open(day)}
+              />
+            )}
+            {rooms.length > 0 && (
+              <StayWeekPhone
+                organizationId={organizationId}
+                rooms={rooms}
+                bookings={stayBookings}
                 days={days}
                 today={today}
                 onOpen={(day) => open(day)}
@@ -336,50 +467,8 @@ export function TypeCalendar({
             today={today}
             selected={selected?.day ?? null}
             onOpen={open}
-            rentalLine={
-              rentals.length === 0
-                ? undefined
-                : rentalsTab
-                  ? (day) => <RentalMonthLines rentals={rentals} date={day} />
-                  : (day) => {
-                      const line = rentalsOutLine(rentals, day);
-                      return line ? (
-                        <span className="flex min-w-0 items-center gap-1 text-[11px] leading-4 text-rental-text">
-                          <ServiceTypeIcon kind="RENTAL" className="size-3" />
-                          <span className="truncate">{line}</span>
-                          {outOfUseTotal(rentals, day) > 0 && (
-                            <OutOfUseMark count={outOfUseTotal(rentals, day)} />
-                          )}
-                        </span>
-                      ) : null;
-                    }
-            }
-            rentalText={
-              rentals.length === 0
-                ? undefined
-                : (day) =>
-                    rentalsTab
-                      ? rentals
-                          .map((r) => {
-                            const d = r.days.find((x) => x.date === day);
-                            return d
-                              ? [`${r.name} ${d.free} of ${r.itemCount} free`, outOfUseLabel(d)]
-                                  .filter(Boolean)
-                                  .join(', ')
-                              : '';
-                          })
-                          .filter(Boolean)
-                          .join(', ')
-                      : [
-                          `Rentals ${rentalsOutLine(rentals, day) ?? ''}`,
-                          outOfUseLabel({ outOfUse: outOfUseTotal(rentals, day) }),
-                        ]
-                          .filter(Boolean)
-                          .join(', ')
-            }
-            rentalOut={(day) =>
-              rentals.some((r) => (r.days.find((x) => x.date === day)?.out ?? 0) > 0)
-            }
+            extras={monthExtras}
+            season={staysTab ? (day) => inSeason(rooms, day) : undefined}
           />
         )}
       </section>
@@ -535,7 +624,7 @@ function WeekGrid({
   today: string;
   selected: { day: string; first: string | null } | null;
   onOpen: (day: string, first?: string | null) => void;
-  /** The rentals' rows, after the tours and transfers. */
+  /** The rentals' and rooms' rows, after the tours and transfers. */
   extra: ReactNode;
 }) {
   return (
@@ -834,6 +923,17 @@ function ClosedRow({ name, note }: { name: string; note: string }) {
   );
 }
 
+/** What a month day says of a type that has no departures. */
+interface MonthExtra {
+  kind: 'RENTAL' | 'ACCOMMODATION';
+  /** Its line or lines in the day's cell. */
+  line: (day: string) => ReactNode;
+  /** The same for screen readers. */
+  text: (day: string) => string;
+  /** Whether anything is booked that day, for the phone's dot. */
+  on: (day: string) => boolean;
+}
+
 /**
  * The month: each day sums up each type (TypeBookingsMonth); on a phone a dot per type
  * (TypeBookingsMonthPhone). A day opens its panel.
@@ -846,9 +946,8 @@ function MonthGrid({
   today,
   selected,
   onOpen,
-  rentalLine,
-  rentalText,
-  rentalOut,
+  extras,
+  season,
 }: {
   days: string[];
   month: string;
@@ -857,12 +956,10 @@ function MonthGrid({
   today: string;
   selected: string | null;
   onOpen: (day: string) => void;
-  /** The rentals' line or lines in a day's cell (ADR-0021 task 8). */
-  rentalLine?: ((day: string) => ReactNode) | undefined;
-  /** The same for screen readers. */
-  rentalText?: ((day: string) => string) | undefined;
-  /** Whether any item is out that day, for the phone's dot. */
-  rentalOut?: ((day: string) => boolean) | undefined;
+  /** What each day says of rentals (ADR-0021) and rooms (ADR-0022). */
+  extras: readonly MonthExtra[];
+  /** Whether to mark the night as at a season price; on the Accommodation tab only. */
+  season?: ((day: string) => boolean) | undefined;
 }) {
   return (
     <div className="rounded-xl border bg-card p-2 shadow-xs sm:p-3">
@@ -885,27 +982,37 @@ function MonthGrid({
               key={day}
               type="button"
               onClick={() => onOpen(day)}
-              aria-label={`${monthDayLabel(day, summary, day === today)}${rentalText ? `. ${rentalText(day)}` : ''}`}
+              aria-label={`${monthDayLabel(day, summary, day === today)}${extras.map((e) => `. ${e.text(day)}`).join('')}`}
               aria-pressed={isSelected}
               aria-current={day === today ? 'date' : undefined}
               data-testid="calendar-day"
               className={cn(
                 'flex min-h-14 min-w-0 flex-col items-center gap-1 rounded-md border p-1 text-left focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none sm:min-h-24 sm:items-stretch sm:p-1.5',
                 isSelected ? 'border-foreground ring-1 ring-foreground' : 'hover:bg-accent',
-                !inMonth && 'bg-muted/40',
+                !inMonth ? 'bg-muted/40' : season?.(day) && 'bg-warning-subtle/60',
               )}
             >
-              <span
-                className={cn(
-                  'inline-grid h-6 min-w-6 place-items-center self-center rounded-full px-1 text-xs font-medium tabular-nums sm:self-start',
-                  day === today
-                    ? 'bg-primary font-semibold text-primary-foreground'
-                    : !inMonth || day < today
-                      ? 'text-muted-foreground'
-                      : 'text-foreground',
+              <span className="flex items-center justify-between self-center sm:self-stretch">
+                <span
+                  className={cn(
+                    'inline-grid h-6 min-w-6 place-items-center rounded-full px-1 text-xs font-medium tabular-nums',
+                    day === today
+                      ? 'bg-primary font-semibold text-primary-foreground'
+                      : !inMonth || day < today
+                        ? 'text-muted-foreground'
+                        : 'text-foreground',
+                  )}
+                >
+                  {dayNumber(day)}
+                </span>
+                {inMonth && season?.(day) && (
+                  <span
+                    aria-hidden="true"
+                    className="hidden text-[11px] font-medium text-warning-text sm:block"
+                  >
+                    Season
+                  </span>
                 )}
-              >
-                {dayNumber(day)}
               </span>
               {/* Phones: a dot per type; a ring for a full tour, a lock for closed. */}
               <span className="flex items-center gap-1 sm:hidden" aria-hidden="true">
@@ -923,8 +1030,11 @@ function MonthGrid({
                     />
                   ) : null,
                 )}
-                {rentalOut?.(day) && (
-                  <span className={cn('size-2 rounded-full', DOT_TONE.RENTAL)} />
+                {extras.map(
+                  (e) =>
+                    e.on(day) && (
+                      <span key={e.kind} className={cn('size-2 rounded-full', DOT_TONE[e.kind])} />
+                    ),
                 )}
               </span>
               <span className="hidden min-w-0 flex-col gap-0.5 sm:flex" aria-hidden="true">
@@ -949,7 +1059,9 @@ function MonthGrid({
                     <span className="truncate">{summaryText(s)}</span>
                   </span>
                 ))}
-                {rentalLine?.(day)}
+                {extras.map((e) => (
+                  <Fragment key={e.kind}>{e.line(day)}</Fragment>
+                ))}
               </span>
             </button>
           );
@@ -983,8 +1095,11 @@ function DayPanel({
   bookable,
   showType,
   rentalCount,
+  stayCount,
   outOfUse,
-  rentals,
+  extras,
+  kinds,
+  kind,
   onBooking,
   onNew,
   onClose,
@@ -997,12 +1112,17 @@ function DayPanel({
   showType: boolean;
   /** Rental bookings out that day. */
   rentalCount: number;
-  /** Some items are out of use that day, so it is not empty. */
+  /** Stays arriving, staying or leaving that day. */
+  stayCount: number;
+  /** Some items or rooms are out of use that day, so it is not empty. */
   outOfUse: boolean;
-  /** The rentals' section, after the departures. */
-  rentals: ReactNode;
+  /** The rentals' and rooms' sections, after the departures. */
+  extras: ReactNode;
+  /** The types New booking offers, and the tab open. */
+  kinds: readonly ServiceKind[];
+  kind: ServiceKind | null;
   onBooking: (bookingId: string) => void;
-  onNew: () => void;
+  onNew: (type: ServiceKind | null) => void;
   onClose: () => void;
 }) {
   const groups = dayPanel(slots, first);
@@ -1020,6 +1140,7 @@ function DayPanel({
               rentalCount > 0
                 ? `${rentalCount} rental ${rentalCount === 1 ? 'booking' : 'bookings'}`
                 : null,
+              stayCount > 0 ? `${stayCount} ${stayCount === 1 ? 'stay' : 'stays'}` : null,
             ]
               .filter(Boolean)
               .join(' · ') || (outOfUse ? 'No bookings.' : 'Nothing on.')}
@@ -1093,11 +1214,18 @@ function DayPanel({
           ))}
         </div>
       ))}
-      {rentals}
+      {extras}
       {bookable && (
-        <Button type="button" variant="outline" onClick={onNew} className="justify-self-start">
-          <Plus aria-hidden /> New booking on this day
-        </Button>
+        <NewBookingTrigger
+          kinds={kinds}
+          kind={kind}
+          size="default"
+          variant="outline"
+          label="New booking on this day"
+          testId="new-booking-on-day"
+          className="justify-self-start"
+          onPick={onNew}
+        />
       )}
     </div>
   );
@@ -1108,9 +1236,30 @@ function outOnDay(b: RentalBooking, day: string): boolean {
   return outOn(b.rental, day);
 }
 
+/** What an accommodation's violet means in this view. */
+function stayLegend(kind: ServiceKind | null, view: 'week' | 'month'): string {
+  if (view === 'week') {
+    return kind === 'ACCOMMODATION'
+      ? 'A stay, from midday to midday, so one guest can leave the day another arrives; dashed while pending'
+      : 'Accommodation: the nights booked';
+  }
+  return kind === 'ACCOMMODATION'
+    ? 'Rooms free that night'
+    : 'Accommodation: rooms booked or out of use that night';
+}
+
 /** What the colours and marks mean, above the calendar. */
-function Legend({ kinds, kind }: { kinds: readonly ServiceKind[]; kind: ServiceKind | null }) {
+function Legend({
+  kinds,
+  kind,
+  view,
+}: {
+  kinds: readonly ServiceKind[];
+  kind: ServiceKind | null;
+  view: 'week' | 'month';
+}) {
   const shown = kind ? [kind] : kinds;
+  const staysMonth = kind === 'ACCOMMODATION' && view === 'month';
   return (
     <ul
       aria-label="Legend"
@@ -1126,17 +1275,44 @@ function Legend({ kinds, kind }: { kinds: readonly ServiceKind[]; kind: ServiceK
               ? kind === 'RENTAL'
                 ? 'Rental booking, pick-up to return; dashed while pending'
                 : 'Rentals: the fewest free that day'
-              : 'Tour departure: seats booked of seats'}
+              : k === 'ACCOMMODATION'
+                ? stayLegend(kind, view)
+                : 'Tour departure: seats booked of seats'}
         </li>
       ))}
-      {shown.includes('RENTAL') && (
+      {staysMonth && (
+        <>
+          <li className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="size-3 rounded-[3px] border border-destructive/30 bg-destructive/5"
+            />
+            No room free that night
+          </li>
+          <li className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="size-3 rounded-[3px] border border-warning/60 bg-warning-subtle"
+            />
+            Season price that night
+          </li>
+        </>
+      )}
+      {(shown.includes('RENTAL') || shown.includes('ACCOMMODATION')) && (
         <li className="inline-flex items-center gap-1.5">
-          <Wrench aria-hidden="true" className="size-3" /> Rental items out of use
+          <Wrench aria-hidden="true" className="size-3" />{' '}
+          {!shown.includes('RENTAL')
+            ? 'Rooms out of use'
+            : shown.includes('ACCOMMODATION')
+              ? 'Rental items or rooms out of use'
+              : 'Rental items out of use'}
         </li>
       )}
-      <li className="inline-flex items-center gap-1.5">
-        <span className="font-semibold text-foreground">Bold</span>: full, or booked by one group
-      </li>
+      {(shown.includes('TOUR') || shown.includes('TRANSFER')) && (
+        <li className="inline-flex items-center gap-1.5">
+          <span className="font-semibold text-foreground">Bold</span>: full, or booked by one group
+        </li>
+      )}
       <li className="inline-flex items-center gap-1.5">
         <Lock aria-hidden="true" className="size-3 text-destructive-text" /> Closed date: no new
         bookings

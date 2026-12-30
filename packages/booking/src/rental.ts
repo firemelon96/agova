@@ -194,15 +194,23 @@ export function rentalReturn(
 
 /** What a booking holds, in the words guests and staff read, with the verbs that agree. */
 export interface HeldWords {
-  name: 'seats' | 'item' | 'items';
+  name: 'seat' | 'seats' | 'item' | 'items' | 'room' | 'rooms';
   are: 'is' | 'are';
   were: 'was' | 'were';
   go: 'goes' | 'go';
 }
 
-/** A tour or transfer holds seats; a rental holds its items. Shared by the emails and the web. */
-export function heldWords(rental: { count: number } | null): HeldWords {
-  return rental?.count === 1
-    ? { name: 'item', are: 'is', were: 'was', go: 'goes' }
-    : { name: rental ? 'items' : 'seats', are: 'are', were: 'were', go: 'go' };
+/**
+ * A tour or transfer holds seats; a rental holds its items and a stay its rooms. Shared by the
+ * emails and the web.
+ */
+export function heldWords(
+  rental: { count: number } | null,
+  stay: { rooms: number } | null = null,
+): HeldWords {
+  const count = stay?.rooms ?? rental?.count;
+  const word = stay ? ('room' as const) : rental ? ('item' as const) : ('seat' as const);
+  return count === 1
+    ? { name: word, are: 'is', were: 'was', go: 'goes' }
+    : { name: `${word}s`, are: 'are', were: 'were', go: 'go' };
 }

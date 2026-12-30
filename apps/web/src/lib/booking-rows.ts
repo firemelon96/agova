@@ -3,7 +3,7 @@ import { type DepartureBooking as Booking } from './bookings';
 import { awaitingAnswer, bookingStatusLabel, partyLabel, privateWord } from './bookings';
 import { addDays, departureTimeLabel } from './departures';
 import { guestsLabel, lengthLabel, rentalSpan } from './rental-booking';
-import { nightsLabel, stayName, stayPartyLabel, staySpan } from './stay-booking';
+import { nightsLabel, stayName, stayPartyLabel } from './stay-booking';
 
 // The bookings List table by type (owner decisions, 2026-12-22; board TypeBookingsList): each
 // type words its own When, What and Party. A transfer's time is its departure time, not a pick-up
@@ -36,9 +36,13 @@ export function shortDate(date: string): string {
 export function whenText(b: Pick<RowBooking, 'departure'>, days = 1): string {
   const start = b.departure.localDate;
   if (days <= 1) return `${shortDate(start)} · ${departureTimeLabel(b.departure)}`;
-  const end = addDays(start, days - 1);
+  return `${dateSpan(start, addDays(start, days - 1))} · ${days} days`;
+}
+
+/** "Mon 14 – Wed 16 Dec", or "Wed 30 Dec – Fri 1 Jan" across months. */
+function dateSpan(start: string, end: string): string {
   const from = start.slice(0, 7) === end.slice(0, 7) ? DAY.format(at(start)) : shortDate(start);
-  return `${from} – ${shortDate(end)} · ${days} days`;
+  return `${from} – ${shortDate(end)}`;
 }
 
 /**
@@ -71,7 +75,7 @@ export function statusText(b: Pick<Booking, 'status' | 'request'>): string {
 /** What the List shows of a booking in its Type, What, When and Party columns. */
 export interface RowCells {
   kind: ServiceKind;
-  /** The service's name; for a rental, "Scooter × 2". */
+  /** The service's name; for a rental, "Scooter × 2"; for several rooms, "Garden room × 2". */
   what: string;
   route: string | null;
   when: string;
@@ -99,9 +103,9 @@ export function rowCells(b: AnyBooking, packageDays: ReadonlyMap<string, number>
   if (b.stay) {
     return {
       kind: 'ACCOMMODATION',
-      what: stayName(b.stay),
+      what: b.stay.rooms === 1 ? b.stay.serviceName : stayName(b.stay),
       route: null,
-      when: `${staySpan(b.stay)} · ${nightsLabel(b.stay.nights)}`,
+      when: `${dateSpan(b.stay.checkIn, b.stay.checkOut)} · ${nightsLabel(b.stay.nights)}`,
       party: stayPartyLabel(b),
       rental: null,
     };

@@ -1,6 +1,5 @@
 import { hasPrivateOption, type ClosedDate, type Departure, type Service } from '@agova/validation';
 import { addDays, departureTimeLabel, formatLocalDate } from './departures';
-import { bookedInBookings } from './service-types';
 import { formatMoney, privatePriceLabel } from './services';
 
 // The New booking dialog's steps (owner decision, 2026-12-09; the NewBookingFlow board). Staff
@@ -27,10 +26,10 @@ export function stepProgress(step: BookingStepId): number {
   return Math.round(((index + 1) / BOOKING_STEPS.length) * 100);
 }
 
-/** Services staff can book: every one not archived, by name. */
+/** Tours and transfers staff can book: every one not archived, by name. */
 export function bookableServices(services: readonly Service[]): Service[] {
-  return bookedInBookings(services)
-    .filter((s) => s.status !== 'ARCHIVED')
+  return services
+    .filter((s) => s.status !== 'ARCHIVED' && (s.kind === 'TOUR' || s.kind === 'TRANSFER'))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

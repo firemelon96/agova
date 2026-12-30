@@ -3,7 +3,9 @@ import {
   bookingResponseSchema,
   bookingsResponseSchema,
   rentalDaysResponseSchema,
+  stayNightsResponseSchema,
   type RentalDays,
+  type StayNights,
   type Booking,
   type BookingDetail,
   type BookingPaymentSummary,
@@ -141,6 +143,33 @@ export async function getRentalDays(
   if (result.status === 401) return { state: 'signed-out' };
   const parsed = rentalDaysResponseSchema.safeParse(result.body);
   return parsed.success ? { state: 'ok', rentals: parsed.data.rentals } : { state: 'unavailable' };
+}
+
+export type StayNightsResult =
+  { state: 'ok'; rooms: StayNights[] } | { state: 'signed-out' } | { state: 'unavailable' };
+
+/** Each accommodation's nights, for Week and Month (ADR-0022). */
+export async function getStayNights(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  query: { from: string; to: string; serviceId?: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<StayNightsResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const params = new URLSearchParams({ from: query.from, to: query.to });
+  if (query.serviceId) params.set('serviceId', query.serviceId);
+  const result = await getJson(
+    `${apiBaseUrl}/api/v1/organizations/${encodeURIComponent(organizationId)}/bookings/stay-nights?${params}`,
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  const parsed = stayNightsResponseSchema.safeParse(result.body);
+  return parsed.success
+    ? { state: 'ok', rooms: parsed.data.accommodation }
+    : { state: 'unavailable' };
 }
 
 /** Guests' requests waiting for an answer (ADR-0004 decision 3), soonest to expire first. */

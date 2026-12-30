@@ -20,6 +20,7 @@ import {
   type BookingResponse,
   type BookingsResponse,
   type RentalDaysResponse,
+  type StayNightsResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
 import { getSession } from '../auth/session';
@@ -40,7 +41,7 @@ import {
 import { bookingsCsv, sendCsv } from './export';
 import { recordPayment, voidPayment } from './payments';
 import { createRentalBooking, rentalDays } from './rentals';
-import { createStayBooking } from './stays';
+import { createStayBooking, stayNightsOf } from './stays';
 import { notifyRequestAnswered, type BookingNotifier } from '../public/notify';
 import { approveRequest, declineRequest } from './requests';
 
@@ -168,6 +169,22 @@ export function bookingsRouter({
         'Rental booking created',
       );
       res.status(201).json(body);
+    }),
+  );
+
+  // Each accommodation's nights, for Week and Month (ADR-0022); the query is rental-days'.
+  router.get(
+    '/stay-nights',
+    handle(async (req, res) => {
+      const query = rentalDaysQuerySchema.safeParse(req.query);
+      if (!query.success) {
+        sendError(res, 400, 'BAD_REQUEST', query.error.issues[0]?.message ?? 'Invalid query');
+        return;
+      }
+      const body: StayNightsResponse = {
+        accommodation: await stayNightsOf(db, org(res), query.data),
+      };
+      res.json(body);
     }),
   );
 

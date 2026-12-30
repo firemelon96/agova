@@ -1,4 +1,5 @@
 import type { Booking, RentalDay, RentalDays, RentalOutage } from '@agova/validation';
+import { holdsSeats } from './calendar';
 import { addDays } from './departures';
 import { shortDate } from './rental-outages';
 import { rentedByLabel } from './service-list';
@@ -8,10 +9,10 @@ import { rentedByLabel } from './service-list';
 
 export type RentalBooking = Booking & { rental: NonNullable<Booking['rental']> };
 
-/** The rental bookings among these, by pick-up. */
+/** The rental bookings among these that hold their items, by pick-up. */
 export function rentalBookingsOf(bookings: readonly Booking[]): RentalBooking[] {
   return bookings
-    .filter((b): b is RentalBooking => b.rental !== null)
+    .filter((b): b is RentalBooking => b.rental !== null && holdsSeats(b.status))
     .sort((a, b) => a.rental.startsAt.localeCompare(b.rental.startsAt));
 }
 

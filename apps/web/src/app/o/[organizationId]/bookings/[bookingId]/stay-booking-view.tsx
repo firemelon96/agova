@@ -11,7 +11,7 @@ import {
   checkOutLine,
   nightRows,
   stayName,
-  stayPartyLabel,
+  stayGuestsLine,
   staySpan,
 } from '@/lib/stay-booking';
 import { BookingHeaderActions, CancelBooking } from './booking-actions';
@@ -43,29 +43,11 @@ export function StayBookingView({
   const base = `/o/${organizationId}/bookings`;
   const rows: [string, ReactNode][] = [
     ['Room', stayName(s)],
-    ['Guests', stayPartyLabel(b)],
+    ['Guests', stayGuestsLine(b, s.nights)],
     ['Check-in', checkInLine(s.checkIn, s.checkInMinute)],
     ['Check-out', checkOutLine(s.checkOut, s.checkOutMinute)],
     ['Address', s.place],
-    [
-      'Phone',
-      <a
-        key="phone"
-        href={`tel:${b.guest.phone.replace(/[^\d+]/g, '')}`}
-        className="underline underline-offset-4"
-      >
-        {b.guest.phone}
-      </a>,
-    ],
   ];
-  if (b.guest.email) {
-    rows.push([
-      'Email',
-      <span key="email" className="break-all">
-        {b.guest.email}
-      </span>,
-    ]);
-  }
   rows.push(['Came from', `${sourceLabel(b.source)}${b.sourceNote ? ` · ${b.sourceNote}` : ''}`]);
   rows.push([
     'Booked',
@@ -109,7 +91,10 @@ export function StayBookingView({
             {stayName(s)} · {staySpan(s)}
           </p>
         </div>
-        <BookingHeaderActions organizationId={organizationId} booking={b} started={started} />
+        <div className="flex flex-wrap gap-2">
+          <CancelBooking organizationId={organizationId} booking={b} inHeader />
+          <BookingHeaderActions organizationId={organizationId} booking={b} started={started} />
+        </div>
       </div>
 
       {b.status === 'PENDING' && b.depositAmount !== null && (
@@ -175,15 +160,42 @@ export function StayBookingView({
               <p className="mt-1 break-words whitespace-pre-line">{b.notes}</p>
             </div>
           )}
-          <CancelBooking organizationId={organizationId} booking={b} />
         </section>
 
-        <PaymentsPanel
-          organizationId={organizationId}
-          booking={b}
-          timezone={timezone}
-          canAdjust={canAdjust}
-        />
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <section
+            className="flex flex-col gap-4 rounded-xl border bg-card p-6"
+            aria-labelledby="guest-heading"
+          >
+            <h2 id="guest-heading" className="text-base font-semibold">
+              Guest
+            </h2>
+            <dl className="grid gap-4 text-sm">
+              <div>
+                <dt className="text-xs font-medium text-muted-foreground">Phone</dt>
+                <dd className="mt-1">
+                  <a
+                    href={`tel:${b.guest.phone.replace(/[^\d+]/g, '')}`}
+                    className="underline underline-offset-4"
+                  >
+                    {b.guest.phone}
+                  </a>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-muted-foreground">Email</dt>
+                <dd className="mt-1 break-all">{b.guest.email ?? 'None given'}</dd>
+              </div>
+            </dl>
+          </section>
+          <PaymentsPanel
+            organizationId={organizationId}
+            booking={b}
+            timezone={timezone}
+            canAdjust={canAdjust}
+            showLines={false}
+          />
+        </div>
         <section
           className="flex flex-col gap-3 rounded-xl border bg-card p-6 lg:col-start-1"
           aria-labelledby="history-heading"

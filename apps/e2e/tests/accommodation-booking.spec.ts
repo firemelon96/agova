@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { createBusiness } from '../setup/business';
-import { asOwner, dateIn, pickDay, publishRoom } from './actions';
+import { asOwner, bookRoom, dateIn, pickDay, publishRoom, publishTour } from './actions';
 import { expect, test } from './fixtures';
 
 // Staff booking rooms by the night, closed nights and rooms out of use (ADR-0022).
@@ -100,4 +100,55 @@ test('closed nights and rooms out of use can’t be booked', async ({ page }) =>
 
   await out.getByRole('button', { name: /^Remove/ }).click();
   await expect(out.getByRole('listitem')).toHaveCount(0);
+});
+
+test('Bookings shows the rooms by week, month, day and list, beside the tours', async ({
+  page,
+}) => {
+  const organizationId = await asOwner(page, await createBusiness('Busy Stays'));
+  await publishTour(page, organizationId, 'Island tour');
+  const serviceId = await publishRoom(page, organizationId, 'Garden room', 2);
+  const [from, to] = [dateIn(7).iso, dateIn(9).iso];
+  await bookRoom(page, organizationId, serviceId, {
+    checkIn: from,
+    checkOut: to,
+    guest: 'Mia Tan',
+  });
+  await bookRoom(page, organizationId, serviceId, {
+    checkIn: to,
+    checkOut: dateIn(10).iso,
+    guest: 'Leo Cruz',
+  });
+
+  const bookings = `/o/${organizationId}/bookings`;
+  await page.goto(`${bookings}?view=week&date=${from}&type=accommodation`);
+  const week = page.getByTestId('week-accommodation');
+  await expect(week.getByTestId('stay-bar').filter({ hasText: 'Mia Tan' })).toBeVisible();
+  await expect(
+    week.getByTestId('stay-free-cell').filter({ hasText: '1 free' }).first(),
+  ).toBeVisible();
+
+  // The day one leaves and the other arrives.
+  await page.goto(`${bookings}?view=month&month=${to.slice(0, 7)}`);
+  const day = page.getByTestId('calendar-day').filter({ hasText: '1/2 rooms' });
+  await expect(day.first()).toBeVisible();
+  await page.goto(`${bookings}?view=month&month=${to.slice(0, 7)}&type=accommodation`);
+  const label = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date(to));
+  await page.getByRole('button', { name: new RegExp(`^${label}`) }).click();
+  const sheet = page.getByTestId('day-accommodation');
+  await expect(sheet.getByRole('link', { name: /Mia Tan/ })).toContainText('Leaves');
+  await expect(sheet.getByRole('link', { name: /Leo Cruz/ })).toContainText('Arrives');
+
+  await page.goto(`${bookings}?view=list&type=accommodation`);
+  await expect(page.getByTestId('bookings-row')).toHaveCount(2);
+  await page.goto(`/o/${organizationId}`);
+  await expect(page.getByTestId('kpi-upcoming')).toBeVisible();
+  await expect(page.getByRole('row', { name: /Mia Tan/ })).toContainText('2 nights');
+  await page.getByTestId('new-booking').click();
+  await expect(page.getByTestId('new-booking-accommodation')).toBeVisible();
 });

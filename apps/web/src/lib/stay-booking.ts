@@ -41,6 +41,20 @@ export function stayPartyLabel(party: { adults: number; children: number }): str
   return party.children > 0 ? `${adults}, ${count(party.children, 'child', 'children')}` : adults;
 }
 
+/** "3 adults (2 included, 1 extra)": what the booking was charged for, from its price lines. */
+export function stayGuestsLine(
+  b: { adults: number; children: number; price: { lines: readonly BookingPriceLine[] } },
+  nights: number,
+): string {
+  const line = b.price.lines.find((l) => l.kind === 'EXTRA_ADULT');
+  const extra = line && nights > 0 ? Math.round(line.quantity / nights) : 0;
+  const adults = count(b.adults, 'adult');
+  const party = stayPartyLabel(b);
+  return extra === 0
+    ? party
+    : party.replace(adults, `${adults} (${b.adults - extra} included, ${extra} extra)`);
+}
+
 /** "₱3,000 a night · 2 adults included, 3 guests at most". */
 export function stayChoiceLine(
   a: Pick<AccommodationSettings, 'nightlyPrice' | 'adultsIncluded' | 'guestsPerRoom'>,

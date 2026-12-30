@@ -16,6 +16,8 @@ import { addDays, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import { gatewayOwnerNotice, getGateway } from '@/lib/payments';
 import { getOverviewReport, PERIOD_LABELS, periodFromQuery } from '@/lib/reports';
+import { kindsOf } from '@/lib/service-types';
+import { getServices } from '@/lib/services';
 import { getServerEnv } from '../../../env';
 import { LeaveOrganization } from './leave-organization';
 import {
@@ -62,6 +64,11 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
       ? await getGateway(apiBaseUrl, cookieHeader, organizationId)
       : null;
   const ownerNotice = gateway?.state === 'ok' ? gatewayOwnerNotice(gateway) : null;
+  // What New booking offers: every type the business has (ADR-0021, ADR-0022).
+  const services =
+    current.state === 'ok' && current.permissions.includes('bookings:manage')
+      ? await getServices(apiBaseUrl, cookieHeader, organizationId)
+      : null;
   // The New booking dialog, as on Bookings, starting today (staff who can book only).
   const today = current.state === 'ok' ? todayIn(current.organization.timezone) : null;
   const newBooking =
@@ -72,6 +79,7 @@ export default async function OrganizationPage({ params, searchParams }: Organiz
           today,
           latest: addDays(today, SCHEDULE_AHEAD_MAX_DAYS),
           date: today,
+          kinds: services?.state === 'ok' ? kindsOf(services.services) : [],
         }
       : null;
 
