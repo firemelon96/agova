@@ -52,21 +52,8 @@ export function guestBookingSteps(
 /** The step the booking form is on, counted from 0. */
 export const GUEST_FORM_STEP = 1;
 
-/** The line under the form's heading; a transfer's says where you are picked up (ADR-0020). */
-export function guestBookingSubtitle(
-  kind: GuestBookingKind,
-  businessName: string,
-  transfer = false,
-): string {
-  if (transfer) {
-    if (kind === 'request') {
-      return `Tell us who is coming and where to pick you up, then send your request: nothing is paid until ${businessName} says yes.`;
-    }
-    if (kind === 'pay-on-day') {
-      return `Tell us who is coming and where to pick you up, then book. You pay ${businessName} on the day.`;
-    }
-    return 'Tell us who is coming and where to pick you up, then pay the deposit to confirm.';
-  }
+/** The line under the form's heading. */
+export function guestBookingSubtitle(kind: GuestBookingKind, businessName: string): string {
   if (kind === 'request') {
     return `Tell us who is coming, then send your request: nothing is paid until ${businessName} says yes.`;
   }
@@ -151,13 +138,8 @@ export function partyLimit(
 export function seatsLine(
   departure: Pick<PublicDeparture, 'seatsLeft' | 'onlineSeatsLeft'>,
   isPrivate: boolean,
-  transfer = false,
 ): string {
-  if (isPrivate) {
-    return transfer
-      ? 'Only your group rides: one price for the whole vehicle.'
-      : 'The whole departure is yours: one price for the group.';
-  }
+  if (isPrivate) return 'The whole departure is yours: one price for the group.';
   const online = partyLimit(departure, false);
   const seats = `${online} ${online === 1 ? 'seat' : 'seats'}`;
   return online < departure.seatsLeft

@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GuestBooking } from '@agova/validation';
 import { arrivalTime } from '../src/lib/departures';
-import {
-  guestBookingStatus,
-  guestBookingSubtitle,
-  priceLineLabel,
-  seatsLine,
-} from '../src/lib/guest-booking';
+import { guestBookingStatus, priceLineLabel } from '../src/lib/guest-booking';
 import { requestState } from '../src/lib/booking-requests';
 import { depositState } from '../src/lib/payments';
 import { departureOffer } from '../src/lib/public-availability';
@@ -79,28 +74,7 @@ describe('departureOffer for a transfer', () => {
   });
 });
 
-describe('the transfer booking form', () => {
-  it('asks where to pick the guest up', () => {
-    expect(guestBookingSubtitle('deposit', 'Coast Vans', true)).toBe(
-      'Tell us who is coming and where to pick you up, then pay the deposit to confirm.',
-    );
-    expect(guestBookingSubtitle('request', 'Coast Vans', true)).toContain(
-      'nothing is paid until Coast Vans says yes',
-    );
-    expect(guestBookingSubtitle('pay-on-day', 'Coast Vans', true)).toContain(
-      'You pay Coast Vans on the day',
-    );
-  });
-
-  it('says the whole vehicle is the group’s', () => {
-    expect(seatsLine({ seatsLeft: 12, onlineSeatsLeft: 12 }, true, true)).toBe(
-      'Only your group rides: one price for the whole vehicle.',
-    );
-    expect(seatsLine({ seatsLeft: 12, onlineSeatsLeft: 12 }, false, true)).toBe(
-      '12 seats left on this departure.',
-    );
-  });
-
+describe('a transfer’s price lines', () => {
   it('shows a transfer’s private price line as the whole vehicle', () => {
     expect(priceLineLabel('Private trip, up to 6 guests', true)).toBe(
       'Whole vehicle, up to 6 guests',

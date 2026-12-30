@@ -4,6 +4,7 @@ import {
   askedDate,
   cannotTake,
   firstTripFor,
+  groupLine,
   openingPick,
   oppositeTransfer,
   readTransferGroup,
@@ -208,6 +209,12 @@ describe('the words and the picture', () => {
     expect(wholePriceLine({ privatePrice: 600_000, privateTiers: [] }, 'PHP')).toBe(
       '₱6,000 a trip',
     );
+  });
+
+  it('names the group, and says when it has the whole vehicle', () => {
+    expect(groupLine({ ...group, children: 1, infants: 1 })).toBe('2 adults, 1 child, 1 infant');
+    expect(groupLine({ ...group, whole: true })).toBe('Whole vehicle, 2 people');
+    expect(groupLine({ ...group, adults: 1, whole: true })).toBe('Whole vehicle, 1 person');
   });
 
   it('counts the seats taken, yours and free', () => {

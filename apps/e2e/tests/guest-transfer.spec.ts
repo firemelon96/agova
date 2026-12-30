@@ -4,6 +4,7 @@ import {
   asOwner,
   dateIn,
   openBooking,
+  placeField,
   publishTransfer,
   scheduleTrip,
   staffBookTransfer,
@@ -39,15 +40,15 @@ test('a guest books seats on a transfer and says where to be picked up', async (
 
   // Without a pick-up place nothing is booked.
   const form = page.getByRole('form', { name: 'Book this transfer' });
-  const pickup = form.getByLabel('Pick up in Puerto Princesa');
-  await expect(page.getByTestId('total')).toHaveText('₱1,400.00');
-  await form.getByLabel('Full name').fill('Ana Cruz');
+  const pickup = placeField(form, 'Pick up in Puerto Princesa');
+  await expect(page.getByTestId('pay-now')).toHaveText('₱1,400.00');
+  await form.getByLabel('Name', { exact: true }).fill('Ana Cruz');
   await form.getByLabel('Mobile number').fill('0917 123 4567');
   await form.getByRole('button', { name: 'Book now' }).click();
   await expect(pickup).toHaveAttribute('aria-invalid', 'true');
 
   await pickup.fill('Bayside Inn, Rizal Avenue');
-  await form.getByLabel('Drop off in El Nido (optional)').fill('Main terminal');
+  await placeField(form, 'Drop off in El Nido').fill('Main terminal');
   await form.getByRole('button', { name: 'Book now' }).click();
 
   await expect(page.getByTestId('booking-status')).toHaveText('Confirmed');
@@ -77,22 +78,14 @@ test('a guest books the whole vehicle with a deposit', async ({ page, staffPage 
   await page.getByRole('radio', { name: /Whole vehicle/ }).check({ force: true });
   await expect(page.getByTestId('pay-now')).toHaveText('₱3,000.00');
   await addPickUp(page);
-  for (const section of [
-    '1. How you travel',
-    '2. Who is coming',
-    '3. Pick-up and drop-off',
-    '4. Your details',
-  ]) {
-    await expect(page.getByRole('group', { name: section })).toBeVisible();
-  }
-  await expect(page.getByRole('radio', { name: /Whole vehicle for your group/ })).toBeChecked();
-  await expect(page.getByTestId('total')).toHaveText('₱6,000.00');
-  await expect(page.getByTestId('deposit-now')).toContainText('₱3,000.00');
+  await expect(page.getByTestId('ticket')).toContainText('Whole vehicle, 1 person');
+  await expect(page.getByTestId('pay-now')).toHaveText('₱3,000.00');
+  await expect(page.getByTestId('pay-terms')).toContainText('We hold the vehicle for 15 minutes');
   await expect(page.getByText(/private trip/i)).toHaveCount(0);
-  await page.getByLabel('Pick up in Puerto Princesa').fill('Bayside Inn');
-  await page.getByLabel('Full name').fill('Ana Cruz');
+  await placeField(page, 'Pick up in Puerto Princesa').fill('Bayside Inn');
+  await page.getByLabel('Name', { exact: true }).fill('Ana Cruz');
   await page.getByLabel('Mobile number').fill('0917 123 4567');
-  await page.getByRole('button', { name: 'Book and pay ₱3,000.00' }).click();
+  await page.getByRole('button', { name: 'Pay ₱3,000.00' }).click();
 
   await expect(page.getByRole('heading', { name: 'Pay PHP 3000.00' })).toBeVisible();
   const checkoutId = checkoutIdOf(page);
@@ -151,8 +144,8 @@ test('a group moves to a trip with room, swaps the route, and keeps its choices'
 
   // Going on and back finds the same trip and way.
   await addPickUp(page);
-  await expect(page.getByTestId('total')).toHaveText('₱6,000.00');
-  await page.getByRole('link', { name: 'Van to El Nido' }).first().click();
+  await expect(page.getByTestId('ticket')).toContainText('Whole vehicle, 1 person');
+  await page.getByRole('link', { name: 'Change the trip or seats' }).click();
   await expect(page.getByTestId('pay-now')).toHaveText('₱3,000.00');
   await expect(page.getByRole('radio', { name: /Whole vehicle/ })).toBeChecked();
 
@@ -160,4 +153,27 @@ test('a group moves to a trip with room, swaps the route, and keeps its choices'
   await expect(page).toHaveURL(new RegExp(back));
   await expect(page.getByRole('heading', { name: 'Van to Puerto Princesa' })).toBeVisible();
   await expect(trips.getByRole('button', { name: second.label })).toHaveText('12');
+});
+
+test('a link to a trip that no longer fits the group offers no form', async ({
+  page,
+  staffPage,
+}) => {
+  const business = await createBusiness('Small Vans');
+  const organizationId = await asOwner(staffPage, business);
+  const date = dateIn(3);
+  const id = await publishTransfer(staffPage, organizationId, 'Van to El Nido', {
+    date: date.iso,
+    defaultCapacity: 4,
+  });
+  await page.goto(`/b/${business.slug}/services/${id}?date=${date.iso}`);
+  await page.getByRole('button', { name: 'One more adult' }).click();
+  await addPickUp(page);
+  await expect(page.getByRole('form', { name: 'Book this transfer' })).toBeVisible();
+  await staffBookTransfer(staffPage, organizationId, id, date.iso);
+  await page.reload();
+  await expect(page.getByText('This trip has too few seats to book online')).toBeVisible();
+  await expect(page.getByRole('form', { name: 'Book this transfer' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Change the trip or seats' }).click();
+  await expect(page.getByTestId('transfer-picker')).toBeVisible();
 });

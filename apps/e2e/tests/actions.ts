@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { APIResponse, FrameLocator, Page } from '@playwright/test';
+import type { APIResponse, FrameLocator, Locator, Page } from '@playwright/test';
 import type { Business } from '../setup/business';
 import { WEB_ORIGIN } from '../setup/settings';
 import { expect } from './fixtures';
@@ -259,4 +259,9 @@ export async function staffBookTransfer(
     guest: { name: 'Juan Dela Cruz', phone: '0917 123 4567' },
     pickupPlace: 'Hotel Centro',
   });
+}
+
+/** The pick-up or drop-off field of a transfer's booking form. */
+export function placeField(where: Page | FrameLocator | Locator, stop: string) {
+  return where.getByRole('group', { name: stop }).getByLabel(/^Hotel or address/);
 }

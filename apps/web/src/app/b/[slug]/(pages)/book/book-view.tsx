@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { departureKey, departureKeySchema, localDateSchema } from '@agova/validation';
 import { Notice } from '@/components/notice';
-import { arrivalTime, departureTimeLabel, formatLocalDate } from '@/lib/departures';
+import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
 import { getServerEnv } from '@/env';
 import {
   GUEST_FORM_STEP,
@@ -13,7 +13,6 @@ import {
 } from '@/lib/guest-booking';
 import { isResizable } from '@/lib/photos';
 import { tripDates } from '@/lib/public-dates';
-import { readTransferGroup, transferPickQuery } from '@/lib/public-transfer';
 import { getPublicDepartures } from '@/lib/public';
 import { departureOffer } from '@/lib/public-availability';
 import { publicServiceLine } from '@/lib/services';
@@ -27,6 +26,7 @@ import { BookingSteps } from './booking-steps';
 import { GuestBookingForm } from './guest-booking-form';
 import { RentalBookView } from './rental-book-view';
 import { StayBookView } from './stay-book-view';
+import { TransferBookView } from './transfer-book-view';
 
 /** The guest's booking form for one departure (ADR-0004 slice 2), hosted or in the widget. */
 export async function BookView({
@@ -81,15 +81,27 @@ export async function BookView({
   if (!service.bookableOnline) {
     return unavailable(notBookableMessage(service, catalog.organization.name));
   }
+  // A transfer has its own form, which follows the route (ADR-0020 decision 11).
+  if (service.kind === 'TRANSFER') {
+    return (
+      <TransferBookView
+        slug={slug}
+        organization={catalog.organization}
+        service={service}
+        departure={departure}
+        query={query}
+        channel={channel}
+      />
+    );
+  }
   const offer = departureOffer(service, departure);
-  const transfer = service.kind === 'TRANSFER';
   // A package's other days follow from its start date (ADR-0015 decision 5).
   const trip = tripDates(service, departure.localDate);
   if (!offer.shared && !offer.private) {
     if (!service.joinerEnabled || departure.seatsLeft === 0) {
       return unavailable(
         departure.privateAvailable
-          ? `${transfer ? 'The whole vehicle' : 'A private trip'} on this departure is booked with ${catalog.organization.name}. Please contact them or pick another time.`
+          ? `A private trip on this departure is booked with ${catalog.organization.name}. Please contact them or pick another time.`
           : service.joinerEnabled
             ? 'This departure is full. Please pick another time.'
             : 'This departure is not available. Please pick another time.',
@@ -108,13 +120,8 @@ export async function BookView({
     trip.end === trip.start
       ? formatLocalDate(departure.localDate)
       : `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`;
-  // Back to where the guest picked this departure. A transfer's page has asked who is going and
-  // how already: the form starts from that, and going back finds it again.
-  const group = transfer ? readTransferGroup(query, service) : null;
-  const dates = group
-    ? transferPickQuery({ ...group, departure: departureKey(departure) }, departure)
-    : new URLSearchParams({ date: departure.localDate }).toString();
-  const datesHref = `${home}/services/${service.id}?${dates}#availability`;
+  // The trip's dates, where the guest picked this departure.
+  const datesHref = `${home}/services/${service.id}?${new URLSearchParams({ date: departure.localDate })}#availability`;
   const cover = wide ? service.photos[0] : undefined;
   const { profile } = catalog.organization;
   const fees = payOnDayFees(service, catalog.organization.currency);
@@ -144,21 +151,10 @@ export async function BookView({
           <dd className="font-medium">{when}</dd>
           <dt className="col-start-1 text-muted-foreground">Leaves</dt>
           <dd className="font-medium">{departureTimeLabel(departure)}</dd>
-          {transfer && (
-            <>
-              <dt className="col-start-1 text-muted-foreground">Arrives</dt>
-              <dd className="font-medium">
-                about {arrivalTime(departure.localTime, service.durationMinutes)}
-              </dd>
-            </>
-          )}
         </dl>
         <Link
           href={datesHref}
-          className={cn(
-            'col-start-3 row-start-1 self-center font-medium text-primary underline-offset-4 hover:underline',
-            transfer ? 'row-span-3' : 'row-span-2',
-          )}
+          className="col-start-3 row-span-2 row-start-1 self-center font-medium text-primary underline-offset-4 hover:underline"
         >
           Change<span className="sr-only"> the date or time</span>
         </Link>
@@ -185,10 +181,10 @@ export async function BookView({
           id="book-heading"
           className={cn('text-xl font-semibold tracking-tight', wide && 'lg:text-3xl')}
         >
-          {transfer ? 'Book your transfer' : 'Book your trip'}
+          Book your trip
         </h2>
         <p className="text-sm text-muted-foreground">
-          {guestBookingSubtitle(kind, catalog.organization.name, transfer)}
+          {guestBookingSubtitle(kind, catalog.organization.name)}
         </p>
       </section>
       <GuestBookingForm
@@ -201,7 +197,6 @@ export async function BookView({
         service={service}
         departure={departure}
         offer={offer}
-        group={group}
         channel={channel}
       />
     </div>

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import type { FrameLocator, Page } from '@playwright/test';
 import { createBusiness } from '../setup/business';
 import { WEB_ORIGIN } from '../setup/settings';
-import { addPickUp, asOwner, dateIn, publishTour, publishTransfer } from './actions';
+import { addPickUp, asOwner, dateIn, placeField, publishTour, publishTransfer } from './actions';
 import { expect, test as base } from './fixtures';
 import { checkoutIdOf, connectPayMongo, sendWebhook, servePaymentPage } from './paymongo';
 
@@ -49,8 +49,8 @@ test.use({ deviceScaleFactor: 1 });
 
 async function bookTransfer(where: Page | FrameLocator) {
   await addPickUp(where);
-  await where.getByLabel('Pick up in Puerto Princesa').fill('Bayside Inn');
-  await where.getByLabel('Full name').fill('Ana Cruz');
+  await placeField(where, 'Pick up in Puerto Princesa').fill('Bayside Inn');
+  await where.getByLabel('Name', { exact: true }).fill('Ana Cruz');
   await where.getByLabel('Mobile number').fill('0917 123 4567');
   await where.getByRole('button', { name: 'Book now' }).click();
   await expect(where.getByTestId('booking-status')).toHaveText('Confirmed');

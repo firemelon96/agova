@@ -9,6 +9,7 @@ import {
   dateIn,
   openBooking,
   pickDay,
+  placeField,
   publishRoom,
   publishTour,
   publishTransfer,
@@ -83,8 +84,8 @@ test('a guest books a transfer in the widget on the business’s website', async
   await expect(dialog).toContainText('Widget Vans');
   await expect(widget.getByRole('heading', { name: 'Van to El Nido' })).toBeVisible();
   await addPickUp(widget);
-  await widget.getByLabel('Pick up in Puerto Princesa').fill('Bayside Inn');
-  await widget.getByLabel('Full name').fill('Ana Cruz');
+  await placeField(widget, 'Pick up in Puerto Princesa').fill('Bayside Inn');
+  await widget.getByLabel('Name', { exact: true }).fill('Ana Cruz');
   await widget.getByLabel('Mobile number').fill('0917 123 4567');
   await widget.getByRole('button', { name: 'Book now' }).click();
   await expect(widget.getByTestId('booking-status')).toHaveText('Confirmed');

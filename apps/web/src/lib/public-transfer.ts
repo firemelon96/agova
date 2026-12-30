@@ -1,6 +1,7 @@
 import { departureKey, localDateSchema } from '@agova/validation';
 import type { PublicDeparture, PublicService } from '@agova/validation';
 import { shortMoney } from './accommodation';
+import { partyLabel } from './bookings';
 import { addDays, formatLocalDate } from './departures';
 import { groupTooLarge, partyTooLarge } from './public-availability';
 
@@ -31,6 +32,14 @@ type Query = Record<string, string | string[] | undefined>;
 type Takes = Pick<PublicService, 'joinerEnabled' | 'childPrice' | 'infantPrice'>;
 
 export const peopleIn = (g: TransferGroup): number => g.adults + g.children + g.infants;
+
+/** "2 adults", or "Whole vehicle, 2 people". */
+export function groupLine(group: TransferGroup): string {
+  const people = peopleIn(group);
+  return group.whole
+    ? `Whole vehicle, ${people} ${people === 1 ? 'person' : 'people'}`
+    : partyLabel(group);
+}
 
 /** A private-only transfer takes every age (ADR-0014 decision 2); others, the ages with a price. */
 export const takesChildren = (s: Takes) => !s.joinerEnabled || s.childPrice !== null;

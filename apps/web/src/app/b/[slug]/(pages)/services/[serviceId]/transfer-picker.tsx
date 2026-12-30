@@ -15,13 +15,13 @@ import { useSearchParams } from 'next/navigation';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { apiError, apiRequest } from '@/lib/api-client';
-import { partyLabel } from '@/lib/bookings';
 import { addDays, arrivalTime, formatLocalDate } from '@/lib/departures';
 import { cardLabel } from '@/lib/public-dates';
 import {
   askedDate,
   cannotTake,
   firstTripFor,
+  groupLine,
   openingPick,
   peopleIn,
   seatPicture,
@@ -39,9 +39,10 @@ import {
   type TransferGroup,
   type TransferPick,
 } from '@/lib/public-transfer';
-import { formatDuration, formatMoney } from '@/lib/services';
+import { formatMoney } from '@/lib/services';
 import { LoadRefused, useLoad } from '@/lib/use-load';
 import { cn } from '@/lib/utils';
+import { TransferTicket, ticketDisplay as display } from '../../../transfer-ticket';
 import { TransferRoad } from './transfer-road';
 
 interface Range {
@@ -62,7 +63,6 @@ async function loadTrips(slug: string, serviceId: string, range: Range) {
   return publicDeparturesResponseSchema.parse(await res.json()).departures;
 }
 
-const display = '[font-family:var(--site-heading,var(--font-display))] tracking-tight';
 const heading = cn('text-2xl font-semibold text-balance', display);
 const shortDate = (date: string) => formatLocalDate(date).replace(/ \d{4}$/, '');
 
@@ -189,9 +189,7 @@ export function TransferPicker({
   const ready = trip !== null && price !== null;
   const bookHref = `${home}/book?${transferPickQuery(pick, trip)}`;
   const arrives = trip ? arrivalTime(trip.localTime, service.durationMinutes) : null;
-  const who = pick.whole
-    ? `Whole vehicle, ${people} ${people === 1 ? 'person' : 'people'}`
-    : partyLabel(pick);
+  const who = groupLine(pick);
 
   const next = (className?: string) =>
     ready ? (
@@ -455,78 +453,28 @@ export function TransferPicker({
           {photos}
         </div>
 
-        <aside
-          aria-label="Your trip"
-          className={cn(
-            'overflow-hidden rounded-2xl bg-slate-900 text-white [--on-ticket:color-mix(in_oklab,var(--primary)_45%,white)]',
-            wide && 'lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1',
-          )}
-          data-testid="ticket"
+        <TransferTicket
+          service={service}
+          currency={currency}
+          trip={trip}
+          who={who}
+          price={price}
+          deposit={deposit}
+          className={cn(wide && 'lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1')}
         >
-          <div className="grid gap-4 p-6">
-            <p className="font-semibold text-[var(--on-ticket)]">
-              {trip ? formatLocalDate(trip.localDate) : 'Choose a trip'}
-            </p>
-            <div>
-              <TicketStop time={trip?.localTime ?? null} place={service.routeFrom} line>
-                Picked up at your hotel or address
-              </TicketStop>
-              <TicketStop time={arrives} place={service.routeTo}>
-                About {formatDuration(service.durationMinutes)}
-              </TicketStop>
-            </div>
-          </div>
-          <div className="relative mx-3 border-t-2 border-dashed border-slate-400" aria-hidden>
-            <span className="absolute -top-3 -left-6 size-6 rounded-full bg-background" />
-            <span className="absolute -top-3 -right-6 size-6 rounded-full bg-background" />
-          </div>
-          <div className="grid gap-2.5 p-6">
-            {price && (
-              <>
-                <TicketRow label={who} amount={formatMoney(price.priceAmount, currency)} />
-                {price.lines
-                  .filter((l) => l.kind === 'FEE' && l.collection === 'PAY_ON_DAY')
-                  .map((l, i) => (
-                    <TicketRow key={i} label={l.label} amount={formatMoney(l.amount, currency)} />
-                  ))}
-                {price.payOnDayAmount > 0 && deposit !== null && (
-                  <TicketRow label="Total" amount={formatMoney(price.totalAmount, currency)} />
-                )}
-                {deposit !== null && (
-                  <TicketRow
-                    label="Pay on the day"
-                    amount={formatMoney(price.totalAmount - deposit, currency)}
-                  />
-                )}
-                <p className="mb-1 flex items-baseline justify-between gap-4">
-                  <span className="font-semibold">
-                    {deposit === null
-                      ? 'Pay on the day'
-                      : `${onRequest ? 'Pay once approved' : 'Pay now'} (${service.depositPercent}%)`}
-                  </span>
-                  <span
-                    className={cn('text-3xl font-bold tabular-nums', display)}
-                    data-testid="pay-now"
-                  >
-                    {formatMoney(deposit ?? price.totalAmount, currency)}
-                  </span>
-                </p>
-              </>
-            )}
-            {notBookable ?? (
-              <>
-                {next('w-full')}
-                <p className="text-sm text-slate-300">
-                  {onRequest
-                    ? `Next: where to pick you up, then your request. You pay nothing until ${businessName} says yes.`
-                    : deposit === null
-                      ? 'Next: where to pick you up. You pay nothing now.'
-                      : 'Next: where to pick you up, then the deposit.'}
-                </p>
-              </>
-            )}
-          </div>
-        </aside>
+          {notBookable ?? (
+            <>
+              {next('w-full')}
+              <p className="text-sm text-slate-300">
+                {onRequest
+                  ? `Next: where to pick you up, then your request. You pay nothing until ${businessName} says yes.`
+                  : deposit === null
+                    ? 'Next: where to pick you up. You pay nothing now.'
+                    : 'Next: where to pick you up, then the deposit.'}
+              </p>
+            </>
+          )}
+        </TransferTicket>
 
         <div className={cn('min-w-0', wide && 'lg:col-start-1')}>{about}</div>
       </div>
@@ -808,50 +756,5 @@ function SeatPicture({ seats, label }: { seats: Seat[]; label: string }) {
         <span className="block h-5 w-3.5 rounded-[5px] bg-slate-900" />
       </span>
     </span>
-  );
-}
-
-function TicketStop({
-  time,
-  place,
-  line = false,
-  children,
-}: {
-  time: string | null;
-  place: string | null;
-  /** The dashed line down to the next stop. */
-  line?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex gap-3">
-      <span className={cn('w-14 shrink-0 text-xl leading-7 font-bold tabular-nums', display)}>
-        {time ?? '–'}
-      </span>
-      <span aria-hidden="true" className="flex w-4 shrink-0 flex-col items-center pt-1.5">
-        <span
-          className={cn(
-            'size-4 shrink-0 rounded-full border-4 border-[var(--on-ticket)]',
-            !line && 'bg-[var(--on-ticket)]',
-          )}
-        />
-        {line && <span className="my-1 w-0 flex-1 border-l-[3px] border-dashed border-slate-400" />}
-      </span>
-      <p className={cn('min-w-0', line && 'pb-4')}>
-        <span className={cn('block text-xl leading-7 font-bold break-words', display)}>
-          {place}
-        </span>
-        <span className="text-sm text-slate-300">{children}</span>
-      </p>
-    </div>
-  );
-}
-
-function TicketRow({ label, amount }: { label: string; amount: string }) {
-  return (
-    <p className="flex justify-between gap-4">
-      <span className="min-w-0 break-words text-slate-300">{label}</span>
-      <span className="shrink-0 tabular-nums">{amount}</span>
-    </p>
   );
 }
