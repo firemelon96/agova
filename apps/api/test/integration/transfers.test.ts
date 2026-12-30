@@ -641,6 +641,7 @@ describe('transfers for guests', () => {
       // A place that reads like a web address is not shown on the guest's page, as names.
       pickupPlace: PLACE_HIDDEN,
       dropoffPlace: 'Corong-Corong',
+      travelMinutes: 330,
     });
     // Staff see what the guest typed.
     const saved = await db.booking.findFirstOrThrow({ where: { departureId } });

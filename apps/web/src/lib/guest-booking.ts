@@ -301,11 +301,17 @@ export function guestBookingStatus(
       // Rentals are left out: staff made most of them, and those are not emailed.
       const sent =
         booking.guest.email && !rental ? ` We sent the details to ${booking.guest.email}.` : '';
-      const where = rental
-        ? 'at pick-up'
-        : booking.routeFrom !== null
-          ? 'when you are picked up'
-          : 'at the meeting point';
+      if (booking.routeFrom !== null) {
+        return {
+          state: 'confirmed',
+          tone: 'success',
+          badge: 'Confirmed',
+          heading: `You’re on the ${booking.localTime} trip${first ? `, ${first}` : ''}`,
+          line: `${deposit.kind === 'paid' ? 'Your deposit is paid.' : `Your ${booking.isPrivate ? 'vehicle is' : 'seats are'} booked.`}${sent}`,
+          steps: { kind, current: kind === 'deposit' ? 3 : 2, finished: true },
+        };
+      }
+      const where = rental ? 'at pick-up' : 'at the meeting point';
       return {
         state: 'confirmed',
         tone: 'success',

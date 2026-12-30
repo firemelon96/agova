@@ -141,6 +141,7 @@ describe('getGuestBooking', () => {
       routeTo: null,
       pickupPlace: null,
       dropoffPlace: null,
+      travelMinutes: null,
       rental: null,
       stay: null,
       adults: 2,

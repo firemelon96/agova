@@ -52,7 +52,12 @@ test('a guest books seats on a transfer and says where to be picked up', async (
   await form.getByRole('button', { name: 'Book now' }).click();
 
   await expect(page.getByTestId('booking-status')).toHaveText('Confirmed');
-  await expect(page.getByTestId('route')).toHaveText('Puerto Princesa to El Nido');
+  await expect(page.getByRole('heading', { name: 'You’re on the 08:00 trip, Ana' })).toBeVisible();
+  await expect(page.getByTestId('ticket')).toContainText('About 13:30');
+  await expect(page.getByTestId('to-pay')).toHaveText('₱1,400.00');
+  await expect(page.getByTestId('before-you-ride')).toContainText('Bayside Inn, Rizal Avenue');
+  // The business has no transfer the other way.
+  await expect(page.getByRole('link', { name: 'Book the way back' })).toHaveCount(0);
   await expect(page.getByTestId('pickup')).toHaveText('Bayside Inn, Rizal Avenue');
   await expect(page.getByTestId('dropoff')).toHaveText('Main terminal');
   await page.goto(transferPage);
@@ -94,7 +99,9 @@ test('a guest books the whole vehicle with a deposit', async ({ page, staffPage 
   expect(await sendWebhook(checkoutId)).toBe(200);
   await page.reload();
   await expect(page.getByTestId('booking-status')).toHaveText('Confirmed');
-  await expect(page.getByText('Whole vehicle', { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId('group')).toHaveText('Whole vehicle, 1 person');
+  await expect(page.getByTestId('deposit-paid')).toHaveText('₱3,000.00');
+  await expect(page.getByTestId('to-pay')).toHaveText('₱3,000.00');
   await expect(page.getByText(/private trip/i)).toHaveCount(0);
 
   // Nobody else can book a seat on it.
@@ -153,6 +160,21 @@ test('a group moves to a trip with room, swaps the route, and keeps its choices'
   await expect(page).toHaveURL(new RegExp(back));
   await expect(page.getByRole('heading', { name: 'Van to Puerto Princesa' })).toBeVisible();
   await expect(trips.getByRole('button', { name: second.label })).toHaveText('12');
+
+  // This way takes no deposit, so the whole vehicle is not booked online: shared seats instead.
+  await expect(page.getByRole('radio', { name: /Shared seats/ })).toBeChecked();
+  await expect(page.getByTestId('pay-now')).toHaveText('₱700.00');
+
+  // Booked, the ticket offers the way back, from the day of this trip on.
+  await addPickUp(page);
+  await placeField(page, 'Pick up in El Nido').fill('Cadlao Resort');
+  await page.getByLabel('Name', { exact: true }).fill('Ana Cruz');
+  await page.getByLabel('Mobile number').fill('0917 123 4567');
+  await page.getByRole('button', { name: 'Book now' }).click();
+  await expect(page.getByTestId('booking-status')).toHaveText('Confirmed');
+  await expect(page.getByRole('heading', { name: 'Coming back to El Nido?' })).toBeVisible();
+  await page.getByRole('link', { name: 'Book the way back' }).click();
+  await expect(page).toHaveURL(new RegExp(out));
 });
 
 test('a link to a trip that no longer fits the group offers no form', async ({

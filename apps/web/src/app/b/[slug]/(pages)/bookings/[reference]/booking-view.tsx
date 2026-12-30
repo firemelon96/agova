@@ -7,15 +7,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { partyLabel } from '@/lib/bookings';
 import { formatLocalDate } from '@/lib/departures';
-import {
-  guestBookingStatus,
-  guestBookingSteps,
-  priceLineLabel,
-  type GuestBookingTone,
-} from '@/lib/guest-booking';
+import { guestBookingStatus, guestBookingSteps, type GuestBookingTone } from '@/lib/guest-booking';
 import { requestState } from '@/lib/booking-requests';
 import { depositState } from '@/lib/payments';
 import { getGuestBooking } from '@/lib/public';
+import { oppositeRoute } from '@/lib/public-transfer';
 import { guestsLabel, lengthLabel } from '@/lib/rental-booking';
 import { formatMoney } from '@/lib/services';
 import {
@@ -33,6 +29,7 @@ import { publicBase, type PublicChannel } from '@/lib/public-paths';
 import { EmbedBookingBridge, OpenedFromWidget } from '@/components/embed-bridge';
 import { BookingSteps } from '../../book/booking-steps';
 import { RefreshWhileConfirming } from './refresh-while-confirming';
+import { TransferBooking } from './transfer-booking';
 
 const BADGE: Record<GuestBookingTone, 'success' | 'warning' | 'info' | 'danger' | 'secondary'> = {
   success: 'success',
@@ -125,17 +122,98 @@ export async function BookingView({
     deposit.kind === 'to-pay' || deposit.kind === 'confirming' ? deposit.amount : laterDeposit;
   const Icon = ICON[status.tone];
   const row = 'flex justify-between gap-4 border-b py-3 last:border-b-0';
-  // A transfer's booking carries its route (ADR-0020).
-  const transfer = booking.routeFrom !== null;
-  const { rental, stay } = booking;
-  return (
-    <div className="grid min-w-0 gap-6">
+  const bridge = (
+    <>
       {embed && (
         <>
           <EmbedBookingBridge status={booking.status} />
           <OpenedFromWidget businessName={booking.businessName} />
         </>
       )}
+    </>
+  );
+  const pay = (
+    <>
+      {deposit.kind === 'to-pay' && (
+        <Button asChild size="lg" className="h-11 w-full" data-testid="deposit-to-pay">
+          <a href={deposit.payUrl} {...newTab}>
+            Pay deposit {formatMoney(deposit.amount, booking.currency)}
+          </a>
+        </Button>
+      )}
+      {deposit.kind === 'confirming' && deposit.payUrl && (
+        <p className="w-full text-sm">
+          Did not finish paying?{' '}
+          <a href={deposit.payUrl} {...newTab} className="font-medium underline">
+            Pay the deposit
+          </a>
+        </p>
+      )}
+    </>
+  );
+  const refresh = (
+    <>
+      {/* In the widget the guest pays in another tab: keep asking until the hold ends, less often
+          than while confirming (public reads are limited per IP, often shared), and at once when
+          the guest comes back to this tab. */}
+      {embed && deposit.kind === 'to-pay' && (
+        <RefreshWhileConfirming forMs={(BOOKING_HOLD_MINUTES + 1) * 60_000} everyMs={30_000} />
+      )}
+      {deposit.kind === 'confirming' && <RefreshWhileConfirming />}
+    </>
+  );
+  const keep = embed ? (
+    <p className="text-xs text-muted-foreground">
+      Keep your reference, {booking.reference}. With it and the phone number or email you booked
+      with, you can{' '}
+      <a href={findPath} {...newTab} className="font-medium text-primary underline">
+        find this booking again
+      </a>
+      . To change or cancel, contact {booking.businessName}.
+    </p>
+  ) : (
+    <p className="text-xs text-muted-foreground">
+      Keep this page&apos;s link: it is your booking. You can also find it again with{' '}
+      <Link href={findPath} className="font-medium text-primary underline">
+        Find my booking
+      </Link>
+      , using your reference and the phone number or email you booked with. To change or cancel,
+      contact {booking.businessName}.
+    </p>
+  );
+  if (booking.routeFrom !== null) {
+    const opposite = oppositeRoute(catalog.services, booking.routeFrom, booking.routeTo);
+    return (
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8">
+        {bridge}
+        {refresh}
+        <TransferBooking
+          booking={booking}
+          status={status}
+          deposit={deposit}
+          depositAhead={depositAhead}
+          wide={wide}
+          note={
+            embed && deposit.kind === 'to-pay'
+              ? ' PayMongo opens in a new tab. Come back here once you have paid: this page updates by itself.'
+              : ''
+          }
+          pay={pay}
+          profile={profile}
+          // The widget is over the business's own site, for one service: no way to another.
+          wayBack={
+            opposite && !embed ? `${publicBase(slug, channel)}/services/${opposite.id}` : null
+          }
+        />
+        {keep}
+        <BusinessContact businessName={catalog.organization.name} profile={profile} />
+      </div>
+    );
+  }
+  const { rental, stay } = booking;
+  return (
+    <div className="grid min-w-0 gap-6">
+      {bridge}
       {status.steps && (
         <BookingSteps
           steps={guestBookingSteps(
@@ -194,29 +272,9 @@ export async function BookingView({
             {booking.reference}
           </span>
         </div>
-        {deposit.kind === 'to-pay' && (
-          <Button asChild size="lg" className="h-11 w-full" data-testid="deposit-to-pay">
-            <a href={deposit.payUrl} {...newTab}>
-              Pay deposit {formatMoney(deposit.amount, booking.currency)}
-            </a>
-          </Button>
-        )}
-        {deposit.kind === 'confirming' && deposit.payUrl && (
-          <p className="w-full text-sm">
-            Did not finish paying?{' '}
-            <a href={deposit.payUrl} {...newTab} className="font-medium underline">
-              Pay the deposit
-            </a>
-          </p>
-        )}
+        {pay}
       </section>
-      {/* In the widget the guest pays in another tab: keep asking until the hold ends, less often
-          than while confirming (public reads are limited per IP, often shared), and at once when
-          the guest comes back to this tab. */}
-      {embed && deposit.kind === 'to-pay' && (
-        <RefreshWhileConfirming forMs={(BOOKING_HOLD_MINUTES + 1) * 60_000} everyMs={30_000} />
-      )}
-      {deposit.kind === 'confirming' && <RefreshWhileConfirming />}
+      {refresh}
 
       <div
         className={cn('grid gap-6', wide && 'lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start')}
@@ -226,32 +284,20 @@ export async function BookingView({
           className="grid min-w-0 gap-2 rounded-xl border bg-card p-5 text-card-foreground sm:p-6"
         >
           <h3 id="trip-heading" className="text-lg font-semibold">
-            {stay ? 'Your stay' : rental ? 'Your rental' : transfer ? 'Your transfer' : 'Your trip'}
+            {stay ? 'Your stay' : rental ? 'Your rental' : 'Your trip'}
           </h3>
           <dl className="text-sm">
             <div className={row}>
-              <dt className="text-muted-foreground">
-                {stay ? 'Room' : rental ? 'Item' : transfer ? 'Transfer' : 'Trip'}
-              </dt>
+              <dt className="text-muted-foreground">{stay ? 'Room' : rental ? 'Item' : 'Trip'}</dt>
               <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 text-right font-medium break-words">
                 <span className="min-w-0 break-words">
                   {booking.serviceName}
                   {rental ? ` × ${rental.count}` : ''}
                   {stay && stay.rooms > 1 ? ` × ${stay.rooms}` : ''}
                 </span>
-                {booking.isPrivate && (
-                  <Badge variant="secondary">{transfer ? 'Whole vehicle' : 'Private trip'}</Badge>
-                )}
+                {booking.isPrivate && <Badge variant="secondary">Private trip</Badge>}
               </dd>
             </div>
-            {transfer && (
-              <div className={row}>
-                <dt className="text-muted-foreground">Route</dt>
-                <dd className="min-w-0 text-right font-medium break-words" data-testid="route">
-                  {booking.routeFrom} to {booking.routeTo}
-                </dd>
-              </div>
-            )}
             {stay ? (
               <StayRows stay={stay} row={row} />
             ) : rental ? (
@@ -262,23 +308,6 @@ export async function BookingView({
                 <dd className="text-right font-medium">
                   {formatLocalDate(booking.localDate)}, leaves {booking.localTime}
                   {booking.periodName ? ` (${booking.periodName})` : ''}
-                </dd>
-              </div>
-            )}
-            {/* Shown as text; one that reads like a web address comes hidden (ADR-0020). */}
-            {transfer && booking.pickupPlace && (
-              <div className={row}>
-                <dt className="text-muted-foreground">Pick-up</dt>
-                <dd className="min-w-0 text-right font-medium break-words" data-testid="pickup">
-                  {booking.pickupPlace}
-                </dd>
-              </div>
-            )}
-            {transfer && booking.dropoffPlace && (
-              <div className={row}>
-                <dt className="text-muted-foreground">Drop-off</dt>
-                <dd className="min-w-0 text-right font-medium break-words" data-testid="dropoff">
-                  {booking.dropoffPlace}
                 </dd>
               </div>
             )}
@@ -332,7 +361,7 @@ export async function BookingView({
             {(stay ? [] : booking.price.lines).map((l, i) => (
               <li key={i} className="flex justify-between gap-3">
                 <span>
-                  {priceLineLabel(l.label, transfer)}
+                  {l.label}
                   {/* A rental's line already says "2 items × 3 days". */}
                   {l.kind !== 'PRIVATE' && l.kind !== 'RENTAL' ? ` × ${l.quantity}` : ''}
                   {l.collection === 'INCLUDED' ? ' (included)' : ''}
@@ -399,25 +428,7 @@ export async function BookingView({
         </aside>
       </div>
 
-      {embed ? (
-        <p className="text-xs text-muted-foreground">
-          Keep your reference, {booking.reference}. With it and the phone number or email you booked
-          with, you can{' '}
-          <a href={findPath} {...newTab} className="font-medium text-primary underline">
-            find this booking again
-          </a>
-          . To change or cancel, contact {booking.businessName}.
-        </p>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          Keep this page&apos;s link: it is your booking. You can also find it again with{' '}
-          <Link href={findPath} className="font-medium text-primary underline">
-            Find my booking
-          </Link>
-          , using your reference and the phone number or email you booked with. To change or cancel,
-          contact {booking.businessName}.
-        </p>
-      )}
+      {keep}
       <BusinessContact businessName={catalog.organization.name} profile={profile} />
     </div>
   );

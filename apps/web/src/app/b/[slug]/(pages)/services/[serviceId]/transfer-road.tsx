@@ -1,10 +1,23 @@
 import { cn } from '@/lib/utils';
 
 /** The van of the road drawing, in the business's colour. */
-function Van({ at, scale }: { at: [number, number]; scale: number }) {
+export function Van({
+  at,
+  scale,
+  still = false,
+}: {
+  at: [number, number];
+  scale: number;
+  /** Parked, without driving in. */
+  still?: boolean;
+}) {
   return (
     <g transform={`translate(${at[0]} ${at[1]}) scale(${scale})`}>
-      <g className="motion-safe:animate-[transfer-drive_1.1s_cubic-bezier(.16,.8,.3,1)_backwards]">
+      <g
+        className={cn(
+          !still && 'motion-safe:animate-[transfer-drive_1.1s_cubic-bezier(.16,.8,.3,1)_backwards]',
+        )}
+      >
         <rect x="26" y="2" width="30" height="13" rx="3" fill="#facc15" />
         <rect x="60" y="5" width="24" height="10" rx="3" fill="#64748b" />
         <path

@@ -9,7 +9,7 @@ import { getServerEnv } from '@/env';
 import { addDays, todayIn } from '@/lib/departures';
 import { getPublicDepartures } from '@/lib/public';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
-import { askedDate, oppositeTransfer, TRIPS_AHEAD } from '@/lib/public-transfer';
+import { askedDate, oppositeRoute, TRIPS_AHEAD } from '@/lib/public-transfer';
 import { formatMoney } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import { BackLink } from '../../../back-link';
@@ -75,7 +75,9 @@ export async function TransferView({
         today={today}
         last={last}
         home={home}
-        opposite={page ? (oppositeTransfer(services, service)?.id ?? null) : null}
+        opposite={
+          page ? (oppositeRoute(services, service.routeFrom, service.routeTo)?.id ?? null) : null
+        }
         wide={page}
         photos={
           page && service.photos.length > 0 ? (

@@ -1,4 +1,4 @@
-import { departureKey, localDateSchema } from '@agova/validation';
+import { departureKey, hasPrivateOption, localDateSchema } from '@agova/validation';
 import type { PublicDeparture, PublicService } from '@agova/validation';
 import { shortMoney } from './accommodation';
 import { partyLabel } from './bookings';
@@ -45,8 +45,20 @@ export function groupLine(group: TransferGroup): string {
 export const takesChildren = (s: Takes) => !s.joinerEnabled || s.childPrice !== null;
 export const takesInfants = (s: Takes) => !s.joinerEnabled || s.infantPrice !== null;
 
+/**
+ * Whether guests book the whole vehicle online: only with a deposit (ADR-0014 decision 6);
+ * otherwise they book it with the business.
+ */
+export const wholeOnline = (
+  s: Parameters<typeof hasPrivateOption>[0] &
+    Pick<PublicService, 'depositPercent' | 'confirmationMode'>,
+) => hasPrivateOption(s) && s.depositPercent !== null && s.confirmationMode === 'INSTANT';
+
 /** The group in a page's address. Anything it does not say, or says wrongly, is one adult. */
-export function readTransferGroup(query: Query, service: Takes): TransferGroup {
+export function readTransferGroup(
+  query: Query,
+  service: Takes & Parameters<typeof wholeOnline>[0],
+): TransferGroup {
   const count = (key: string, min: number) => {
     const value = query[key];
     return typeof value === 'string' && /^\d{1,3}$/.test(value)
@@ -57,7 +69,8 @@ export function readTransferGroup(query: Query, service: Takes): TransferGroup {
     adults: count('adults', 1),
     children: takesChildren(service) ? count('children', 0) : 0,
     infants: takesInfants(service) ? count('infants', 0) : 0,
-    whole: !service.joinerEnabled || query['whole'] === '1',
+    // The other way's page may not take it online: its shared seats are chosen then.
+    whole: !service.joinerEnabled || (query['whole'] === '1' && wholeOnline(service)),
   };
 }
 
@@ -200,7 +213,7 @@ export function settlePick(
  * asked for without a trip that does chooses nothing, rather than another day unasked.
  */
 export function openingPick(
-  service: Takes,
+  service: Parameters<typeof readTransferGroup>[1],
   trips: readonly PublicDeparture[],
   query: Query,
   date: string | null,
@@ -269,19 +282,14 @@ export function seatPicture(
   };
 }
 
-/** The business's transfer the other way, for the swap button (ADR-0020: a return is its own). */
-export function oppositeTransfer<
+/** A published transfer the other way of this route (ADR-0020: a return is its own booking). */
+export function oppositeRoute<
   T extends Pick<PublicService, 'id' | 'kind' | 'routeFrom' | 'routeTo'>,
->(services: readonly T[], service: T): T | null {
+>(services: readonly T[], from: string | null, to: string | null): T | null {
   const same = (a: string | null, b: string | null) =>
     a !== null && b !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
   return (
-    services.find(
-      (s) =>
-        s.id !== service.id &&
-        s.kind === 'TRANSFER' &&
-        same(s.routeFrom, service.routeTo) &&
-        same(s.routeTo, service.routeFrom),
-    ) ?? null
+    services.find((s) => s.kind === 'TRANSFER' && same(s.routeFrom, to) && same(s.routeTo, from)) ??
+    null
   );
 }

@@ -85,7 +85,7 @@ describe('a transfer’s price lines', () => {
 });
 
 describe('a confirmed transfer booking', () => {
-  it('says to show the page when picked up, not at a meeting point', () => {
+  it('names the trip the guest is on, not a meeting point', () => {
     const booking: GuestBooking = {
       reference: '3SGSYFPQ',
       status: 'CONFIRMED',
@@ -99,6 +99,7 @@ describe('a confirmed transfer booking', () => {
       routeTo: 'El Nido',
       pickupPlace: 'Hotel Covelandia',
       dropoffPlace: null,
+      travelMinutes: 330,
       rental: null,
       stay: null,
       adults: 2,
@@ -118,7 +119,12 @@ describe('a confirmed transfer booking', () => {
       requestState(booking),
       'Asia/Manila',
     );
-    expect(status.line).toContain('when you are picked up');
-    expect(status.line).not.toContain('meeting point');
+    expect(status.heading).toBe('You’re on the 13:00 trip, Ana');
+    expect(status.line).toBe('Your seats are booked.');
+    const whole = { ...booking, isPrivate: true };
+    expect(
+      guestBookingStatus(whole, depositState(whole, false), requestState(whole), 'Asia/Manila')
+        .line,
+    ).toBe('Your vehicle is booked.');
   });
 });

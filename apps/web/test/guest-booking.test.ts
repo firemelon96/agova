@@ -164,6 +164,7 @@ describe('guestBookingStatus', () => {
     routeTo: null,
     pickupPlace: null,
     dropoffPlace: null,
+    travelMinutes: null,
     rental: null,
     stay: null,
     adults: 2,
@@ -305,6 +306,7 @@ describe('a rental booking (ADR-0021)', () => {
     routeTo: null,
     pickupPlace: null,
     dropoffPlace: null,
+    travelMinutes: null,
     rental: {
       count: 2,
       unit: 'DAY',
@@ -379,6 +381,7 @@ describe('a stay (ADR-0022)', () => {
     routeTo: null,
     pickupPlace: null,
     dropoffPlace: null,
+    travelMinutes: null,
     rental: null,
     stay: {
       rooms: 1,

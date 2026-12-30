@@ -115,6 +115,9 @@ Confirmed by the owner as drawn on the boards, 2026-12-22:
     - Photos follow the tour rule: the Website plan, up to 10.
     - The swap button shows only when the business has a published transfer the other way, and not
       in the widget, which opens on one service.
+    - After booking, the guest's page is a ticket. The guest's booking carries `travelMinutes`, the
+      transfer's usual time, so the arrival on it is an estimate. "Book the way back" follows the
+      swap button's rule and opens the other transfer with the same group: still its own booking.
     - The ages beside the counters (12 and over, 3 to 11, under 3) are the boards' words, the same
       for every business.
 

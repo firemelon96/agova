@@ -460,6 +460,8 @@ export const guestBookingSchema = z.object({
   routeTo: z.string().nullable(),
   pickupPlace: z.string().nullable(),
   dropoffPlace: z.string().nullable(),
+  /** About how long a transfer takes, for the arrival time on its ticket; null on others. */
+  travelMinutes: z.int().nullable(),
   /**
    * A rental's items and return (ADR-0021), with what the business holds at pick-up; null on a
    * tour or transfer booking. The pick-up is `startsAt`, and `adults` counts the guests.

@@ -83,14 +83,33 @@ export async function guestView(
   booking: BookingDetail,
   organization: PublicOrganizationContext,
 ): Promise<GuestBooking> {
-  return toGuestBooking(booking, organization, await pendingPayUrl(db, organization.id, booking));
+  const [payUrl, travelMinutes] = await Promise.all([
+    pendingPayUrl(db, organization.id, booking),
+    travelMinutesOf(db, organization.id, booking),
+  ]);
+  return toGuestBooking(booking, organization, payUrl, travelMinutes);
+}
+
+/** About how long the booked transfer takes (ADR-0020); null for anything else. */
+async function travelMinutesOf(
+  db: PrismaClient,
+  organizationId: string,
+  { departure }: BookingDetail,
+): Promise<number | null> {
+  if (departure?.serviceKind !== 'TRANSFER') return null;
+  const service = await db.service.findFirst({
+    where: { id: departure.serviceId, organizationId },
+    select: { durationMinutes: true },
+  });
+  return service?.durationMinutes ?? null;
 }
 
 /** The booking as its guest sees it: no payments, history, notes, source or staff. */
 export function toGuestBooking(
   booking: BookingDetail,
   organization: PublicOrganizationContext,
-  payUrl: string | null = null,
+  payUrl: string | null,
+  travelMinutes: number | null,
 ): GuestBooking {
   const { price } = booking;
   // Waiting for the business: no deposit is asked for yet, and the hold is the reply deadline.
@@ -124,6 +143,7 @@ export function toGuestBooking(
     routeTo: booking.departure?.routeTo ?? null,
     pickupPlace: shownPlace(booking.pickupPlace),
     dropoffPlace: shownPlace(booking.dropoffPlace),
+    travelMinutes,
     rental: booking.rental && {
       count: booking.rental.count,
       unit: booking.rental.unit,

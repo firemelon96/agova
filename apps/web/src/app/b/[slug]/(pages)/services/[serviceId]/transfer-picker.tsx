@@ -34,6 +34,7 @@ import {
   TRIPS_AHEAD,
   transferGroupQuery,
   transferPickQuery,
+  wholeOnline,
   wholePriceLine,
   type Seat,
   type TransferGroup,
@@ -601,12 +602,9 @@ function Ways({
   const both = service.joinerEnabled && hasWhole;
   const asWhole = { ...pick, whole: true };
   const wholeFree = trip === null || cannotTake(service, trip, asWhole) === null;
-  // Booked online only with a deposit (ADR-0014 decision 6); otherwise with the business.
-  const wholeOnline = service.depositPercent !== null && service.confirmationMode === 'INSTANT';
+  const online = wholeOnline(service);
   const other =
-    wholeOnline && !wholeFree
-      ? firstTripFor(service, trips, asWhole, trip?.startsAt ?? null)
-      : null;
+    online && !wholeFree ? firstTripFor(service, trips, asWhole, trip?.startsAt ?? null) : null;
   const people = peopleIn(pick);
   return (
     <section aria-labelledby="ways-heading" className="grid gap-4">
@@ -637,10 +635,10 @@ function Ways({
             picture={seatPicture(trip, wholeFree ? (trip?.seatsLeft ?? 0) : 0)}
             checked={pick.whole}
             choice={both}
-            disabled={!wholeOnline || !wholeFree}
+            disabled={!online || !wholeFree}
             onChoose={() => onWay(true)}
           >
-            {!wholeOnline ? (
+            {!online ? (
               <p className="text-sm font-medium">Contact {businessName} to book it.</p>
             ) : (
               !wholeFree && (

@@ -6,7 +6,7 @@ import {
   firstTripFor,
   groupLine,
   openingPick,
-  oppositeTransfer,
+  oppositeRoute,
   readTransferGroup,
   seatPicture,
   settlePick,
@@ -18,7 +18,15 @@ import {
 
 // A transfer's own page (ADR-0020; boards TransferGuest and TransferGuestDesktop).
 
-const both = { joinerEnabled: true, childPrice: 50_000, infantPrice: 0 };
+const both = {
+  joinerEnabled: true,
+  childPrice: 50_000,
+  infantPrice: 0,
+  privatePrice: 600_000,
+  privateTiers: [],
+  depositPercent: 50,
+  confirmationMode: 'INSTANT' as const,
+};
 const group = { adults: 2, children: 0, infants: 0, whole: false };
 
 function trip(date: string, time = '13:00', over: Partial<PublicDeparture> = {}): PublicDeparture {
@@ -67,7 +75,7 @@ describe('the group in the address', () => {
     expect(
       readTransferGroup(
         { adults: '0', children: '2', infants: '1' },
-        { joinerEnabled: true, childPrice: null, infantPrice: null },
+        { ...both, childPrice: null, infantPrice: null },
       ),
     ).toEqual(alone);
   });
@@ -76,9 +84,17 @@ describe('the group in the address', () => {
     expect(
       readTransferGroup(
         { children: '2' },
-        { joinerEnabled: false, childPrice: null, infantPrice: null },
+        { ...both, joinerEnabled: false, childPrice: null, infantPrice: null },
       ),
     ).toEqual({ adults: 1, children: 2, infants: 0, whole: true });
+  });
+
+  it('goes back to shared seats where the whole vehicle is not booked online', () => {
+    const whole = (over: object) => readTransferGroup({ whole: '1' }, { ...both, ...over }).whole;
+    expect(whole({})).toBe(true);
+    expect(whole({ depositPercent: null })).toBe(false);
+    expect(whole({ confirmationMode: 'ON_REQUEST' })).toBe(false);
+    expect(whole({ privatePrice: null })).toBe(false);
   });
 
   it('takes a date only within what can be booked', () => {
@@ -240,7 +256,11 @@ describe('the words and the picture', () => {
     });
     const out = one('a', 'Puerto Princesa', 'El Nido');
     const back = one('b', 'el nido', 'Puerto Princesa ');
-    expect(oppositeTransfer([out, one('t', null, null), back], out)?.id).toBe('b');
-    expect(oppositeTransfer([out, one('c', 'El Nido', 'Coron')], out)).toBeNull();
+    expect(oppositeRoute([out, one('t', null, null), back], 'Puerto Princesa', 'El Nido')?.id).toBe(
+      'b',
+    );
+    expect(
+      oppositeRoute([out, one('c', 'El Nido', 'Coron')], 'Puerto Princesa', 'El Nido'),
+    ).toBeNull();
   });
 });
