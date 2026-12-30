@@ -116,6 +116,12 @@ export const updateAccommodationRequestSchema = z
   .refine((value) => Object.keys(value).length > 0, 'Change at least one field.');
 export type UpdateAccommodationRequest = z.input<typeof updateAccommodationRequestSchema>;
 
+/** POST .../services/:serviceId/house-rooms: a room type becomes part of the house (decision 14). */
+export const addHouseRoomRequestSchema = z.object({
+  roomServiceId: z.uuid('Pick a room.'),
+});
+export type AddHouseRoomRequest = z.input<typeof addHouseRoomRequestSchema>;
+
 /** How many nights a season has, its first and last included. */
 export function seasonNights(season: { firstNight: string; lastNight: string }): number {
   return (

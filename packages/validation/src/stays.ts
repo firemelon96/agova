@@ -83,6 +83,13 @@ export const stayNightsSchema = z.object({
   /** The rooms it has now. */
   roomCount: z.int(),
   guestsPerRoom: z.int(),
+  /** The entire house these rooms are part of (decision 14), whose bookings hold them too. */
+  houseId: serviceIdSchema.nullable(),
+  /**
+   * An entire house also rented by the room: one place, free on a night when all its rooms are.
+   * Its rooms are listed on their own, so it adds none to a count of rooms.
+   */
+  isHouse: z.boolean(),
   nights: z.array(stayNightSchema),
   /** Its rooms out of use for a night in the range or the one before it, by when they went out. */
   outages: z.array(rentalOutageSchema),

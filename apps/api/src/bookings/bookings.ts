@@ -508,6 +508,15 @@ function rentalOf(row: BookingRow, timezone: string): Booking['rental'] {
   };
 }
 
+/**
+ * How many rooms a stay was sold as. An entire house's booking holds every room in it but is sold
+ * as one house (ADR-0022 decision 14); each night's price line keeps the number sold, whatever
+ * rooms the house has now.
+ */
+export function roomsSold(priceLines: unknown, unitCount: number): number {
+  return lineList.parse(priceLines).find((l) => l.kind === 'NIGHT')?.quantity ?? unitCount;
+}
+
 /** A stay's rooms and nights in the contract (ADR-0022); null on any other booking. */
 function stayOf(row: BookingRow, timezone: string): Booking['stay'] {
   if (row.rentalPeriodUnit !== 'NIGHT') return null;
@@ -530,7 +539,7 @@ function stayOf(row: BookingRow, timezone: string): Booking['stay'] {
     checkIn,
     checkOut,
     nights: daysFrom(checkIn, checkOut),
-    rooms: row.rentalUnitCount,
+    rooms: roomsSold(row.priceLines, row.rentalUnitCount),
     checkInMinute: row.checkInMinute,
     checkOutMinute: row.checkOutMinute,
     refundDays: row.refundDays,

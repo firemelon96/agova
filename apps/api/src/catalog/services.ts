@@ -70,6 +70,22 @@ export const SELECT = {
     select: { id: true, name: true, firstNight: true, lastNight: true, nightlyPrice: true },
     orderBy: { firstNight: 'asc' },
   },
+  roomOf: { select: { house: { select: { id: true, name: true } } } },
+  houseRooms: {
+    select: {
+      room: {
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          defaultCapacity: true,
+          adultsIncluded: true,
+          guestsPerUnit: true,
+          nightlyPrice: true,
+        },
+      },
+    },
+  },
   createdAt: true,
   updatedAt: true,
   fees: {
@@ -112,6 +128,18 @@ type ServiceRow = Omit<
     firstNight: Date;
     lastNight: Date;
     nightlyPrice: number;
+  }[];
+  roomOf: { house: { id: string; name: string } } | null;
+  houseRooms: {
+    room: {
+      id: string;
+      name: string;
+      status: Service['status'];
+      defaultCapacity: number;
+      adultsIncluded: number | null;
+      guestsPerUnit: number | null;
+      nightlyPrice: number | null;
+    };
   }[];
   createdAt: Date;
   updatedAt: Date;
@@ -194,6 +222,19 @@ function accommodationOf(row: ServiceRow): AccommodationSettings | null {
         (a, b) =>
           a.firstNight.localeCompare(b.firstNight) || b.lastNight.localeCompare(a.lastNight),
       ),
+    house: row.roomOf && { serviceId: row.roomOf.house.id, name: row.roomOf.house.name },
+    houseRooms: row.houseRooms
+      .map(({ room }) => ({
+        serviceId: room.id,
+        name: room.name,
+        status: room.status,
+        roomCount: room.defaultCapacity,
+        // All set on accommodation (service_accommodation_check).
+        adultsIncluded: room.adultsIncluded ?? 1,
+        guestsPerRoom: room.guestsPerUnit ?? 1,
+        nightlyPrice: room.nightlyPrice ?? 0,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.serviceId.localeCompare(b.serviceId)),
   };
 }
 
@@ -218,6 +259,8 @@ export function toService(row: ServiceRow): Service {
     refundDays: _refund,
     listingDetails: _details,
     seasons: _seasons,
+    roomOf: _roomOf,
+    houseRooms: _houseRooms,
     ...rest
   } = row;
   return {
@@ -234,6 +277,7 @@ export function toService(row: ServiceRow): Service {
 }
 
 export const NOT_FOUND = 'Service not found';
+export const NOT_ACCOMMODATION = 'This service is not accommodation.';
 
 /** Every service of the organization, archived ones included, by name. */
 export async function listServices(db: PrismaClient, organizationId: string): Promise<Service[]> {

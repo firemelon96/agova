@@ -5,6 +5,16 @@ import { expect, test } from './fixtures';
 
 // Staff booking rooms by the night, closed nights and rooms out of use (ADR-0022).
 
+const HOUSE_DETAILS = {
+  placeType: 'HOUSE',
+  bedrooms: [],
+  bathrooms: null,
+  floorArea: null,
+  amenities: [],
+  otherAmenities: [],
+  houseRules: { smoking: null, pets: null, parties: null, quietHours: null, other: '' },
+};
+
 /** New booking on the listing's page, with its nights picked: `from` and `to` days from today. */
 async function startStay(page: Page, from: number, to: number): Promise<Locator> {
   await page.getByRole('main').getByRole('button', { name: 'New booking' }).click();
@@ -151,4 +161,71 @@ test('Bookings shows the rooms by week, month, day and list, beside the tours', 
   await expect(page.getByRole('row', { name: /Mia Tan/ })).toContainText('2 nights');
   await page.getByTestId('new-booking').click();
   await expect(page.getByTestId('new-booking-accommodation')).toBeVisible();
+});
+
+test('an entire house and its rooms are never sold for the same night', async ({ page }) => {
+  const organizationId = await asOwner(page, await createBusiness('House Stays'));
+  await publishRoom(page, organizationId, 'Queen room', 1);
+  const familyId = await publishRoom(page, organizationId, 'Family room', 1);
+  const houseId = await publishRoom(page, organizationId, 'Palm House', 1, {
+    guestsPerRoom: 8,
+    adultsIncluded: 6,
+    nightlyPrice: 900_000,
+    details: HOUSE_DETAILS,
+  });
+
+  // The house is made of the two rooms.
+  await page.goto(`/o/${organizationId}/services/${houseId}`);
+  const rooms = page.getByTestId('house-rooms');
+  for (const name of ['Queen room', 'Family room']) {
+    await rooms.getByRole('button', { name: 'Add a room' }).click();
+    const add = page.getByRole('dialog', { name: 'Add a room' });
+    await add.getByLabel('Room').click();
+    await page.getByRole('option', { name }).click();
+    await add.getByRole('button', { name: 'Add room' }).click();
+    await expect(add).toHaveCount(0);
+    await expect(rooms.getByRole('listitem').filter({ hasText: name })).toBeVisible();
+  }
+  await expect(page.getByText('Rented whole, or by the room.')).toBeVisible();
+  await expect(page.getByTestId('out-of-use')).toHaveCount(0);
+
+  // One room booked closes the house, and not the other room.
+  const [from, to] = [dateIn(3).iso, dateIn(4).iso];
+  await bookRoom(page, organizationId, familyId, {
+    checkIn: from,
+    checkOut: to,
+    guest: 'Ana Reyes',
+  });
+  let dialog = await startStay(page, 3, 5);
+  await expect(dialog.getByTestId('stay-free')).toContainText(
+    'The house is not free for all 2 nights',
+  );
+  await dialog.getByRole('button', { name: /^Check-in/ }).click();
+  await pickDay(page, dateIn(4).iso);
+  await expect(dialog.getByTestId('stay-free')).toContainText('The house is free for');
+  await dialog.getByRole('button', { name: 'Close' }).first().click();
+
+  // The house booked closes its rooms.
+  await bookRoom(page, organizationId, houseId, {
+    checkIn: to,
+    checkOut: dateIn(6).iso,
+    guest: 'Mark Santos',
+  });
+  await rooms.getByRole('link', { name: 'Open Family room' }).click();
+  await expect(page.getByTestId('room-of-house')).toContainText('Part of Palm House');
+  dialog = await startStay(page, 4, 5);
+  await expect(dialog.getByTestId('stay-free')).toContainText('No room is free for this night');
+  await dialog.getByRole('button', { name: 'Close' }).first().click();
+
+  // Its rooms can't change meanwhile.
+  await page.goto(`/o/${organizationId}/services/${houseId}`);
+  await rooms.getByRole('button', { name: 'Remove Queen room' }).click();
+  const remove = page.getByRole('dialog', { name: /^Remove Queen room/ });
+  await remove.getByRole('button', { name: 'Remove room' }).click();
+  await expect(remove).toContainText('The house has a booking not over yet');
+
+  // The week shows the house's stay on the house and on its rooms.
+  await page.goto(`/o/${organizationId}/bookings?view=week&date=${to}&type=accommodation`);
+  const week = page.getByTestId('week-accommodation');
+  await expect(week.getByTestId('stay-bar').filter({ hasText: 'Mark Santos' })).toHaveCount(3);
 });

@@ -1,6 +1,7 @@
 import {
   EMPTY_LISTING_DETAILS,
   type AccommodationSettings,
+  type Service,
   type ServiceSeason,
 } from '@agova/validation';
 import { describe, expect, it } from 'vitest';
@@ -10,7 +11,9 @@ import {
   bedroomLine,
   bedroomsSummary,
   extraAdultExample,
+  houseRoomLine,
   houseRuleLines,
+  roomsToAdd,
   seasonCheckOutHint,
   seasonLine,
 } from '../src/lib/accommodation';
@@ -41,6 +44,8 @@ const garden: AccommodationSettings = {
   refundDays: 14,
   details: EMPTY_LISTING_DETAILS,
   seasons: [],
+  house: null,
+  houseRooms: [],
 };
 const queen = { beds: [{ type: 'QUEEN' as const, count: 1 }], ownBathroom: false };
 const family = {
@@ -161,5 +166,40 @@ describe('season prices', () => {
       'Night of 12 Jun 2027 · 1 night',
     ]);
     expect(seasonCheckOutHint('2027-01-03')).toBe('Guests check out on 4 Jan.');
+  });
+});
+
+describe('an entire house and its rooms', () => {
+  const room = { roomCount: 1, guestsPerRoom: 2, status: 'PUBLISHED' as const };
+
+  it('says it is also rented by the room, and what each room is', () => {
+    expect(accommodationSummary(house)).toBe('Entire house · 3 bedrooms · up to 8 guests.');
+    const withRooms = {
+      ...house,
+      houseRooms: [
+        { ...room, serviceId: 'r1', name: 'Queen room', adultsIncluded: 2, nightlyPrice: 330000 },
+      ],
+    };
+    expect(accommodationSummary(withRooms)).toBe(
+      'Entire house · 3 bedrooms · up to 8 guests. Rented whole, or by the room.',
+    );
+    expect(houseRoomLine(room)).toBe('1 room · up to 2 guests');
+    expect(houseRoomLine({ roomCount: 2, guestsPerRoom: 3, status: 'DRAFT' })).toBe(
+      '2 rooms · up to 3 guests each · draft',
+    );
+  });
+
+  it('offers only rooms in no house, still in use, and never a house', () => {
+    const service = (id: string, accommodation: AccommodationSettings | null, status = 'DRAFT') =>
+      ({ id, name: id, status, accommodation }) as unknown as Service;
+    const services = [
+      service('free', garden),
+      service('taken', { ...garden, house: { serviceId: 'h2', name: 'Other house' } }),
+      service('old', garden, 'ARCHIVED'),
+      service('h1', house),
+      service('h2', house),
+      service('tour', null),
+    ];
+    expect(roomsToAdd(services, 'h1')).toEqual([{ serviceId: 'free', name: 'free' }]);
   });
 });

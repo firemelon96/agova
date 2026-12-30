@@ -133,6 +133,8 @@ describe('nights', () => {
     name: 'Garden room',
     roomCount,
     guestsPerRoom: 3,
+    houseId: null,
+    isHouse: false,
     nights: [night(over)],
     outages: [],
   });
@@ -142,6 +144,14 @@ describe('nights', () => {
     expect(monthNightLabel(night({ free: 0 }))).toBe('Full');
     expect(monthNightLabel(night({ closed: true }))).toBe('Closed');
     expect(roomRowLine(listing(2))).toBe('2 rooms · 3 guests at most');
+  });
+
+  it('count a house by its rooms, or as one when it is alone', () => {
+    const house = { ...listing(1, { free: 0, booked: 1 }), isHouse: true };
+    const rooms = [listing(1, { free: 0, booked: 1 }), listing(2, { free: 0, booked: 2 })];
+    expect(roomsTakenLine([house, ...rooms], '2026-12-18')).toBe('3/3 rooms');
+    expect(roomsTakenLine([house], '2026-12-18')).toBe('1/1 room');
+    expect(roomRowLine(house)).toBe('Entire house · 3 guests at most');
   });
 
   it('add up the rooms booked or out of use on All, and mark a season', () => {

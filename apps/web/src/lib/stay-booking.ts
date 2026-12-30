@@ -84,6 +84,7 @@ export function nightName(night: string, month = false): string {
 export function stayFreeHeadline(
   availability: StayAvailability,
   wanted: number,
+  isHouse = false,
 ): { text: string; fits: boolean } {
   const { free, nights } = availability;
   const closed = nights.filter((n) => n.closed);
@@ -95,11 +96,25 @@ export function stayFreeHeadline(
     };
   }
   const stay = nights.length === 1 ? 'this night' : `all ${nights.length} nights`;
+  if (isHouse && availability.roomCount === 1) {
+    return { text: `The house is ${free === 0 ? 'not ' : ''}free for ${stay}`, fits: free > 0 };
+  }
   if (free === 0) return { text: `No room is free for ${stay}`, fits: false };
   const text = `${count(free, 'room is', 'rooms are')} free for ${stay}`;
   return free >= wanted
     ? { text, fits: true }
     : { text: `Only ${text}, fewer than the ${wanted} asked for`, fits: false };
+}
+
+/** What a night's card says: "1 of 2 free", or for one house "Free" or "Taken". */
+export function nightFreeLabel(
+  night: StayAvailability['nights'][number],
+  roomCount: number,
+  isHouse: boolean,
+): string {
+  if (night.closed) return 'Closed';
+  if (isHouse && roomCount === 1) return night.free > 0 ? 'Free' : 'Taken';
+  return `${night.free} of ${roomCount} free`;
 }
 
 export interface StayPriceRow {

@@ -27,6 +27,7 @@ import {
   getRentalOutages,
   getService,
   getServicePhotos,
+  getServices,
   privateTierLabel,
   serviceStatusLabel,
 } from '@/lib/services';
@@ -39,10 +40,11 @@ import { addDays, getDepartures, todayIn } from '@/lib/departures';
 import { itemsOutNow } from '@/lib/rental-outages';
 import { AccommodationDetails } from './accommodation-details';
 import { SeasonPrices } from './season-prices';
-import { accommodationSummary } from '@/lib/accommodation';
+import { accommodationSummary, roomsToAdd } from '@/lib/accommodation';
 import { NewBookingButton } from '../../bookings/new-booking-button';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ClosedNights } from './closed-nights';
+import { HouseRooms } from './house-rooms';
 import { OutOfUseCard } from './out-of-use-card';
 import { RoomsOutOfUse } from './rooms-out-of-use';
 import { ServiceFeesForm } from './service-fees-form';
@@ -284,12 +286,19 @@ export default async function ServicePage({ params }: ServicePageProps) {
   );
 
   if (service.accommodation) {
-    // Staff too take rooms out of use and put them back (ADR-0022 decision 9), and book them.
+    const { house, houseRooms, details } = service.accommodation;
+    // An entire house can also be rented by the room (ADR-0022 decision 14).
+    const showRooms = houseRooms.length > 0 || (details.placeType === 'HOUSE' && house === null);
+    // Staff too take rooms out of use and put them back (ADR-0022 decision 9), and book them. A
+    // house made of rooms has none of its own: its rooms are taken out on their pages.
     const canBook = current.permissions.includes('bookings:manage');
-    const outOfUse = canBook
-      ? await getRentalOutages(apiBaseUrl, cookieHeader, organizationId, service.id)
-      : null;
-    if (outOfUse?.state === 'signed-out') redirect('/sign-in');
+    const [outOfUse, services] = await Promise.all([
+      canBook && houseRooms.length === 0
+        ? getRentalOutages(apiBaseUrl, cookieHeader, organizationId, service.id)
+        : null,
+      showRooms && canManage ? getServices(apiBaseUrl, cookieHeader, organizationId) : null,
+    ]);
+    if (outOfUse?.state === 'signed-out' || services?.state === 'signed-out') redirect('/sign-in');
     return (
       <PageMain>
         <p className="text-sm">
@@ -333,6 +342,15 @@ export default async function ServicePage({ params }: ServicePageProps) {
             </>
           }
         />
+        {house && (
+          <p className="text-sm text-muted-foreground" data-testid="room-of-house">
+            Part of{' '}
+            <TextLink href={`/o/${current.organization.id}/services/${house.serviceId}`}>
+              {house.name}
+            </TextLink>
+            . When the house is booked, this room closes for those nights.
+          </p>
+        )}
         {outOfUse && (
           <RoomsOutOfUse
             organizationId={current.organization.id}
@@ -355,6 +373,17 @@ export default async function ServicePage({ params }: ServicePageProps) {
           />
         ) : (
           <AccommodationDetails service={service} currency={currency} />
+        )}
+        {showRooms && (
+          <HouseRooms
+            organizationId={current.organization.id}
+            serviceId={service.id}
+            serviceName={service.name}
+            currency={currency}
+            rooms={houseRooms}
+            addable={services?.state === 'ok' ? roomsToAdd(services.services, service.id) : null}
+            canManage={canManage && service.status !== 'ARCHIVED'}
+          />
         )}
         <SeasonPrices
           organizationId={current.organization.id}

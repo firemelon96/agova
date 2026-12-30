@@ -211,6 +211,8 @@ decision 11.
 - [x] Staff booking, closed nights and rooms out of use, with concurrency and tenant-isolation
       tests (2026-12-30)
 - [x] Bookings Week, Month, day sheet and List, the Overview and emails (2026-12-30)
+- [x] The entire house: its rooms linked on its page, booked whole or by the room, with tests of both
+      booked at the same moment (2026-12-30)
 - [ ] Guests booking online: public API, pages, deposit and widget, with a security review and
       browser tests
 

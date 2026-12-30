@@ -19,6 +19,7 @@ import {
   stayDayRole,
   stayNight,
   stayOn,
+  takesRoomsOf,
   type HalfDayBar,
   type StayBooking,
 } from '@/lib/stay-calendar';
@@ -38,7 +39,7 @@ type Bar = { bar: HalfDayBar } & ({ booking: StayBooking } | { outage: RentalOut
 /** The listing's stays and rooms out of use in the week, in the rows they fit. */
 function barRows(r: StayNights, bookings: readonly StayBooking[], days: readonly string[]) {
   const stays = bookings
-    .filter((b) => b.stay.serviceId === r.serviceId)
+    .filter((b) => takesRoomsOf(b, r))
     .flatMap((booking): Bar[] => {
       const bar = stayBar(booking.stay.checkIn, booking.stay.checkOut, days);
       return bar ? [{ bar, booking }] : [];
@@ -57,7 +58,15 @@ function stayTone(b: StayBooking): string {
 }
 const OUTAGE_TONE = 'border-border bg-muted text-muted-foreground';
 
-function StayText({ booking: b, bar }: { booking: StayBooking; bar: HalfDayBar }) {
+function StayText({
+  booking: b,
+  bar,
+  listingId,
+}: {
+  booking: StayBooking;
+  bar: HalfDayBar;
+  listingId: string;
+}) {
   const pending = pendingWord(b);
   return (
     <>
@@ -65,7 +74,7 @@ function StayText({ booking: b, bar }: { booking: StayBooking; bar: HalfDayBar }
         {b.guest.name}
         {pending && ` · ${pending}`}
       </b>
-      {` · ${barDetail(b, bar)}`}
+      {` · ${barDetail(b, bar, listingId)}`}
     </>
   );
 }
@@ -89,7 +98,7 @@ function barLink(organizationId: string, r: StayNights, item: Bar) {
         title: `${item.booking.guest.name}, ${stayName(item.booking.stay)}, ${staySpan(item.booking.stay)}, ${bookingStatusLabel(item.booking.status)}`,
         tone: stayTone(item.booking),
         testId: 'stay-bar',
-        text: <StayText booking={item.booking} bar={item.bar} />,
+        text: <StayText booking={item.booking} bar={item.bar} listingId={r.serviceId} />,
       }
     : {
         key: item.outage.id,
@@ -154,10 +163,13 @@ function BarLane({
   );
 }
 
-const nightExtras = (n: StayNight) =>
-  [n.outOfUse > 0 ? `${n.outOfUse} out of use` : null, n.closed ? 'Closed' : null].filter(
-    (t) => t !== null,
-  );
+const nightExtras = (r: StayNights, n: StayNight) =>
+  [
+    n.outOfUse > 0 ? `${n.outOfUse} out of use` : null,
+    // The house is not booked itself: one of its rooms is booked or out of use.
+    r.isHouse && n.free === 0 && n.booked === 0 ? 'A room is taken' : null,
+    n.closed ? 'Closed' : null,
+  ].filter((t) => t !== null);
 
 const freeTone = (n: StayNight, roomCount: number) =>
   n.free === 0
@@ -237,7 +249,7 @@ export function StayWeekRows({
             {days.map((day) => {
               const n = stayNight(r, day);
               if (!n) return <td key={day} />;
-              const extras = nightExtras(n);
+              const extras = nightExtras(r, n);
               return (
                 <td
                   key={day}
@@ -328,7 +340,7 @@ export function StayWeekPhone({
                       'grid min-h-11 place-items-center rounded-md border px-0.5 py-1 text-center',
                       day === today && 'border-primary',
                     )}
-                    aria-label={`${r.name}, night of ${formatLocalDate(day)}: ${[`${n.free} free`, ...nightExtras(n)].join(', ')}. Open the day`}
+                    aria-label={`${r.name}, night of ${formatLocalDate(day)}: ${[`${n.free} free`, ...nightExtras(r, n)].join(', ')}. Open the day`}
                   >
                     <span className="text-[11px] text-muted-foreground">
                       {weekday(day)} {Number(day.slice(8, 10))}
@@ -431,9 +443,7 @@ export function StayDaySection({
       )}
       {rooms.map((r) => {
         const n = stayNight(r, date);
-        const own = bookings.filter(
-          (b) => b.stay.serviceId === r.serviceId && stayOn(b.stay, date),
-        );
+        const own = bookings.filter((b) => takesRoomsOf(b, r) && stayOn(b.stay, date));
         const outages = r.outages.filter((o) => roomsOutOn(o, date));
         return (
           <div key={r.serviceId} className="grid gap-1">
@@ -441,7 +451,7 @@ export function StayDaySection({
               <span className="min-w-0 truncate">{r.name}</span>
               <span className="flex-none font-medium text-muted-foreground">
                 {n &&
-                  [`${n.free} of ${r.roomCount} free that night`, ...nightExtras(n)].join(' · ')}
+                  [`${n.free} of ${r.roomCount} free that night`, ...nightExtras(r, n)].join(' · ')}
               </span>
             </h4>
             {own.length + outages.length > 0 && (
@@ -458,6 +468,7 @@ export function StayDaySection({
                         <span className="min-w-0">
                           <span className="block font-medium break-words">
                             {b.guest.name}
+                            {b.stay.serviceId !== r.serviceId && ` · ${b.stay.serviceName}`}
                             {b.stay.rooms > 1 && ` · ${b.stay.rooms} rooms`}
                             {pending && ` · ${pending}`}
                           </span>

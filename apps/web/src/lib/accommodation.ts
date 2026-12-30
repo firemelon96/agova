@@ -5,6 +5,8 @@ import {
   seasonNights,
   type AccommodationSettings,
   type Bedroom,
+  type HouseRoom,
+  type Service,
   type ListingDetails,
   type ServiceSeason,
 } from '@agova/validation';
@@ -97,7 +99,39 @@ export function accommodationSummary(a: AccommodationSettings): string {
   ]
     .filter(Boolean)
     .join(' · ')
-    .concat('.');
+    .concat('.', a.houseRooms.length > 0 ? ' Rented whole, or by the room.' : '');
+}
+
+/** "2 rooms · up to 3 guests each", a house's room in its list; and its status until published. */
+export function houseRoomLine(
+  room: Pick<HouseRoom, 'roomCount' | 'guestsPerRoom' | 'status'>,
+): string {
+  return [
+    count(room.roomCount, 'room'),
+    `${guestsLabel(room)}${room.roomCount > 1 ? ' each' : ''}`,
+    room.status === 'DRAFT' && 'draft',
+    room.status === 'ARCHIVED' && 'archived',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** The listings that could be a room of this house (the API's rules in addHouseRoom). */
+export function roomsToAdd(
+  services: readonly Service[],
+  houseId: string,
+): { serviceId: string; name: string }[] {
+  return services
+    .filter(
+      ({ id, status, accommodation: a }) =>
+        a !== null &&
+        id !== houseId &&
+        status !== 'ARCHIVED' &&
+        a.house === null &&
+        a.houseRooms.length === 0 &&
+        a.details.placeType !== 'HOUSE',
+    )
+    .map((s) => ({ serviceId: s.id, name: s.name }));
 }
 
 /**

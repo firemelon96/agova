@@ -64,9 +64,16 @@ export function packBars<T extends { bar: HalfDayBar }>(items: readonly T[]): T[
   return rows;
 }
 
-/** "2 rooms · 3 guests at most". */
-export function roomRowLine(r: Pick<StayNights, 'roomCount' | 'guestsPerRoom'>): string {
-  return `${roomCountLabel(r.roomCount)} · ${r.guestsPerRoom} ${r.guestsPerRoom === 1 ? 'guest' : 'guests'} at most`;
+/** Whether a stay takes this listing's rooms: its own, or the house's they are part of. */
+export function takesRoomsOf(b: StayBooking, r: Pick<StayNights, 'serviceId' | 'houseId'>) {
+  return b.stay.serviceId === r.serviceId || b.stay.serviceId === r.houseId;
+}
+
+/** "2 rooms · 3 guests at most", or "Entire house · 8 guests at most". */
+export function roomRowLine(
+  r: Pick<StayNights, 'roomCount' | 'guestsPerRoom' | 'isHouse'>,
+): string {
+  return `${r.isHouse ? 'Entire house' : roomCountLabel(r.roomCount)} · ${r.guestsPerRoom} ${r.guestsPerRoom === 1 ? 'guest' : 'guests'} at most`;
 }
 
 export function stayNight(r: StayNights, date: string): StayNight | null {
@@ -74,9 +81,11 @@ export function stayNight(r: StayNights, date: string): StayNight | null {
 }
 
 /** What follows the guest's name on a bar: "2 guests", or "to Sun 20" when it ends later. */
-export function barDetail(b: StayBooking, bar: HalfDayBar): string {
+export function barDetail(b: StayBooking, bar: HalfDayBar, listingId = b.stay.serviceId): string {
   const people = b.adults + b.children;
   return [
+    // On a room's row, a booking of the whole house.
+    ...(b.stay.serviceId === listingId ? [] : [b.stay.serviceName]),
     ...(b.stay.rooms > 1 ? [roomCountLabel(b.stay.rooms)] : []),
     bar.goesOn
       ? `to ${nightName(b.stay.checkOut)}`
@@ -111,9 +120,14 @@ export function roomsOutOn(o: Pick<RentalOutage, 'startDate' | 'lastDate'>, date
   return o.startDate <= date && (o.lastDate === null || o.lastDate >= date);
 }
 
-/** The All tab's month line: rooms booked or out of use that night, "1/3 rooms". */
-export function roomsTakenLine(rooms: readonly StayNights[], date: string): string | null {
-  if (rooms.length === 0) return null;
+/**
+ * The All tab's month line: rooms booked or out of use that night, "1/3 rooms". A house made of
+ * rooms adds none, as they are counted themselves, unless it is all there is to show.
+ */
+export function roomsTakenLine(listings: readonly StayNights[], date: string): string | null {
+  if (listings.length === 0) return null;
+  const counted = listings.filter((r) => !r.isHouse);
+  const rooms = counted.length > 0 ? counted : listings;
   const total = rooms.reduce((n, r) => n + r.roomCount, 0);
   const free = rooms.reduce((n, r) => n + (stayNight(r, date)?.free ?? r.roomCount), 0);
   return `${total - free}/${total} ${total === 1 ? 'room' : 'rooms'}`;

@@ -11,14 +11,14 @@ import type { z } from 'zod';
 import { NOT_A_RENTAL } from '../catalog/rentals';
 import { startOfLocalDay, toLocal } from '../departures/local-time';
 import { DomainError } from '../http';
-import { isUniqueViolation, type Tx } from './bookings';
+import { isUniqueViolation, roomsSold, type Tx } from './bookings';
 import {
   isOverlapViolation,
-  lockRentalService,
   RENTAL_ARCHIVED,
   RENTAL_OUTAGE_SELECT,
   toRentalOutage,
 } from './rentals';
+import { isDeadlock, lockListing } from './listing-lock';
 import { heldSpans, type HeldSpan } from './rental-units';
 import { BookingsBusyError, moveHolds, openHolds, placeUnits, type Hold } from './unit-holds';
 
@@ -43,6 +43,10 @@ export const OUTAGE_KEY_USED = 'This idempotency key was already used for other 
 export const OUTAGE_DAY_PASSED = 'Pick today or a later day.';
 export const OUTAGE_TOO_FAR_AHEAD = `Pick days within ${SCHEDULE_AHEAD_MAX_DAYS} days.`;
 export const OUTAGE_BUSY = 'Bookings of this rental are changing right now. Please try again.';
+
+/** Taking one room out closes the house, so the house has nothing of its own to take out. */
+export const HOUSE_OUT_BY_ROOM =
+  'This house is made of its rooms. Take the rooms out of use on their own pages; one is enough to close the house.';
 
 export function tooManyRoomsOutMessage(rooms: number): string {
   return `You have ${rooms} ${rooms === 1 ? 'room' : 'rooms'} like this.`;
@@ -150,6 +154,7 @@ async function describeClash(
       guestName: true,
       status: true,
       rentalUnitCount: true,
+      priceLines: true,
       rentalStartsAt: true,
       rentalEndsAt: true,
     },
@@ -175,7 +180,7 @@ async function describeClash(
         id: b.id,
         guestName: b.guestName,
         status: b.status,
-        count: b.rentalUnitCount,
+        count: roomsSold(b.priceLines, b.rentalUnitCount),
         localDate: out.date,
         localTime: out.time,
         returnDate: back.date,
@@ -192,9 +197,9 @@ async function takeOut(
   serviceId: string,
   input: CreateInput,
 ): Promise<CreateOutageResult> {
-  if (!(await lockRentalService(tx, organization.id, serviceId))) {
-    throw new DomainError('NOT_FOUND', RENTAL_NOT_FOUND);
-  }
+  const links = await lockListing(tx, organization.id, serviceId);
+  if (!links) throw new DomainError('NOT_FOUND', RENTAL_NOT_FOUND);
+  if (links.roomIds.length > 0) throw new DomainError('CONFLICT', HOUSE_OUT_BY_ROOM);
   const { kind, status } = await requireUnits(tx, organization.id, serviceId);
   // Read under the lock, so holds placed while waiting for it are before "now" or after it.
   const now = new Date();
@@ -292,7 +297,7 @@ export async function createRentalOutage(
     try {
       return await db.$transaction((tx) => takeOut(tx, organization, serviceId, input));
     } catch (err) {
-      if (err instanceof BookingsBusyError) {
+      if (err instanceof BookingsBusyError || isDeadlock(err)) {
         if (attempt >= ATTEMPTS) throw new DomainError('CONFLICT', OUTAGE_BUSY);
         await new Promise((resolve) => setTimeout(resolve, 100 * attempt));
         continue;
@@ -318,7 +323,7 @@ export async function endRentalOutage(
 ): Promise<boolean> {
   const organizationId = organization.id;
   return db.$transaction(async (tx) => {
-    if (!(await lockRentalService(tx, organizationId, serviceId))) {
+    if (!(await lockListing(tx, organizationId, serviceId))) {
       throw new DomainError('NOT_FOUND', RENTAL_NOT_FOUND);
     }
     const outage = await tx.rentalOutage.findFirst({

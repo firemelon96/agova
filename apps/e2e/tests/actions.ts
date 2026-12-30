@@ -109,6 +109,7 @@ export async function publishRoom(
   organizationId: string,
   name: string,
   roomCount: number,
+  extra: object = {},
 ) {
   const services = `/api/v1/organizations/${organizationId}/services`;
   const created = await post(page, `${services}/accommodation`, {
@@ -121,6 +122,7 @@ export async function publishRoom(
     checkInMinute: 14 * 60,
     checkOutMinute: 11 * 60,
     place: 'Corong-Corong, El Nido',
+    ...extra,
   });
   const { service } = (await created.json()) as { service: { id: string } };
   await post(page, `${services}/${service.id}/publish`, {});

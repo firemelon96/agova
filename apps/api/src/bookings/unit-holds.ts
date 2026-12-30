@@ -18,18 +18,19 @@ interface HoldRow {
 }
 export type Hold = UnitHold & Omit<HoldRow, 'startsAt' | 'endsAt'>;
 
-/** The holds on a listing's units not over yet. */
+/** The holds not over yet on the units of a listing, or of all the rooms of a house. */
 export async function openHolds(
   tx: Tx,
   organizationId: string,
-  serviceId: string,
+  unitsOf: string | readonly string[],
   now: Date,
 ): Promise<Hold[]> {
+  const serviceIds = typeof unitsOf === 'string' ? [unitsOf] : unitsOf;
   const rows = await tx.$queryRaw<HoldRow[]>`
     SELECT id, "unitId", "serviceId", "unitServiceId", "bookingId", "outageId",
       lower(period) AS "startsAt", upper(period) AS "endsAt"
     FROM rental_hold
-    WHERE "organizationId" = ${organizationId}::uuid AND "unitServiceId" = ${serviceId}::uuid
+    WHERE "organizationId" = ${organizationId}::uuid AND "unitServiceId" = ANY(${serviceIds}::uuid[])
       AND (upper_inf(period) OR upper(period) > ${now})
     ORDER BY lower(period), id`;
   return rows.map(({ startsAt, endsAt, ...hold }) => ({

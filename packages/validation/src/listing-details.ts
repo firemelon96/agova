@@ -155,6 +155,18 @@ export const serviceSeasonSchema = z.object({
 });
 export type ServiceSeason = z.infer<typeof serviceSeasonSchema>;
 
+/** A room type of an entire house, as the house's page lists it (board HouseService). */
+export const houseRoomSchema = z.object({
+  serviceId: z.uuid(),
+  name: z.string(),
+  status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']),
+  roomCount: z.int(),
+  adultsIncluded: z.int(),
+  guestsPerRoom: z.int(),
+  nightlyPrice: z.int(),
+});
+export type HouseRoom = z.infer<typeof houseRoomSchema>;
+
 /**
  * A room type's or a house's settings (ADR-0022 decision 3). Times are minutes after local
  * midnight in the organization's timezone, on the half hour.
@@ -179,5 +191,9 @@ export const accommodationSettingsSchema = z.object({
   details: listingDetailsSchema,
   /** By first night. */
   seasons: z.array(serviceSeasonSchema),
+  /** The entire house this room type is part of (decision 14); null when it is in none. */
+  house: z.object({ serviceId: z.uuid(), name: z.string() }).nullable(),
+  /** The room types this house is made of, by name; empty when it is booked only whole. */
+  houseRooms: z.array(houseRoomSchema),
 });
 export type AccommodationSettings = z.infer<typeof accommodationSettingsSchema>;

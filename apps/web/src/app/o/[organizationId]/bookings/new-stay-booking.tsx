@@ -49,6 +49,7 @@ import {
   refundTerms,
   STAY_BOOKING_STEPS,
   stayChoiceLine,
+  nightFreeLabel,
   stayFreeHeadline,
   stayName,
   stayPartyLabel,
@@ -233,7 +234,7 @@ function Flow({
         );
         return;
       }
-      const head = stayFreeHeadline(availability.data, rooms);
+      const head = stayFreeHeadline(availability.data, rooms, isHouse(service));
       if (!head.fits) {
         setStepError(`${head.text}.`);
         return;
@@ -631,7 +632,14 @@ function NightsStep({
         )}
       </div>
 
-      {checkIn !== '' && <FreeRooms availability={availability} rooms={rooms} onRetry={onRetry} />}
+      {checkIn !== '' && (
+        <FreeRooms
+          availability={availability}
+          rooms={rooms}
+          house={isHouse(service)}
+          onRetry={onRetry}
+        />
+      )}
 
       {a.roomCount > 1 && (
         <Stepper
@@ -719,13 +727,18 @@ function PriceRows({
   );
 }
 
+const isHouse = (service: StayListing | null) =>
+  service?.accommodation.details.placeType === 'HOUSE';
+
 function FreeRooms({
   availability,
   rooms,
+  house,
   onRetry,
 }: {
   availability: Load<StayAvailability>;
   rooms: number;
+  house: boolean;
   onRetry: () => void;
 }) {
   if (availability.state === 'loading') {
@@ -739,7 +752,7 @@ function FreeRooms({
     );
   }
   const { nights, roomCount } = availability.data;
-  const head = stayFreeHeadline(availability.data, rooms);
+  const head = stayFreeHeadline(availability.data, rooms, house);
   return (
     <section
       aria-label="Free rooms"
@@ -758,9 +771,7 @@ function FreeRooms({
             <span className="text-xs text-muted-foreground">
               Night of {nightName(n.night, nights.length > NIGHTS_LISTED)}
             </span>
-            <b className="font-semibold">
-              {n.closed ? 'Closed' : `${n.free} of ${roomCount} free`}
-            </b>
+            <b className="font-semibold">{nightFreeLabel(n, roomCount, house)}</b>
           </div>
         ))}
       </div>

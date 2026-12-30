@@ -24,10 +24,10 @@ import {
   busiest,
   insertHolds,
   isOverlapViolation,
-  lockRentalService,
   RENTAL_OUTAGE_SELECT,
   toRentalOutage,
 } from './rentals';
+import { isDeadlock, listingLinks, lockListing } from './listing-lock';
 import { heldSpans } from './rental-units';
 import { BookingsBusyError, moveHolds, openHolds, placeUnits, type Hold } from './unit-holds';
 
@@ -37,6 +37,11 @@ import { BookingsBusyError, moveHolds, openHolds, placeUnits, type Hold } from '
 // booking and its holds, with `rental_hold_no_overlap` as the backstop. A guest keeps one room for
 // the whole stay (decision 5): when enough rooms are free every night but not the same ones, stays
 // that have not started move between the hidden rooms.
+//
+// An entire house also rented by the room (decision 14) has no unit of its own: its booking holds
+// every room of every type in it, so it is free only when they all are. The house and its rooms
+// are locked together (listing-lock), so a house and one of its rooms are never sold for the same
+// night, even when booked at the same moment.
 
 export type CreateStayBookingInput = z.output<typeof createStayBookingRequestSchema>;
 
@@ -52,6 +57,9 @@ export function stayFreeMessage(free: number, wanted: number): string {
   if (free === 0) return 'No room is free for the whole stay. Pick other dates.';
   return `Only ${free} ${free === 1 ? 'room is' : 'rooms are'} free for the whole stay, fewer than the ${wanted} asked for.`;
 }
+
+export const HOUSE_NOT_FREE =
+  'The house is not free for the whole stay: it or one of its rooms is taken. Pick other dates.';
 
 /** "The night of Mon, 11 Jan 2027 is closed." */
 export function stayClosedMessage(nights: readonly string[]): string {
@@ -157,13 +165,30 @@ function mostHeld(holds: readonly Hold[], from: number, to: number): number {
   return Math.max(...heldSpans(holds, from, to).map((s) => s.held));
 }
 
-async function roomIds(db: Tx | PrismaClient, organizationId: string, serviceId: string) {
+async function unitIds(
+  db: Tx | PrismaClient,
+  organizationId: string,
+  serviceIds: readonly string[],
+): Promise<string[]> {
   const units = await db.rentalUnit.findMany({
-    where: { organizationId, serviceId, removedAt: null },
+    where: { organizationId, serviceId: { in: [...serviceIds] }, removedAt: null },
     select: { id: true },
-    orderBy: { number: 'asc' },
+    orderBy: [{ serviceId: 'asc' }, { number: 'asc' }],
   });
   return units.map((u) => u.id);
+}
+
+/** Rooms free over [from, to); an entire house is one, free when nothing in it is held. */
+function freeOver(
+  isHouse: boolean,
+  units: number,
+  holds: readonly Hold[],
+  from: number,
+  to: number,
+): number {
+  const held = mostHeld(holds, from, to);
+  if (isHouse) return units > 0 && held === 0 ? 1 : 0;
+  return Math.max(0, units - held);
 }
 
 /**
@@ -179,26 +204,32 @@ export async function stayAvailability(
   await readListing(db, organization.id, serviceId);
   const from = startOfLocalDay(stay.checkIn, organization.timezone);
   // One statement each, but in one snapshot, so the counts agree with each other.
-  const { rooms, holds, closed } = await db.$transaction(
-    async (tx) => ({
-      rooms: (await roomIds(tx, organization.id, serviceId)).length,
-      holds: await openHolds(tx, organization.id, serviceId, from),
-      closed: new Set(await closedNights(tx, organization.id, serviceId, stay)),
-    }),
+  const { isHouse, units, holds, closed } = await db.$transaction(
+    async (tx) => {
+      const { roomIds } = await listingLinks(tx, organization.id, serviceId);
+      const unitsOf = roomIds.length > 0 ? roomIds : [serviceId];
+      return {
+        isHouse: roomIds.length > 0,
+        units: (await unitIds(tx, organization.id, unitsOf)).length,
+        holds: await openHolds(tx, organization.id, unitsOf, from),
+        closed: new Set(await closedNights(tx, organization.id, serviceId, stay)),
+      };
+    },
     { isolationLevel: 'RepeatableRead' },
   );
   const at = (date: string) => startOfLocalDay(date, organization.timezone).getTime();
   const dates = [...stayNights(stay.checkIn, stay.checkOut), stay.checkOut];
   const nights = dates.slice(0, -1).map((night, i) => ({
     night,
-    free: Math.max(0, rooms - mostHeld(holds, at(night), at(dates[i + 1]!))),
+    free: freeOver(isHouse, units, holds, at(night), at(dates[i + 1]!)),
     closed: closed.has(night),
   }));
   // Stays not started can move, so as many are free for the whole stay as on its fullest night.
-  return { roomCount: rooms, free: Math.min(...nights.map((n) => n.free)), nights };
+  return { roomCount: isHouse ? 1 : units, free: Math.min(...nights.map((n) => n.free)), nights };
 }
 
 interface NightHoldRow {
+  serviceId: string;
   unitServiceId: string;
   outageId: string | null;
   startsAt: Date;
@@ -208,7 +239,8 @@ interface NightHoldRow {
 /**
  * Each accommodation's nights, for Bookings Week, Month and the day sheet (boards StayBookingsWeek
  * and StayBookingsMonth): rooms free, booked and out of use, closed nights and season prices.
- * Archived ones are left out, as archived rentals are. Holds are read by whose rooms they are on.
+ * Archived ones are left out, as archived rentals are. Holds are read by whose rooms they are on,
+ * so a house's booking also takes its rooms' nights, and a room held in any way the house's.
  */
 export async function stayNightsOf(
   db: PrismaClient,
@@ -228,11 +260,17 @@ export async function stayNightsOf(
       name: true,
       guestsPerUnit: true,
       seasons: { select: { firstNight: true, lastNight: true } },
+      roomOf: { select: { houseServiceId: true } },
+      houseRooms: { select: { roomServiceId: true } },
     },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   });
   if (services.length === 0) return [];
   const ids = services.map((s) => s.id);
+  // A house's rooms may be archived, or left out by the filter; they close it all the same.
+  const holdIds = [
+    ...new Set([...ids, ...services.flatMap((s) => s.houseRooms.map((r) => r.roomServiceId))]),
+  ];
   const rangeStart = startOfLocalDay(query.from, timezone);
   const rangeEnd = startOfLocalDay(nextDay(query.to), timezone);
   const [units, holds, closed, outages] = await Promise.all([
@@ -242,11 +280,11 @@ export async function stayNightsOf(
       _count: { _all: true },
     }),
     db.$queryRaw<NightHoldRow[]>`
-      SELECT h."unitServiceId", h."outageId", lower(h.period) AS "startsAt",
+      SELECT h."serviceId", h."unitServiceId", h."outageId", lower(h.period) AS "startsAt",
         upper(h.period) AS "endsAt"
       FROM rental_hold h
       WHERE h."organizationId" = ${organizationId}::uuid
-        AND h."unitServiceId" = ANY(${ids}::uuid[])
+        AND h."unitServiceId" = ANY(${holdIds}::uuid[])
         AND h.period && tstzrange(${rangeStart}, ${rangeEnd}, '[)')`,
     db.serviceClosedDate.findMany({
       where: {
@@ -277,8 +315,12 @@ export async function stayNightsOf(
     to: startOfLocalDay(nextDay(night), timezone).getTime(),
   }));
   return services.map((service) => {
-    const roomCount = roomCounts.get(service.id) ?? 0;
-    const own = holds.filter((h) => h.unitServiceId === service.id);
+    const isHouse = service.houseRooms.length > 0;
+    const roomCount = isHouse ? 1 : (roomCounts.get(service.id) ?? 0);
+    const unitsOf = new Set(
+      isHouse ? service.houseRooms.map((r) => r.roomServiceId) : [service.id],
+    );
+    const own = holds.filter((h) => unitsOf.has(h.unitServiceId));
     const seasons = service.seasons.map((s) => ({
       first: dateString(s.firstNight),
       last: dateString(s.lastNight),
@@ -288,9 +330,12 @@ export async function stayNightsOf(
       name: service.name,
       roomCount,
       guestsPerRoom: service.guestsPerUnit ?? 1,
+      houseId: service.roomOf?.houseServiceId ?? null,
+      isHouse,
       nights: windows.map((w) => {
         const held = own
           .map((h) => ({
+            whole: h.serviceId === service.id,
             outOfUse: h.outageId !== null,
             from: Math.max(h.startsAt.getTime(), w.from),
             to: Math.min(h.endsAt?.getTime() ?? Infinity, w.to),
@@ -298,9 +343,12 @@ export async function stayNightsOf(
           .filter((h) => h.to > h.from);
         return {
           night: w.night,
-          free: Math.max(0, roomCount - busiest(held)),
-          booked: busiest(held.filter((h) => !h.outOfUse)),
-          outOfUse: busiest(held.filter((h) => h.outOfUse)),
+          // One room held in any way closes the house; it is booked only when booked whole.
+          free: isHouse ? (held.length > 0 ? 0 : 1) : Math.max(0, roomCount - busiest(held)),
+          booked: isHouse
+            ? Number(held.some((h) => h.whole))
+            : busiest(held.filter((h) => !h.outOfUse)),
+          outOfUse: isHouse ? 0 : busiest(held.filter((h) => h.outOfUse)),
           closed: closedSet.has(`${service.id}|${w.night}`),
           season: seasons.some((s) => s.first <= w.night && w.night <= s.last),
         };
@@ -319,9 +367,9 @@ async function insertStayBooking(
   input: CreateStayBookingInput,
 ): Promise<BookingDetail> {
   const { timezone } = organization;
-  if (!(await lockRentalService(tx, organization.id, input.serviceId))) {
-    throw new DomainError('NOT_FOUND', NOT_FOUND);
-  }
+  const links = await lockListing(tx, organization.id, input.serviceId);
+  if (!links) throw new DomainError('NOT_FOUND', NOT_FOUND);
+  const isHouse = links.roomIds.length > 0;
   // All read under the lock: closing a night, editing the listing and other bookings wait for it.
   const listing = await readListing(tx, organization.id, input.serviceId);
   if (listing.status === 'ARCHIVED') throw new DomainError('CONFLICT', STAY_ARCHIVED);
@@ -343,14 +391,24 @@ async function insertStayBooking(
 
   const startsAt = startOfLocalDay(input.checkIn, timezone);
   const endsAt = startOfLocalDay(input.checkOut, timezone);
-  const rooms = await roomIds(tx, organization.id, input.serviceId);
-  const holds = await openHolds(tx, organization.id, input.serviceId, now);
+  const unitsOf = isHouse ? links.roomIds : [input.serviceId];
+  const rooms = await unitIds(tx, organization.id, unitsOf);
+  const holds = await openHolds(tx, organization.id, unitsOf, now);
   const period = { from: startsAt.getTime(), to: endsAt.getTime() };
-  const free = Math.max(0, rooms.length - mostHeld(holds, period.from, period.to));
-  if (free < input.rooms) throw new DomainError('CONFLICT', stayFreeMessage(free, input.rooms));
-  const fit = placeUnits(rooms, holds, { count: input.rooms, ...period }, now.getTime());
-  if (!fit) throw new Error('Stays could not be fitted, though enough rooms are free');
-  await moveHolds(tx, organization.id, holds, fit.moves);
+  const free = freeOver(isHouse, rooms.length, holds, period.from, period.to);
+  if (free < input.rooms) {
+    throw new DomainError(
+      'CONFLICT',
+      isHouse ? HOUSE_NOT_FREE : stayFreeMessage(free, input.rooms),
+    );
+  }
+  let units = rooms;
+  if (!isHouse) {
+    const fit = placeUnits(rooms, holds, { count: input.rooms, ...period }, now.getTime());
+    if (!fit) throw new Error('Stays could not be fitted, though enough rooms are free');
+    await moveHolds(tx, organization.id, holds, fit.moves);
+    units = fit.units;
+  }
 
   const booking = await tx.booking.create({
     data: {
@@ -358,7 +416,8 @@ async function insertStayBooking(
       rentalServiceId: input.serviceId,
       rentalStartsAt: startsAt,
       rentalEndsAt: endsAt,
-      rentalUnitCount: input.rooms,
+      // What it holds; what was sold is in its price lines (roomsSold).
+      rentalUnitCount: units.length,
       rentalPeriodUnit: 'NIGHT',
       checkInMinute: listing.checkInMinute,
       checkOutMinute: listing.checkOutMinute,
@@ -392,7 +451,7 @@ async function insertStayBooking(
     },
     select: { id: true },
   });
-  await insertHolds(tx, organization.id, input.serviceId, booking.id, fit.units, {
+  await insertHolds(tx, organization.id, input.serviceId, booking.id, units, {
     startsAt,
     endsAt,
   });
@@ -467,13 +526,13 @@ export async function createStayBooking(
       if (made) return { booking: made, replayed: true };
       if (attempt < ATTEMPTS) {
         if (isUniqueViolation(err, 'reference')) continue;
-        if (err instanceof BookingsBusyError) {
+        if (err instanceof BookingsBusyError || isDeadlock(err)) {
           await new Promise((resolve) => setTimeout(resolve, 100 * attempt));
           continue;
         }
       }
       // Every path locks the listing first, so an overlap is the database's backstop speaking.
-      if (err instanceof BookingsBusyError || isOverlapViolation(err)) {
+      if (err instanceof BookingsBusyError || isDeadlock(err) || isOverlapViolation(err)) {
         throw new DomainError('CONFLICT', STAY_TAKEN);
       }
       throw err;

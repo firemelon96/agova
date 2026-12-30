@@ -181,19 +181,25 @@ export function AccommodationForm({
           </TextLink>
         </p>
       )}
-      <FormField
-        control={control}
-        name="roomCount"
-        label={page ? `How many ${noun}s like this` : 'Rooms like this'}
-        inputMode="numeric"
-        maxLength={3}
-        required
-        hint={
-          placeType === 'HOUSE'
-            ? 'One house takes one group at a time.'
-            : 'Counted, not named. You choose which one when the guest arrives.'
-        }
-      />
+      {service?.accommodation && service.accommodation.houseRooms.length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          One house, so one group at a time. Its rooms are counted on their own pages.
+        </p>
+      ) : (
+        <FormField
+          control={control}
+          name="roomCount"
+          label={page ? `How many ${noun}s like this` : 'Rooms like this'}
+          inputMode="numeric"
+          maxLength={3}
+          required
+          hint={
+            placeType === 'HOUSE'
+              ? 'One house takes one group at a time.'
+              : 'Counted, not named. You choose which one when the guest arrives.'
+          }
+        />
+      )}
       {!page && (
         <>
           {times}

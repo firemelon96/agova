@@ -7,6 +7,7 @@ import {
   type OverviewReport,
   type ReportPeriod,
 } from '@agova/validation';
+import { roomsSold } from '../bookings/bookings';
 import { startOfLocalDay, toLocal } from '../departures/local-time';
 
 // Basic dashboard reporting (ADR-0016). Every figure is computed on request from PostgreSQL and
@@ -177,6 +178,7 @@ export async function overviewReport(
         rentalEndsAt: true,
         rentalUnitCount: true,
         rentalPeriodUnit: true,
+        priceLines: true,
         rentalService: { select: { kind: true } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -285,7 +287,11 @@ export async function overviewReport(
             : null,
         stay:
           back && b.rentalUnitCount !== null && isStay
-            ? { rooms: b.rentalUnitCount, checkIn: local(startsAt).date, checkOut: back.date }
+            ? {
+                rooms: roomsSold(b.priceLines, b.rentalUnitCount),
+                checkIn: local(startsAt).date,
+                checkOut: back.date,
+              }
             : null,
       };
     }),

@@ -415,7 +415,10 @@ async function lockUnpaidRentals(tx: Tx, organizationId: string): Promise<void> 
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`unpaid-rentals:${organizationId}`}, 0))`;
 }
 
-/** Holds units for a booking's period: the last step of taking them, under the rental's lock. */
+/**
+ * Holds units for a booking's period: the last step of taking them, under the rental's lock. Each
+ * hold also names whose unit it is: an entire house's booking holds its rooms' (ADR-0022).
+ */
 export async function insertHolds(
   tx: Tx,
   organizationId: string,
@@ -426,10 +429,12 @@ export async function insertHolds(
 ): Promise<void> {
   const holdIds = units.map(() => randomUUID());
   await tx.$executeRaw`
-    INSERT INTO rental_hold (id, "organizationId", "serviceId", "bookingId", "unitId", period)
-    SELECT h.id, ${organizationId}::uuid, ${serviceId}::uuid, ${bookingId}::uuid, h.unit,
-      tstzrange(${period.startsAt}, ${period.endsAt}, '[)')
-    FROM unnest(${holdIds}::uuid[], ${units}::uuid[]) AS h(id, unit)`;
+    INSERT INTO rental_hold (id, "organizationId", "serviceId", "unitServiceId", "bookingId",
+      "unitId", period)
+    SELECT h.id, ${organizationId}::uuid, ${serviceId}::uuid, u."serviceId", ${bookingId}::uuid,
+      u.id, tstzrange(${period.startsAt}, ${period.endsAt}, '[)')
+    FROM unnest(${holdIds}::uuid[], ${units}::uuid[]) AS h(id, unit)
+      JOIN rental_unit u ON u.id = h.unit AND u."organizationId" = ${organizationId}::uuid`;
 }
 
 /**

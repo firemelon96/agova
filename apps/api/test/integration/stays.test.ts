@@ -16,14 +16,23 @@ import {
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  HOUSE_NOT_FREE,
   STAY_ARCHIVED,
   STAY_CHECK_IN_PASSED,
   STAY_TOO_FAR_AHEAD,
   stayClosedMessage,
   stayFreeMessage,
 } from '../../src/bookings/stays';
-import { tooManyRoomsOutMessage } from '../../src/bookings/rental-outages';
-import { NOT_ACCOMMODATION } from '../../src/catalog/accommodation';
+import { HOUSE_OUT_BY_ROOM, tooManyRoomsOutMessage } from '../../src/bookings/rental-outages';
+import {
+  HOUSE_HAS_BOOKINGS,
+  HOUSE_IS_ROOM,
+  HOUSE_NOT_ONE,
+  ROOM_ARCHIVED,
+  ROOM_IN_OTHER_HOUSE,
+  ROOM_IS_HOUSE,
+} from '../../src/catalog/house-rooms';
+import { HOUSE_IS_ONE, NOT_ACCOMMODATION } from '../../src/catalog/accommodation';
 import { NOT_A_RENTAL } from '../../src/catalog/rentals';
 import { startOfLocalDay, toLocal } from '../../src/departures/local-time';
 import { createOrganization } from '../../src/organizations/service';
@@ -667,5 +676,276 @@ describe('nights in Bookings and the Overview', () => {
       rental: null,
       stay: { rooms: 2, checkIn: ahead(2), checkOut: ahead(4) },
     });
+  });
+});
+
+describe('an entire house, whole and by the room (decision 14)', () => {
+  const houseBody = {
+    name: `Palm House ${short}`,
+    roomCount: 1,
+    guestsPerRoom: 8,
+    adultsIncluded: 6,
+    nightlyPrice: 900000,
+  };
+  const link = (houseId: string, roomServiceId: string, who = owner, org = orgA) =>
+    send('post', who, org, `/services/${houseId}/house-rooms`, { roomServiceId });
+  const unlink = (houseId: string, roomId: string, who = owner, org = orgA) =>
+    send('delete', who, org, `/services/${houseId}/house-rooms/${roomId}`);
+  const units = (serviceId: string) =>
+    db.rentalUnit.count({ where: { serviceId, removedAt: null } });
+
+  /** A house made of these many rooms of each type. */
+  async function house(...counts: number[]): Promise<{ id: string; rooms: string[] }> {
+    const id = await room(houseBody);
+    const rooms: string[] = [];
+    for (const roomCount of counts) {
+      const roomId = await room({ roomCount });
+      expect((await link(id, roomId)).status).toBe(200);
+      rooms.push(roomId);
+    }
+    return { id, rooms };
+  }
+
+  it('gives up its own unit for its rooms, and gets it back without any', async () => {
+    const id = await room(houseBody);
+    const queen = await room({ roomCount: 1 });
+    const family = await room({ roomCount: 2 });
+    expect(await units(id)).toBe(1);
+    expect((await link(id, queen)).status).toBe(200);
+    const res = await link(id, family);
+    const { service } = serviceResponseSchema.parse(res.body);
+    expect(service.accommodation?.houseRooms.map((r) => r.serviceId).sort()).toEqual(
+      [queen, family].sort(),
+    );
+    expect(await units(id)).toBe(0);
+    const ofRoom = await request(app)
+      .get(api(orgA, `/services/${queen}`))
+      .set('cookie', staff.cookie);
+    expect(serviceResponseSchema.parse(ofRoom.body).service.accommodation?.house).toEqual({
+      serviceId: id,
+      name: houseBody.name,
+    });
+    // Adding it twice changes nothing.
+    expect((await link(id, queen)).status).toBe(200);
+
+    expect((await unlink(id, queen)).status).toBe(200);
+    expect(await units(id)).toBe(0);
+    expect((await unlink(id, family)).status).toBe(200);
+    expect(await units(id)).toBe(1);
+    expect((await unlink(id, family)).status).toBe(404);
+  });
+
+  it('refuses rooms that cannot be in the house', async () => {
+    const { id, rooms } = await house(1);
+    const other = await house(1);
+    const errors = async (houseId: string, roomId: string) => {
+      const res = await link(houseId, roomId);
+      return [res.status, errorOf(res).message];
+    };
+    expect(await errors(id, other.rooms[0]!)).toEqual([409, ROOM_IN_OTHER_HOUSE]);
+    expect(await errors(id, other.id)).toEqual([409, ROOM_IS_HOUSE]);
+    expect(await errors(rooms[0]!, await room())).toEqual([409, HOUSE_IS_ROOM]);
+    expect(await errors(await room({ roomCount: 2 }), await room())).toEqual([409, HOUSE_NOT_ONE]);
+    expect((await link(id, id)).status).toBe(400);
+    const archived = await room();
+    await send('post', owner, orgA, `/services/${archived}/archive`);
+    expect(await errors(id, archived)).toEqual([409, ROOM_ARCHIVED]);
+  });
+
+  it('is changed by owners only, and never across organizations', async () => {
+    const { id, rooms } = await house(1);
+    const spare = await room();
+    expect((await link(id, spare, staff)).status).toBe(403);
+    expect((await unlink(id, rooms[0]!, staff)).status).toBe(403);
+    expect((await link(id, spare, ownerB)).status).toBe(404);
+    expect((await link(id, spare, ownerB, orgB)).status).toBe(404);
+    expect((await unlink(id, rooms[0]!, ownerB, orgB)).status).toBe(404);
+    // A room of another organization is not found from this one either.
+    const theirs = await send('post', ownerB, orgB, '/services/accommodation', gardenBody());
+    const { id: theirRoom } = serviceResponseSchema.parse(theirs.body).service;
+    expect((await link(id, theirRoom)).status).toBe(404);
+    expect(await units(id)).toBe(0);
+  });
+
+  it('holds every room when booked, sold and priced as one house', async () => {
+    const { id, rooms } = await house(1, 2);
+    const stay = await booked(id, 10, 12, { adults: 8 });
+    expect(stay.stay).toMatchObject({ serviceId: id, rooms: 1, nights: 2 });
+    // Two nights at 9,000, and two adults above the six included, each night.
+    expect(stay.price.totalAmount).toBe(2 * 900000 + 2 * 2 * 50000);
+    expect(await holdsOf(rooms[0]!)).toHaveLength(1);
+    expect(await holdsOf(rooms[1]!)).toHaveLength(2);
+    for (const roomId of rooms) expect((await freeFor(roomId, 10, 12)).free).toBe(0);
+    expect((await freeFor(id, 10, 12)).free).toBe(0);
+
+    const refused = await book(rooms[1]!, 11, 13);
+    expect([refused.status, errorOf(refused).message]).toEqual([409, stayFreeMessage(0, 1)]);
+    const again = await book(id, 11, 13);
+    expect([again.status, errorOf(again).message]).toEqual([409, HOUSE_NOT_FREE]);
+    expect((await book(id, 10, 12, { rooms: 2 })).status).toBe(400);
+    // The night it ends is free again.
+    await booked(rooms[0]!, 12, 13);
+
+    await cancel(stay.id);
+    for (const roomId of rooms) await booked(roomId, 10, 12);
+  });
+
+  it('is closed by one room booked or out of use, and the other rooms stay open', async () => {
+    const { id, rooms } = await house(1, 1);
+    const [queen, family] = rooms as [string, string];
+    const guest = await booked(queen, 20, 22);
+    expect((await freeFor(id, 19, 23)).nights.map((n) => n.free)).toEqual([1, 0, 0, 1]);
+    expect((await book(id, 21, 23)).status).toBe(409);
+    expect((await freeFor(family, 20, 22)).free).toBe(1);
+    await cancel(guest.id);
+    expect((await freeFor(id, 20, 22)).free).toBe(1);
+
+    expect((await takeOut(family, 20, 20)).status).toBe(201);
+    expect((await freeFor(id, 20, 22)).nights.map((n) => n.free)).toEqual([0, 1]);
+    const whole = await takeOut(id, 25, 25);
+    expect([whole.status, errorOf(whole).message]).toEqual([409, HOUSE_OUT_BY_ROOM]);
+  });
+
+  it('names the house’s booking when a room cannot be taken out of use', async () => {
+    const { id, rooms } = await house(1, 1);
+    const stay = await booked(id, 20, 22);
+    const res = await takeOut(rooms[0]!, 21, 21);
+    expect(res.status).toBe(409);
+    const { clash } = rentalOutageClashResponseSchema.parse(res.body);
+    expect(clash.bookings).toEqual([expect.objectContaining({ id: stay.id, count: 1 })]);
+  });
+
+  it('closes a night only on the listing it is set on', async () => {
+    const { id, rooms } = await house(1);
+    const path = `/services/${rooms[0]}/closed-dates/${ahead(15)}`;
+    const closed = await send('put', owner, orgA, path, { note: 'Whole house only' });
+    expect(closed.status).toBe(200);
+    expect((await book(rooms[0]!, 15, 16)).status).toBe(409);
+    await booked(id, 15, 16);
+  });
+
+  it('keeps its rooms while it has a booking not over', async () => {
+    const { id, rooms } = await house(1, 1);
+    const spare = await room();
+    const stay = await booked(id, 30, 31);
+    const path = `/services/${rooms[0]}/accommodation`;
+    for (const res of [
+      await link(id, spare),
+      await unlink(id, rooms[0]!),
+      await send('patch', owner, orgA, path, { roomCount: 2 }),
+    ]) {
+      expect([res.status, errorOf(res).message]).toEqual([409, HOUSE_HAS_BOOKINGS]);
+    }
+    // Other settings still save, the unchanged room count among them.
+    const saved = await send('patch', owner, orgA, path, { roomCount: 1, nightlyPrice: 380000 });
+    expect(saved.status).toBe(200);
+    await cancel(stay.id);
+    expect((await send('patch', owner, orgA, path, { roomCount: 2 })).status).toBe(200);
+    const own = `/services/${id}/accommodation`;
+    expect((await send('patch', owner, orgA, own, { roomCount: 1 })).status).toBe(200);
+    const two = await send('patch', owner, orgA, own, { roomCount: 2 });
+    expect([two.status, errorOf(two).message]).toEqual([409, HOUSE_IS_ONE]);
+    expect((await link(id, spare)).status).toBe(200);
+  });
+
+  it('still says one house after its rooms change', async () => {
+    const { id, rooms } = await house(2);
+    const stay = await booked(id, 40, 41);
+    await cancel(stay.id);
+    expect((await unlink(id, rooms[0]!)).status).toBe(200);
+    const res = await request(app)
+      .get(api(orgA, `/bookings/${stay.id}`))
+      .set('cookie', staff.cookie);
+    expect(bookingResponseSchema.parse(res.body).booking.stay?.rooms).toBe(1);
+  });
+
+  it('never sells the house and one of its rooms for one night, booked at the same moment', async () => {
+    const { id, rooms } = await house(1, 2);
+    const [queen, family] = rooms as [string, string];
+    for (let round = 0; round < 4; round++) {
+      const at = 50 + round * 3;
+      const tries = await Promise.all([
+        book(id, at, at + 2),
+        book(queen, at, at + 1),
+        book(family, at + 1, at + 2),
+        book(id, at + 1, at + 2),
+        book(family, at, at + 2, { rooms: 2, adults: 4 }),
+        takeOut(queen, at + 1, at + 1),
+      ]);
+      // Each is made or refused, never an error.
+      for (const res of tries) expect([201, 409]).toContain(res.status);
+      const made = (i: number) => tries[i]!.status === 201;
+      const houseMade = made(0) || made(3);
+      expect(tries.some((res) => res.status === 201)).toBe(true);
+      if (made(0)) expect([1, 2, 3, 4, 5].filter(made)).toEqual([]);
+      if (houseMade) expect([2, 4, 5].filter(made)).toEqual([]);
+      if (made(4)) expect(made(2)).toBe(false);
+    }
+  });
+
+  it('does not deadlock when rooms join or leave while it is booked', async () => {
+    const { id, rooms } = await house(1);
+    const spare = await room({ roomCount: 1 });
+    const tries = await Promise.all([
+      book(id, 70, 71),
+      link(id, spare),
+      book(spare, 70, 71),
+      book(rooms[0]!, 70, 71),
+      send('patch', owner, orgA, `/services/${rooms[0]}/accommodation`, { roomCount: 2 }),
+    ]);
+    for (const res of tries) expect([200, 201, 409]).toContain(res.status);
+    if (tries[0].status === 201) {
+      // The house's booking holds every room it has now.
+      const held = await db.rentalHold.count({ where: { serviceId: id } });
+      const roomsNow = await db.houseRoom.findMany({ where: { houseServiceId: id } });
+      const have = await db.rentalUnit.count({
+        where: { serviceId: { in: roomsNow.map((r) => r.roomServiceId) }, removedAt: null },
+      });
+      expect(held).toBe(have);
+    }
+  });
+
+  it('shows the house and its rooms in Bookings, each by what it is', async () => {
+    const { id, rooms } = await house(1, 2);
+    const [queen, family] = rooms as [string, string];
+    await booked(id, 90, 91);
+    await booked(family, 91, 92);
+    const res = await request(app)
+      .get(api(orgA, '/bookings/stay-nights'))
+      .query({ from: ahead(90), to: ahead(92) })
+      .set('cookie', staff.cookie);
+    expect(res.status).toBe(200);
+    const { accommodation } = stayNightsResponseSchema.parse(res.body);
+    const nights = (serviceId: string) => {
+      const row = accommodation.find((r) => r.serviceId === serviceId)!;
+      return [row.isHouse, row.houseId, row.nights.map((n) => [n.free, n.booked])];
+    };
+    expect(nights(id)).toEqual([
+      true,
+      null,
+      [
+        [0, 1],
+        [0, 0],
+        [1, 0],
+      ],
+    ]);
+    expect(nights(queen)).toEqual([
+      false,
+      id,
+      [
+        [0, 1],
+        [1, 0],
+        [1, 0],
+      ],
+    ]);
+    expect(nights(family)).toEqual([
+      false,
+      id,
+      [
+        [0, 2],
+        [1, 1],
+        [2, 0],
+      ],
+    ]);
   });
 });

@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@agova/db';
 import {
+  addHouseRoomRequestSchema,
   closeDateRequestSchema,
   createAccommodationRequestSchema,
   createRentalOutageRequestSchema,
@@ -49,6 +50,7 @@ import {
   updateAccommodation,
   updateSeason,
 } from './accommodation';
+import { addHouseRoom, removeHouseRoom, ROOM_NOT_IN_HOUSE } from './house-rooms';
 import { closeDate, listClosedDates, reopenDate } from './closed-dates';
 import { createRental, updateRental } from './rentals';
 import {
@@ -227,6 +229,51 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
       if (!seasonId) return;
       const service = await removeSeason(db, orgId(res), serviceId, seasonId);
       seasonLog(req, res, serviceId, 'removed');
+      send(res, service);
+    }),
+  );
+
+  // The rooms an entire house is made of (ADR-0022 decision 14); each answers with the house.
+  router.post(
+    '/:serviceId/house-rooms',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const input = parseBody(addHouseRoomRequestSchema, req, res);
+      if (!input) return;
+      const service = await addHouseRoom(db, orgId(res), serviceId, input.roomServiceId);
+      req.log.info(
+        {
+          event: 'service.house_room_added',
+          organizationId: orgId(res),
+          serviceId,
+          roomServiceId: input.roomServiceId,
+        },
+        'Room added to house',
+      );
+      send(res, service);
+    }),
+  );
+
+  router.delete(
+    '/:serviceId/house-rooms/:roomServiceId',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const roomServiceId = pathId(serviceIdSchema, 'roomServiceId', ROOM_NOT_IN_HOUSE, req, res);
+      if (!roomServiceId) return;
+      const service = await removeHouseRoom(db, orgId(res), serviceId, roomServiceId);
+      req.log.info(
+        {
+          event: 'service.house_room_removed',
+          organizationId: orgId(res),
+          serviceId,
+          roomServiceId,
+        },
+        'Room taken out of house',
+      );
       send(res, service);
     }),
   );

@@ -2,6 +2,7 @@ import type { PrismaClient } from '@agova/db';
 import { clashingSeason } from '@agova/booking';
 import {
   accommodationIssues,
+  ROOMS_MAX,
   SEASONS_PER_SERVICE_MAX,
   type AccommodationSettings,
   type Service,
@@ -10,11 +11,14 @@ import {
   type updateAccommodationRequestSchema,
 } from '@agova/validation';
 import type { z } from 'zod';
+import { listingLinks, lockListing, type ListingLinks } from '../bookings/listing-lock';
 import { DomainError } from '../http';
+import { countRooms, HOUSE_HAS_BOOKINGS, HOUSE_TOO_BIG, houseHasBookings } from './house-rooms';
 import { setUnitCount } from './rentals';
 import {
   getService,
   lockServices,
+  NOT_ACCOMMODATION,
   NOT_FOUND,
   requireBelowServicesMax,
   requireRoomForService,
@@ -26,11 +30,15 @@ import {
 // Accommodation (ADR-0022): a room type's or an entire house's settings and its season prices. Its
 // rooms are the hidden numbered units rentals use, one for each. Every query is scoped by the
 // caller's organization (ADR-0002), and every change locks the service row FOR NO KEY UPDATE
-// first, as rentals do, so changes to one listing wait for each other.
+// first, as rentals do, so changes to one listing wait for each other; a house and its rooms
+// are locked together (listing-lock).
 
-export const NOT_ACCOMMODATION = 'This service is not accommodation.';
+export { NOT_ACCOMMODATION };
 export const SEASON_NOT_FOUND = 'Season not found';
 export const TOO_MANY_SEASONS = `Use at most ${SEASONS_PER_SERVICE_MAX} seasons. Remove past ones first.`;
+
+export const HOUSE_IS_ONE =
+  'A house with rooms of its own is one house. Its rooms are counted on their own pages.';
 
 /** Two seasons of the same length can't share a night (decision 6). */
 export function seasonClashMessage(name: string): string {
@@ -65,18 +73,15 @@ async function lockAccommodation(
   tx: Tx,
   organizationId: string,
   serviceId: string,
-): Promise<Service & { accommodation: AccommodationSettings }> {
-  const locked = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM service
-    WHERE id = ${serviceId}::uuid AND "organizationId" = ${organizationId}::uuid
-    FOR NO KEY UPDATE`;
-  if (locked.length === 0) throw new DomainError('NOT_FOUND', NOT_FOUND);
+): Promise<Service & { accommodation: AccommodationSettings; links: ListingLinks }> {
+  const links = await lockListing(tx, organizationId, serviceId);
+  if (!links) throw new DomainError('NOT_FOUND', NOT_FOUND);
   const service = toService(
     await tx.service.findUniqueOrThrow({ where: { id: serviceId }, select: SELECT }),
   );
   const { accommodation } = service;
   if (!accommodation) throw new DomainError('BAD_REQUEST', NOT_ACCOMMODATION);
-  return { ...service, accommodation };
+  return { ...service, accommodation, links };
 }
 
 /** A new listing starts as a draft, under the same service limits as tours, with its rooms. */
@@ -119,14 +124,30 @@ export async function updateAccommodation(
   input: z.output<typeof updateAccommodationRequestSchema>,
 ): Promise<Service> {
   await db.$transaction(async (tx) => {
-    const { accommodation, depositPercent } = await lockAccommodation(
+    const { accommodation, depositPercent, links } = await lockAccommodation(
       tx,
       organizationId,
       serviceId,
     );
     const issue = accommodationIssues({ ...accommodation, depositPercent, ...input })[0];
     if (issue) throw new DomainError('BAD_REQUEST', issue.message);
-    if (input.roomCount !== undefined) {
+    if (links.roomIds.length > 0) {
+      // Its rooms are its units: it has none of its own (decision 14).
+      if (input.roomCount !== undefined && input.roomCount !== 1) {
+        throw new DomainError('CONFLICT', HOUSE_IS_ONE);
+      }
+    } else if (input.roomCount !== undefined && input.roomCount !== accommodation.roomCount) {
+      if (links.houseId !== null && input.roomCount > accommodation.roomCount) {
+        // The house's booking holds the rooms it had, so a new one would be sold beside it.
+        if (await houseHasBookings(tx, organizationId, links.houseId)) {
+          throw new DomainError('CONFLICT', HOUSE_HAS_BOOKINGS);
+        }
+        const { roomIds } = await listingLinks(tx, organizationId, links.houseId);
+        const rooms = await countRooms(tx, organizationId, roomIds);
+        if (rooms + input.roomCount - accommodation.roomCount > ROOMS_MAX) {
+          throw new DomainError('CONFLICT', HOUSE_TOO_BIG);
+        }
+      }
       await setUnitCount(tx, organizationId, serviceId, input.roomCount, roomsHeldMessage);
     }
     await tx.service.update({ where: { id: serviceId }, data: columns(input) });
