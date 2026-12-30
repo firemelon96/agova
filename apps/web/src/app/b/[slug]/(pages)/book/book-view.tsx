@@ -13,6 +13,7 @@ import {
 } from '@/lib/guest-booking';
 import { isResizable } from '@/lib/photos';
 import { tripDates } from '@/lib/public-dates';
+import { readTransferGroup, transferPickQuery } from '@/lib/public-transfer';
 import { getPublicDepartures } from '@/lib/public';
 import { departureOffer } from '@/lib/public-availability';
 import { publicServiceLine } from '@/lib/services';
@@ -107,8 +108,13 @@ export async function BookView({
     trip.end === trip.start
       ? formatLocalDate(departure.localDate)
       : `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`;
-  // The trip's dates, where the guest picked this departure.
-  const datesHref = `${home}/services/${service.id}?${new URLSearchParams({ date: departure.localDate })}#availability`;
+  // Back to where the guest picked this departure. A transfer's page has asked who is going and
+  // how already: the form starts from that, and going back finds it again.
+  const group = transfer ? readTransferGroup(query, service) : null;
+  const dates = group
+    ? transferPickQuery({ ...group, departure: departureKey(departure) }, departure)
+    : new URLSearchParams({ date: departure.localDate }).toString();
+  const datesHref = `${home}/services/${service.id}?${dates}#availability`;
   const cover = wide ? service.photos[0] : undefined;
   const { profile } = catalog.organization;
   const fees = payOnDayFees(service, catalog.organization.currency);
@@ -195,6 +201,7 @@ export async function BookView({
         service={service}
         departure={departure}
         offer={offer}
+        group={group}
         channel={channel}
       />
     </div>

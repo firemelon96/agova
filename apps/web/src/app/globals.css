@@ -218,6 +218,14 @@ body:has([data-own-chrome]) [data-site-chrome] {
   display: none;
 }
 
+/* The van of a transfer's page drives in once (board TransferGuest), unless the device asks for
+   less motion. */
+@keyframes transfer-drive {
+  from {
+    transform: translateX(-340px);
+  }
+}
+
 /* The home page's links to its own sections glide there, unless the device asks for less motion. */
 @media (prefers-reduced-motion: no-preference) {
   html:has([data-smooth-scroll]) {

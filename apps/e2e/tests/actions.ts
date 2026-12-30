@@ -56,7 +56,7 @@ export async function publishTransfer(
   page: Page,
   organizationId: string,
   name: string,
-  { date, ...extra }: { date: string; depositPercent?: number },
+  { date, ...extra }: { date: string } & Record<string, unknown>,
 ) {
   const organization = `/api/v1/organizations/${organizationId}`;
   const created = await post(page, `${organization}/services`, {
@@ -218,4 +218,45 @@ export function dateIn(days: number): { iso: string; label: string } {
     iso,
     label: `${part('weekday')}, ${part('day')} ${part('month')?.slice(0, 3)} ${part('year')}`,
   };
+}
+
+/** On a transfer's page, goes on to the booking form with the choices made. */
+export async function addPickUp(where: Page | FrameLocator) {
+  await where.getByTestId('ticket').getByRole('link', { name: 'Add your pick-up' }).click();
+}
+
+/** One more trip of a transfer, at 08:00 on `date`. */
+export async function scheduleTrip(
+  page: Page,
+  organizationId: string,
+  serviceId: string,
+  date: string,
+) {
+  await post(page, `/api/v1/organizations/${organizationId}/departures`, {
+    serviceId,
+    startDate: date,
+    times: ['08:00'],
+  });
+}
+
+/** Staff book 3 seats on a transfer's trip of `date`. */
+export async function staffBookTransfer(
+  page: Page,
+  organizationId: string,
+  serviceId: string,
+  date: string,
+) {
+  const organization = `/api/v1/organizations/${organizationId}`;
+  const listed = await page.request.get(
+    `${organization}/departures?${new URLSearchParams({ serviceId, from: date, to: date })}`,
+  );
+  const { departures } = (await listed.json()) as { departures: { id: string }[] };
+  await post(page, `${organization}/bookings`, {
+    idempotencyKey: randomUUID(),
+    departureId: departures[0]!.id,
+    adults: 3,
+    source: 'WALK_IN',
+    guest: { name: 'Juan Dela Cruz', phone: '0917 123 4567' },
+    pickupPlace: 'Hotel Centro',
+  });
 }

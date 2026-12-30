@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import type { FrameLocator, Page } from '@playwright/test';
 import { createBusiness } from '../setup/business';
 import { WEB_ORIGIN } from '../setup/settings';
-import { asOwner, dateIn, publishTour, publishTransfer } from './actions';
+import { addPickUp, asOwner, dateIn, publishTour, publishTransfer } from './actions';
 import { expect, test as base } from './fixtures';
 import { checkoutIdOf, connectPayMongo, sendWebhook, servePaymentPage } from './paymongo';
 
@@ -48,7 +48,7 @@ const test = base.extend<{ site: Site }>({
 test.use({ deviceScaleFactor: 1 });
 
 async function bookTransfer(where: Page | FrameLocator) {
-  await where.getByTestId('public-departures').getByRole('link').click();
+  await addPickUp(where);
   await where.getByLabel('Pick up in Puerto Princesa').fill('Bayside Inn');
   await where.getByLabel('Full name').fill('Ana Cruz');
   await where.getByLabel('Mobile number').fill('0917 123 4567');

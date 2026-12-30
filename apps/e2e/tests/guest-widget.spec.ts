@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { createBusiness } from '../setup/business';
 import { WEB_ORIGIN } from '../setup/settings';
 import {
+  addPickUp,
   asOwner,
   dateIn,
   openBooking,
@@ -77,11 +78,11 @@ test('a guest books a transfer in the widget on the business’s website', async
   });
 
   site.book = `${WEB_ORIGIN}/b/${business.slug}/services/${serviceId}?date=${date.iso}`;
-  const widget = await openWidget(page, site.url);
+  const widget = await openWidget(page, site.url, 'transfer-picker');
   const dialog = page.getByRole('dialog', { name: 'Book now' });
   await expect(dialog).toContainText('Widget Vans');
   await expect(widget.getByRole('heading', { name: 'Van to El Nido' })).toBeVisible();
-  await widget.getByTestId('public-departures').getByRole('link').click();
+  await addPickUp(widget);
   await widget.getByLabel('Pick up in Puerto Princesa').fill('Bayside Inn');
   await widget.getByLabel('Full name').fill('Ana Cruz');
   await widget.getByLabel('Mobile number').fill('0917 123 4567');

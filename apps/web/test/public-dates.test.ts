@@ -53,6 +53,7 @@ describe('daySummaries', () => {
     localTime: '08:00',
     periodName: 'Morning',
     seatsLeft: 10,
+    capacity: null,
     onlineSeatsLeft: 10,
     privateAvailable: false,
     privateOnline: false,

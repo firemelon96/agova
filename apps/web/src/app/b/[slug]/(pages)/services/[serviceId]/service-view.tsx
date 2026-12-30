@@ -9,13 +9,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
-import {
-  addDays,
-  arrivalTime,
-  departureTimeLabel,
-  formatLocalDate,
-  todayIn,
-} from '@/lib/departures';
+import { addDays, departureTimeLabel, formatLocalDate, todayIn } from '@/lib/departures';
 import { getPublicDepartures } from '@/lib/public';
 import {
   DATE_CARDS,
@@ -35,6 +29,7 @@ import { cn } from '@/lib/utils';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
 import { getServerEnv } from '@/env';
 import { BackLink } from '../../../back-link';
+import { TransferView } from './transfer-view';
 import { TripPhotos } from './trip-photos';
 import { DatePicker } from './date-picker';
 
@@ -64,6 +59,19 @@ export async function ServiceView({
   if (!found) notFound();
   const { catalog, service } = found;
   const { organization } = catalog;
+  // A transfer leads with its route, on its own page (ADR-0020).
+  if (service.kind === 'TRANSFER') {
+    return (
+      <TransferView
+        slug={slug}
+        organization={organization}
+        service={service}
+        services={catalog.services}
+        query={query}
+        channel={channel}
+      />
+    );
+  }
 
   const today = todayIn(organization.timezone);
   const last = addDays(today, SCHEDULE_AHEAD_MAX_DAYS);
@@ -84,9 +92,6 @@ export async function ServiceView({
   const base = `${home}/services/${service.id}`;
   const link = (params: Record<string, string>) => `${base}?${new URLSearchParams(params)}`;
   const bookable = service.bookableOnline;
-  // A transfer (ADR-0020): staff schedule each trip, so a day without one has no trips, never
-  // closed by weekday or date; each trip says about when it arrives.
-  const transfer = service.kind === 'TRANSFER';
   const days = result.state === 'ok' ? daySummaries(from, to, result.departures, service) : [];
   // The date asked for, else the first date with a start to book.
   const date = picked.date ?? days.find((d) => d.state === 'open')?.date ?? null;
@@ -156,14 +161,9 @@ export async function ServiceView({
           )}
         >
           <PriceList service={service} currency={organization.currency} />
-          {transfer && service.routeFrom && (
-            <p className="text-sm" data-testid="pickup-note">
-              Picked up at your hotel or address in {service.routeFrom}; you enter it when you book.
-            </p>
-          )}
           {wide && (
             <Button asChild size="lg" className="hidden w-full lg:inline-flex">
-              <a href="#availability">{transfer ? 'See trips' : 'See availability'}</a>
+              <a href="#availability">See availability</a>
             </Button>
           )}
         </aside>
@@ -191,8 +191,8 @@ export async function ServiceView({
             today={today}
             last={last}
             date={date}
-            operatingWeekdays={transfer ? [1, 2, 3, 4, 5, 6, 7] : service.operatingWeekdays}
-            closedDates={transfer ? [] : service.closedDates}
+            operatingWeekdays={service.operatingWeekdays}
+            closedDates={service.closedDates}
             tourType={service.tourType}
             durationDays={service.durationDays}
           />
@@ -221,7 +221,6 @@ export async function ServiceView({
                     <DateCard
                       day={day}
                       selected={day.date === date}
-                      transfer={transfer}
                       tripPart={
                         trip === null || day.date <= trip.start || day.date > trip.end
                           ? null
@@ -242,7 +241,7 @@ export async function ServiceView({
                 </Button>
               )}
             </nav>
-            {days.some((d) => d.state !== 'open') && <DateLegend transfer={transfer} />}
+            {days.some((d) => d.state !== 'open') && <DateLegend />}
             {date === null ? (
               <p className="text-sm text-muted-foreground">
                 No dates to book here. Try later dates or pick a date.
@@ -256,13 +255,11 @@ export async function ServiceView({
                 </h4>
                 {starts.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    {transfer
-                      ? 'There are no trips left on this date. Please pick another date.'
-                      : !service.operatingWeekdays.includes(weekdayOf(date))
-                        ? 'This tour does not run on this day of the week. Please pick another date.'
-                        : service.closedDates.includes(date)
-                          ? 'This tour is closed on this date. Please pick another date.'
-                          : 'There are no start times left on this date. Please pick another date.'}
+                    {!service.operatingWeekdays.includes(weekdayOf(date))
+                      ? 'This tour does not run on this day of the week. Please pick another date.'
+                      : service.closedDates.includes(date)
+                        ? 'This tour is closed on this date. Please pick another date.'
+                        : 'There are no start times left on this date. Please pick another date.'}
                   </p>
                 ) : (
                   <ul className="grid divide-y rounded-lg border" data-testid="public-departures">
@@ -275,11 +272,7 @@ export async function ServiceView({
                         >
                           <div>
                             <p className="font-semibold tabular-nums">{departureTimeLabel(d)}</p>
-                            <p className="text-sm text-muted-foreground">
-                              {transfer
-                                ? `Arrives about ${arrivalTime(d.localTime, service.durationMinutes)} · ${offer.label}`
-                                : offer.label}
-                            </p>
+                            <p className="text-sm text-muted-foreground">{offer.label}</p>
                           </div>
                           {bookable && (offer.shared || offer.private) && (
                             <Button asChild size="sm">
@@ -315,7 +308,7 @@ const STATE_LABEL: Record<DaySummary['state'], string> = {
  * Shown under the date cards when some are full or closed (owner decision, 2026-12-14, from the
  * wireframes): what each look means. The cards' names already say it to screen readers.
  */
-function DateLegend({ transfer }: { transfer: boolean }) {
+function DateLegend() {
   const swatch = 'size-3.5 rounded-sm border';
   return (
     <div
@@ -333,7 +326,7 @@ function DateLegend({ transfer }: { transfer: boolean }) {
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span className={cn(swatch, 'border-dashed bg-muted')} />
-        {transfer ? 'No trips: none to book that day' : 'Closed: no trip that day'}
+        Closed: no trip that day
       </span>
     </div>
   );
@@ -347,13 +340,10 @@ function DateLegend({ transfer }: { transfer: boolean }) {
 function DateCard({
   day,
   selected,
-  transfer,
   tripPart,
   href,
 }: {
   day: DaySummary;
-  /** A transfer's day without a trip says "No trips", not "Closed" (ADR-0020). */
-  transfer: boolean;
   /** The date chosen: the trip's start. */
   selected: boolean;
   /** Another day of the package chosen: its last day, or one between (ADR-0015 decision 5). */
@@ -395,7 +385,7 @@ function DateCard({
             unavailable === 'full' ? 'text-destructive-text' : 'text-muted-foreground',
           )}
         >
-          {unavailable === 'full' ? 'Full' : transfer ? 'No trips' : 'Closed'}
+          {unavailable === 'full' ? 'Full' : 'Closed'}
         </span>
       )}
     </>
@@ -403,7 +393,7 @@ function DateCard({
   const name =
     tripPart === 'end'
       ? `${formatLocalDate(day.date)}, last day of the trip`
-      : `${formatLocalDate(day.date)}, ${transfer && day.state === 'closed' ? 'no trips' : STATE_LABEL[day.state].toLowerCase()}`;
+      : `${formatLocalDate(day.date)}, ${STATE_LABEL[day.state].toLowerCase()}`;
   if (unavailable !== null) {
     return (
       <span className={className} aria-label={name} aria-disabled="true">

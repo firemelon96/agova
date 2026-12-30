@@ -303,10 +303,16 @@ export const publicDepartureSchema = z.object({
   /** The tour's departure period, such as Morning (ADR-0014); null when scheduled by time. */
   periodName: z.string().nullable(),
   /**
-   * 0 when full: full departures are listed so guests see the day's times. The capacity is not
-   * sent, so seats sold cannot be worked out; when a private trip is possible, every seat is free.
+   * 0 when full: full departures are listed so guests see the day's times. A tour's capacity is
+   * not sent, so seats sold cannot be worked out; when a private trip is possible, every seat is
+   * free.
    */
   seatsLeft: z.int(),
+  /**
+   * Every seat of a transfer's vehicle, for the picture of its seats (owner decision, 2026-12-30);
+   * null on a tour.
+   */
+  capacity: z.int().nullable(),
   /**
    * Seats a guest can book online right now, at most `seatsLeft`. Fewer for a service with a
    * deposit or booked on request, whose unpaid holds together take at most half of the departure

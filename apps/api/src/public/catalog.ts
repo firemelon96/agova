@@ -429,6 +429,7 @@ export async function listPublicDepartures(
         localTime: local.time,
         periodName: row.periodName,
         seatsLeft,
+        capacity: row.service.kind === 'TRANSFER' ? row.capacity : null,
         onlineSeatsLeft:
           row.service.confirmationMode === 'ON_REQUEST' && row.startsAt <= requestsCloseAt
             ? 0

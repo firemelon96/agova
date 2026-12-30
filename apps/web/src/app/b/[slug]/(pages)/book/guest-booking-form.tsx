@@ -46,6 +46,7 @@ import {
   type PartyRow,
 } from '@/lib/guest-booking';
 import { groupTooLarge, partyTooLarge, type DepartureOffer } from '@/lib/public-availability';
+import type { TransferGroup } from '@/lib/public-transfer';
 
 interface GuestBookingFormProps {
   slug: string;
@@ -55,6 +56,8 @@ interface GuestBookingFormProps {
   departure: PublicDeparture;
   /** Shared, private, or both (ADR-0014 decision 6); at least one. */
   offer: Pick<DepartureOffer, 'shared' | 'private'>;
+  /** Who is going and how, as chosen on a transfer's page; null when not asked yet. */
+  group?: TransferGroup | null;
   /** The hosted page or the widget (ADR-0006). */
   channel: PublicChannel;
   /** Wide screens on the hosted page: the fields beside a card with the total and the button. */
@@ -83,6 +86,7 @@ export function GuestBookingForm({
   service,
   departure,
   offer,
+  group = null,
   channel,
   wide = false,
   tripCard,
@@ -98,12 +102,19 @@ export function GuestBookingForm({
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const form = useForm<GuestBookingFormValues, unknown, GuestBookingFormOutput>({
     resolver: zodResolver(onRequest ? guestRequestFormSchema : guestBookingFormSchema),
-    defaultValues: emptyGuestBookingForm(
-      idempotencyKey,
-      departureKey(departure),
-      !offer.shared,
-      transfer,
-    ),
+    defaultValues: {
+      ...emptyGuestBookingForm(
+        idempotencyKey,
+        departureKey(departure),
+        !offer.shared || (offer.private && group?.whole === true),
+        transfer,
+      ),
+      ...(group && {
+        adults: String(group.adults),
+        children: String(group.children),
+        infants: String(group.infants),
+      }),
+    },
   });
   const pending = form.formState.isSubmitting;
   const values = useWatch({ control: form.control });

@@ -614,9 +614,12 @@ describe('transfers for guests', () => {
       .query({ serviceId, from: date, to: date });
     expect(trips.status, JSON.stringify(trips.body)).toBe(200);
     const { departures } = publicDeparturesResponseSchema.parse(trips.body);
-    expect(departures.filter((d) => d.serviceId === serviceId).map((d) => d.id)).toEqual([
-      departureId,
-    ]);
+    // Every seat of the vehicle is sent too, for the picture of its seats; a tour's is not.
+    expect(
+      departures
+        .filter((d) => d.serviceId === serviceId)
+        .map((d) => [d.id, d.seatsLeft, d.capacity]),
+    ).toEqual([[departureId, 12, 12]]);
 
     const res = await request(app)
       .post(`/api/v1/public/organizations/${slugA}/bookings`)

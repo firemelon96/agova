@@ -459,6 +459,7 @@ describe('GET /api/v1/public/organizations/:slug/departures', () => {
     expect([first.localDate, first.localTime]).toEqual([local.date, local.time]);
     expect(keysOf(res.body, 'departures')).toEqual(
       [
+        'capacity',
         'closed',
         'id',
         'localDate',
@@ -527,6 +528,7 @@ describe('open dates on the public page (ADR-0015)', () => {
         localTime: '08:00',
         periodName: 'Morning',
         seatsLeft: 12,
+        capacity: null,
         onlineSeatsLeft: 12,
         privateAvailable: true,
         privateOnline: false,

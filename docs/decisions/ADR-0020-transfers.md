@@ -104,6 +104,19 @@ Confirmed by the owner as drawn on the boards, 2026-12-22:
 10. **Where guests see transfers:** beside tours on the booking page, the website and the
     widget. Pick-up and drop-off are kept and removed with the booking's other guest details; the
     privacy page names them.
+11. **A transfer's guest pages have their own design** (owner, 2026-12-30; canvas section "Guests
+    booking a transfer"). The transfer's page leads with the route and asks everything but the
+    pick-up at once: the group, the trip from a week's timetable, shared seats or the whole
+    vehicle, then the price. Booking, price, deposit and seat rules are unchanged.
+    - The public departures now carry a transfer's `capacity`, for the picture of its seats
+      ("3 of 12 seats taken"). A tour's stays unsent, so its seats sold cannot be worked out.
+    - The words are "vehicle" and "trip" where the boards say "van", since transfers include
+      boats. Stops and bag limits come only from the business's own description.
+    - Photos follow the tour rule: the Website plan, up to 10.
+    - The swap button shows only when the business has a published transfer the other way, and not
+      in the widget, which opens on one service.
+    - The ages beside the counters (12 and over, 3 to 11, under 3) are the boards' words, the same
+      for every business.
 
 ## Consequences
 
