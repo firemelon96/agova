@@ -1,3 +1,4 @@
+import { needsDepositOnline } from '@agova/booking';
 import type { Service } from '@agova/validation';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -41,7 +42,9 @@ export function AccommodationDetails({
     [
       'Deposit',
       service.depositPercent === null
-        ? 'None'
+        ? needsDepositOnline({ placeType: d.placeType, hasRooms: a.houseRooms.length > 0 })
+          ? 'None, so guests can’t book it online'
+          : 'None'
         : `${service.depositPercent}%, returned in full up to ${a.refundDays ?? 0} days before check-in`,
     ],
     ...d.bedrooms.map((b, i): [string, string] => [`Bedroom ${i + 1}`, bedroomLine(b)]),

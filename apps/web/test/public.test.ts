@@ -64,6 +64,7 @@ const catalog: PublicCatalogResponse = {
     },
   ],
   rentals: [],
+  accommodation: [],
 };
 
 describe('getPublicCatalog', () => {
@@ -141,6 +142,7 @@ describe('getGuestBooking', () => {
       pickupPlace: null,
       dropoffPlace: null,
       rental: null,
+      stay: null,
       adults: 2,
       children: 0,
       infants: 0,

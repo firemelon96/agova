@@ -194,7 +194,12 @@ export function bookingsRouter({
     handle(async (req, res) => {
       const input = parseBody(createStayBookingRequestSchema, req, res);
       if (!input) return;
-      const { booking, replayed } = await createStayBooking(db, org(res), actor(res), input);
+      const { booking, replayed } = await createStayBooking(
+        db,
+        org(res),
+        { kind: 'STAFF', actorId: actor(res) },
+        input,
+      );
       const body: BookingResponse = { booking };
       if (replayed) {
         res.status(200).json(body);

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { APIResponse, Page } from '@playwright/test';
+import type { APIResponse, FrameLocator, Page } from '@playwright/test';
 import type { Business } from '../setup/business';
 import { WEB_ORIGIN } from '../setup/settings';
 import { expect } from './fixtures';
@@ -185,11 +185,11 @@ export async function bookTour(
 }
 
 /** Picks a day on the open calendar, in the month shown or the next. */
-export async function pickDay(page: Page, iso: string) {
+export async function pickDay(page: Page | FrameLocator, iso: string) {
   // The first days of the next month also show, greyed out, at the end of this one.
   const day = page.locator(`[data-day="${iso}"]:not([data-outside])`).getByRole('button');
-  await expect(page.getByRole('grid')).toBeVisible();
-  if ((await day.count()) === 0) {
+  await expect(page.getByRole('grid').first()).toBeVisible();
+  if (!(await day.isVisible())) {
     await page.getByRole('button', { name: /next month/i }).click();
   }
   await day.click();

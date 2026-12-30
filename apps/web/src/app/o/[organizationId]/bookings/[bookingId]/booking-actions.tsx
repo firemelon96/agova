@@ -151,7 +151,10 @@ export function CancelBooking({
   organizationId,
   booking,
   inHeader = false,
+  refund = null,
 }: BookingActionsProps & {
+  /** What of a stay's deposit is due back if it is cancelled today. */
+  refund?: string | null;
   /** Beside the page's other actions, not at the foot of its card. */
   inHeader?: boolean;
 }) {
@@ -178,6 +181,7 @@ export function CancelBooking({
         <CancelDialog
           busy={busy}
           error={error}
+          refund={refund}
           freed={
             booking.stay
               ? `${booking.stay.rooms} ${booking.stay.rooms === 1 ? 'room is' : 'rooms are'} free again on these nights`
@@ -208,12 +212,14 @@ export function CancelBooking({
 function CancelDialog({
   busy,
   error,
+  refund,
   freed,
   onClose,
   onSubmit,
 }: {
   busy: boolean;
   error: string | null;
+  refund: string | null;
   /** "2 seats go back on sale", "1 item is free again". */
   freed: string;
   onClose: () => void;
@@ -232,6 +238,11 @@ function CancelDialog({
             Its {freed}. Money already paid stays recorded until it is refunded.
           </DialogDescription>
         </DialogHeader>
+        {refund && (
+          <div data-testid="refund-due">
+            <Notice tone="info">{refund}</Notice>
+          </div>
+        )}
         <form
           id="cancel-booking"
           method="post"

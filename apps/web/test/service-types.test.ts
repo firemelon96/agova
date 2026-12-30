@@ -99,10 +99,17 @@ describe('catalogItems', () => {
     const items = catalogItems({
       services: [tour('Tour A')] as never,
       rentals: [{ name: 'Scooter' }] as never,
+      accommodation: [{ name: 'Garden room' }] as never,
     });
-    expect(groupByType(items).map((g) => g.type.slug)).toEqual(['tours', 'rentals']);
+    expect(groupByType(items).map((g) => g.type.slug)).toEqual([
+      'tours',
+      'rentals',
+      'accommodation',
+    ]);
     expect(
-      bookLinkLabel(catalogItems({ services: [], rentals: [{ name: 'Kayak' }] as never })),
+      bookLinkLabel(
+        catalogItems({ services: [], rentals: [{ name: 'Kayak' }] as never, accommodation: [] }),
+      ),
     ).toBe('Rentals');
   });
 });

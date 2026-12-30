@@ -3,6 +3,7 @@ import type {
   PublicCatalogResponse,
   PublicRental,
   PublicService,
+  PublicStay,
   ServiceKind,
 } from '@agova/validation';
 
@@ -90,21 +91,27 @@ export function groupByType<T extends { kind: ServiceKind }>(
   })).filter((group) => group.services.length > 0);
 }
 
-/** What guests can book: a service on a departure, or a rental for a period (ADR-0021). */
-export type CatalogItem = PublicService | CatalogRental;
+/** What guests can book: a service on a departure, a rental for a period or a stay by the night. */
+export type CatalogItem = PublicService | CatalogRental | CatalogStay;
+type CatalogStay = PublicStay & { kind: 'ACCOMMODATION' };
 type CatalogRental = PublicRental & { kind: 'RENTAL' };
 
 export function isCatalogRental(item: CatalogItem): item is CatalogRental {
   return 'guestsPerUnit' in item;
 }
 
-/** Everything the business offers online, its rentals too, to group by type. */
+export function isCatalogStay(item: CatalogItem): item is CatalogStay {
+  return 'guestsPerRoom' in item;
+}
+
+/** Everything the business offers online, its rentals and rooms too, to group by type. */
 export function catalogItems(
-  catalog: Pick<PublicCatalogResponse, 'services' | 'rentals'>,
+  catalog: Pick<PublicCatalogResponse, 'services' | 'rentals' | 'accommodation'>,
 ): CatalogItem[] {
   return [
     ...catalog.services,
     ...catalog.rentals.map((rental) => ({ ...rental, kind: 'RENTAL' as const })),
+    ...catalog.accommodation.map((stay) => ({ ...stay, kind: 'ACCOMMODATION' as const })),
   ];
 }
 

@@ -12,6 +12,8 @@ import type { Logger } from 'pino';
 import { organizationIdSchema } from '@agova/validation';
 import express, { Router } from 'express';
 import { loadDetail } from '../bookings/bookings';
+import { isDeadlock } from '../bookings/listing-lock';
+import { BookingsBusyError } from '../bookings/unit-holds';
 import { sendError } from '../errors';
 import { notifyBookingConfirmed, type BookingNotifier } from '../public/notify';
 import { secretKeyContext, webhookSecretContext } from './gateway';
@@ -63,6 +65,23 @@ export { LATE_CONFIRMATION_REASON };
  * it and changes nothing), then a paid checkout is applied (applyPaidCheckout).
  */
 export async function applyGatewayEvent(
+  db: PrismaClient,
+  organizationId: string,
+  event: GatewayEvent,
+): Promise<WebhookResult> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await applyOnce(db, organizationId, event);
+    } catch (err) {
+      // Rooms taken again for a late deposit, while another booking of them is being saved. It
+      // rolled back whole, so it is tried again at once instead of waiting for PayMongo's retry.
+      if (attempt >= 3 || !(err instanceof BookingsBusyError || isDeadlock(err))) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 100 * attempt));
+    }
+  }
+}
+
+function applyOnce(
   db: PrismaClient,
   organizationId: string,
   event: GatewayEvent,

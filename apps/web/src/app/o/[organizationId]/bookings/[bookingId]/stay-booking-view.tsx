@@ -5,10 +5,12 @@ import { ServiceTypeBadge } from '@/components/service-type-badge';
 import { Badge } from '@/components/ui/badge';
 import { shortMoney } from '@/lib/accommodation';
 import { bookingStatusLabel, formatInstant, paymentLabel, sourceLabel } from '@/lib/bookings';
+import { todayIn } from '@/lib/departures';
 import { formatMoney } from '@/lib/services';
 import {
   checkInLine,
   checkOutLine,
+  refundDueLine,
   nightRows,
   stayName,
   stayGuestsLine,
@@ -40,6 +42,14 @@ export function StayBookingView({
 }) {
   const s = b.stay;
   const money = paymentLabel(b.payment);
+  // The day it was cancelled, or today for one that still can be.
+  const cancelledAt = b.history.findLast((h) => h.toStatus === 'CANCELLED')?.at;
+  const cancelled = b.status === 'CANCELLED';
+  const refund = refundDueLine(
+    b,
+    todayIn(timezone, cancelled && cancelledAt ? new Date(cancelledAt) : undefined),
+    cancelled,
+  );
   const base = `/o/${organizationId}/bookings`;
   const rows: [string, ReactNode][] = [
     ['Room', stayName(s)],
@@ -92,7 +102,7 @@ export function StayBookingView({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <CancelBooking organizationId={organizationId} booking={b} inHeader />
+          <CancelBooking organizationId={organizationId} booking={b} inHeader refund={refund} />
           <BookingHeaderActions organizationId={organizationId} booking={b} started={started} />
         </div>
       </div>
@@ -106,6 +116,15 @@ export function StayBookingView({
           {b.holdExpiresAt
             ? ` The rooms are held until ${formatInstant(b.holdExpiresAt, timezone)}, then released if it is not paid.`
             : ''}
+        </p>
+      )}
+
+      {cancelled && refund && (
+        <p
+          className="rounded-lg border border-warning/40 bg-warning-subtle px-4 py-3 text-sm text-warning-text"
+          data-testid="refund-due"
+        >
+          {refund} Send a refund yourself, then record it under Payments.
         </p>
       )}
 

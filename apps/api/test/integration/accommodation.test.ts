@@ -360,14 +360,14 @@ describe('changing accommodation', () => {
     expect(errorOf(season).message).toBe(NOT_ACCOMMODATION);
   });
 
-  it('publishes as any service, and is not offered to guests yet', async () => {
+  it('publishes as any service, and is then offered to guests', async () => {
     const { id } = await room();
     expect(serviceOf(await send('post', owner, orgA, `/services/${id}/publish`)).status).toBe(
       'PUBLISHED',
     );
     const res = await request(app).get(`/api/v1/public/organizations/${slugA}`);
-    const { services, rentals } = publicCatalogResponseSchema.parse(res.body);
-    expect([...services, ...rentals].map((s) => s.id)).not.toContain(id);
+    const { accommodation } = publicCatalogResponseSchema.parse(res.body);
+    expect(accommodation.map((s) => s.id)).toContain(id);
   });
 });
 

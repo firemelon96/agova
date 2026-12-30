@@ -173,7 +173,7 @@ export const HOLD_COOLDOWN_MESSAGE =
   'A booking on this departure with these contact details ended unpaid less than an hour ago. Please try again later or contact the business.';
 
 export const RENTAL_COOLDOWN_MESSAGE =
-  'A booking of this rental with these contact details ended unpaid less than an hour ago. Please try again later or contact the business.';
+  'A booking for these dates with these contact details ended unpaid less than an hour ago. Please try again later or contact the business.';
 
 /**
  * The digits that identify a phone number: the last 10, so "+63 917 123 4567" and
@@ -192,7 +192,8 @@ export function phoneKey(phone: string): string {
 export async function checkHoldCooldown(
   db: Tx | PrismaClient,
   organizationId: string,
-  target: string | { rentalServiceId: string; startsAt: Date; endsAt: Date },
+  /** A departure, or a period of a rental or of accommodation that shares its rooms. */
+  target: string | { serviceIds: readonly string[]; startsAt: Date; endsAt: Date },
   guest: { phone: string; email?: string | null | undefined },
   now = new Date(),
 ): Promise<void> {
@@ -209,7 +210,7 @@ export async function checkHoldCooldown(
       JOIN booking_status_change c
         ON c."bookingId" = b.id AND c."organizationId" = b."organizationId"
       WHERE (b."departureId" = ${departureId}::uuid
-          OR (b."rentalServiceId" = ${rental?.rentalServiceId ?? null}::uuid
+          OR (b."rentalServiceId" = ANY(${[...(rental?.serviceIds ?? [])]}::uuid[])
             AND b."rentalStartsAt" < ${rental?.endsAt ?? null}::timestamptz
             AND b."rentalEndsAt" > ${rental?.startsAt ?? null}::timestamptz))
         AND b."organizationId" = ${organizationId}::uuid

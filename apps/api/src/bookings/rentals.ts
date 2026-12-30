@@ -84,9 +84,12 @@ export function rentalShareMessage(most: number): string {
   return `One online booking takes at most ${most} of these. Please book fewer or contact the business.`;
 }
 
-/** Unpaid rental bookings one guest may have at a business at once (owner decision, 2026-12-24). */
+/**
+ * Unpaid bookings of rentals and accommodation together one guest may have at a business at once
+ * (owner decision, 2026-12-24).
+ */
 export const UNPAID_RENTALS_PER_GUEST = 2;
-export const UNPAID_RENTALS_MESSAGE = `You already have ${UNPAID_RENTALS_PER_GUEST} unpaid rental bookings with these contact details. Pay for one of them, or try again in ${BOOKING_HOLD_MINUTES} minutes.`;
+export const UNPAID_RENTALS_MESSAGE = `You already have ${UNPAID_RENTALS_PER_GUEST} unpaid bookings with these contact details. Pay for one of them, or try again in ${BOOKING_HOLD_MINUTES} minutes.`;
 
 /** Why a rental booking can't have the items it asks for. */
 export function rentalFreeMessage(free: number, wanted: number): string {
@@ -385,11 +388,11 @@ async function unpaidHoldsLeft(
 }
 
 /**
- * Refuses another unpaid rental booking to a phone number or inbox that has as many as it may.
+ * Refuses another unpaid booking of a rental or a room to a phone number or inbox that has as many as it may.
  * The few unpaid ones are compared here, with the cooldown's keys. In a transaction the caller
  * holds lockUnpaidRentals, so bookings of different rentals at once cannot pass together.
  */
-async function checkUnpaidRentals(
+export async function checkUnpaidRentals(
   db: Tx | PrismaClient,
   organizationId: string,
   guest: { phone: string; email?: string | null | undefined },
@@ -411,7 +414,7 @@ async function checkUnpaidRentals(
 }
 
 /** One at a time per business, taken after the rental's own lock and held to the commit. */
-async function lockUnpaidRentals(tx: Tx, organizationId: string): Promise<void> {
+export async function lockUnpaidRentals(tx: Tx, organizationId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`unpaid-rentals:${organizationId}`}, 0))`;
 }
 
@@ -573,7 +576,7 @@ async function draftRentalDeposit(
   await checkHoldCooldown(
     db,
     organization.id,
-    { rentalServiceId: input.serviceId, startsAt, endsAt },
+    { serviceIds: [input.serviceId], startsAt, endsAt },
     input.guest,
   );
   return {

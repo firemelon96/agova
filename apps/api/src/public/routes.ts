@@ -6,7 +6,9 @@ import {
   bookingReferenceSchema,
   guestBookingRequestSchema,
   guestRentalBookingRequestSchema,
+  guestStayBookingRequestSchema,
   publicDeparturesQuerySchema,
+  publicStayNightsQuerySchema,
   rentalAvailabilityQuerySchema,
   serviceIdSchema,
   type BookingLookupResponse,
@@ -14,12 +16,14 @@ import {
   type PublicCatalogResponse,
   type PublicDeparturesResponse,
   type PublicRentalAvailabilityResponse,
+  type PublicStayNightsResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
 import type { ImageStorage } from '../media/storage';
 import { sendError } from '../errors';
 import { createBooking, type BookingChannel } from '../bookings/bookings';
 import { createRentalBooking, publicRentalAvailability } from '../bookings/rentals';
+import { createStayBooking, publicStayNights } from '../bookings/stays';
 import { handle, parseBody } from '../http';
 import { getPublicWebsite } from '../website/service';
 import { guestCheckout, onlinePaymentsOpen } from '../payments/checkout';
@@ -213,7 +217,7 @@ export function publicRouter({
         organizationId: organization.id,
         bookingId: booking.id,
         departureId: booking.departure?.id ?? null,
-        rentalServiceId: booking.rental?.serviceId ?? null,
+        rentalServiceId: booking.rental?.serviceId ?? booking.stay?.serviceId ?? null,
         seatsHeld: booking.seatsHeld,
         isPrivate: booking.isPrivate,
         status: booking.status,
@@ -305,6 +309,51 @@ export function publicRouter({
       }
       const body: PublicRentalAvailabilityResponse = {
         availability: await publicRentalAvailability(db, organization, serviceId.data, query.data),
+      };
+      res.json(body);
+    }),
+  );
+
+  // One room, or an entire house, for some nights (ADR-0022). Counted with the bookings above.
+  router.post(
+    '/organizations/:slug/bookings/stays',
+    handle(async (req, res) => {
+      if (refuseIfLimited(bookings, clientKey(req), req, res)) return;
+      const organization = await organizationOf(req, res);
+      if (!organization) return;
+      const parsed = parseBody(guestStayBookingRequestSchema, req, res);
+      if (!parsed) return;
+      const { returnTo, shown, ...input } = parsed;
+      const channel = await guestChannel(req, organization, returnTo);
+      const made = await createStayBooking(
+        db,
+        organization,
+        { ...channel, shown },
+        {
+          ...input,
+          rooms: 1,
+          source: 'ONLINE',
+          sourceNote: '',
+        },
+      );
+      await answerBooking(req, res, organization, made);
+    }),
+  );
+
+  router.get(
+    '/organizations/:slug/accommodation/:serviceId/nights',
+    handle(async (req, res) => {
+      const organization = await organizationOf(req, res);
+      if (!organization) return;
+      const serviceId = serviceIdSchema.safeParse(req.params['serviceId']);
+      if (!serviceId.success) return sendError(res, 404, 'NOT_FOUND', 'Accommodation not found');
+      const query = publicStayNightsQuerySchema.safeParse(req.query);
+      if (!query.success) {
+        sendError(res, 400, 'BAD_REQUEST', query.error.issues[0]?.message ?? 'Invalid query');
+        return;
+      }
+      const body: PublicStayNightsResponse = {
+        nights: await publicStayNights(db, organization, serviceId.data, query.data),
       };
       res.json(body);
     }),

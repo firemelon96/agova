@@ -165,6 +165,7 @@ describe('guestBookingStatus', () => {
     pickupPlace: null,
     dropoffPlace: null,
     rental: null,
+    stay: null,
     adults: 2,
     children: 0,
     infants: 0,
@@ -313,6 +314,7 @@ describe('a rental booking (ADR-0021)', () => {
       place: 'Front desk',
       heldAtPickup: null,
     },
+    stay: null,
     adults: 3,
     children: 0,
     infants: 0,
@@ -359,6 +361,82 @@ describe('a rental booking (ADR-0021)', () => {
   });
 
   it('names its first step for the rental', () => {
-    expect(guestBookingSteps('pay-on-day', 'x', true)[0]!.label).toBe('Rental and dates');
+    expect(guestBookingSteps('pay-on-day', 'x', 'rental')[0]!.label).toBe('Rental and dates');
+  });
+});
+
+describe('a stay (ADR-0022)', () => {
+  const base: GuestBooking = {
+    reference: '4SGSYFPQ',
+    status: 'CONFIRMED',
+    businessName: 'Corong Stays',
+    serviceName: 'Garden room',
+    startsAt: '2026-12-17T16:00:00.000Z',
+    localDate: '2026-12-18',
+    localTime: '00:00',
+    periodName: null,
+    routeFrom: null,
+    routeTo: null,
+    pickupPlace: null,
+    dropoffPlace: null,
+    rental: null,
+    stay: {
+      rooms: 1,
+      checkIn: '2026-12-18',
+      checkOut: '2026-12-20',
+      nights: 2,
+      checkInMinute: 840,
+      checkOutMinute: 660,
+      place: 'Corong-Corong, El Nido',
+      refundDays: 14,
+    },
+    adults: 2,
+    children: 1,
+    infants: 0,
+    isPrivate: false,
+    guest: { name: 'Grace Lim', phone: '•••• 4567', email: null },
+    currency: 'PHP',
+    price: { lines: [], payOnDayAmount: 0, totalAmount: 600000 },
+    request: null,
+    toPayAmount: 300000,
+    deposit: { amount: 300000, paid: true, payUrl: null, holdExpiresAt: null },
+  };
+  const status = (extra: Partial<GuestBooking> = {}) => {
+    const b = { ...base, ...extra };
+    return guestBookingStatus(b, depositState(b), requestState(b), 'Asia/Manila');
+  };
+
+  it('says when and where to check in, and what is left to pay', () => {
+    expect(status()).toMatchObject({
+      heading: 'See you on Friday, Grace',
+      line: 'Your stay is booked. Check in on Fri, 18 Dec 2026 from 14:00 at Corong-Corong, El Nido. Pay the ₱3,000.00 left.',
+    });
+  });
+
+  it('says when a cancelled stay’s deposit is returned', () => {
+    const { heading, line } = status({ status: 'CANCELLED' });
+    expect(heading).toBe('Booking cancelled');
+    expect(line).toContain(
+      'returned in full if Corong Stays cancelled, or if you cancelled by Fri, 4 Dec 2026',
+    );
+  });
+
+  it('never speaks of seats, items or a trip', () => {
+    const unpaid = { amount: 300000, paid: false, payUrl: null, holdExpiresAt: null };
+    for (const s of [
+      status(),
+      status({ status: 'CANCELLED' }),
+      status({ status: 'EXPIRED' }),
+      status({ status: 'EXPIRED', deposit: unpaid }),
+      status({
+        status: 'PENDING',
+        deposit: { ...unpaid, payUrl: 'https://checkout.paymongo.com/x' },
+      }),
+      status({ status: 'COMPLETED' }),
+      status({ status: 'NO_SHOW' }),
+    ]) {
+      expect(`${s.heading} ${s.line}`).not.toMatch(/seat|trip|item|rental/i);
+    }
+    expect(guestBookingSteps('deposit', 'x', 'stay')[0]!.label).toBe('Nights and guests');
   });
 });

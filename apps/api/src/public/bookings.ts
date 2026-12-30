@@ -1,8 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { PrismaClient } from '@agova/db';
-import type { BookingDetail, GuestBooking } from '@agova/validation';
+import { minuteToTimeInput, type BookingDetail, type GuestBooking } from '@agova/validation';
 import { loadDetail } from '../bookings/bookings';
 import { looksLikeLink } from '../bookings/emails';
+import { startOfLocalDay } from '../departures/local-time';
 import type { PublicOrganizationContext } from './catalog';
 
 export const GUEST_NAME_HIDDEN = '(name hidden)';
@@ -94,8 +95,21 @@ export function toGuestBooking(
   const { price } = booking;
   // Waiting for the business: no deposit is asked for yet, and the hold is the reply deadline.
   const waiting = booking.status === 'PENDING' && booking.request?.approvedAt === null;
-  const on = booking.departure ?? booking.rental;
-  if (!on) throw new Error('A booking with neither a departure nor a rental (booking_item_check)');
+  const { stay } = booking;
+  const on =
+    booking.departure ??
+    booking.rental ??
+    (stay && {
+      serviceName: stay.serviceName,
+      // A stay's nights start at midnight; guests are told when they can come in.
+      localDate: stay.checkIn,
+      localTime: minuteToTimeInput(stay.checkInMinute),
+      startsAt: new Date(
+        startOfLocalDay(stay.checkIn, organization.timezone).getTime() +
+          stay.checkInMinute * 60_000,
+      ).toISOString(),
+    });
+  if (!on) throw new Error('A booking of nothing (booking_item_check)');
   return {
     reference: booking.reference,
     status: booking.status,
@@ -119,6 +133,16 @@ export function toGuestBooking(
       place: booking.rental.place,
       heldAtPickup: booking.rental.heldAtPickup,
     },
+    stay: stay && {
+      rooms: stay.rooms,
+      checkIn: stay.checkIn,
+      checkOut: stay.checkOut,
+      nights: stay.nights,
+      checkInMinute: stay.checkInMinute,
+      checkOutMinute: stay.checkOutMinute,
+      place: stay.place,
+      refundDays: booking.depositAmount === null ? null : stay.refundDays,
+    },
     adults: booking.adults,
     children: booking.children,
     infants: booking.infants,
@@ -133,7 +157,11 @@ export function toGuestBooking(
     currency: booking.currency,
     price: {
       // A staff price override (and its reason) stays private: the lines would not add up to it.
-      lines: price.overrideReason === null ? price.lines : [],
+      // The season's name is for the team (ADR-0022 decision 6).
+      lines:
+        price.overrideReason === null
+          ? price.lines.map(({ season: _season, ...line }) => line)
+          : [],
       payOnDayAmount: price.payOnDayAmount,
       totalAmount: price.totalAmount,
     },

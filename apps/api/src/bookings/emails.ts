@@ -1,4 +1,4 @@
-import { heldWords, rentalLengthText } from '@agova/booking';
+import { heldWords, refundTermsText, rentalLengthText } from '@agova/booking';
 import {
   composeEmail,
   singleLine,
@@ -310,6 +310,20 @@ function contactBlocks(
   ];
 }
 
+/** A stay's refund terms, for a guest who paid a deposit (ADR-0022 decision 10). */
+function refundBlocks(
+  { stay, depositAmount }: BookingDetail,
+  organizationName: string,
+): EmailBlock[] {
+  if (!stay || stay.refundDays === null || depositAmount === null) return [];
+  return [
+    {
+      kind: 'paragraph',
+      text: `${refundTermsText(stay.checkIn, stay.refundDays)} If ${organizationName} cancels, you get it back in full.`,
+    },
+  ];
+}
+
 /** Why the guest got the email: anyone can type any address when booking. */
 function ignoreBlock(organizationName: string, action: string): EmailBlock {
   return {
@@ -520,7 +534,10 @@ export function guestConfirmationEmail(
           ['Reference', booking.reference],
           ...bookedRows(booking, timezone),
           ...(paid > 0 ? [['Paid', emailMoney(paid, booking.currency)] as const] : []),
-          ['To pay on the day', emailMoney(booking.payment.balanceAmount, booking.currency)],
+          [
+            booking.stay ? 'To pay at check-in' : 'To pay on the day',
+            emailMoney(booking.payment.balanceAmount, booking.currency),
+          ],
         ],
       },
       {
@@ -531,6 +548,7 @@ export function guestConfirmationEmail(
         label: 'View your booking',
       },
       ...pickupBlocks(booking, 'your booking page'),
+      ...refundBlocks(booking, organizationName),
       ...contactBlocks(organizationName, 'To change or cancel, contact', contact),
       {
         kind: 'paragraph',

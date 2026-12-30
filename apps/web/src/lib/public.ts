@@ -4,11 +4,13 @@ import {
   publicCatalogResponseSchema,
   publicDeparturesResponseSchema,
   publicRentalAvailabilityResponseSchema,
+  publicStayNightsResponseSchema,
   publicWebsiteResponseSchema,
   type GuestBookingResponse,
   type PublicCatalogResponse,
   type PublicDeparture,
   type PublicRentalAvailabilityResponse,
+  type PublicStayNightsResponse,
   type PublicWebsiteResponse,
 } from '@agova/validation';
 import { cache } from 'react';
@@ -138,6 +140,28 @@ export async function getPublicRentalAvailability(
     const parsed = publicRentalAvailabilityResponseSchema.safeParse(b);
     return parsed.success ? parsed.data : null;
   });
+}
+
+/** Which nights of an accommodation guests can book (ADR-0022). */
+export async function getPublicStayNights(
+  apiBaseUrl: string,
+  forwardedFor: string | null,
+  slug: string,
+  serviceId: string,
+  query: { from: string; to: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<PublicResult<PublicStayNightsResponse>> {
+  return parseResult(
+    await getPublicJson(
+      `${apiBaseUrl}${slugPath(slug)}/accommodation/${encodeURIComponent(serviceId)}/nights?${new URLSearchParams(query)}`,
+      forwardedFor,
+      fetchImpl,
+    ),
+    (b) => {
+      const parsed = publicStayNightsResponseSchema.safeParse(b);
+      return parsed.success ? parsed.data : null;
+    },
+  );
 }
 
 /** A guest's booking by its reference and link token. A wrong token is simply not found. */

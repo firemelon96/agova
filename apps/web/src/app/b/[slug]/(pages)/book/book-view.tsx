@@ -25,6 +25,7 @@ import { BeforeYouBook } from './before-you-book';
 import { BookingSteps } from './booking-steps';
 import { GuestBookingForm } from './guest-booking-form';
 import { RentalBookView } from './rental-book-view';
+import { StayBookView } from './stay-book-view';
 
 /** The guest's booking form for one departure (ADR-0004 slice 2), hosted or in the widget. */
 export async function BookView({
@@ -41,6 +42,10 @@ export async function BookView({
   // A rental's items for a period (ADR-0021): `?rental=` with the choices of its page.
   if (query['rental'] !== undefined) {
     return <RentalBookView slug={slug} catalog={catalog} query={query} channel={channel} />;
+  }
+  // A room or a house for some nights (ADR-0022): `?stay=`, in the same way.
+  if (query['stay'] !== undefined) {
+    return <StayBookView slug={slug} catalog={catalog} query={query} channel={channel} />;
   }
   const home = publicBase(slug, channel);
   // The departure, or an open date's start (ADR-0015), as departureKey names it.

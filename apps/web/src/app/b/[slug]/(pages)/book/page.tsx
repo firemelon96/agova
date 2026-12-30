@@ -7,8 +7,10 @@ interface Props {
 }
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  const rental = (await searchParams)['rental'] !== undefined;
-  return { title: rental ? 'Book your rental' : 'Book your trip' };
+  const query = await searchParams;
+  const what =
+    query['stay'] !== undefined ? 'stay' : query['rental'] !== undefined ? 'rental' : 'trip';
+  return { title: `Book your ${what}` };
 }
 
 export default async function PublicBookPage({ params, searchParams }: Props) {

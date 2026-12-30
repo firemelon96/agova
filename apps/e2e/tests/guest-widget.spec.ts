@@ -3,7 +3,15 @@ import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
 import { createBusiness } from '../setup/business';
 import { WEB_ORIGIN } from '../setup/settings';
-import { asOwner, dateIn, openBooking, publishTour, publishTransfer } from './actions';
+import {
+  asOwner,
+  dateIn,
+  openBooking,
+  pickDay,
+  publishRoom,
+  publishTour,
+  publishTransfer,
+} from './actions';
 import { expect, test as base } from './fixtures';
 import { checkoutIdOf, connectPayMongo, sendWebhook, servePaymentPage } from './paymongo';
 
@@ -42,7 +50,7 @@ const test = base.extend<{ site: { url: string; book: string } }>({
 test.use({ deviceScaleFactor: 1 });
 
 /** Opens the website and presses its Book button. */
-async function openWidget(page: Page, siteUrl: string) {
+async function openWidget(page: Page, siteUrl: string, shows = 'public-departures') {
   await page.goto(siteUrl);
   await page.waitForFunction(() => 'KumpasEmbed' in window);
   await page.getByRole('link', { name: 'Book now' }).click();
@@ -50,7 +58,7 @@ async function openWidget(page: Page, siteUrl: string) {
   const widget = page.frameLocator('[data-kumpas-widget] iframe');
   // The booking page fills the window and needs no sideways scrolling.
   const frame = await page.locator('[data-kumpas-widget] iframe').boundingBox();
-  await expect(widget.getByTestId('public-departures')).toBeVisible();
+  await expect(widget.getByTestId(shows)).toBeVisible();
   const width = await widget.locator('html').evaluate((html) => html.scrollWidth);
   expect(width).toBe(Math.round(frame!.width));
   return widget;
@@ -90,6 +98,29 @@ test('a guest books a transfer in the widget on the business’s website', async
 
   await openBooking(staffPage, organizationId);
   await expect(staffPage.getByText('Bayside Inn')).toBeVisible();
+});
+
+test('a guest books a room by the night in the widget', async ({ page, staffPage, site }) => {
+  const business = await createBusiness('Widget Stays');
+  const organizationId = await asOwner(staffPage, business);
+  const serviceId = await publishRoom(staffPage, organizationId, 'Garden room', 1, {
+    depositPercent: null,
+  });
+
+  site.book = `${WEB_ORIGIN}/b/${business.slug}/services/${serviceId}`;
+  const widget = await openWidget(page, site.url, 'stay-picker');
+  await expect(widget.getByTestId('nights-hint')).toHaveText('Choose the day you arrive.');
+  await pickDay(widget, dateIn(3).iso);
+  await pickDay(widget, dateIn(5).iso);
+  await expect(widget.getByTestId('total')).toHaveText('₱6,000.00');
+  await widget.getByRole('link', { name: 'Book this room' }).click();
+  await widget.getByLabel('Name', { exact: true }).fill('Ana Cruz');
+  await widget.getByLabel('Mobile number').fill('0917 123 4567');
+  await widget.getByRole('button', { name: 'Book now' }).click();
+  await expect(widget.getByTestId('booking-status')).toHaveText('Confirmed');
+  await expect(widget.getByTestId('stay-check-in')).toContainText(dateIn(3).label);
+  await expect(page.locator('output')).toHaveText('CONFIRMED');
+  await openBooking(staffPage, organizationId);
 });
 
 test('a deposit is paid in a new tab, and the widget then says the booking is confirmed', async ({

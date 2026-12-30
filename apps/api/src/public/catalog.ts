@@ -1,3 +1,4 @@
+import { needsDepositOnline } from '@agova/booking';
 import type { PrismaClient } from '@agova/db';
 import { toImage } from '../media/photos';
 import type { ImageStorage } from '../media/storage';
@@ -13,6 +14,8 @@ import {
   type PublicCatalogResponse,
   type PublicDeparture,
   type PublicRental,
+  type PublicStay,
+  listingDetailsSchema,
   type PublicOrganization,
   type publicDeparturesQuerySchema,
 } from '@agova/validation';
@@ -87,8 +90,8 @@ export async function getPublicCatalog(
   imageStorage: ImageStorage | null,
 ): Promise<PublicCatalogResponse> {
   const services = await db.service.findMany({
-    // Rentals are listed apart: booked for a period, not on a departure (ADR-0021). Accommodation
-    // is not listed until guests can book it (ADR-0022).
+    // Rentals and accommodation are listed apart: booked for a period, not on a departure
+    // (ADR-0021, ADR-0022).
     where: {
       organizationId: organization.id,
       status: 'PUBLISHED',
@@ -152,6 +155,41 @@ export async function getPublicCatalog(
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   });
   const today = toLocal(new Date(), organization.timezone).date;
+  const link = { select: { id: true, name: true, status: true } } as const;
+  const stays = await db.service.findMany({
+    where: { organizationId: organization.id, status: 'PUBLISHED', kind: 'ACCOMMODATION' },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      confirmationMode: true,
+      defaultCapacity: true,
+      guestsPerUnit: true,
+      adultsIncluded: true,
+      extraAdultFee: true,
+      nightlyPrice: true,
+      minNights: true,
+      checkInMinute: true,
+      checkOutMinute: true,
+      rentalPlace: true,
+      depositPercent: true,
+      refundDays: true,
+      listingDetails: true,
+      // Without its name, which is for the team (decision 6).
+      seasons: {
+        where: { lastNight: { gte: new Date(`${today}T00:00:00Z`) } },
+        select: { firstNight: true, lastNight: true, nightlyPrice: true },
+        orderBy: { firstNight: 'asc' },
+      },
+      roomOf: { select: { house: link } },
+      houseRooms: { select: { room: link } },
+      photos: {
+        select: { image: { select: { id: true, key: true, width: true, height: true } } },
+        orderBy: { position: 'asc' },
+      },
+    },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+  });
   const [closed, profile] = await Promise.all([
     closedDatesOf(
       db,
@@ -198,6 +236,63 @@ export async function getPublicCatalog(
         photos: full && imageStorage ? photos.map((p) => toImage(imageStorage, p.image)) : [],
         closedDates: [...(closed.get(rental.id) ?? [])].sort(),
         bookableOnline: confirmationMode === 'INSTANT' && bookableOnline(rental, onlinePayments),
+      };
+    }),
+    accommodation: stays.map((stay): PublicStay => {
+      const { guestsPerUnit, adultsIncluded, extraAdultFee, nightlyPrice, minNights } = stay;
+      const { checkInMinute, checkOutMinute, rentalPlace: place, depositPercent } = stay;
+      if (
+        guestsPerUnit === null ||
+        adultsIncluded === null ||
+        extraAdultFee === null ||
+        nightlyPrice === null ||
+        minNights === null ||
+        checkInMinute === null ||
+        checkOutMinute === null ||
+        place === null
+      ) {
+        throw new Error('Accommodation without its settings (service_accommodation_check)');
+      }
+      const date = (value: Date) => value.toISOString().slice(0, 10);
+      const links = [stay.roomOf?.house, ...stay.houseRooms.map((r) => r.room)];
+      const [house, ...rooms] = links.map((s) =>
+        s?.status === 'PUBLISHED' ? { id: s.id, name: s.name } : null,
+      );
+      const details = listingDetailsSchema.parse(stay.listingDetails);
+      const needsDeposit = needsDepositOnline({
+        placeType: details.placeType,
+        hasRooms: stay.houseRooms.length > 0,
+      });
+      return {
+        id: stay.id,
+        name: stay.name,
+        description: full ? stay.description : '',
+        roomCount: stay.defaultCapacity,
+        guestsPerRoom: guestsPerUnit,
+        adultsIncluded,
+        extraAdultFee,
+        nightlyPrice,
+        seasons: stay.seasons.map((s) => ({
+          firstNight: date(s.firstNight),
+          lastNight: date(s.lastNight),
+          nightlyPrice: s.nightlyPrice,
+        })),
+        minNights,
+        checkInMinute,
+        checkOutMinute,
+        place,
+        depositPercent,
+        refundDays: depositPercent === null ? null : stay.refundDays,
+        details,
+        house: house ?? null,
+        rooms: rooms
+          .filter((r) => r !== null)
+          .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+        photos: full && imageStorage ? stay.photos.map((p) => toImage(imageStorage, p.image)) : [],
+        bookableOnline:
+          stay.confirmationMode === 'INSTANT' &&
+          (depositPercent !== null || !needsDeposit) &&
+          bookableOnline(stay, onlinePayments),
       };
     }),
   };

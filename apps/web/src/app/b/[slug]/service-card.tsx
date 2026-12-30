@@ -5,15 +5,18 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { isResizable } from '@/lib/photos';
 import { publicRentalLine, rentalPrices } from '@/lib/public-rental';
+import { shortMoney } from '@/lib/accommodation';
+import { publicStayLine } from '@/lib/public-stay';
 import { publicServiceLine, tripCardPrice } from '@/lib/services';
-import { isCatalogRental, type CatalogItem } from '@/lib/service-types';
+import { isCatalogRental, isCatalogStay, type CatalogItem } from '@/lib/service-types';
 import { notBookableMessage } from './price-list';
 
 /**
  * A published trip on the business's page or website (wireframe "Business website", 2026-12-13):
  * its cover photo, name, kind and length, description, the price it starts from, and a link to
  * its dates. The full price list, fees and deposit are on the trip's own page. A rental's card
- * shows its prices by the day and the hour (ADR-0021).
+ * shows its prices by the day and the hour (ADR-0021), and a room's or a house's by the night
+ * (ADR-0022).
  */
 export function ServiceCard({
   slug,
@@ -30,9 +33,11 @@ export function ServiceCard({
   mediaOrigin: string | undefined;
 }) {
   const rental = isCatalogRental(service) ? service : null;
-  const onRequest = !isCatalogRental(service) && service.confirmationMode === 'ON_REQUEST';
+  const stay = isCatalogStay(service) ? service : null;
+  const trip = isCatalogRental(service) || isCatalogStay(service) ? null : service;
+  const onRequest = trip?.confirmationMode === 'ON_REQUEST';
   const cover = service.photos[0];
-  const price = isCatalogRental(service) ? null : tripCardPrice(service, currency);
+  const price = trip && tripCardPrice(trip, currency);
   return (
     <article
       className="flex h-full flex-col overflow-hidden rounded-xl border bg-card text-card-foreground"
@@ -63,7 +68,9 @@ export function ServiceCard({
           {onRequest && <Badge variant="secondary">On request</Badge>}
         </h3>
         <p className="text-xs text-muted-foreground">
-          {isCatalogRental(service) ? publicRentalLine(service) : publicServiceLine(service)}
+          {rental && publicRentalLine(rental)}
+          {stay && publicStayLine(stay)}
+          {trip && publicServiceLine(trip)}
         </p>
         {service.description && (
           <p className="line-clamp-3 text-sm break-words text-muted-foreground">
@@ -79,6 +86,12 @@ export function ServiceCard({
                   <span className="text-muted-foreground"> {p.unit}</span>
                 </span>
               ))}
+            </p>
+          )}
+          {stay && (
+            <p className="text-sm">
+              <span className="font-semibold">{shortMoney(stay.nightlyPrice, currency)}</span>
+              <span className="text-muted-foreground"> a night</span>
             </p>
           )}
           {price && (

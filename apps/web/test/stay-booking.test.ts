@@ -4,6 +4,7 @@ import {
   checkOutFor,
   groupedRows,
   nightRows,
+  refundDueLine,
   refundTerms,
   ROOM_CLASH_WORDS,
   roomsLeftLine,
@@ -165,5 +166,37 @@ describe('rooms out of use', () => {
       'Only 1 room is free on the night of Fri, 18 Dec.',
     );
     expect(ROOM_CLASH_WORDS.lastDate('2026-12-17')).toBe('Make Thu, 17 Dec the last night');
+  });
+});
+
+describe('the deposit due back when a stay is cancelled', () => {
+  const booking = (extra: object = {}) =>
+    ({
+      currency: 'PHP',
+      depositAmount: 300000,
+      payment: { paidAmount: 300000, refundedAmount: 0 },
+      stay: { checkIn: '2026-12-18', refundDays: 14 },
+      ...extra,
+    }) as unknown as Parameters<typeof refundDueLine>[0];
+
+  it('is all of it until the last day, and then depends on who cancels', () => {
+    expect(refundDueLine(booking(), '2026-12-04', false)).toContain(
+      '₱3,000.00 is due back in full',
+    );
+    expect(refundDueLine(booking(), '2026-12-05', false)).toContain(
+      'If the guest cancels, you keep it.',
+    );
+    expect(refundDueLine(booking(), '2026-12-05', true)).toContain(
+      'only if your business cancelled',
+    );
+  });
+
+  it('is nothing when no deposit was paid, or it went back already', () => {
+    const paid = (paidAmount: number, refundedAmount: number) =>
+      booking({ payment: { paidAmount, refundedAmount } });
+    expect(refundDueLine(paid(0, 0), '2026-12-04', false)).toBeNull();
+    expect(refundDueLine(paid(300000, 300000), '2026-12-04', true)).toBeNull();
+    expect(refundDueLine(paid(600000, 0), '2026-12-04', true)).toContain('₱3,000.00');
+    expect(refundDueLine(booking({ depositAmount: null }), '2026-12-04', false)).toBeNull();
   });
 });

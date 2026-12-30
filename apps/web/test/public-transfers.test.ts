@@ -126,6 +126,7 @@ describe('a confirmed transfer booking', () => {
       pickupPlace: 'Hotel Covelandia',
       dropoffPlace: null,
       rental: null,
+      stay: null,
       adults: 2,
       children: 0,
       infants: 0,

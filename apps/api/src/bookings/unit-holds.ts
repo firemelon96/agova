@@ -1,4 +1,5 @@
 import { fitHolds, type UnitHold } from './rental-units';
+import type { PrismaClient } from '@agova/db';
 import type { Tx } from './bookings';
 
 // The holds on a listing's hidden units: a rental's items (ADR-0021) or an accommodation's rooms
@@ -20,7 +21,7 @@ export type Hold = UnitHold & Omit<HoldRow, 'startsAt' | 'endsAt'>;
 
 /** The holds not over yet on the units of a listing, or of all the rooms of a house. */
 export async function openHolds(
-  tx: Tx,
+  tx: Tx | PrismaClient,
   organizationId: string,
   unitsOf: string | readonly string[],
   now: Date,

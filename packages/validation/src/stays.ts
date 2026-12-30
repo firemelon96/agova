@@ -29,7 +29,10 @@ export function nightsBetween(checkIn: string, checkOut: string): number {
   return Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86_400_000);
 }
 
-function checkNights(value: { checkIn: string; checkOut: string }, ctx: z.RefinementCtx): void {
+export function checkNights(
+  value: { checkIn: string; checkOut: string },
+  ctx: z.RefinementCtx,
+): void {
   const nights = nightsBetween(value.checkIn, value.checkOut);
   if (nights < 1 || nights > STAY_NIGHTS_MAX) {
     ctx.addIssue({
@@ -98,6 +101,32 @@ export type StayNights = z.infer<typeof stayNightsSchema>;
 export const stayNightsResponseSchema = z.object({ accommodation: z.array(stayNightsSchema) });
 export type StayNightsResponse = z.infer<typeof stayNightsResponseSchema>;
 
+/** Who is staying, on a staff or guest booking. */
+export const stayPartyFields = {
+  adults: z
+    .int('Enter a whole number.')
+    .min(1, 'Add at least one adult.')
+    .max(RENTAL_BOOKING_GUESTS_MAX, `Use at most ${RENTAL_BOOKING_GUESTS_MAX} guests.`),
+  /** Without infants, who are not counted (decision 7). */
+  children: z
+    .int('Enter a whole number.')
+    .min(0, 'Use zero or more.')
+    .max(RENTAL_BOOKING_GUESTS_MAX, `Use at most ${RENTAL_BOOKING_GUESTS_MAX} guests.`)
+    .default(0),
+};
+export function checkStayParty(
+  value: { adults: number; children: number },
+  ctx: z.RefinementCtx,
+): void {
+  if (value.adults + value.children > RENTAL_BOOKING_GUESTS_MAX) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['adults'],
+      message: `Use at most ${RENTAL_BOOKING_GUESTS_MAX} guests.`,
+    });
+  }
+}
+
 /**
  * POST /api/v1/organizations/:organizationId/bookings/stays: a staff booking of an
  * accommodation's rooms. Confirmed when saved, with no deposit, as a staff tour booking.
@@ -113,16 +142,7 @@ export const createStayBookingRequestSchema = z
       .int('Enter a whole number.')
       .min(1, 'Book at least 1.')
       .max(ROOMS_MAX, `Use at most ${ROOMS_MAX}.`),
-    adults: z
-      .int('Enter a whole number.')
-      .min(1, 'Add at least one adult.')
-      .max(RENTAL_BOOKING_GUESTS_MAX, `Use at most ${RENTAL_BOOKING_GUESTS_MAX} guests.`),
-    /** Without infants, who are not counted (decision 7). */
-    children: z
-      .int('Enter a whole number.')
-      .min(0, 'Use zero or more.')
-      .max(RENTAL_BOOKING_GUESTS_MAX, `Use at most ${RENTAL_BOOKING_GUESTS_MAX} guests.`)
-      .default(0),
+    ...stayPartyFields,
     source: staffBookingSourceSchema,
     sourceNote: sourceNoteSchema.default(''),
     guest: z.object({
@@ -142,10 +162,7 @@ export const createStayBookingRequestSchema = z
       .optional(),
   })
   .superRefine(checkNights)
-  .refine((v) => v.adults + v.children <= RENTAL_BOOKING_GUESTS_MAX, {
-    path: ['adults'],
-    message: `Use at most ${RENTAL_BOOKING_GUESTS_MAX} guests.`,
-  });
+  .superRefine(checkStayParty);
 export type CreateStayBookingRequest = z.input<typeof createStayBookingRequestSchema>;
 
 const whole = (message: string) =>

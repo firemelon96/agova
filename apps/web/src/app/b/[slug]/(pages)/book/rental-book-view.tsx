@@ -88,7 +88,11 @@ export async function RentalBookView({
     <div className="grid min-w-0 gap-6">
       {back}
       <BookingSteps
-        steps={guestBookingSteps(kind, `${formatLocalDate(pick.date)} · ${pick.startTime}`, true)}
+        steps={guestBookingSteps(
+          kind,
+          `${formatLocalDate(pick.date)} · ${pick.startTime}`,
+          'rental',
+        )}
         current={GUEST_FORM_STEP}
         backHref={change}
         compact={!wide}

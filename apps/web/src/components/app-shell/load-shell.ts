@@ -85,10 +85,7 @@ export async function loadShell(
           slug,
           live: publicPageLive(
             website?.state === 'ok' ? website.live : null,
-            services?.state === 'ok'
-              ? // Guests can't book accommodation online yet (ADR-0022).
-                services.services.filter((s) => s.kind !== 'ACCOMMODATION').map((s) => s.status)
-              : null,
+            services?.state === 'ok' ? services.services.map((s) => s.status) : null,
           ),
         }
       : null,

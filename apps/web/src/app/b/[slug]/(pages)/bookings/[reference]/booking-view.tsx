@@ -1,3 +1,4 @@
+import { refundTermsText } from '@agova/booking';
 import { BOOKING_HOLD_MINUTES, bookingReferenceSchema, type GuestBooking } from '@agova/validation';
 import { Check, Clock, Send, X } from 'lucide-react';
 import Link from 'next/link';
@@ -17,6 +18,14 @@ import { depositState } from '@/lib/payments';
 import { getGuestBooking } from '@/lib/public';
 import { guestsLabel, lengthLabel } from '@/lib/rental-booking';
 import { formatMoney } from '@/lib/services';
+import {
+  checkInLine,
+  checkOutLine,
+  groupedRows,
+  nightsLabel,
+  stayPartyLabel,
+  staySpan,
+} from '@/lib/stay-booking';
 import { cn } from '@/lib/utils';
 import { BusinessContact } from '../../../business-details';
 import { isSlugShape, loadCatalog, publicContext } from '../../../data';
@@ -118,7 +127,7 @@ export async function BookingView({
   const row = 'flex justify-between gap-4 border-b py-3 last:border-b-0';
   // A transfer's booking carries its route (ADR-0020).
   const transfer = booking.routeFrom !== null;
-  const { rental } = booking;
+  const { rental, stay } = booking;
   return (
     <div className="grid min-w-0 gap-6">
       {embed && (
@@ -131,8 +140,8 @@ export async function BookingView({
         <BookingSteps
           steps={guestBookingSteps(
             status.steps.kind,
-            `${formatLocalDate(booking.localDate)} · ${booking.localTime}`,
-            rental !== null,
+            stay ? staySpan(stay) : `${formatLocalDate(booking.localDate)} · ${booking.localTime}`,
+            stay ? 'stay' : rental ? 'rental' : 'trip',
           )}
           current={status.steps.current}
           finished={status.steps.finished}
@@ -217,17 +226,18 @@ export async function BookingView({
           className="grid min-w-0 gap-2 rounded-xl border bg-card p-5 text-card-foreground sm:p-6"
         >
           <h3 id="trip-heading" className="text-lg font-semibold">
-            {rental ? 'Your rental' : transfer ? 'Your transfer' : 'Your trip'}
+            {stay ? 'Your stay' : rental ? 'Your rental' : transfer ? 'Your transfer' : 'Your trip'}
           </h3>
           <dl className="text-sm">
             <div className={row}>
               <dt className="text-muted-foreground">
-                {rental ? 'Item' : transfer ? 'Transfer' : 'Trip'}
+                {stay ? 'Room' : rental ? 'Item' : transfer ? 'Transfer' : 'Trip'}
               </dt>
               <dd className="flex min-w-0 flex-wrap items-center justify-end gap-2 text-right font-medium break-words">
                 <span className="min-w-0 break-words">
                   {booking.serviceName}
                   {rental ? ` × ${rental.count}` : ''}
+                  {stay && stay.rooms > 1 ? ` × ${stay.rooms}` : ''}
                 </span>
                 {booking.isPrivate && (
                   <Badge variant="secondary">{transfer ? 'Whole vehicle' : 'Private trip'}</Badge>
@@ -242,7 +252,9 @@ export async function BookingView({
                 </dd>
               </div>
             )}
-            {rental ? (
+            {stay ? (
+              <StayRows stay={stay} row={row} />
+            ) : rental ? (
               <RentalRows booking={booking} rental={rental} row={row} />
             ) : (
               <div className={row}>
@@ -273,7 +285,11 @@ export async function BookingView({
             <div className={row}>
               <dt className="text-muted-foreground">Guests</dt>
               <dd className="text-right font-medium">
-                {rental ? guestsLabel(booking.adults) : partyLabel(booking)}
+                {stay
+                  ? stayPartyLabel(booking)
+                  : rental
+                    ? guestsLabel(booking.adults)
+                    : partyLabel(booking)}
               </dd>
             </div>
             <div className={row}>
@@ -290,7 +306,7 @@ export async function BookingView({
               <span className="text-muted-foreground">{rental.heldAtPickup}</span>
             </p>
           )}
-          {!cancelled && profile.whatToBring && (
+          {!cancelled && !stay && profile.whatToBring && (
             <p className="text-sm break-words whitespace-pre-line text-muted-foreground">
               <span className="font-medium text-foreground">What to bring: </span>
               {profile.whatToBring}
@@ -306,7 +322,14 @@ export async function BookingView({
             Payment
           </h3>
           <ul className="grid gap-2 text-sm">
-            {booking.price.lines.map((l, i) => (
+            {stay &&
+              groupedRows(booking.price.lines, booking.currency).map((r, i) => (
+                <li key={i} className="flex justify-between gap-3">
+                  <span>{r.label}</span>
+                  <span className="tabular-nums">{formatMoney(r.amount, booking.currency)}</span>
+                </li>
+              ))}
+            {(stay ? [] : booking.price.lines).map((l, i) => (
               <li key={i} className="flex justify-between gap-3">
                 <span>
                   {priceLineLabel(l.label, transfer)}
@@ -350,7 +373,7 @@ export async function BookingView({
                 className="flex justify-between gap-3 border-t pt-2.5 text-base font-bold"
                 data-testid="to-pay"
               >
-                <span>To pay on the day</span>
+                <span>{stay ? 'To pay at check-in' : 'To pay on the day'}</span>
                 <span className="tabular-nums">
                   {formatMoney(
                     depositAhead !== null
@@ -362,6 +385,12 @@ export async function BookingView({
               </li>
             )}
           </ul>
+          {!cancelled && stay && stay.refundDays !== null && booking.deposit && (
+            <p className="text-xs text-muted-foreground" data-testid="refund-terms">
+              {refundTermsText(stay.checkIn, stay.refundDays)} If {booking.businessName} cancels,
+              you get it back in full.
+            </p>
+          )}
           {!cancelled && profile.cancellationPolicy && (
             <p className="text-xs break-words whitespace-pre-line text-muted-foreground">
               {profile.cancellationPolicy}
@@ -391,6 +420,33 @@ export async function BookingView({
       )}
       <BusinessContact businessName={catalog.organization.name} profile={profile} />
     </div>
+  );
+}
+
+/** A stay's check-in, check-out and address (ADR-0022), in place of a trip's "When". */
+function StayRows({ stay, row }: { stay: NonNullable<GuestBooking['stay']>; row: string }) {
+  const value = 'min-w-0 text-right font-medium break-words';
+  return (
+    <>
+      <div className={row}>
+        <dt className="text-muted-foreground">Check in</dt>
+        <dd className={value} data-testid="stay-check-in">
+          {checkInLine(stay.checkIn, stay.checkInMinute)}
+        </dd>
+      </div>
+      <div className={row}>
+        <dt className="text-muted-foreground">Check out</dt>
+        <dd className={value} data-testid="stay-check-out">
+          {checkOutLine(stay.checkOut, stay.checkOutMinute)} ({nightsLabel(stay.nights)})
+        </dd>
+      </div>
+      <div className={row}>
+        <dt className="text-muted-foreground">Address</dt>
+        <dd className={value} data-testid="stay-place">
+          {stay.place}
+        </dd>
+      </div>
+    </>
   );
 }
 

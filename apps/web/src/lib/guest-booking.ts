@@ -1,7 +1,9 @@
-import { heldWords } from '@agova/booking';
+import { heldWords, refundUntil } from '@agova/booking';
+import { minuteToTimeInput } from '@agova/validation';
 import type { GuestBooking, PublicDeparture, PublicService } from '@agova/validation';
 import type { RequestState } from './booking-requests';
 import { formatInstant } from './bookings';
+import { formatLocalDate } from './departures';
 import type { DepositState } from './payments';
 import { formatMoney } from './services';
 
@@ -29,10 +31,13 @@ export interface GuestBookingStep {
 export function guestBookingSteps(
   kind: GuestBookingKind,
   when: string,
-  rental = false,
+  what: 'trip' | 'rental' | 'stay' = 'trip',
 ): GuestBookingStep[] {
   const first = [
-    { label: rental ? 'Rental and dates' : 'Trip and date', detail: when },
+    {
+      label: { trip: 'Trip and date', rental: 'Rental and dates', stay: 'Nights and guests' }[what],
+      detail: when,
+    },
     { label: 'Your details', detail: 'Guests and contact' },
   ];
   if (kind === 'request') return [...first, { label: 'Request sent', detail: 'Your reference' }];
@@ -196,9 +201,9 @@ export function guestBookingStatus(
   timezone: string,
 ): GuestBookingStatus {
   const biz = booking.businessName;
-  const { rental } = booking;
-  const held = heldWords(rental);
-  const again = rental ? 'if any are free' : 'if seats are left';
+  const { rental, stay } = booking;
+  const held = heldWords(rental, stay);
+  const again = rental || stay ? 'if any are free' : 'if seats are left';
   const money = (amount: number) => formatMoney(amount, booking.currency);
   const first = booking.guest.name.trim().split(/\s+/)[0] ?? '';
   const ended = (
@@ -236,7 +241,7 @@ export function guestBookingStatus(
       'danger',
       'Declined',
       'Request declined',
-      `${biz} could not accept this request. Nothing was charged, and the ${held.name} ${held.were} released. Contact them for another date or ${rental ? 'item' : 'trip'}.`,
+      `${biz} could not accept this request. Nothing was charged, and the ${held.name} ${held.were} released. Contact them for another date or ${stay ? 'room' : rental ? 'item' : 'trip'}.`,
     );
   }
   if (request.kind === 'unanswered') {
@@ -290,14 +295,28 @@ export function guestBookingStatus(
       cancelled ? 'danger' : 'neutral',
       cancelled ? 'Cancelled' : 'Expired',
       cancelled ? 'Booking cancelled' : 'Booking expired',
-      `Your deposit of ${money(deposit.amount)} was received, but this booking is no longer active. Contact ${biz} about getting it back.`,
+      cancelled && stay
+        ? stayDepositLine(stay, money(deposit.amount), biz)
+        : `Your deposit of ${money(deposit.amount)} was received, but this booking is no longer active. Contact ${biz} about getting it back.`,
     );
   }
   switch (booking.status) {
     case 'CONFIRMED': {
       const kind = booking.deposit ? 'deposit' : 'pay-on-day';
-      // Only online bookings are emailed, and guests cannot book a rental online yet (ADR-0021
-      // decision 4): staff made every rental booking.
+      if (stay) {
+        const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long' });
+        const day = weekday.format(new Date(`${stay.checkIn}T00:00:00Z`));
+        const left = booking.toPayAmount > 0 ? ` Pay the ${money(booking.toPayAmount)} left.` : '';
+        return {
+          state: 'confirmed',
+          tone: 'success',
+          badge: 'Confirmed',
+          heading: `See you on ${day}${first ? `, ${first}` : ''}`,
+          line: `Your stay is booked. Check in on ${formatLocalDate(stay.checkIn)} from ${minuteToTimeInput(stay.checkInMinute)} at ${stay.place}.${left}`,
+          steps: { kind, current: kind === 'deposit' ? 3 : 2, finished: true },
+        };
+      }
+      // Rentals are left out: staff made most of them, and those are not emailed.
       const sent =
         booking.guest.email && !rental ? ` We sent the details to ${booking.guest.email}.` : '';
       const where = rental
@@ -335,8 +354,8 @@ export function guestBookingStatus(
         'completed',
         'success',
         'Completed',
-        rental ? 'Rental completed' : 'Trip completed',
-        `This ${rental ? 'rental has ended' : 'trip has taken place'}. Thank you for booking with ${biz}.`,
+        stay ? 'Stay completed' : rental ? 'Rental completed' : 'Trip completed',
+        `This ${stay ? 'stay has ended' : rental ? 'rental has ended' : 'trip has taken place'}. Thank you for booking with ${biz}.`,
       );
     case 'NO_SHOW':
       return ended(
@@ -356,6 +375,22 @@ export function guestBookingStatus(
         steps: null,
       };
   }
+}
+
+/**
+ * What becomes of a cancelled stay's deposit (ADR-0022 decision 10). Who cancelled is not saved, so
+ * both cases are said.
+ */
+function stayDepositLine(
+  stay: NonNullable<GuestBooking['stay']>,
+  deposit: string,
+  biz: string,
+): string {
+  const terms =
+    stay.refundDays === null
+      ? ''
+      : ` It is returned in full if ${biz} cancelled, or if you cancelled by ${formatLocalDate(refundUntil(stay.checkIn, stay.refundDays))}; after that it is not returned.`;
+  return `This stay was cancelled. You had paid a deposit of ${deposit}.${terms} Contact ${biz} with any questions.`;
 }
 
 /**

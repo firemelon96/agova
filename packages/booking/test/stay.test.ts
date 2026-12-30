@@ -7,6 +7,7 @@ import {
   depositFor,
   nightCount,
   priceStay,
+  refundTermsText,
   refundUntil,
   seasonOf,
   STAY_ONLINE_NIGHTS_MAX,
@@ -271,6 +272,16 @@ describe('refunds', () => {
     expect(refundUntil(booked.checkIn, 14)).toBe('2026-12-27');
     expect(stayRefundDue(600000, booked, '2026-12-27', 'GUEST')).toBe(600000);
     expect(stayRefundDue(600000, booked, '2026-12-28', 'GUEST')).toBe(0);
+  });
+
+  it('say the last day to cancel, or that it has passed', () => {
+    const until = 'Cancel by Sun 27 Dec 2026 to get the whole deposit back.';
+    expect(refundTermsText('2027-01-10', 14)).toContain(until);
+    expect(refundTermsText('2027-01-10', 14, '2026-12-27')).toContain(until);
+    expect(refundTermsText('2027-01-10', 14, '2026-12-28')).toContain('is not returned if you');
+    expect(refundTermsText('2027-01-10', 0, '2027-01-11')).toBe(
+      'The deposit is not returned if you cancel.',
+    );
   });
 
   it('return it all when the business cancels', () => {

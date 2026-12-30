@@ -3,6 +3,7 @@ import {
   STAY_NIGHTS_MAX,
   type BookingPrice,
   type BookingPriceLine,
+  type PlaceType,
 } from '@agova/validation';
 import type { PriceOverride } from './price';
 
@@ -266,6 +267,29 @@ export function canCheckInOn(
 /** The last day a guest's cancellation returns the whole deposit (decision 10). */
 export function refundUntil(checkIn: string, refundDays: number): string {
   return addDays(checkIn, -refundDays);
+}
+
+/**
+ * The terms a guest pays a deposit under (decision 10), as shown before paying, on the booking and
+ * in its emails. `today`, before paying: a stay already inside the days says so.
+ */
+export function refundTermsText(checkIn: string, refundDays: number, today?: string): string {
+  const until = refundUntil(checkIn, refundDays);
+  if (today !== undefined && today > until) {
+    return refundDays === 0
+      ? 'The deposit is not returned if you cancel.'
+      : `Cancel at least ${plural(refundDays, 'day')} before check-in to get the deposit back. This stay is closer than that, so its deposit is not returned if you cancel.`;
+  }
+  return `Cancel by ${dateLabel(until)} to get the whole deposit back. After that it is not returned.`;
+}
+
+/**
+ * Whether guests must pay a deposit to book this online: an entire house, or a listing made of
+ * rooms of its own, since one booking closes all of it (owner decision, 2026-12-30). Staff can
+ * always book it without one.
+ */
+export function needsDepositOnline(listing: { placeType: PlaceType; hasRooms: boolean }): boolean {
+  return listing.placeType === 'HOUSE' || listing.hasRooms;
 }
 
 /**

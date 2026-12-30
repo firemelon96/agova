@@ -242,7 +242,11 @@ export function AccommodationForm({
           label="Deposit (%)"
           inputMode="numeric"
           maxLength={4}
-          hint="Optional. Paid when the booking is made."
+          hint={
+            placeType === 'HOUSE'
+              ? 'Paid when the booking is made. Guests can’t book an entire house online without one.'
+              : 'Optional. Paid when the booking is made.'
+          }
         />
         <FormField
           control={control}

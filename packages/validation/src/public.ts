@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { imageSchema, SERVICE_PHOTOS_MAX } from './images';
+import { listingDetailsSchema, serviceSeasonSchema } from './listing-details';
 import { organizationProfileSchema } from './profile';
 import {
   bookingNotesSchema,
@@ -33,6 +34,7 @@ import {
   serviceKindSchema,
   tourTypeSchema,
 } from './services';
+import { checkNights, checkStayParty, stayPartyFields } from './stays';
 
 // The public booking page (ADR-0004 slice 2): what anyone with the link may read, without an
 // account. Only what a guest needs: no statuses, seat counts taken, staff or timestamps.
@@ -172,6 +174,81 @@ export type PublicRentalAvailabilityResponse = z.infer<
   typeof publicRentalAvailabilityResponseSchema
 >;
 
+/** A listing the guest may open from another: a house's rooms, or the house a room is in. */
+const publicStayLinkSchema = z.object({ id: serviceIdSchema, name: z.string() });
+
+/**
+ * Accommodation guests can book by the night (ADR-0022): a room type, or an entire house. Season
+ * names stay with the team (decision 6): guests get the dates and prices only.
+ */
+export const publicStaySchema = z.object({
+  id: serviceIdSchema,
+  name: z.string(),
+  description: z.string(),
+  /** How many rooms like it; 1 for a house. */
+  roomCount: z.int(),
+  /** The most guests in one, children included. */
+  guestsPerRoom: z.int(),
+  adultsIncluded: z.int(),
+  /** For each adult above those, per night. */
+  extraAdultFee: z.int(),
+  /** For nights with no season price. */
+  nightlyPrice: z.int(),
+  /** Seasons not over yet, by first night. */
+  seasons: z.array(
+    serviceSeasonSchema.pick({ firstNight: true, lastNight: true, nightlyPrice: true }),
+  ),
+  minNights: z.int(),
+  checkInMinute: z.int(),
+  checkOutMinute: z.int(),
+  place: z.string(),
+  depositPercent: z.int().nullable(),
+  /** Days before check-in a deposit is returned in full; null when none is taken. */
+  refundDays: z.int().nullable(),
+  details: listingDetailsSchema,
+  /** The published house these rooms are part of, and a house's own published rooms (decision 14). */
+  house: publicStayLinkSchema.nullable(),
+  rooms: z.array(publicStayLinkSchema),
+  /** As for PublicService: false while its deposit cannot be paid online. */
+  bookableOnline: z.boolean(),
+  photos: z.array(imageSchema).max(SERVICE_PHOTOS_MAX),
+});
+export type PublicStay = z.infer<typeof publicStaySchema>;
+
+/** The most nights one GET .../nights answers: the months a guest looks at, and a stay's length. */
+export const PUBLIC_STAY_NIGHTS_MAX = 100;
+
+/** GET /api/v1/public/organizations/:slug/accommodation/:serviceId/nights?from=&to= */
+export const publicStayNightsQuerySchema = z
+  .object({ from: localDateSchema, to: localDateSchema })
+  .superRefine(({ from, to }, ctx) => {
+    const nights = daysInRange(from, to);
+    if (nights < 1 || nights > PUBLIC_STAY_NIGHTS_MAX) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message:
+          nights < 1
+            ? 'End on or after the first night.'
+            : `Use at most ${PUBLIC_STAY_NIGHTS_MAX} nights.`,
+      });
+    }
+  });
+export type PublicStayNightsQuery = z.input<typeof publicStayNightsQuerySchema>;
+
+/**
+ * A night, by the date it starts on, for one room online: FREE, LAST (one room left of several),
+ * HELD (free, but unpaid online bookings have all they may) or TAKEN (booked, closed, out of use,
+ * passed or too far ahead). Never why, nor how many are booked.
+ */
+export const publicStayNightSchema = z.object({
+  night: localDateSchema,
+  state: z.enum(['FREE', 'LAST', 'HELD', 'TAKEN']),
+});
+export type PublicStayNight = z.infer<typeof publicStayNightSchema>;
+export const publicStayNightsResponseSchema = z.object({ nights: z.array(publicStayNightSchema) });
+export type PublicStayNightsResponse = z.infer<typeof publicStayNightsResponseSchema>;
+
 export const publicOrganizationSchema = z.object({
   slug: z.string(),
   name: z.string(),
@@ -187,6 +264,8 @@ export const publicCatalogResponseSchema = z.object({
   services: z.array(publicServiceSchema),
   /** Published rentals, by name (ADR-0021): booked for a period, not on a departure. */
   rentals: z.array(publicRentalSchema),
+  /** Published accommodation, by name (ADR-0022): booked by the night. */
+  accommodation: z.array(publicStaySchema),
 });
 export type PublicCatalogResponse = z.infer<typeof publicCatalogResponseSchema>;
 
@@ -317,6 +396,34 @@ export const guestRentalBookingRequestSchema = z
   .superRefine(checkRentalLength);
 export type GuestRentalBookingRequest = z.input<typeof guestRentalBookingRequestSchema>;
 
+/**
+ * POST /api/v1/public/organizations/:slug/bookings/stays: a guest's booking of one room, or an
+ * entire house, for some nights (ADR-0022). Strict, as guestBookingRequestSchema.
+ */
+export const guestStayBookingRequestSchema = z
+  .strictObject({
+    idempotencyKey: guestBookingRequestSchema.shape.idempotencyKey,
+    serviceId: serviceIdSchema,
+    checkIn: localDateSchema,
+    checkOut: localDateSchema,
+    ...stayPartyFields,
+    guest: guestBookingRequestSchema.shape.guest,
+    notes: guestBookingRequestSchema.shape.notes,
+    returnTo: guestBookingRequestSchema.shape.returnTo,
+    /**
+     * What the page showed before the guest booked. Never used to set a price: the booking is
+     * refused when the listing's own differ, so nobody pays on terms they did not see.
+     */
+    shown: z.strictObject({
+      totalAmount: z.int().min(0),
+      depositAmount: z.int().min(0).nullable(),
+      refundDays: z.int().min(0).nullable(),
+    }),
+  })
+  .superRefine(checkNights)
+  .superRefine(checkStayParty);
+export type GuestStayBookingRequest = z.input<typeof guestStayBookingRequestSchema>;
+
 /** A booking reference: 8 characters without 0, 1, I or O; case and spaces are forgiven. */
 export const bookingReferenceSchema = z
   .string()
@@ -361,6 +468,23 @@ export const guestBookingSchema = z.object({
       returnTime: localTimeSchema,
       place: z.string(),
       heldAtPickup: z.string().nullable(),
+    })
+    .nullable(),
+  /**
+   * A stay's nights (ADR-0022); null on any other booking. The check-in is `startsAt` and
+   * `localDate`, at its check-in time.
+   */
+  stay: z
+    .object({
+      rooms: z.int(),
+      checkIn: localDateSchema,
+      checkOut: localDateSchema,
+      nights: z.int(),
+      checkInMinute: z.int(),
+      checkOutMinute: z.int(),
+      place: z.string(),
+      /** The terms the deposit was paid under; null without one. */
+      refundDays: z.int().nullable(),
     })
     .nullable(),
   guest: z.object({

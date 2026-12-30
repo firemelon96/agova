@@ -7,7 +7,7 @@ import { ServiceCard } from './service-card';
  * What the business offers for booking, as photo cards in a section per type, in the dashboard's
  * order (Services by type boards, owner decisions 2026-12-22). With one type, its section is the
  * list, named after the type; with several, a heading and a row of chips that jump to each type.
- * Each type's section has its own anchor (`#tours`, `#transfers`, `#rentals`).
+ * Each type's section has its own anchor (`#tours`, `#transfers`, `#rentals`, `#accommodation`).
  */
 export function TripList({
   slug,

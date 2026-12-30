@@ -7,7 +7,7 @@ import {
   type PublicRental,
   type PublicRentalAvailabilityResponse,
 } from '@agova/validation';
-import { CalendarIcon, Minus, Plus } from 'lucide-react';
+import { CalendarIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -45,6 +45,7 @@ import {
 import { formatMoney } from '@/lib/services';
 import { LoadRefused, useLoad } from '@/lib/use-load';
 import { cn } from '@/lib/utils';
+import { Stepper } from './stepper';
 
 interface RentalPickerProps {
   slug: string;
@@ -339,66 +340,6 @@ export function RentalPicker({
           </Button>
         )}
       </section>
-    </div>
-  );
-}
-
-/** A count with − and + buttons, 44 px to tap. */
-function Stepper({
-  label,
-  hint,
-  value,
-  min,
-  max,
-  onChange,
-  testId,
-}: {
-  label: string;
-  hint: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (value: number) => void;
-  testId: string;
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex items-center justify-between gap-3">
-      <span className="grid text-sm">
-        <span className="font-medium">{label}</span>
-        <span className="text-xs text-muted-foreground">{hint}</span>
-      </span>
-      <span className="inline-flex items-center gap-1">
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="size-11 rounded-full"
-          aria-label={`One fewer: ${label}`}
-          disabled={value <= min}
-          onClick={() => onChange(value - 1)}
-        >
-          <Minus aria-hidden="true" />
-        </Button>
-        <output
-          aria-live="polite"
-          aria-label={label}
-          className="w-9 text-center text-base font-semibold tabular-nums"
-          data-testid={testId}
-        >
-          {value}
-        </output>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="size-11 rounded-full"
-          aria-label={`One more: ${label}`}
-          disabled={value >= max}
-          onClick={() => onChange(value + 1)}
-        >
-          <Plus aria-hidden="true" />
-        </Button>
-      </span>
     </div>
   );
 }

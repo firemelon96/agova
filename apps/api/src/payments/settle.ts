@@ -2,6 +2,7 @@ import { GatewayError, type GatewayCheckout } from '@agova/payments';
 import { lockBooking, type Tx } from '../bookings/bookings';
 import { heldByPackage, packageDays, packageWindowFree } from '../bookings/package-window';
 import { retakeRental } from '../bookings/rentals';
+import { retakeStay } from '../bookings/stays';
 import { isDateOpen } from '../departures/open-dates';
 
 // Applying a paid checkout to its payment and booking (ADR-0005). Shared by the webhook (part 5)
@@ -31,6 +32,7 @@ export const gatewayFailure = (err: unknown) =>
     : { errorName: err instanceof Error ? err.name : typeof err };
 
 export const LATE_RENTAL_REASON = 'Deposit paid after the hold ended; items taken again.';
+export const LATE_STAY_REASON = 'Deposit paid after the hold ended; rooms taken again.';
 export const LATE_CONFIRMATION_REASON = 'Deposit paid after the hold ended; seats taken again.';
 
 /**
@@ -41,7 +43,8 @@ export const LATE_CONFIRMATION_REASON = 'Deposit paid after the hold ended; seat
  * - the payment becomes SUCCEEDED with its method, time and the provider's payment id;
  * - a PENDING booking becomes CONFIRMED and its hold ends;
  * - an EXPIRED booking takes its seats again if they are free and the tour still runs on its date
- *   (CONFIRMED), else stays EXPIRED; a rental booking, its items in the same way;
+ *   (CONFIRMED), else stays EXPIRED; a rental booking, its items in the same way,
+ *   and a stay, its rooms;
  * - a CANCELLED booking stays cancelled.
  * In the last two cases the money shows as owed back ("Refund due", from the payment summary).
  */
@@ -88,9 +91,23 @@ export async function applyPaidCheckout(
     // A rental booking's units went back with its hold (ADR-0021): any free ones are taken again,
     // with the rules of a new booking. Holds are placed only for a confirmed or pending booking.
     if (booking.departureId === null) {
-      const units = await retakeRental(tx, organizationId, attempt.bookingId);
+      const { rentalPeriodUnit } = await tx.booking.findUniqueOrThrow({
+        where: { id: attempt.bookingId },
+        select: { rentalPeriodUnit: true },
+      });
+      const isStay = rentalPeriodUnit === 'NIGHT';
+      const units = await (isStay ? retakeStay : retakeRental)(
+        tx,
+        organizationId,
+        attempt.bookingId,
+      );
       if (!units) return { outcome: 'REFUND_DUE', ...ids };
-      await confirm(tx, attempt.bookingId, 'EXPIRED', LATE_RENTAL_REASON);
+      await confirm(
+        tx,
+        attempt.bookingId,
+        'EXPIRED',
+        isStay ? LATE_STAY_REASON : LATE_RENTAL_REASON,
+      );
       await units.hold();
       return { outcome: 'CONFIRMED_LATE', ...ids };
     }

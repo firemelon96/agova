@@ -8,8 +8,10 @@ import {
   type RentalOutageClash,
   type StayAvailability,
 } from '@agova/validation';
+import { refundUntil, stayRefundDue } from '@agova/booking';
 import { seasonPeriodLabel, shortMoney } from './accommodation';
 import { addDays, formatLocalDate } from './departures';
+import { formatMoney } from './services';
 import { itemsOutOn, shortDate, type ClashWords } from './rental-outages';
 
 // Booking a room for some nights, closed nights and rooms out of use (ADR-0022): what the boards
@@ -173,6 +175,31 @@ export function refundTerms(refundDays: number | null): string | null {
   return refundDays === 0
     ? 'Tell them the deposit is returned only if they cancel by the check-in date.'
     : `Tell them the deposit is returned only if they cancel at least ${count(refundDays, 'day')} before check-in.`;
+}
+
+/**
+ * What of the guest's deposit is due back when a stay is cancelled on the local date `on` (decision
+ * 10), for staff, who send the refund themselves. Who cancels is not saved, so a late cancellation
+ * says both cases. Null when no deposit money is with the business.
+ */
+export function refundDueLine(
+  b: Pick<Booking, 'stay' | 'depositAmount' | 'payment' | 'currency'>,
+  on: string,
+  cancelled: boolean,
+): string | null {
+  const { stay, depositAmount, payment } = b;
+  if (!stay || stay.refundDays === null || depositAmount === null) return null;
+  const kept = Math.min(depositAmount, payment.paidAmount - payment.refundedAmount);
+  if (kept <= 0) return null;
+  const terms = { checkIn: stay.checkIn, refundDays: stay.refundDays };
+  const amount = formatMoney(kept, b.currency);
+  const until = formatLocalDate(refundUntil(stay.checkIn, stay.refundDays));
+  if (stayRefundDue(kept, terms, on, 'GUEST') === kept) {
+    return `The guest’s deposit of ${amount} is due back in full: cancelling by ${until} returns it.`;
+  }
+  return cancelled
+    ? `Cancelled after ${until}: the deposit of ${amount} is due back only if your business cancelled. If the guest cancelled, you keep it.`
+    : `It is after ${until}: if your business cancels, the deposit of ${amount} is due back in full. If the guest cancels, you keep it.`;
 }
 
 type Stay = NonNullable<Booking['stay']>;
