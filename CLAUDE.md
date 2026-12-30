@@ -37,8 +37,8 @@ Stack:
 Optional/later:
 - Redis + BullMQ when asynchronous jobs are needed.
 - Resend for email (in use). Images are on Cloudflare R2, uploaded through the API (ADR-0018, replacing the earlier Cloudinary proposal).
-- One payment provider first, selected after merchant onboarding and capability verification.
-- Sentry before pilot/production.
+- One payment provider first: PayMongo, through each business's own account (ADR-0005). No live keys until PayMongo confirms platform use.
+- Sentry for server-side errors (in use since 2026-12-19).
 - Socket.IO, AI services, Kubernetes, Kafka, and complex observability are not MVP requirements.
 
 ## Non-negotiable engineering principles
@@ -86,7 +86,7 @@ Optional/later:
 
 ## Monorepo conventions
 
-The layout (2026-12-20):
+The layout (2026-12-30):
 
 ```text
 apps/
@@ -102,6 +102,8 @@ packages/
   validation/          # Shared Zod schemas: the API contract
   error-reporting/     # Server-side errors to Sentry, personal data scrubbed (PILOT_READINESS D3)
   config/              # Shared tooling configuration
+deploy/                # Production: Compose, nginx, backups, deploy script and server guides (ADR-0008)
+staging/               # A branch's production images on the owner's Mac (`pnpm staging:up <branch>`)
 docs/
 ```
 

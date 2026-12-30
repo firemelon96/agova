@@ -238,16 +238,16 @@ Pilot readiness (roadmap phase 7) is in progress ([PILOT_READINESS.md](PILOT_REA
 94. Done on `feat/local-staging`, merged into `feat/rentals` (2026-12-25, owner decision: staging on the owner's Mac; a staging copy on a server stays on hold): `pnpm staging:up <branch>` runs a branch's production images at `127.0.0.1:3100` with a database, made-up data and saved emails of its own ([README](../../README.md#staging-on-your-mac)). Photos are kept on disk through `IMAGE_DISK_DIR`, which production refuses. The transfers and rentals migrations ran on a staging database made on `main` with a few made-up bookings, and its bookings, payments, departures and services stayed the same.
     - PayMongo test payment by the owner on staging through an ngrok tunnel (reported 2026-12-25): a **tour**, and it worked. Not yet tried this way, as far as recorded: a rental, a transfer, an unpaid hold expiring, and a late webhook.
 95. Done on `feat/rental-out-of-use` (from `feat/rentals`), not merged (2026-12-25, owner decisions; ADR-0021 decisions 13–19): rental items out of use, such as for a repair. Everyone on the team can take some out, from now or a later day, until a last day or further notice, and put them back. Guests and staff can't book them meanwhile; guests only see fewer free. If bookings are in the way nothing changes and staff see which. It shows on the rental's page and in Bookings Week, Month and the day sheet. Migration `20261225120000_rental_outages` was rehearsed on a copy of the staging data and on a database with rental bookings; back up before deploying it. Found by the browser test and fixed: a business with only rentals saw no bars in Bookings Week, for bookings either. Tests: API integration 782, API unit 385, web 522, validation 257, database 27 (run with the migration), browser 60 passed and 2 skipped, and the two new browser tests 20 of 20 over ten runs. Not in it: naming items, repair costs, reminders, and changing an entry's last day (staff add another from the next day). It releases after `feat/rentals`.
-96. Merge order (owner decision, 2026-12-25). Nothing merges into `main` until GitHub Actions resets (about 2027-01-02). Each step waits for a green CI on `main`:
-    1. `main` as it is (`820a512`): CI green, then deploy.
-    2. `fix/dependency-advisories`: security updates of dependencies.
-    3. `fix/widget-site-builders`: deploy, then try the widget on real WordPress, Wix and Google Sites.
-    4. `feat/marketing-page`: copy `deploy/compose.yml` to the server first, then deploy with only the marketing changes.
-    5. `feat/platform-dashboard`.
-    6. `feat/transfers` (migration).
-    7. `feat/services-by-type`.
-    8. `feat/rentals` (migrations; back up first). `feat/local-staging` goes out with it, as it is already merged there.
-    9. `feat/rental-out-of-use` (migration; back up first).
+96. Merge order (owner decision, 2026-12-25; updated 2026-12-30). On hold: the pilot is tours only, on `main`, and nothing below merges until the owner asks (entry 82). Then one at a time, each after the owner's OK and a green CI on `main`. CI runs only on `main` and on pull requests, so none of the waiting branches has had it yet.
+    - Merged and deployed: `fix/dependency-advisories`, `fix/widget-site-builders` and `feat/marketing-page` (entry 81). Not recorded as done: trying the widget on real WordPress, Wix and Google Sites.
+    1. `feat/platform-dashboard`. Its own branch: it conflicts with `main` and with the branches below in a few files, more the longer it waits.
+    2. `feat/transfers` (migration).
+    3. `feat/services-by-type`.
+    4. `feat/rentals` (migrations; back up first). `feat/local-staging` goes out with it, as it is already merged there.
+    5. `feat/rental-out-of-use` (migration; back up first).
+    6. `feat/accommodation` (migrations; back up first). The pilot business confirms the assumed answers before its rooms go live (ADR-0022).
+    7. `feat/transfer-booking-design` (no migration).
+    - Branches 2 to 7 are stacked: each holds the ones before it, and the last two hold `main` too.
 97. In progress on `feat/accommodation` (from `feat/rental-out-of-use`), not merged or deployed (2026-12-29, owner approval of the plan; [ADR-0022](../decisions/ADR-0022-accommodation.md)): accommodation, in eight tasks. The pilot business's remaining answers are assumed and to be corrected later.
     - Task 1: `main` (`1232f36`) merged into the branch. The browser tests' day picker now skips the next month's greyed-out days, which failed near the end of a month; `main` still has the old one.
     - Task 2, the database: two migrations (`20261229090000_accommodation_kind`, `20261229090100_accommodation`). New: the kind, its settings, `service_season`, `house_room`, a stay's times and refund terms on the booking, and whose unit a hold is on (`rental_hold.unitServiceId`), so a house's booking holds its rooms' units. The database refuses a house and one of its rooms sold for the same night, and a change to a house's rooms while it has a booking not yet over. The API and web know the kind but nothing makes it yet. Database review: nothing critical or high; its gaps in the database rules are closed. For tasks 5 and 7: lock the house before its rooms, treat a deadlock as "taken", and read a room's holds by `unitServiceId`.
