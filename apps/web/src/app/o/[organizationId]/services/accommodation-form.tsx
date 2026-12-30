@@ -351,8 +351,8 @@ export function AccommodationForm({
   return (
     <form {...formProps} className="grid gap-8">
       {details}
-      {prices}
       {guests}
+      {prices}
       <p className="text-sm text-muted-foreground">
         After you create it, use its page to add season prices, such as Christmas or Holy Week, its
         beds, amenities and house rules.
