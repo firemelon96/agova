@@ -205,7 +205,8 @@ decision 11.
 - [x] Migrations: the kind, its settings, and the rental checks and triggers widened, with database
       tests and a database review (2026-12-29)
 - [ ] Decide on sync with other sites (question 4)
-- [ ] Price and night rules in `packages/booking`; the contract in `packages/validation`
+- [x] Price and night rules in `packages/booking` (2026-12-29); the rest of the contract in
+      `packages/validation` comes with the services API
 - [ ] Services API, the form and the service's page
 - [ ] Staff booking, with concurrency and tenant-isolation tests
 - [ ] Bookings Week, Month, day sheet and List, the Overview and emails

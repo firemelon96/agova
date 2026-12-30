@@ -5,3 +5,4 @@ export * from './payments';
 export * from './price';
 export * from './rental';
 export * from './seats';
+export * from './stay';

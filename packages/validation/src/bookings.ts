@@ -348,14 +348,21 @@ export const rentalBookingFields = {
 };
 
 export const bookingPriceLineSchema = z.object({
-  /** RENTAL: items × hours or days × the rate (ADR-0021). */
-  kind: z.enum(['ADULT', 'CHILD', 'INFANT', 'PRIVATE', 'FEE', 'RENTAL']),
+  /**
+   * RENTAL: items × hours or days × the rate (ADR-0021). NIGHT: one night of a stay, for each
+   * room, and EXTRA_ADULT: adults above those included × nights (ADR-0022).
+   */
+  kind: z.enum(['ADULT', 'CHILD', 'INFANT', 'PRIVATE', 'FEE', 'RENTAL', 'NIGHT', 'EXTRA_ADULT']),
   label: z.string(),
   quantity: z.int(),
   unitAmount: z.int(),
   amount: z.int(),
   /** Fees only. */
   collection: feeCollectionSchema.optional(),
+  /** Nights only: the date the night starts on. */
+  night: z.iso.date().optional(),
+  /** Nights only: the season that set the price, for staff. Never sent to guests. */
+  season: z.string().optional(),
 });
 export type BookingPriceLine = z.infer<typeof bookingPriceLineSchema>;
 
