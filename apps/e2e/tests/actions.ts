@@ -195,6 +195,18 @@ export async function pickDay(page: Page | FrameLocator, iso: string) {
   await day.click();
 }
 
+/** Publishes the business's website in a colour, with the serif headings. It needs its plan first. */
+export async function publishWebsite(page: Page, organizationId: string, brandColour: string) {
+  const website = `/api/v1/organizations/${organizationId}/website`;
+  const { draft } = (await (await page.request.get(website)).json()) as { draft: object };
+  const saved = await page.request.put(`${website}/draft`, {
+    data: { ...draft, brandColour, fontPairing: 'classic' },
+    headers: { origin: WEB_ORIGIN },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  await post(page, `${website}/publish`, {});
+}
+
 /** Opens a guest's booking from the business's list. */
 export async function openBooking(staffPage: Page, organizationId: string, guest = 'Ana Cruz') {
   await staffPage.goto(`/o/${organizationId}/bookings?view=list`);

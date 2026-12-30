@@ -51,3 +51,18 @@ export async function createBusiness(name: string): Promise<Business> {
   await acceptInvitation(business.owner.email, business.owner.password, visitorAddress());
   return business;
 }
+
+/** Puts a business on the "Website" plan, with the operator's own command. */
+export async function giveWebsitePlan(organizationId: string): Promise<void> {
+  await run({
+    name: 'Setting the plan',
+    command: process.execPath,
+    args: [
+      join(API_DIST, 'org-set-plan.js'),
+      ...['--organization', organizationId],
+      ...['--plan', 'website'],
+    ],
+    cwd: E2E_DIR,
+    env: apiEnv,
+  });
+}

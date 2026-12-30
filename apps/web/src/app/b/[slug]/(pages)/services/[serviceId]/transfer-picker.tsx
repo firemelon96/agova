@@ -212,7 +212,7 @@ export function TransferPicker({
       >
         <div
           className={cn(
-            'flex items-center gap-3 px-4 pt-5 pb-1 text-3xl leading-tight font-bold sm:px-8 sm:pt-8',
+            'flex items-center gap-3 px-4 pt-5 pb-1 text-[clamp(1.25rem,7vw,1.875rem)] leading-tight font-bold sm:px-8 sm:pt-8',
             wide && 'sm:gap-8 sm:text-4xl lg:text-5xl',
             display,
           )}

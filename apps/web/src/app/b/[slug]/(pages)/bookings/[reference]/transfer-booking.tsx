@@ -198,7 +198,9 @@ export function TransferBooking({
                 {left > 0 && (
                   <Todo
                     icon={Wallet}
-                    title={`Pay the ${money(left)}${deposit.kind === 'paid' ? ' left' : ''}`}
+                    title={
+                      deposit.kind === 'paid' ? `Pay the ${money(left)} left` : `Pay ${money(left)}`
+                    }
                   >
                     On the day, to {booking.businessName}.
                   </Todo>

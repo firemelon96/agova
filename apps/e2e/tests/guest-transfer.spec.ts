@@ -1,4 +1,4 @@
-import { createBusiness } from '../setup/business';
+import { createBusiness, giveWebsitePlan } from '../setup/business';
 import {
   addPickUp,
   asOwner,
@@ -6,6 +6,7 @@ import {
   openBooking,
   placeField,
   publishTransfer,
+  publishWebsite,
   scheduleTrip,
   staffBookTransfer,
 } from './actions';
@@ -198,4 +199,45 @@ test('a link to a trip that no longer fits the group offers no form', async ({
   await expect(page.getByRole('form', { name: 'Book this transfer' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Change the trip or seats' }).click();
   await expect(page.getByTestId('transfer-picker')).toBeVisible();
+});
+
+test('on a published website, every page of the booking keeps the business’s look', async ({
+  page,
+  staffPage,
+}) => {
+  const business = await createBusiness('Coral Vans');
+  const organizationId = await asOwner(staffPage, business);
+  await giveWebsitePlan(organizationId);
+  const date = dateIn(3).iso;
+  const id = await publishTransfer(staffPage, organizationId, 'Van to El Nido', { date });
+  await publishWebsite(staffPage, organizationId, 'coral');
+  const coral = 'rgb(190, 18, 60)';
+  const serif = /Lora/;
+  const ticketTime = page.getByTestId('ticket').getByText('08:00', { exact: true }).first();
+
+  await page.goto(`/b/${business.slug}/services/${id}?date=${date}`);
+  await expect(page.getByTestId('website')).toBeVisible();
+  const next = page.getByTestId('ticket').getByRole('link', { name: 'Add your pick-up' });
+  await expect(next).toHaveCSS('background-color', coral);
+  await expect(page.getByRole('heading', { name: 'Who is going?' })).toHaveCSS(
+    'font-family',
+    serif,
+  );
+  await next.click();
+
+  await expect(page.getByRole('button', { name: 'Book now' })).toHaveCSS('background-color', coral);
+  await expect(ticketTime).toHaveCSS('font-family', serif);
+  await placeField(page, 'Pick up in Puerto Princesa').fill('Bayside Inn');
+  await page.getByLabel('Name', { exact: true }).fill('Ana Cruz');
+  await page.getByLabel('Mobile number').fill('0917 123 4567');
+  await page.getByRole('button', { name: 'Book now' }).click();
+
+  await expect(page.getByTestId('booking-status')).toHaveText('Confirmed');
+  await expect(page.getByTestId('website')).toBeVisible();
+  await expect(ticketTime).toHaveCSS('font-family', serif);
+  // The rose tint that goes with coral.
+  await expect(page.getByTestId('booking-status-card')).toHaveCSS(
+    'background-color',
+    'rgb(255, 241, 242)',
+  );
 });
