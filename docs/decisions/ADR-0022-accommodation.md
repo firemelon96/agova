@@ -118,6 +118,10 @@ closed dates that stop only pick-ups. Not recommended.
     - guests can book an entire house, or a listing made of rooms, online only with a deposit, since
       one booking closes all of it; without one it shows with the business's contact details, and
       staff can still book it (owner, 2026-12-30);
+    - a guest whose unpaid hold ended waits an hour before holding the same listing, its house or its
+      rooms again for overlapping nights. After a hold on one room, the house's other rooms stay
+      open to them, so a real guest can switch rooms; that someone could go from room to room to
+      keep the house closed is accepted (owner, 2026-12-30);
     - online, the house counts as one item, so one unpaid guest can hold it for 15 minutes; the
       usual limit, half of the units, would keep it from ever being booked online (owner,
       2026-12-29).
@@ -218,7 +222,8 @@ decision 11.
       booked at the same moment (2026-12-30)
 - [x] Guests booking online: public API, pages, deposit and widget, with a security review and
       browser tests (2026-12-30)
-- [ ] Owner decides whether the wait after an unpaid hold covers all rooms of a house
+- [x] Owner decides whether the wait after an unpaid hold covers all rooms of a house: no, kept as
+      built (2026-12-30, decision 14)
 
 ## References
 
