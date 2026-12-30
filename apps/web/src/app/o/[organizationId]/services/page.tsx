@@ -26,7 +26,9 @@ import { pageCount, pageRange } from '@/lib/pagination';
 import {
   NO_SERVICE_FILTERS,
   SERVICES_PAGE_SIZE,
+  checkInOutLabel,
   filterServices,
+  guestsLabel,
   isFiltered,
   openingHoursLabel,
   parseServiceListQuery,
@@ -34,6 +36,7 @@ import {
   rentedByLabel,
   periodsLabel,
   priceColumn,
+  roomsLabel,
   runsOnColumn,
   serviceListHref,
   shownTab,
@@ -46,6 +49,7 @@ import { groupByType } from '@/lib/service-types';
 import {
   bookingModesLabel,
   confirmationModeLabel,
+  formatMoney,
   formatTourDuration,
   getServices,
   serviceRoom,
@@ -128,7 +132,9 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
         description={
           filters.type === 'rentals'
             ? 'Rentals: items guests take and bring back. A draft stays hidden until you publish it.'
-            : 'Everything guests can book, by type. A draft stays hidden until you publish it.'
+            : filters.type === 'accommodation'
+              ? 'Accommodation: rooms, cottages and houses by the night. A draft stays hidden until you publish it.'
+              : 'Everything guests can book, by type. A draft stays hidden until you publish it.'
         }
         actions={
           canManage && (
@@ -161,7 +167,7 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
       ) : all.length === 0 ? (
         <Notice tone="info">
           {canManage
-            ? 'No services yet. Create your first tour, transfer or rental.'
+            ? 'No services yet. Create your first tour, transfer, rental or accommodation.'
             : 'No services yet. Owners and admins add them.'}
         </Notice>
       ) : (
@@ -277,6 +283,18 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
                         <span className="sr-only">Actions</span>
                       </TableHead>
                     </TableRow>
+                  ) : filters.type === 'accommodation' ? (
+                    <TableRow>
+                      <TableHead>Room or house</TableHead>
+                      <TableHead className="hidden md:table-cell">You have</TableHead>
+                      <TableHead className="hidden lg:table-cell">Guests</TableHead>
+                      <TableHead className="hidden md:table-cell">Price</TableHead>
+                      <TableHead className="hidden xl:table-cell">Check-in and check-out</TableHead>
+                      <TableHead className="w-28">Status</TableHead>
+                      <TableHead className="w-12">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    </TableRow>
                   ) : filters.type === 'transfers' ? (
                     <TableRow>
                       <TableHead>Service</TableHead>
@@ -325,6 +343,8 @@ export default async function ServicesPage({ params, searchParams }: ServicesPag
                       <AllRow key={service.id} {...props} />
                     ) : filters.type === 'rentals' ? (
                       <RentalRow key={service.id} {...props} />
+                    ) : filters.type === 'accommodation' ? (
+                      <AccommodationRow key={service.id} {...props} />
                     ) : (
                       <ServiceRow key={service.id} {...props} />
                     );
@@ -357,6 +377,9 @@ interface RowProps {
 
 /** What a service's first column says under its name. */
 function serviceLine(service: Service): string {
+  if (service.accommodation) {
+    return `${roomsLabel(service.accommodation)} · ${guestsLabel(service.accommodation)}`;
+  }
   if (service.rental) {
     const { itemCount } = service.rental;
     return `${itemCount} ${itemCount === 1 ? 'item' : 'items'} · ${rentedByLabel(service.rental).toLowerCase()}`;
@@ -364,8 +387,9 @@ function serviceLine(service: Service): string {
   return `${serviceTypeLabel(service)} · ${formatTourDuration(service)} · ${service.defaultCapacity} seats`;
 }
 
-/** "When or where" on the All tab: a tour's start times, a transfer's trips. */
+/** "When or where" on the All tab: a tour's start times, a transfer's trips, a room's times. */
 function whenColumn(service: Service, tripsThrough: string | undefined): string {
+  if (service.accommodation) return checkInOutLabel(service.accommodation);
   if (service.rental) return `${service.rental.place}, ${openingHoursLabel(service.rental)}`;
   return service.kind === 'TRANSFER' ? tripsThroughLabel(tripsThrough) : periodsLabel(service);
 }
@@ -449,6 +473,50 @@ function RentalRow({ service, currency, href, actions }: RowProps) {
         {price}
       </TableCell>
       <TableCell className="hidden align-top whitespace-normal xl:table-cell">{pickup}</TableCell>
+      <TableCell className="align-top">
+        <Badge variant={STATUS_VARIANTS[service.status]}>
+          {serviceStatusLabel(service.status)}
+        </Badge>
+      </TableCell>
+      <TableCell className="py-1 pr-2 text-right align-top">{actions}</TableCell>
+    </TableRow>
+  );
+}
+
+/** One room type or house on the Accommodation tab, in the Rentals tab's layout. */
+function AccommodationRow({ service, currency, href, actions }: RowProps) {
+  const a = service.accommodation;
+  if (!a) return null;
+  const price = `${formatMoney(a.nightlyPrice, currency)} / night`;
+  const seasons =
+    a.seasons.length === 0
+      ? null
+      : `${a.seasons.length} season ${a.seasons.length === 1 ? 'price' : 'prices'}`;
+  return (
+    <TableRow data-testid="services-row">
+      <TableCell className="align-top whitespace-normal">
+        <Link
+          href={href}
+          className="font-medium break-words hover:underline focus-visible:underline focus-visible:outline-none"
+        >
+          {service.name}
+        </Link>
+        <span className="block text-xs break-words text-muted-foreground">{a.place}</span>
+        <span className="block text-xs text-muted-foreground md:hidden">
+          {roomsLabel(a)} · {price}
+        </span>
+        <span className="block text-xs text-muted-foreground lg:hidden">{guestsLabel(a)}</span>
+        <span className="block text-xs text-muted-foreground xl:hidden">{checkInOutLabel(a)}</span>
+      </TableCell>
+      <TableCell className="hidden align-top md:table-cell">{roomsLabel(a)}</TableCell>
+      <TableCell className="hidden align-top lg:table-cell">{guestsLabel(a)}</TableCell>
+      <TableCell className="hidden align-top whitespace-normal md:table-cell">
+        <span className="block tabular-nums">{price}</span>
+        {seasons && <span className="block text-xs text-muted-foreground">{seasons}</span>}
+      </TableCell>
+      <TableCell className="hidden align-top whitespace-normal xl:table-cell">
+        {checkInOutLabel(a)}
+      </TableCell>
       <TableCell className="align-top">
         <Badge variant={STATUS_VARIANTS[service.status]}>
           {serviceStatusLabel(service.status)}

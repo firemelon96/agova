@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOOKING_TYPES,
+  bookedInBookings,
   SERVICE_TYPES,
   bookLinkLabel,
   bookingTypeTab,
@@ -28,7 +29,12 @@ describe('groupByType', () => {
   });
 
   it('names each type for addresses and anchors', () => {
-    expect(SERVICE_TYPES.map((t) => t.slug)).toEqual(['tours', 'transfers', 'rentals']);
+    expect(SERVICE_TYPES.map((t) => t.slug)).toEqual([
+      'tours',
+      'transfers',
+      'rentals',
+      'accommodation',
+    ]);
     expect(serviceTypeOf('TRANSFER').name).toBe('Transfer');
     expect(serviceTypeOf('RENTAL').plural).toBe('Rentals');
   });
@@ -99,5 +105,16 @@ describe('catalogItems', () => {
     expect(
       bookLinkLabel(catalogItems({ services: [], rentals: [{ name: 'Kayak' }] as never })),
     ).toBe('Rentals');
+  });
+});
+
+describe('accommodation (ADR-0022)', () => {
+  it('is a type of its own, not shown in Bookings until it can be booked', () => {
+    const room = { kind: 'ACCOMMODATION' as const, name: 'Garden room' };
+    expect(groupByType([room, tour('Tour A')]).map((g) => g.type.slug)).toEqual([
+      'tours',
+      'accommodation',
+    ]);
+    expect(kindsOf(bookedInBookings([room, tour('Tour A')]))).toEqual(['TOUR']);
   });
 });

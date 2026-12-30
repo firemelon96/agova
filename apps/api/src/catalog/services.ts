@@ -4,9 +4,11 @@ import {
   departurePeriodSchema,
   inclusionSchema,
   itineraryDaySchema,
+  listingDetailsSchema,
   privateTiersSchema,
   storedDurationMinutes,
   tourConfigIssues,
+  type AccommodationSettings,
   type OrganizationPlan,
   type RentalSettings,
   type Service,
@@ -56,6 +58,18 @@ export const SELECT = {
   closesAtMinute: true,
   rentalPlace: true,
   heldAtPickup: true,
+  nightlyPrice: true,
+  adultsIncluded: true,
+  extraAdultFee: true,
+  minNights: true,
+  checkInMinute: true,
+  checkOutMinute: true,
+  refundDays: true,
+  listingDetails: true,
+  seasons: {
+    select: { id: true, name: true, firstNight: true, lastNight: true, nightlyPrice: true },
+    orderBy: { firstNight: 'asc' },
+  },
   createdAt: true,
   updatedAt: true,
   fees: {
@@ -73,6 +87,7 @@ type ServiceRow = Omit<
   | 'inclusions'
   | 'privateTiers'
   | 'rental'
+  | 'accommodation'
 > & {
   guestsPerUnit: number | null;
   hourlyPrice: number | null;
@@ -83,6 +98,21 @@ type ServiceRow = Omit<
   closesAtMinute: number | null;
   rentalPlace: string | null;
   heldAtPickup: string | null;
+  nightlyPrice: number | null;
+  adultsIncluded: number | null;
+  extraAdultFee: number | null;
+  minNights: number | null;
+  checkInMinute: number | null;
+  checkOutMinute: number | null;
+  refundDays: number | null;
+  listingDetails: unknown;
+  seasons: {
+    id: string;
+    name: string;
+    firstNight: Date;
+    lastNight: Date;
+    nightlyPrice: number;
+  }[];
   createdAt: Date;
   updatedAt: Date;
   departurePeriods: unknown;
@@ -123,6 +153,50 @@ function rentalOf(row: ServiceRow): RentalSettings | null {
   };
 }
 
+/** A DATE column value as YYYY-MM-DD (Prisma reads DATE as midnight UTC). */
+const dateOf = (value: Date) => value.toISOString().slice(0, 10);
+
+/** Accommodation's settings (ADR-0022), all set on it (service_accommodation_check). */
+function accommodationOf(row: ServiceRow): AccommodationSettings | null {
+  if (
+    row.kind !== 'ACCOMMODATION' ||
+    row.guestsPerUnit === null ||
+    row.adultsIncluded === null ||
+    row.extraAdultFee === null ||
+    row.nightlyPrice === null ||
+    row.minNights === null ||
+    row.checkInMinute === null ||
+    row.checkOutMinute === null ||
+    row.rentalPlace === null
+  ) {
+    return null;
+  }
+  return {
+    roomCount: row.defaultCapacity,
+    guestsPerRoom: row.guestsPerUnit,
+    adultsIncluded: row.adultsIncluded,
+    extraAdultFee: row.extraAdultFee,
+    nightlyPrice: row.nightlyPrice,
+    minNights: row.minNights,
+    checkInMinute: row.checkInMinute,
+    checkOutMinute: row.checkOutMinute,
+    place: row.rentalPlace,
+    refundDays: row.refundDays,
+    details: listingDetailsSchema.parse(row.listingDetails),
+    seasons: row.seasons
+      .map((season) => ({
+        ...season,
+        firstNight: dateOf(season.firstNight),
+        lastNight: dateOf(season.lastNight),
+      }))
+      // The longer first where two start on the same night.
+      .sort(
+        (a, b) =>
+          a.firstNight.localeCompare(b.firstNight) || b.lastNight.localeCompare(a.lastNight),
+      ),
+  };
+}
+
 /** The stored JSON details, checked: they were written by this API from validated input. */
 export function toService(row: ServiceRow): Service {
   const {
@@ -135,11 +209,21 @@ export function toService(row: ServiceRow): Service {
     closesAtMinute: _closes,
     rentalPlace: _place,
     heldAtPickup: _held,
+    nightlyPrice: _nightly,
+    adultsIncluded: _adults,
+    extraAdultFee: _extra,
+    minNights: _minNights,
+    checkInMinute: _checkIn,
+    checkOutMinute: _checkOut,
+    refundDays: _refund,
+    listingDetails: _details,
+    seasons: _seasons,
     ...rest
   } = row;
   return {
     ...rest,
     rental: rentalOf(row),
+    accommodation: accommodationOf(row),
     departurePeriods: details.departurePeriods.parse(row.departurePeriods),
     itinerary: details.itinerary.parse(row.itinerary),
     inclusions: details.inclusions.parse(row.inclusions),

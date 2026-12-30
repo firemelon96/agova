@@ -26,6 +26,7 @@ import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
 import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
+import { FormSection as Section } from './form-section';
 import { SERVICE_PAGE_GRID } from './service-page-grid';
 
 type FormControl = Control<RentalFormValues, unknown, RentalFormOutput>;
@@ -75,43 +76,6 @@ function RentedByField({ control }: { control: FormControl }) {
         </FieldSet>
       )}
     />
-  );
-}
-
-/** A titled block of the page layout; in the drawer, a heading over its fields. */
-function Section({
-  layout,
-  id,
-  title,
-  description,
-  children,
-}: {
-  layout: 'stack' | 'page';
-  id: string;
-  title: string;
-  description?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section
-      aria-labelledby={id}
-      className={
-        layout === 'page'
-          ? 'grid min-w-0 gap-5 rounded-xl border bg-card p-4 text-card-foreground sm:p-6'
-          : 'grid min-w-0 gap-4'
-      }
-    >
-      <div className="grid gap-1">
-        <h2
-          id={id}
-          className={layout === 'page' ? 'text-base font-semibold' : 'text-sm font-semibold'}
-        >
-          {title}
-        </h2>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
-      </div>
-      {children}
-    </section>
   );
 }
 

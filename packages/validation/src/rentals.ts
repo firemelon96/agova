@@ -2,11 +2,13 @@ import { z } from 'zod';
 import { localDateSchema } from './departures';
 import {
   depositPercentSchema,
+  halfHour,
   moneySchema,
   oneLineText,
   serviceDescriptionSchema,
   serviceIdSchema,
   serviceNameSchema,
+  TIME_STEP_MINUTES,
 } from './services';
 
 // Rentals (ADR-0021): the requests that make and change a rental's settings (decision 5). A
@@ -18,16 +20,6 @@ export const RENTAL_GUESTS_PER_ITEM_MAX = 20;
 export const RENTAL_MIN_HOURS_MAX = 24;
 export const RENTAL_MIN_DAYS_MAX = 7;
 export const RENTAL_TEXT_MAX_LENGTH = 200;
-/** Opening and closing times are on the hour or the half hour. */
-export const RENTAL_TIME_STEP_MINUTES = 30;
-
-const halfHour = (min: number, max: number) =>
-  z
-    .int('Pick a time.')
-    .min(min, 'Pick a time.')
-    .max(max, 'Pick a time.')
-    .refine((m) => m % RENTAL_TIME_STEP_MINUTES === 0, 'Use the hour or the half hour.');
-
 /** Empty means none. */
 const optionalLine = oneLineText(RENTAL_TEXT_MAX_LENGTH)
   .transform((value) => (value === '' ? null : value))
@@ -59,8 +51,8 @@ const rentalFields = {
     .min(1, 'Use at least 1 day.')
     .max(RENTAL_MIN_DAYS_MAX, `Use at most ${RENTAL_MIN_DAYS_MAX} days.`)
     .nullable(),
-  opensAtMinute: halfHour(0, 1440 - RENTAL_TIME_STEP_MINUTES),
-  closesAtMinute: halfHour(RENTAL_TIME_STEP_MINUTES, 1440),
+  opensAtMinute: halfHour(0, 1440 - TIME_STEP_MINUTES),
+  closesAtMinute: halfHour(TIME_STEP_MINUTES, 1440),
   place: oneLineText(RENTAL_TEXT_MAX_LENGTH).min(1, 'Enter where guests pick up and return.'),
   heldAtPickup: optionalLine,
   depositPercent: depositPercentSchema,

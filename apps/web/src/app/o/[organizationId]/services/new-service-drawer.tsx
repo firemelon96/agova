@@ -21,12 +21,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { SERVICE_TYPES, serviceTypeOf } from '@/lib/service-types';
+import { AccommodationForm } from './accommodation-form';
 import { RentalForm } from './rental-form';
 import { ServiceForm } from './service-form';
 
 /**
- * "New service" asks what is being added, Tour, Transfer or Rental (Services by type board, owner
- * decision 2026-12-22; ADR-0021), then opens that type's create form in a drawer over the list (owner
+ * "New service" asks what is being added, Tour, Transfer, Rental or
+ * Accommodation (Services by type board, owner decision 2026-12-22; ADR-0021, ADR-0022), then opens that type's create form in a drawer over the list (owner
  * decision, 2026-12-13); saving it goes on to the new service's page. The Overview opens it too,
  * as "Add service". `/services/new` stays for links from elsewhere.
  */
@@ -86,7 +87,15 @@ function NewServiceMenu({
   // "Change type" in a rental's drawer closes it and opens the menu again (NewRental board).
   const [menuOpen, setMenuOpen] = useState(false);
   const type = serviceTypeOf(shown);
-  const rental = shown === 'RENTAL';
+  // Rentals and accommodation have a Cancel beside Create, so the top button changes the type.
+  const ownForm = shown === 'RENTAL' || shown === 'ACCOMMODATION';
+  const cancel = (
+    <DrawerClose asChild>
+      <Button type="button" variant="outline">
+        Cancel
+      </Button>
+    </DrawerClose>
+  );
   return (
     <>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -126,12 +135,14 @@ function NewServiceMenu({
               <div className="grid gap-1 text-left">
                 <DrawerTitle>New {type.name.toLowerCase()}</DrawerTitle>
                 <DrawerDescription>
-                  {rental
+                  {shown === 'RENTAL'
                     ? 'Items guests take and bring back. It starts as a draft.'
-                    : 'It starts as a draft. Add fees and publish it on the next page.'}
+                    : shown === 'ACCOMMODATION'
+                      ? 'Rooms or cottages booked by the night. It starts as a draft.'
+                      : 'It starts as a draft. Add fees and publish it on the next page.'}
                 </DrawerDescription>
               </div>
-              {rental ? (
+              {ownForm ? (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -153,25 +164,16 @@ function NewServiceMenu({
             <div className="overflow-y-auto px-4 pb-8" data-vaul-no-drag>
               {/* A new form for each type chosen. */}
               {shown === 'RENTAL' ? (
-                <RentalForm
-                  organizationId={organizationId}
-                  currency={currency}
-                  plan={plan}
-                  cancel={
-                    <DrawerClose asChild>
-                      <Button type="button" variant="outline">
-                        Cancel
-                      </Button>
-                    </DrawerClose>
-                  }
-                />
+                <RentalForm {...{ organizationId, currency, plan, cancel }} />
+              ) : shown === 'ACCOMMODATION' ? (
+                <AccommodationForm {...{ organizationId, currency, plan, cancel }} />
               ) : (
                 <ServiceForm
                   key={shown}
                   organizationId={organizationId}
                   currency={currency}
                   plan={plan}
-                  {...(shown === 'ACCOMMODATION' ? {} : { kind: shown })}
+                  kind={shown}
                 />
               )}
             </div>

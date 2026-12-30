@@ -62,13 +62,15 @@ async function lockRental(tx: Tx, organizationId: string, serviceId: string) {
  * Makes the rental's units not removed match `count` (decision 10), under the rental's lock:
  * more brings back removed units, lowest number first, then adds new numbers; fewer removes the
  * highest-numbered units not held for a rental still to come or out of use, or refuses. The database refuses
- * removing a held unit too (rental_unit_removable).
+ * removing a held unit too (rental_unit_removable). Accommodation's rooms are units too
+ * (ADR-0022): a hold is found by whose unit it is on, as an entire house's booking holds its rooms.
  */
-async function setUnitCount(
+export async function setUnitCount(
   tx: Tx,
   organizationId: string,
   serviceId: string,
   count: number,
+  heldMessage: typeof unitsHeldMessage = unitsHeldMessage,
 ): Promise<void> {
   const units = await tx.rentalUnit.findMany({
     where: { organizationId, serviceId },
@@ -101,7 +103,7 @@ async function setUnitCount(
   // An outage until further notice has no end, so upper() is null.
   const held = await tx.$queryRaw<{ unitId: string; outOfUse: boolean }[]>`
     SELECT "unitId", bool_or("outageId" IS NOT NULL) AS "outOfUse" FROM rental_hold
-    WHERE "organizationId" = ${organizationId}::uuid AND "serviceId" = ${serviceId}::uuid
+    WHERE "organizationId" = ${organizationId}::uuid AND "unitServiceId" = ${serviceId}::uuid
       AND (upper_inf(period) OR upper(period) > now())
     GROUP BY "unitId"`;
   const heldIds = new Set(held.map((h) => h.unitId));
@@ -109,10 +111,7 @@ async function setUnitCount(
   const remove = active.length - count;
   if (free.length < remove) {
     const outOfUse = held.some((h) => h.outOfUse);
-    throw new DomainError(
-      'CONFLICT',
-      unitsHeldMessage(active.length - free.length, count, outOfUse),
-    );
+    throw new DomainError('CONFLICT', heldMessage(active.length - free.length, count, outOfUse));
   }
   await tx.rentalUnit.updateMany({
     where: { id: { in: free.slice(0, remove).map((u) => u.id) } },

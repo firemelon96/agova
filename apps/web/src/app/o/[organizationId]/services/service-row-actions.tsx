@@ -43,6 +43,8 @@ export function ServiceRowActions({
     serviceName: service.name,
   });
   const published = service.status === 'PUBLISHED';
+  // Accommodation has no guest page or Book button yet (ADR-0022).
+  const online = published && service.kind !== 'ACCOMMODATION';
   const href = `/o/${organizationId}/services/${service.id}`;
 
   // A refused publish shows as a toast; a refused archive stays in its dialog.
@@ -76,7 +78,7 @@ export function ServiceRowActions({
               {canManage ? 'Edit' : 'View'}
             </Link>
           </DropdownMenuItem>
-          {published && (
+          {online && (
             <>
               <DropdownMenuItem onSelect={() => setSharing(true)}>
                 <Code aria-hidden="true" />

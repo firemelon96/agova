@@ -7,6 +7,7 @@ import { TextLink } from '@/components/text-link';
 import { Card, CardContent } from '@/components/ui/card';
 import { getOrganization } from '@/lib/organizations';
 import { getServerEnv } from '../../../../../env';
+import { AccommodationForm } from '../accommodation-form';
 import { RentalForm } from '../rental-form';
 import { ServiceForm } from '../service-form';
 import { PageMain } from '@/components/page-main';
@@ -20,8 +21,8 @@ interface NewServicePageProps {
 }
 
 /**
- * Creates a draft service, for owners and admins (ADR-0004). `?type=tours`, `?type=transfers` or
- * `?type=rentals` chooses its kind, as the New service menu does; without one the form asks
+ * Creates a draft service, for owners and admins (ADR-0004). `?type=tours`, `transfers`,
+ * `rentals` or `accommodation` chooses its kind, as the New service menu does; without one the form asks
  * between a tour and a transfer.
  */
 export default async function NewServicePage({ params, searchParams }: NewServicePageProps) {
@@ -52,7 +53,9 @@ export default async function NewServicePage({ params, searchParams }: NewServic
             description={
               type?.kind === 'RENTAL'
                 ? 'Items guests take and bring back. It starts as a draft.'
-                : 'It starts as a draft. Add fees and publish it on the next page.'
+                : type?.kind === 'ACCOMMODATION'
+                  ? 'Rooms or cottages booked by the night. It starts as a draft.'
+                  : 'It starts as a draft. Add fees and publish it on the next page.'
             }
           />
           {current.permissions.includes('services:manage') ? (
@@ -64,12 +67,18 @@ export default async function NewServicePage({ params, searchParams }: NewServic
                     currency={current.organization.currency}
                     plan={current.organization.plan}
                   />
+                ) : type?.kind === 'ACCOMMODATION' ? (
+                  <AccommodationForm
+                    organizationId={current.organization.id}
+                    currency={current.organization.currency}
+                    plan={current.organization.plan}
+                  />
                 ) : (
                   <ServiceForm
                     organizationId={current.organization.id}
                     currency={current.organization.currency}
                     plan={current.organization.plan}
-                    {...(type && type.kind !== 'ACCOMMODATION' ? { kind: type.kind } : {})}
+                    {...(type ? { kind: type.kind } : {})}
                   />
                 )}
               </CardContent>

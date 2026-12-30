@@ -1,5 +1,9 @@
 import { z } from 'zod';
+import { accommodationSettingsSchema } from './listing-details';
 import { isOneLine, NO_LINE_BREAKS } from './organizations';
+import { isSafeText, multiLineText, oneLineText, UNSAFE_TEXT_MESSAGE } from './text';
+
+export { isSafeText, multiLineText, oneLineText, UNSAFE_TEXT_MESSAGE } from './text';
 
 // Service catalog (ADR-0004, booking slice 1). Amounts are whole minor units (centavos for PHP)
 // of the organization's currency. The database checks the same limits.
@@ -38,29 +42,23 @@ export const MONEY_MAX_MINOR = 100_000_000;
 /** Largest amount one booking may total, and one payment may be, in minor units (10,000,000.00). */
 export const BOOKING_AMOUNT_MAX_MINOR = 1_000_000_000;
 
-/** Trimmed text on one line, at most `max` characters. */
-export function oneLineText(max: number) {
-  return z
-    .string()
-    .trim()
-    .max(max, `Use at most ${max} characters.`)
-    .refine(isOneLine, NO_LINE_BREAKS);
-}
-
-/** Trimmed text, line breaks allowed, at most `max` characters. */
-export function multiLineText(max: number) {
-  return z
-    .string()
-    .trim()
-    .max(max, `Use at most ${max} characters.`)
-    .refine((value) => isSafeText(value), UNSAFE_TEXT_MESSAGE);
-}
-
 /** A price or fee in minor units. */
 export const moneySchema = z
   .int('Enter a whole number of centavos.')
   .min(0, 'Use zero or more.')
   .max(MONEY_MAX_MINOR, 'This amount is too large.');
+
+/** Times of day a service opens, closes or checks in are on the hour or the half hour. */
+export const TIME_STEP_MINUTES = 30;
+
+/** Minutes after midnight, on the hour or the half hour. */
+export function halfHour(min: number, max: number) {
+  return z
+    .int('Pick a time.')
+    .min(min, 'Pick a time.')
+    .max(max, 'Pick a time.')
+    .refine((m) => m % TIME_STEP_MINUTES === 0, 'Use the hour or the half hour.');
+}
 
 export const SERVICE_NAME_MAX_LENGTH = 200;
 export const SERVICE_DESCRIPTION_MAX_LENGTH = 5000;
@@ -75,18 +73,6 @@ export const SERVICES_PER_ORGANIZATION_MAX = 200;
  * public plans state it. Keep the default of organization.serviceLimit the same.
  */
 export const SERVICE_LIMIT_DEFAULT = 50;
-
-// Control characters other than line breaks and tabs, line and paragraph separators, and every
-// invisible formatting character (direction marks and overrides, zero-width spaces, the tag
-// characters that can hide text): they make text read differently from how it is stored.
-// Zero-width joiners stay allowed: emoji and some scripts need them (security review, 2026-12-08).
-const UNSAFE_TEXT = /(?![\n\r\t\u200C\u200D])[\p{Cc}\p{Cf}\u2028\u2029]/u;
-
-/** Whether multi-line text is free of control and invisible formatting characters. */
-export function isSafeText(value: string): boolean {
-  return !UNSAFE_TEXT.test(value);
-}
-export const UNSAFE_TEXT_MESSAGE = 'Remove control and invisible formatting characters.';
 
 export const serviceStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']);
 export type ServiceStatus = z.infer<typeof serviceStatusSchema>;
@@ -627,6 +613,8 @@ export const serviceSchema = z.object({
   operatingWeekdays: z.array(isoWeekdaySchema),
   fees: z.array(serviceFeeSchema),
   rental: rentalSettingsSchema.nullable(),
+  /** Accommodation's settings (ADR-0022); null on every other kind. */
+  accommodation: accommodationSettingsSchema.nullable(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
 });

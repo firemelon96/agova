@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canCheckInOn,
   checkStay,
+  clashingSeason,
   depositFor,
   nightCount,
   priceStay,
@@ -233,6 +234,18 @@ describe('checkStay', () => {
     // Children count toward the most guests though they pay nothing.
     expect(one({ children: 2 })).toBe('TOO_MANY_GUESTS');
     expect(one({ rooms: 2, adults: 4, children: 2 })).toBeNull();
+  });
+});
+
+describe('clashingSeason', () => {
+  const holyWeek = { name: 'Holy Week', firstNight: '2027-03-21', lastNight: '2027-03-28' };
+  const peak = { name: 'Peak season', firstNight: '2027-01-04', lastNight: '2027-05-31' };
+  it('finds a season of the same length sharing a night, never a longer or shorter one', () => {
+    const at = (firstNight: string, lastNight: string) =>
+      clashingSeason([peak, holyWeek], { firstNight, lastNight })?.name ?? null;
+    expect(at('2027-03-28', '2027-04-04')).toBe('Holy Week');
+    expect(at('2027-03-29', '2027-04-05')).toBeNull();
+    expect(at('2027-03-22', '2027-03-28')).toBeNull();
   });
 });
 

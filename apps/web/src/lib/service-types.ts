@@ -8,8 +8,9 @@ import type {
 
 // Services by type (Services by type board, owner decisions 2026-12-22): every place that groups
 // services by type (the dashboard's tabs, the New service menu, the public page's sections, the
-// Bookings tabs) uses these types, names and order. Rentals (ADR-0021) are booked for a period, not
-// on a departure: the departure calendars group BOOKING_TYPES only. Accommodation comes later.
+// Bookings tabs) uses these types, names and order. Rentals (ADR-0021) and
+// accommodation (ADR-0022) are booked for a period, not on a departure: the departure calendars
+// group BOOKING_TYPES only.
 
 export interface ServiceTypeInfo {
   kind: ServiceKind;
@@ -50,6 +51,14 @@ export const SERVICE_TYPES: readonly ServiceTypeInfo[] = [
     hint: 'Scooters, kayaks or gear, rented by the hour or the day.',
     bookingHint: 'Items for some hours or days, picked up and brought back.',
   },
+  {
+    kind: 'ACCOMMODATION',
+    slug: 'accommodation',
+    name: 'Accommodation',
+    plural: 'Accommodation',
+    hint: 'Rooms or cottages, booked by the night from check-in to check-out.',
+    bookingHint: 'Rooms for some nights, from check-in to check-out.',
+  },
 ];
 
 /** A type Bookings shows: one booked on a departure or trip. */
@@ -59,7 +68,7 @@ export interface BookingTypeInfo extends ServiceTypeInfo {
 
 /** The types booked on a departure or trip, in the same order: the departure calendars' groups. */
 export const BOOKING_TYPES: readonly BookingTypeInfo[] = SERVICE_TYPES.filter(
-  (t): t is BookingTypeInfo => t.kind !== 'RENTAL',
+  (t): t is BookingTypeInfo => t.kind === 'TOUR' || t.kind === 'TRANSFER',
 );
 
 export function serviceTypeOf(kind: ServiceKind): ServiceTypeInfo {
@@ -79,6 +88,14 @@ export function groupByType<T extends { kind: ServiceKind }>(
     type,
     services: services.filter((s) => s.kind === type.kind),
   })).filter((group) => group.services.length > 0);
+}
+
+/**
+ * The services Bookings shows. Accommodation can be set up but not booked yet: staff booking comes
+ * with ADR-0022's next step, which removes this.
+ */
+export function bookedInBookings<T extends { kind: ServiceKind }>(services: readonly T[]): T[] {
+  return services.filter((s) => s.kind !== 'ACCOMMODATION');
 }
 
 /** What guests can book: a service on a departure, or a rental for a period (ADR-0021). */

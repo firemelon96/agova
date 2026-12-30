@@ -6,9 +6,6 @@ import {
   DEPARTURE_PERIODS_MAX,
   operatingWeekdaysSchema,
   departurePeriodSchema,
-  DEPOSIT_PERCENT_MAX,
-  DEPOSIT_PERCENT_MIN,
-  depositPercentSchema,
   feeCollectionSchema,
   feeNameSchema,
   hasPrivateOption,
@@ -19,7 +16,6 @@ import {
   ITINERARY_ITEM_MAX_LENGTH,
   ITINERARY_ITEMS_MAX,
   itineraryDaySchema,
-  moneySchema,
   PACKAGE_DAYS_MAX,
   PRIVATE_TIERS_MAX,
   privateTiersSchema,
@@ -35,94 +31,30 @@ import {
   type TourConfig,
 } from './services';
 import {
-  RENTAL_TIME_STEP_MINUTES,
   rentalConfigIssues,
   rentalFieldsSchema,
   type CreateRentalRequest,
   type RentalConfig,
 } from './rentals';
 
+import {
+  depositField,
+  formatMoneyInput,
+  minuteToTimeInput,
+  money,
+  optionalWhole,
+  timeInput,
+  wholeNumber,
+} from './form-fields';
+
+export { formatMoneyInput, minuteToTimeInput, parseMoneyInput } from './form-fields';
+
 // Form schemas for the service pages. People type amounts in pesos ("1,400.50"), a day tour's
 // duration in hours and minutes and a package's in days and nights; these schemas turn them into
 // the API's centavos and minutes. The API checks
 // everything again and decides.
 
-const MONEY_INPUT = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/;
-
-/**
- * An amount typed in major units, as whole minor units: "1,400.50" is 140050, "0" is 0.
- * Returns null for an empty field and undefined for anything that is not an amount. Works on the
- * digits, never on floating point.
- */
-export function parseMoneyInput(value: string): number | null | undefined {
-  const text = value.trim();
-  if (text === '') return null;
-  if (!MONEY_INPUT.test(text)) return undefined;
-  const [whole = '0', fraction = ''] = text.replaceAll(',', '').split('.');
-  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-}
-
-/** Minor units as the text a money field shows: 140050 is "1400.50", 140000 is "1400". */
-export function formatMoneyInput(minor: number | null): string {
-  if (minor === null) return '';
-  const whole = Math.trunc(minor / 100);
-  const cents = minor % 100;
-  return cents === 0 ? String(whole) : `${whole}.${String(cents).padStart(2, '0')}`;
-}
-
-const AMOUNT_HINT = 'Enter an amount such as 1400 or 1,400.50.';
-
-function money(required: boolean) {
-  return z
-    .string()
-    .transform((value, ctx) => {
-      const parsed = parseMoneyInput(value);
-      if (parsed === undefined || (parsed === null && required)) {
-        ctx.addIssue({ code: 'custom', message: parsed === null ? 'Enter a price.' : AMOUNT_HINT });
-        return z.NEVER;
-      }
-      return parsed;
-    })
-    .pipe(required ? moneySchema : moneySchema.nullable());
-}
-
-function wholeNumber(message: string) {
-  return z
-    .string()
-    .trim()
-    .regex(/^\d{1,6}$/, message)
-    .transform(Number);
-}
-
-const DEPOSIT_HINT = `Enter a whole percentage from ${DEPOSIT_PERCENT_MIN} to ${DEPOSIT_PERCENT_MAX}, or leave it empty.`;
-
-/** Empty: no deposit. "30" or "30%": 30 percent. */
-function depositField() {
-  return z
-    .string()
-    .trim()
-    .transform((value, ctx) => {
-      const text = value.replace(/\s*%$/, '');
-      if (text === '') return null;
-      if (!/^\d{1,3}$/.test(text)) {
-        ctx.addIssue({ code: 'custom', message: DEPOSIT_HINT });
-        return z.NEVER;
-      }
-      return Number(text);
-    })
-    .pipe(depositPercentSchema);
-}
-
 const durationMessage = `Use between 1 minute and ${SERVICE_DURATION_MAX_MINUTES / 60} hours.`;
-
-/** An optional whole number: empty is null. */
-function optionalWhole(message: string) {
-  return z
-    .string()
-    .trim()
-    .regex(/^\d{0,6}$/, message)
-    .transform((value) => (value === '' ? null : Number(value)));
-}
 
 /**
  * Who can book a tour (ADR-0014 decision 2): joiners sharing a departure's seats, private groups
@@ -436,27 +368,6 @@ export function feesToFormValues(service: Service): ServiceFeesFormValues {
 /** How a rental is rented: by the hour, the day or both (decision 5). */
 export const rentedBySchema = z.enum(['HOUR', 'DAY', 'BOTH']);
 export type RentedBy = z.infer<typeof rentedBySchema>;
-
-const RENTAL_TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
-
-/** "07:30" as 450 minutes after midnight. */
-function timeInput() {
-  return z
-    .string()
-    .trim()
-    .regex(RENTAL_TIME, 'Pick a time.')
-    .transform((value) => {
-      const [h = 0, m = 0] = value.split(':').map(Number);
-      return h * 60 + m;
-    })
-    .refine((m) => m % RENTAL_TIME_STEP_MINUTES === 0, 'Use the hour or the half hour.');
-}
-
-/** Minutes after midnight as a time field's "HH:MM"; closing at midnight (1440) is "00:00". */
-export function minuteToTimeInput(minute: number): string {
-  const m = minute % 1440;
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-}
 
 const FORM_PATH: Record<keyof RentalConfig, string> = {
   hourlyPrice: 'hourlyPrice',

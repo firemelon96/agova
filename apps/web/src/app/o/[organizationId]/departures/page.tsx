@@ -87,7 +87,9 @@ export default async function DeparturesPage({ params, searchParams }: Departure
   const base = `/o/${current.organization.id}/departures`;
   // A rental has no departures (ADR-0021).
   const serviceList =
-    services.state === 'ok' ? services.services.filter((s) => s.kind !== 'RENTAL') : [];
+    services.state === 'ok'
+      ? services.services.filter((s) => s.kind === 'TOUR' || s.kind === 'TRANSFER')
+      : [];
   const canManage = current.permissions.includes('services:manage');
 
   return (

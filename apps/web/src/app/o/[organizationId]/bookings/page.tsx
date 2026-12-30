@@ -13,7 +13,7 @@ import { PageHeader } from '@/components/page-header';
 import { addMonths, monthOf, parseMonth, statusFilterFrom, weekStart } from '@/lib/calendar';
 import { addDays, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
-import { bookingTypeTab, kindsOf, serviceTypeOf } from '@/lib/service-types';
+import { bookedInBookings, bookingTypeTab, kindsOf, serviceTypeOf } from '@/lib/service-types';
 import { getServices } from '@/lib/services';
 import { getServerEnv } from '../../../../env';
 import { CalendarView } from './calendar-view';
@@ -76,7 +76,7 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
   const query = await searchParams;
   const services = await getServices(apiBaseUrl, cookieHeader, current.organization.id);
   if (services.state === 'signed-out') redirect('/sign-in');
-  const allServices = services.state === 'ok' ? services.services : [];
+  const allServices = services.state === 'ok' ? bookedInBookings(services.services) : [];
   const kinds = kindsOf(allServices);
   const kind = bookingTypeTab(single(query['type']), kinds);
   const today = todayIn(current.organization.timezone);

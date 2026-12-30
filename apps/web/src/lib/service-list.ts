@@ -1,5 +1,6 @@
 import {
   hasPrivateOption,
+  type AccommodationSettings,
   type RentalSettings,
   type Service,
   type ServiceKind,
@@ -76,7 +77,7 @@ export function parseServiceListQuery(params: Record<string, string | string[] |
         ? 'tours'
         : asked === 'transfer'
           ? 'transfers'
-          : pick(asked, ['tours', 'transfers', 'rentals'], 'all'),
+          : pick(asked, ['tours', 'transfers', 'rentals', 'accommodation'], 'all'),
       tour: legacyTour ?? pick(first(params.tour), ['day', 'package'], 'all'),
       who: pick(first(params.who), ['joiners', 'private', 'both'], 'all'),
       booking: pick(first(params.booking), ['instant', 'request'], 'all'),
@@ -236,9 +237,16 @@ export function priceColumn(
     'kind' | 'joinerEnabled' | 'adultPrice' | 'privatePrice' | 'privateTiers'
   > & {
     rental?: Service['rental'];
+    accommodation?: Service['accommodation'];
   },
   currency: string,
 ): { amount: string; unit: string } | null {
+  if (service.accommodation) {
+    return {
+      amount: formatMoney(service.accommodation.nightlyPrice, currency),
+      unit: 'per night',
+    };
+  }
   // A rental's from-price: per hour when it is rented by the hour (Services by type board).
   if (service.rental) {
     const { hourlyPrice, dailyPrice } = service.rental;
@@ -301,4 +309,22 @@ export function openingHoursLabel(
   rental: Pick<RentalSettings, 'opensAtMinute' | 'closesAtMinute'>,
 ): string {
   return `${minuteLabel(rental.opensAtMinute)} – ${minuteLabel(rental.closesAtMinute)}`;
+}
+
+/** "2 rooms", "1 cottage", "1 house": how many a listing has, by its type of place. */
+export function roomsLabel(a: Pick<AccommodationSettings, 'roomCount' | 'details'>): string {
+  const noun = { HOUSE: 'house', COTTAGE: 'cottage', ROOM: 'room' }[a.details.placeType];
+  return `${a.roomCount} ${noun}${a.roomCount === 1 ? '' : 's'}`;
+}
+
+/** "up to 3 guests", in each room. */
+export function guestsLabel(a: Pick<AccommodationSettings, 'guestsPerRoom'>): string {
+  return `up to ${a.guestsPerRoom} ${a.guestsPerRoom === 1 ? 'guest' : 'guests'}`;
+}
+
+/** "Check-in 14:00, out 11:00" (Services by type board). */
+export function checkInOutLabel(
+  a: Pick<AccommodationSettings, 'checkInMinute' | 'checkOutMinute'>,
+): string {
+  return `Check-in ${minuteLabel(a.checkInMinute)}, out ${minuteLabel(a.checkOutMinute)}`;
 }

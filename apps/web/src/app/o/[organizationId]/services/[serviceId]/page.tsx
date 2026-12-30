@@ -30,11 +30,15 @@ import {
   serviceStatusLabel,
 } from '@/lib/services';
 import { getServerEnv } from '../../../../../env';
+import { AccommodationForm } from '../accommodation-form';
 import { RentalForm } from '../rental-form';
 import { ServiceForm } from '../service-form';
 import { openingHoursLabel, rentedByLabel } from '@/lib/service-list';
 import { addDays, getDepartures, todayIn } from '@/lib/departures';
 import { itemsOutNow } from '@/lib/rental-outages';
+import { AccommodationDetails } from './accommodation-details';
+import { SeasonPrices } from './season-prices';
+import { accommodationSummary } from '@/lib/accommodation';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { OutOfUseCard } from './out-of-use-card';
 import { ServiceFeesForm } from './service-fees-form';
@@ -88,14 +92,14 @@ export default async function ServicePage({ params }: ServicePageProps) {
   const canManage = current.permissions.includes('services:manage');
   const departuresHref = `/o/${current.organization.id}/departures?serviceId=${service.id}`;
   const transfer = service.kind === 'TRANSFER';
-  // "tour", "transfer" or "rental": what the page's texts call it.
+  // "tour", "transfer", "rental" or "accommodation": what the page's texts call it.
   const typeName = serviceTypeOf(service.kind).name.toLowerCase();
   // Closed dates for the coming year, for owners and admins to manage (ADR-0015). A transfer has
   // none: it runs on the trips staff schedule, listed instead (ADR-0020).
   const today = todayIn(current.organization.timezone);
   const lastClosable = addDays(today, CLOSED_DATES_RANGE_MAX_DAYS - 1);
   const closed =
-    canManage && service.status !== 'ARCHIVED' && !transfer
+    canManage && service.status !== 'ARCHIVED' && !transfer && !service.accommodation
       ? await getClosedDates(apiBaseUrl, cookieHeader, organizationId, serviceId, {
           from: today,
           to: lastClosable,
@@ -274,6 +278,65 @@ export default async function ServicePage({ params }: ServicePageProps) {
       )}
     </section>
   );
+
+  if (service.accommodation) {
+    return (
+      <PageMain>
+        <p className="text-sm">
+          <TextLink href={`/o/${current.organization.id}/services`}>← Services</TextLink>
+        </p>
+        <PageHeader
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              <span data-testid="service-name">{service.name}</span>
+              <Badge
+                data-testid="service-status"
+                variant={service.status === 'PUBLISHED' ? 'success' : 'outline'}
+              >
+                {serviceStatusLabel(service.status)}
+              </Badge>
+              <ServiceTypeBadge kind="ACCOMMODATION" />
+            </span>
+          }
+          description={accommodationSummary(service.accommodation)}
+          actions={
+            canManage && (
+              <ServiceStatusActions
+                organizationId={current.organization.id}
+                serviceId={service.id}
+                serviceName={service.name}
+                status={service.status}
+              />
+            )
+          }
+        />
+        {photosSection}
+        {canManage ? (
+          <AccommodationForm
+            organizationId={current.organization.id}
+            currency={currency}
+            service={service}
+            layout="page"
+            plan={current.organization.plan}
+          />
+        ) : (
+          <AccommodationDetails service={service} currency={currency} />
+        )}
+        <SeasonPrices
+          organizationId={current.organization.id}
+          serviceId={service.id}
+          serviceName={service.name}
+          currency={currency}
+          today={today}
+          accommodation={service.accommodation}
+          canManage={canManage}
+        />
+        <p className="text-sm">
+          <TextLink href={`/o/${current.organization.id}/services`}>Back to services</TextLink>
+        </p>
+      </PageMain>
+    );
+  }
 
   return (
     <PageMain>

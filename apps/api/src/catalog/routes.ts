@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@agova/db';
 import {
   closeDateRequestSchema,
+  createAccommodationRequestSchema,
   createRentalOutageRequestSchema,
   createRentalRequestSchema,
   createServiceRequestSchema,
@@ -9,7 +10,10 @@ import {
   rentalAvailabilityQuerySchema,
   rentalOutageIdSchema,
   replaceServiceFeesRequestSchema,
+  seasonIdSchema,
+  seasonRequestSchema,
   serviceIdSchema,
+  updateAccommodationRequestSchema,
   updateRentalRequestSchema,
   updateServiceRequestSchema,
   type ClosedDateResponse,
@@ -34,6 +38,14 @@ import {
   OUTAGE_NOT_FOUND,
   RENTAL_OUTAGE_CLASH_MESSAGE,
 } from '../bookings/rental-outages';
+import {
+  addSeason,
+  createAccommodation,
+  removeSeason,
+  SEASON_NOT_FOUND,
+  updateAccommodation,
+  updateSeason,
+} from './accommodation';
 import { closeDate, listClosedDates, reopenDate } from './closed-dates';
 import { createRental, updateRental } from './rentals';
 import {
@@ -118,6 +130,101 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
         'Rental created',
       );
       send(res, service, 201);
+    }),
+  );
+
+  // Accommodation (ADR-0022): a room type or an entire house by the night, with its own settings
+  // and season prices.
+  router.post(
+    '/accommodation',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const input = parseBody(createAccommodationRequestSchema, req, res);
+      if (!input) return;
+      requireWebsitePlanForDetails(getMembership(res).organization.plan, input);
+      const service = await createAccommodation(db, orgId(res), input);
+      req.log.info(
+        { event: 'service.created', organizationId: orgId(res), serviceId: service.id },
+        'Accommodation created',
+      );
+      send(res, service, 201);
+    }),
+  );
+
+  router.patch(
+    '/:serviceId/accommodation',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const input = parseBody(updateAccommodationRequestSchema, req, res);
+      if (!input) return;
+      const { plan } = getMembership(res).organization;
+      requireWebsitePlanForDetails(plan, input);
+      const service = await updateAccommodation(db, orgId(res), serviceId, input);
+      req.log.info(
+        {
+          event: 'service.updated',
+          organizationId: orgId(res),
+          serviceId,
+          fields: Object.keys(input),
+        },
+        'Accommodation updated',
+      );
+      send(res, service);
+    }),
+  );
+
+  // Season prices answer with the whole service, its seasons in order.
+  const seasonLog = (req: Request, res: Response, serviceId: string, change: string) =>
+    req.log.info(
+      { event: `service.season_${change}`, organizationId: orgId(res), serviceId },
+      `Season ${change}`,
+    );
+  const seasonOf = (req: Request, res: Response) =>
+    pathId(seasonIdSchema, 'seasonId', SEASON_NOT_FOUND, req, res);
+
+  router.post(
+    '/:serviceId/seasons',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const input = parseBody(seasonRequestSchema, req, res);
+      if (!input) return;
+      const service = await addSeason(db, orgId(res), serviceId, input);
+      seasonLog(req, res, serviceId, 'added');
+      send(res, service, 201);
+    }),
+  );
+
+  router.put(
+    '/:serviceId/seasons/:seasonId',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const seasonId = seasonOf(req, res);
+      if (!seasonId) return;
+      const input = parseBody(seasonRequestSchema, req, res);
+      if (!input) return;
+      const service = await updateSeason(db, orgId(res), serviceId, seasonId, input);
+      seasonLog(req, res, serviceId, 'updated');
+      send(res, service);
+    }),
+  );
+
+  router.delete(
+    '/:serviceId/seasons/:seasonId',
+    requirePermission('services:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const seasonId = seasonOf(req, res);
+      if (!seasonId) return;
+      const service = await removeSeason(db, orgId(res), serviceId, seasonId);
+      seasonLog(req, res, serviceId, 'removed');
+      send(res, service);
     }),
   );
 

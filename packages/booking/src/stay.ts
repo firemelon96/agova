@@ -129,6 +129,25 @@ export function seasonOf(seasons: readonly StaySeason[], night: string): StaySea
 }
 
 /**
+ * The season that `season` can't be saved beside (decision 6): one with as many nights that shares
+ * a night with it, so neither would set that night's price. Null when there is none.
+ */
+export function clashingSeason<T extends Pick<StaySeason, 'firstNight' | 'lastNight'>>(
+  seasons: readonly T[],
+  season: Pick<StaySeason, 'firstNight' | 'lastNight'>,
+): T | null {
+  const nights = nightCount(season.firstNight, season.lastNight);
+  return (
+    seasons.find(
+      (s) =>
+        nightCount(s.firstNight, s.lastNight) === nights &&
+        s.firstNight <= season.lastNight &&
+        s.lastNight >= season.firstNight,
+    ) ?? null
+  );
+}
+
+/**
  * The limits on a stay (decisions 3, 7 and 11): it has at least the shortest stay's nights and at
  * most `maxNights`, no more rooms than there are, and no more guests than they take.
  */
