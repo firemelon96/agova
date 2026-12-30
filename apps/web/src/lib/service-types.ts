@@ -91,8 +91,9 @@ export function groupByType<T extends { kind: ServiceKind }>(
 }
 
 /**
- * The services Bookings shows. Accommodation can be set up but not booked yet: staff booking comes
- * with ADR-0022's next step, which removes this.
+ * The services in Bookings' tabs, Week and Month, and in the trip steps. Accommodation has its own
+ * New booking steps and is listed under All; ADR-0022's next step gives it the rest and removes
+ * this.
  */
 export function bookedInBookings<T extends { kind: ServiceKind }>(services: readonly T[]): T[] {
   return services.filter((s) => s.kind !== 'ACCOMMODATION');

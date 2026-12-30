@@ -20,6 +20,7 @@ function request(over: Partial<Booking>): Booking {
       routeTo: null,
     },
     rental: null,
+    stay: null,
     adults: 2,
     children: 1,
     infants: 0,

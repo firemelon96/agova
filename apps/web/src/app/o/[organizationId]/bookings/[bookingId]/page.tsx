@@ -15,7 +15,7 @@ import {
   paymentLabel,
   sourceLabel,
 } from '@/lib/bookings';
-import { departureTimeLabel, formatLocalDate } from '@/lib/departures';
+import { departureTimeLabel, formatLocalDate, todayIn } from '@/lib/departures';
 import { getOrganization } from '@/lib/organizations';
 import { tripEnd } from '@/lib/calendar';
 import { formatMoney, getService } from '@/lib/services';
@@ -23,6 +23,7 @@ import { getServerEnv } from '../../../../../env';
 import { BookingHeaderActions, CancelBooking } from './booking-actions';
 import { PaymentsPanel } from './payments-panel';
 import { RentalBookingView } from './rental-booking-view';
+import { StayBookingView } from './stay-booking-view';
 import { RequestActions } from './request-actions';
 import { PageMain } from '@/components/page-main';
 import { ServiceTypeBadge } from '@/components/service-type-badge';
@@ -97,6 +98,20 @@ export default async function BookingPage({ params }: BookingPageProps) {
           guestsPerUnit={
             rental.state === 'ok' ? (rental.service.rental?.guestsPerUnit ?? null) : null
           }
+        />
+      </PageMain>
+    );
+  }
+  // So has a stay (ADR-0022).
+  if (rb.stay !== null) {
+    return (
+      <PageMain>
+        <StayBookingView
+          booking={{ ...rb, stay: rb.stay }}
+          organizationId={current.organization.id}
+          timezone={current.organization.timezone}
+          canAdjust={current.permissions.includes('payments:adjust')}
+          started={rb.stay.checkIn <= todayIn(current.organization.timezone)}
         />
       </PageMain>
     );

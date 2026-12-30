@@ -346,6 +346,9 @@ const SELECT = {
   rentalEndsAt: true,
   rentalUnitCount: true,
   rentalPeriodUnit: true,
+  checkInMinute: true,
+  checkOutMinute: true,
+  refundDays: true,
   rentalService: { select: { id: true, name: true, rentalPlace: true, heldAtPickup: true } },
 } as const;
 
@@ -433,6 +436,10 @@ interface BookingRow {
   rentalEndsAt: Date | null;
   rentalUnitCount: number | null;
   rentalPeriodUnit: 'HOUR' | 'DAY' | 'NIGHT' | null;
+  /** Stays only (ADR-0022). */
+  checkInMinute: number | null;
+  checkOutMinute: number | null;
+  refundDays: number | null;
   rentalService: {
     id: string;
     name: string;
@@ -473,12 +480,12 @@ function rentalOf(row: BookingRow, timezone: string): Booking['rental'] {
     row.rentalStartsAt === null ||
     row.rentalEndsAt === null ||
     row.rentalUnitCount === null ||
-    row.rentalPeriodUnit === null
+    row.rentalPeriodUnit === null ||
+    // A stay has its own part of the contract (stayOf).
+    row.rentalPeriodUnit === 'NIGHT'
   ) {
     return null;
   }
-  // Nothing makes stays yet: they get their own part of the contract (ADR-0022).
-  if (row.rentalPeriodUnit === 'NIGHT') throw new Error('A stay is not a rental (ADR-0022).');
   const start = toLocal(row.rentalStartsAt, timezone);
   const end = toLocal(row.rentalEndsAt, timezone);
   return {
@@ -498,6 +505,36 @@ function rentalOf(row: BookingRow, timezone: string): Booking['rental'] {
     count: row.rentalUnitCount,
     place: service.rentalPlace ?? '',
     heldAtPickup: service.heldAtPickup,
+  };
+}
+
+/** A stay's rooms and nights in the contract (ADR-0022); null on any other booking. */
+function stayOf(row: BookingRow, timezone: string): Booking['stay'] {
+  if (row.rentalPeriodUnit !== 'NIGHT') return null;
+  const service = row.rentalService;
+  if (
+    !service ||
+    row.rentalStartsAt === null ||
+    row.rentalEndsAt === null ||
+    row.rentalUnitCount === null ||
+    row.checkInMinute === null ||
+    row.checkOutMinute === null
+  ) {
+    throw new Error('A stay without its nights (booking_item_check, booking_stay_check)');
+  }
+  const checkIn = toLocal(row.rentalStartsAt, timezone).date;
+  const checkOut = toLocal(row.rentalEndsAt, timezone).date;
+  return {
+    serviceId: service.id,
+    serviceName: service.name,
+    checkIn,
+    checkOut,
+    nights: daysFrom(checkIn, checkOut),
+    rooms: row.rentalUnitCount,
+    checkInMinute: row.checkInMinute,
+    checkOutMinute: row.checkOutMinute,
+    refundDays: row.refundDays,
+    place: service.rentalPlace ?? '',
   };
 }
 
@@ -570,6 +607,7 @@ function toBooking(row: BookingRow, timezone: string, sums: PaymentSums): Bookin
     holdExpiresAt: row.holdExpiresAt?.toISOString() ?? null,
     departure: departureOf(row, timezone),
     rental: rentalOf(row, timezone),
+    stay: stayOf(row, timezone),
     adults: row.adults,
     children: row.children,
     infants: row.infants,
@@ -1497,6 +1535,8 @@ export interface LockedBooking {
   departureId: string | null;
   /** A rental booking's rental (ADR-0021); null otherwise. */
   rentalServiceId: string | null;
+  /** A stay in accommodation (ADR-0022), which also has a rentalServiceId. */
+  isStay: boolean;
   seatsHeld: number;
   isPrivate: boolean;
   /** The departure's start, or a rental booking's pick-up. */
@@ -1514,6 +1554,7 @@ export async function lockBooking(
   const [row] = await tx.$queryRaw<LockedBooking[]>`
     SELECT b.status::text AS status, b.currency, b."departureId", b."rentalServiceId",
       b."seatsHeld", b."isPrivate", COALESCE(d."startsAt", b."rentalStartsAt") AS "startsAt",
+      (b."rentalPeriodUnit" IS NOT DISTINCT FROM 'NIGHT') AS "isStay",
       (b."isRequest" AND b."approvedAt" IS NULL) AS "awaitingAnswer"
     FROM booking b LEFT JOIN departure d ON d.id = b."departureId"
     WHERE b.id = ${bookingId}::uuid AND b."organizationId" = ${organization.id}::uuid
@@ -1723,7 +1764,9 @@ export async function setBookingStatus(
         'CONFLICT',
         locked.rentalServiceId === null
           ? 'This departure has not started yet.'
-          : 'This rental has not been picked up yet.',
+          : locked.isStay
+            ? 'This stay has not started yet.'
+            : 'This rental has not been picked up yet.',
       );
     }
     await tx.booking.update({

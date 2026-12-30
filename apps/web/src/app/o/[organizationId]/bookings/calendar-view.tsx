@@ -48,6 +48,7 @@ export async function CalendarView({
   latest,
   services,
   kinds,
+  bookKinds,
   kind,
   serviceParam,
   status,
@@ -67,6 +68,8 @@ export async function CalendarView({
   services: readonly Service[];
   /** The types the business has; tabs only with more than one. */
   kinds: readonly ServiceKind[];
+  /** The types New booking offers: accommodation too, which the calendar doesn't show yet. */
+  bookKinds: readonly ServiceKind[];
   /** The type tab open; null on All. */
   kind: ServiceKind | null;
   /** `?service=` as asked; used only when it names one of the tab's services. */
@@ -243,6 +246,7 @@ export async function CalendarView({
       clearHref={link(date, false)}
       heading={heading}
       kinds={kinds}
+      bookKinds={bookKinds}
       kind={kind}
       tabs={
         kinds.length > 1 ? (

@@ -11,6 +11,8 @@ import {
   guestRequestExpiredEmail,
   guestRequestReceivedEmail,
   newOnlineBookingEmail,
+  tripName,
+  tripWhen,
 } from '../../src/bookings/emails';
 import { bookingLinkKey, bookingToken } from '../../src/public/bookings';
 import {
@@ -45,6 +47,7 @@ function booking(overrides: Partial<BookingDetail> = {}): BookingDetail {
       routeTo: null,
     },
     rental: null,
+    stay: null,
     adults: 2,
     children: 1,
     infants: 0,
@@ -1076,5 +1079,27 @@ describe('emails about a rental (ADR-0021)', () => {
     expect(text).toContain('otherwise it expires and its item goes back');
     expect(text).toContain('Pick-up: 17 Dec 2026, 09:00');
     expect(text).not.toMatch(/seat|trip/i);
+  });
+});
+
+describe('a stay in an email (ADR-0022)', () => {
+  it('is named by its rooms and dated by its check-in', () => {
+    const stay = booking({
+      departure: null,
+      stay: {
+        serviceId: '0190a000-0000-7000-8000-000000000003',
+        serviceName: 'Garden\nroom',
+        checkIn: '2026-12-18',
+        checkOut: '2026-12-21',
+        nights: 3,
+        rooms: 2,
+        checkInMinute: 14 * 60,
+        checkOutMinute: 11 * 60,
+        refundDays: 7,
+        place: 'Corong-Corong, El Nido',
+      },
+    });
+    expect(tripName(stay)).toBe('Garden room × 2');
+    expect(tripWhen(stay)).toBe('18 Dec 2026, 14:00');
   });
 });

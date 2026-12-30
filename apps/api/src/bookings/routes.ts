@@ -7,6 +7,7 @@ import {
   cancelBookingRequestSchema,
   createBookingRequestSchema,
   createRentalBookingRequestSchema,
+  createStayBookingRequestSchema,
   rentalDaysQuerySchema,
   declineRequestSchema,
   listBookingsQuerySchema,
@@ -39,6 +40,7 @@ import {
 import { bookingsCsv, sendCsv } from './export';
 import { recordPayment, voidPayment } from './payments';
 import { createRentalBooking, rentalDays } from './rentals';
+import { createStayBooking } from './stays';
 import { notifyRequestAnswered, type BookingNotifier } from '../public/notify';
 import { approveRequest, declineRequest } from './requests';
 
@@ -164,6 +166,34 @@ export function bookingsRouter({
           overridden: booking.price.overrideReason !== null,
         },
         'Rental booking created',
+      );
+      res.status(201).json(body);
+    }),
+  );
+
+  // A staff booking of an accommodation's rooms for some nights (ADR-0022): confirmed, no deposit.
+  router.post(
+    '/stays',
+    handle(async (req, res) => {
+      const input = parseBody(createStayBookingRequestSchema, req, res);
+      if (!input) return;
+      const { booking, replayed } = await createStayBooking(db, org(res), actor(res), input);
+      const body: BookingResponse = { booking };
+      if (replayed) {
+        res.status(200).json(body);
+        return;
+      }
+      req.log.info(
+        {
+          event: 'booking.created',
+          organizationId: org(res).id,
+          bookingId: booking.id,
+          stayServiceId: input.serviceId,
+          rooms: input.rooms,
+          nights: booking.stay?.nights ?? null,
+          overridden: booking.price.overrideReason !== null,
+        },
+        'Stay booking created',
       );
       res.status(201).json(body);
     }),

@@ -57,6 +57,7 @@ const booking: BookingDetail = {
     routeTo: null,
   },
   rental: null,
+  stay: null,
   adults: 2,
   children: 0,
   infants: 0,

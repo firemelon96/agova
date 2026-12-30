@@ -1,0 +1,358 @@
+import { canCheckInOn, nightCount, priceStay, stayNights, type StayService } from '@agova/booking';
+import type { PrismaClient } from '@agova/db';
+import {
+  SCHEDULE_AHEAD_MAX_DAYS,
+  type BookingDetail,
+  type StayAvailability,
+  type createStayBookingRequestSchema,
+  type stayAvailabilityQuerySchema,
+} from '@agova/validation';
+import type { z } from 'zod';
+import { NOT_ACCOMMODATION } from '../catalog/accommodation';
+import { startOfLocalDay, toLocal } from '../departures/local-time';
+import { DomainError } from '../http';
+import {
+  isUniqueViolation,
+  loadDetail,
+  newReference,
+  type BookingOrganization,
+  type Tx,
+} from './bookings';
+import { insertHolds, isOverlapViolation, lockRentalService } from './rentals';
+import { heldSpans } from './rental-units';
+import { BookingsBusyError, moveHolds, openHolds, placeUnits, type Hold } from './unit-holds';
+
+// Stays (ADR-0022): a booking holds some of an accommodation's hidden numbered rooms for its
+// nights, from local midnight on the check-in date to local midnight on the check-out date.
+// Allocation is as for rentals: lock the listing's service row, choose the rooms, insert the
+// booking and its holds, with `rental_hold_no_overlap` as the backstop. A guest keeps one room for
+// the whole stay (decision 5): when enough rooms are free every night but not the same ones, stays
+// that have not started move between the hidden rooms.
+
+export type CreateStayBookingInput = z.output<typeof createStayBookingRequestSchema>;
+
+const NOT_FOUND = 'Accommodation not found';
+export const STAY_CHECK_IN_PASSED = 'This check-in date has passed. Pick today or a later date.';
+export const STAY_TOO_FAR_AHEAD = `Pick a check-in date within ${SCHEDULE_AHEAD_MAX_DAYS} days.`;
+export const STAY_ARCHIVED = 'This accommodation is archived. Publish it again to book it.';
+export const STAY_TAKEN =
+  'Another booking has just taken these nights. Check what is free and try again.';
+
+/** Why a stay can't have the rooms it asks for. */
+export function stayFreeMessage(free: number, wanted: number): string {
+  if (free === 0) return 'No room is free for the whole stay. Pick other dates.';
+  return `Only ${free} ${free === 1 ? 'room is' : 'rooms are'} free for the whole stay, fewer than the ${wanted} asked for.`;
+}
+
+/** "The night of Mon, 11 Jan 2027 is closed." */
+export function stayClosedMessage(nights: readonly string[]): string {
+  const label = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(`${nights[0]}T00:00:00Z`));
+  const others = nights.length - 1;
+  return others === 0
+    ? `The night of ${label} is closed. Pick other dates.`
+    : `The night of ${label} and ${others} more of this stay are closed. Pick other dates.`;
+}
+
+const SERVICE_SELECT = {
+  kind: true,
+  name: true,
+  status: true,
+  depositPercent: true,
+  defaultCapacity: true,
+  guestsPerUnit: true,
+  nightlyPrice: true,
+  adultsIncluded: true,
+  extraAdultFee: true,
+  minNights: true,
+  checkInMinute: true,
+  checkOutMinute: true,
+  refundDays: true,
+  seasons: { select: { name: true, firstNight: true, lastNight: true, nightlyPrice: true } },
+} as const;
+
+const dateString = (value: Date) => value.toISOString().slice(0, 10);
+
+/** The listing with its prices, or a refusal: not this organization's, or not accommodation. */
+async function readListing(db: Tx | PrismaClient, organizationId: string, serviceId: string) {
+  const row = await db.service.findFirst({
+    where: { id: serviceId, organizationId },
+    select: SERVICE_SELECT,
+  });
+  if (!row) throw new DomainError('NOT_FOUND', NOT_FOUND);
+  if (row.kind !== 'ACCOMMODATION') throw new DomainError('BAD_REQUEST', NOT_ACCOMMODATION);
+  const { guestsPerUnit, nightlyPrice, adultsIncluded, extraAdultFee, minNights } = row;
+  const { checkInMinute, checkOutMinute } = row;
+  if (
+    guestsPerUnit === null ||
+    nightlyPrice === null ||
+    adultsIncluded === null ||
+    extraAdultFee === null ||
+    minNights === null ||
+    checkInMinute === null ||
+    checkOutMinute === null
+  ) {
+    throw new Error('Accommodation without its settings (service_accommodation_check)');
+  }
+  const config: StayService = {
+    name: row.name,
+    roomCount: row.defaultCapacity,
+    guestsPerRoom: guestsPerUnit,
+    adultsIncluded,
+    extraAdultFee,
+    nightlyPrice,
+    minNights,
+    seasons: row.seasons.map((s) => ({
+      ...s,
+      firstNight: dateString(s.firstNight),
+      lastNight: dateString(s.lastNight),
+    })),
+  };
+  return {
+    config,
+    status: row.status,
+    checkInMinute,
+    checkOutMinute,
+    /** Kept on the booking only where a deposit is asked for (booking_stay_check). */
+    refundDays: row.depositPercent === null ? null : row.refundDays,
+  };
+}
+
+/** The stay's nights that are closed (decision 8). */
+async function closedNights(
+  db: Tx | PrismaClient,
+  organizationId: string,
+  serviceId: string,
+  { checkIn, checkOut }: { checkIn: string; checkOut: string },
+): Promise<string[]> {
+  const rows = await db.serviceClosedDate.findMany({
+    where: {
+      organizationId,
+      serviceId,
+      date: { gte: new Date(`${checkIn}T00:00:00Z`), lt: new Date(`${checkOut}T00:00:00Z`) },
+    },
+    select: { date: true },
+    orderBy: { date: 'asc' },
+  });
+  return rows.map((row) => dateString(row.date));
+}
+
+/** The most rooms held on any of the nights: as many must be free as the stay asks for. */
+function mostHeld(holds: readonly Hold[], from: number, to: number): number {
+  return Math.max(...heldSpans(holds, from, to).map((s) => s.held));
+}
+
+async function roomIds(db: Tx | PrismaClient, organizationId: string, serviceId: string) {
+  const units = await db.rentalUnit.findMany({
+    where: { organizationId, serviceId, removedAt: null },
+    select: { id: true },
+    orderBy: { number: 'asc' },
+  });
+  return units.map((u) => u.id);
+}
+
+/**
+ * How many rooms are free for a stay, and on each of its nights (board StayNewBooking). A read
+ * only: the booking checks again under the lock.
+ */
+export async function stayAvailability(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  serviceId: string,
+  stay: z.output<typeof stayAvailabilityQuerySchema>,
+): Promise<StayAvailability> {
+  await readListing(db, organization.id, serviceId);
+  const from = startOfLocalDay(stay.checkIn, organization.timezone);
+  // One statement each, but in one snapshot, so the counts agree with each other.
+  const { rooms, holds, closed } = await db.$transaction(
+    async (tx) => ({
+      rooms: (await roomIds(tx, organization.id, serviceId)).length,
+      holds: await openHolds(tx, organization.id, serviceId, from),
+      closed: new Set(await closedNights(tx, organization.id, serviceId, stay)),
+    }),
+    { isolationLevel: 'RepeatableRead' },
+  );
+  const at = (date: string) => startOfLocalDay(date, organization.timezone).getTime();
+  const dates = [...stayNights(stay.checkIn, stay.checkOut), stay.checkOut];
+  const nights = dates.slice(0, -1).map((night, i) => ({
+    night,
+    free: Math.max(0, rooms - mostHeld(holds, at(night), at(dates[i + 1]!))),
+    closed: closed.has(night),
+  }));
+  // Stays not started can move, so as many are free for the whole stay as on its fullest night.
+  return { roomCount: rooms, free: Math.min(...nights.map((n) => n.free)), nights };
+}
+
+async function insertStayBooking(
+  tx: Tx,
+  organization: BookingOrganization,
+  actorId: string,
+  input: CreateStayBookingInput,
+): Promise<BookingDetail> {
+  const { timezone } = organization;
+  if (!(await lockRentalService(tx, organization.id, input.serviceId))) {
+    throw new DomainError('NOT_FOUND', NOT_FOUND);
+  }
+  // All read under the lock: closing a night, editing the listing and other bookings wait for it.
+  const listing = await readListing(tx, organization.id, input.serviceId);
+  if (listing.status === 'ARCHIVED') throw new DomainError('CONFLICT', STAY_ARCHIVED);
+  const now = new Date();
+  const local = toLocal(now, timezone);
+  const [hour = 0, minute = 0] = local.time.split(':').map(Number);
+  const today = { date: local.date, minute: hour * 60 + minute };
+  if (!canCheckInOn(input.checkIn, today, listing.checkInMinute, 'STAFF')) {
+    throw new DomainError('CONFLICT', STAY_CHECK_IN_PASSED);
+  }
+  if (nightCount(local.date, input.checkIn) > SCHEDULE_AHEAD_MAX_DAYS) {
+    throw new DomainError('BAD_REQUEST', STAY_TOO_FAR_AHEAD);
+  }
+  const priced = priceStay(listing.config, input, { override: input.priceOverride });
+  if (!priced.ok) throw new DomainError('BAD_REQUEST', priced.message);
+  const { price } = priced;
+  const closed = await closedNights(tx, organization.id, input.serviceId, input);
+  if (closed.length > 0) throw new DomainError('CONFLICT', stayClosedMessage(closed));
+
+  const startsAt = startOfLocalDay(input.checkIn, timezone);
+  const endsAt = startOfLocalDay(input.checkOut, timezone);
+  const rooms = await roomIds(tx, organization.id, input.serviceId);
+  const holds = await openHolds(tx, organization.id, input.serviceId, now);
+  const period = { from: startsAt.getTime(), to: endsAt.getTime() };
+  const free = Math.max(0, rooms.length - mostHeld(holds, period.from, period.to));
+  if (free < input.rooms) throw new DomainError('CONFLICT', stayFreeMessage(free, input.rooms));
+  const fit = placeUnits(rooms, holds, { count: input.rooms, ...period }, now.getTime());
+  if (!fit) throw new Error('Stays could not be fitted, though enough rooms are free');
+  await moveHolds(tx, organization.id, holds, fit.moves);
+
+  const booking = await tx.booking.create({
+    data: {
+      organizationId: organization.id,
+      rentalServiceId: input.serviceId,
+      rentalStartsAt: startsAt,
+      rentalEndsAt: endsAt,
+      rentalUnitCount: input.rooms,
+      rentalPeriodUnit: 'NIGHT',
+      checkInMinute: listing.checkInMinute,
+      checkOutMinute: listing.checkOutMinute,
+      refundDays: listing.refundDays,
+      idempotencyKey: input.idempotencyKey,
+      reference: newReference(),
+      // As for tours: a staff booking is confirmed when saved and takes no deposit (ADR-0005).
+      status: 'CONFIRMED',
+      adults: input.adults,
+      children: input.children,
+      seatsHeld: input.adults + input.children,
+      source: input.source,
+      sourceNote: input.sourceNote,
+      guestName: input.guest.name,
+      guestPhone: input.guest.phone,
+      guestEmail: input.guest.email ?? null,
+      notes: input.notes,
+      currency: organization.currency,
+      priceLines: price.lines,
+      serviceName: price.serviceName,
+      listPriceAmount: price.listPriceAmount,
+      priceAmount: price.priceAmount,
+      includedFeesAmount: price.includedFeesAmount,
+      payOnDayAmount: price.payOnDayAmount,
+      totalAmount: price.totalAmount,
+      overrideReason: price.overrideReason,
+      createdById: actorId,
+      statusChanges: {
+        create: { fromStatus: null, toStatus: 'CONFIRMED', changedById: actorId },
+      },
+    },
+    select: { id: true },
+  });
+  await insertHolds(tx, organization.id, input.serviceId, booking.id, fit.units, {
+    startsAt,
+    endsAt,
+  });
+  return loadDetail(tx, organization, booking.id);
+}
+
+/** The booking an idempotency key already made, or null; refused when it was another request. */
+async function replayOf(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  input: CreateStayBookingInput,
+): Promise<BookingDetail | null> {
+  const existing = await db.booking.findUnique({
+    where: {
+      organizationId_idempotencyKey: {
+        organizationId: organization.id,
+        idempotencyKey: input.idempotencyKey,
+      },
+    },
+    select: { id: true, rentalServiceId: true },
+  });
+  if (!existing) return null;
+  const made = await loadDetail(db, organization, existing.id);
+  const { stay, guest, price } = made;
+  const override = input.priceOverride;
+  const same =
+    stay !== null &&
+    existing.rentalServiceId === input.serviceId &&
+    stay.checkIn === input.checkIn &&
+    stay.checkOut === input.checkOut &&
+    stay.rooms === input.rooms &&
+    made.adults === input.adults &&
+    made.children === input.children &&
+    made.source === input.source &&
+    made.sourceNote === input.sourceNote &&
+    guest.name === input.guest.name &&
+    guest.phone === input.guest.phone &&
+    guest.email === (input.guest.email ?? null) &&
+    made.notes === input.notes &&
+    price.overrideReason === (override?.reason ?? null) &&
+    (override === undefined || price.priceAmount === override.amount);
+  if (!same) {
+    throw new DomainError('CONFLICT', 'This idempotency key was already used for another booking.');
+  }
+  return made;
+}
+
+const ATTEMPTS = 4;
+
+/**
+ * Books an accommodation's rooms for some nights: confirmed when saved, priced from the listing as
+ * it is now and kept at that price. A request repeating an idempotency key gets the booking that
+ * key already made (`replayed: true`); a repeated key with a different request is refused (409).
+ */
+export async function createStayBooking(
+  db: PrismaClient,
+  organization: BookingOrganization,
+  actorId: string,
+  input: CreateStayBookingInput,
+): Promise<{ booking: BookingDetail; replayed: boolean }> {
+  const earlier = await replayOf(db, organization, input);
+  if (earlier) return { booking: earlier, replayed: true };
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const booking = await db.$transaction((tx) =>
+        insertStayBooking(tx, organization, actorId, input),
+      );
+      return { booking, replayed: false };
+    } catch (err) {
+      // The same key may have booked meanwhile: its booking is the answer.
+      const made = await replayOf(db, organization, input);
+      if (made) return { booking: made, replayed: true };
+      if (attempt < ATTEMPTS) {
+        if (isUniqueViolation(err, 'reference')) continue;
+        if (err instanceof BookingsBusyError) {
+          await new Promise((resolve) => setTimeout(resolve, 100 * attempt));
+          continue;
+        }
+      }
+      // Every path locks the listing first, so an overlap is the database's backstop speaking.
+      if (err instanceof BookingsBusyError || isOverlapViolation(err)) {
+        throw new DomainError('CONFLICT', STAY_TAKEN);
+      }
+      throw err;
+    }
+  }
+}

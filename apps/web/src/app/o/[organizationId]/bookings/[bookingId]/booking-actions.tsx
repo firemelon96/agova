@@ -127,7 +127,8 @@ export function BookingHeaderActions({
           <DialogHeader>
             <DialogTitle>Edit booking</DialogTitle>
             <DialogDescription>
-              {(booking.departure ?? booking.rental)?.serviceName} · Ref. {booking.reference}
+              {(booking.departure ?? booking.rental ?? booking.stay)?.serviceName} · Ref.{' '}
+              {booking.reference}
             </DialogDescription>
           </DialogHeader>
           <EditBookingForm
@@ -170,9 +171,11 @@ export function CancelBooking({ organizationId, booking }: BookingActionsProps) 
           busy={busy}
           error={error}
           freed={
-            booking.rental
-              ? `${booking.rental.count} ${booking.rental.count === 1 ? 'item is' : 'items are'} free again`
-              : `${booking.seatsHeld} ${booking.seatsHeld === 1 ? 'seat goes' : 'seats go'} back on sale`
+            booking.stay
+              ? `${booking.stay.rooms} ${booking.stay.rooms === 1 ? 'room is' : 'rooms are'} free again on these nights`
+              : booking.rental
+                ? `${booking.rental.count} ${booking.rental.count === 1 ? 'item is' : 'items are'} free again`
+                : `${booking.seatsHeld} ${booking.seatsHeld === 1 ? 'seat goes' : 'seats go'} back on sale`
           }
           onClose={() => setOpen(false)}
           onSubmit={async (reason) => {

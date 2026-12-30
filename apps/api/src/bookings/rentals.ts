@@ -416,7 +416,7 @@ async function lockUnpaidRentals(tx: Tx, organizationId: string): Promise<void> 
 }
 
 /** Holds units for a booking's period: the last step of taking them, under the rental's lock. */
-async function insertHolds(
+export async function insertHolds(
   tx: Tx,
   organizationId: string,
   serviceId: string,

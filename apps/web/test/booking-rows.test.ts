@@ -105,4 +105,32 @@ describe('rowCells', () => {
     const t = { ...row({ departure: TRANSFER }), rental: null } as unknown as Booking;
     expect(rowCells(t, new Map()).route).toBe('Airport to El Nido · shared');
   });
+
+  it('words a stay by its room, nights and guests, with no rental columns', () => {
+    const b = {
+      ...row(),
+      departure: null,
+      rental: null,
+      stay: {
+        serviceId: 's2',
+        serviceName: 'Garden room',
+        checkIn: '2026-12-30',
+        checkOut: '2027-01-02',
+        nights: 3,
+        rooms: 2,
+        checkInMinute: 840,
+        checkOutMinute: 660,
+        refundDays: null,
+        place: '',
+      },
+    } as unknown as Booking;
+    expect(rowCells(b, new Map())).toEqual({
+      kind: 'ACCOMMODATION',
+      what: 'Garden room × 2',
+      route: null,
+      when: '30 Dec 2026 – 2 Jan 2027 · 3 nights',
+      party: '2 adults, 1 child',
+      rental: null,
+    });
+  });
 });

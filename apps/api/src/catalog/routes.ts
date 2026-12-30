@@ -13,6 +13,7 @@ import {
   seasonIdSchema,
   seasonRequestSchema,
   serviceIdSchema,
+  stayAvailabilityQuerySchema,
   updateAccommodationRequestSchema,
   updateRentalRequestSchema,
   updateServiceRequestSchema,
@@ -25,12 +26,14 @@ import {
   type Service,
   type ServiceResponse,
   type ServicesResponse,
+  type StayAvailabilityResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
 import { errorBody, sendError } from '../errors';
 import { handle, parseBody, pathId } from '../http';
 import { getMembership, requirePermission } from '../organizations/membership';
 import { rentalAvailability } from '../bookings/rentals';
+import { stayAvailability } from '../bookings/stays';
 import {
   createRentalOutage,
   endRentalOutage,
@@ -253,6 +256,26 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
     }),
   );
 
+  // How many of an accommodation's rooms are free for a stay, for staff booking it (ADR-0022).
+  router.get(
+    '/:serviceId/stay-availability',
+    requirePermission('bookings:manage'),
+    handle(async (req, res) => {
+      const serviceId = serviceIdOf(req, res);
+      if (!serviceId) return;
+      const query = stayAvailabilityQuerySchema.safeParse(req.query);
+      if (!query.success) {
+        sendError(res, 400, 'BAD_REQUEST', query.error.issues[0]?.message ?? 'Invalid query');
+        return;
+      }
+      const { id, timezone, currency } = getMembership(res).organization;
+      const body: StayAvailabilityResponse = {
+        availability: await stayAvailability(db, { id, timezone, currency }, serviceId, query.data),
+      };
+      res.json(body);
+    }),
+  );
+
   router.patch(
     '/:serviceId/rental',
     requirePermission('services:manage'),
@@ -389,7 +412,13 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
       const { id, timezone } = getMembership(res).organization;
       const closedDate = await closeDate(db, { id, timezone }, serviceId, date, input);
       req.log.info(
-        { event: 'service.date_closed', organizationId: id, serviceId, date },
+        {
+          event: 'service.date_closed',
+          organizationId: id,
+          serviceId,
+          date,
+          ...(input.through !== undefined && { through: input.through }),
+        },
         'Service date closed',
       );
       const body: ClosedDateResponse = { closedDate };
@@ -475,8 +504,8 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
       if (!serviceId) return;
       const outageId = pathId(rentalOutageIdSchema, 'outageId', OUTAGE_NOT_FOUND, req, res);
       if (!outageId) return;
-      const { id } = getMembership(res).organization;
-      const changed = await endRentalOutage(db, id, serviceId, outageId);
+      const { id, timezone } = getMembership(res).organization;
+      const changed = await endRentalOutage(db, { id, timezone }, serviceId, outageId);
       if (changed) {
         req.log.info(
           { event: 'rental.items_back', organizationId: id, serviceId, outageId },

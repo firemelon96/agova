@@ -103,6 +103,30 @@ export async function publishRental(
   return service.id;
 }
 
+/** A published room type through the API: ₱3,000 a night with 2 adults, ₱500 per extra adult. */
+export async function publishRoom(
+  page: Page,
+  organizationId: string,
+  name: string,
+  roomCount: number,
+) {
+  const services = `/api/v1/organizations/${organizationId}/services`;
+  const created = await post(page, `${services}/accommodation`, {
+    name,
+    roomCount,
+    guestsPerRoom: 3,
+    adultsIncluded: 2,
+    nightlyPrice: 300_000,
+    extraAdultFee: 50_000,
+    checkInMinute: 14 * 60,
+    checkOutMinute: 11 * 60,
+    place: 'Corong-Corong, El Nido',
+  });
+  const { service } = (await created.json()) as { service: { id: string } };
+  await post(page, `${services}/${service.id}/publish`, {});
+  return service.id;
+}
+
 /** Staff rent out one item for a day from 09:00, through the API. Returns the booking's ID. */
 export async function rentOut(page: Page, organizationId: string, serviceId: string, date: string) {
   const res = await post(page, `/api/v1/organizations/${organizationId}/bookings/rentals`, {

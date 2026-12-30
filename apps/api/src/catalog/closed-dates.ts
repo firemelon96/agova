@@ -1,12 +1,14 @@
 import type { PrismaClient } from '@agova/db';
 import {
+  CLOSE_NIGHTS_MAX,
+  daysInRange,
   SCHEDULE_AHEAD_MAX_DAYS,
   type ClosedDate,
   type closeDateRequestSchema,
   type listClosedDatesQuerySchema,
 } from '@agova/validation';
 import type { z } from 'zod';
-import { localRange, toLocal } from '../departures/local-time';
+import { datesBetween, localRange, toLocal } from '../departures/local-time';
 import { DomainError } from '../http';
 
 // Closed dates (ADR-0015): a tour runs every operating weekday except the dates closed here.
@@ -21,6 +23,7 @@ export interface ClosedDatesOrganization {
 const NOT_FOUND = 'Service not found';
 export const TRANSFER_NOT_CLOSED =
   'A transfer runs only on the trips you schedule. Cancel a trip instead of closing a date.';
+export const CLOSE_ONE_DATE = 'Close one date at a time.';
 export const DATE_HAS_BOOKINGS = 'This date has bookings. Cancel them first, then close the date.';
 
 /** A DATE column value as YYYY-MM-DD (Prisma reads DATE as midnight UTC). */
@@ -56,6 +59,9 @@ export async function listClosedDates(
  * booking that still counts (not cancelled or expired) on a departure starting that day is
  * refused: the bookings are cancelled first. Closing a closed date keeps it and sets the note.
  *
+ * On accommodation it is a closed night (ADR-0022 decision 8): no new stay includes it, stays
+ * already booked are kept, and `through` closes every night up to that one, all or none.
+ *
  * The service row is locked FOR UPDATE, which waits for bookings in progress (they hold it FOR
  * SHARE) and keeps new ones out until the date is closed.
  */
@@ -64,11 +70,16 @@ export async function closeDate(
   organization: ClosedDatesOrganization,
   serviceId: string,
   date: string,
-  { note }: z.output<typeof closeDateRequestSchema>,
+  { note, through }: z.output<typeof closeDateRequestSchema>,
 ): Promise<ClosedDate> {
   const today = toLocal(new Date(), organization.timezone).date;
   if (date < today) throw new DomainError('BAD_REQUEST', 'Pick today or a later date.');
-  if (date > addDays(today, SCHEDULE_AHEAD_MAX_DAYS)) {
+  const last = through ?? date;
+  const count = daysInRange(date, last);
+  if (count < 1 || count > CLOSE_NIGHTS_MAX) {
+    throw new DomainError('BAD_REQUEST', `Close 1 to ${CLOSE_NIGHTS_MAX} nights at once.`);
+  }
+  if (last > addDays(today, SCHEDULE_AHEAD_MAX_DAYS)) {
     throw new DomainError(
       'BAD_REQUEST',
       `Close dates at most ${SCHEDULE_AHEAD_MAX_DAYS / 365} years ahead.`,
@@ -82,6 +93,9 @@ export async function closeDate(
     if (locked.length === 0) throw new DomainError('NOT_FOUND', NOT_FOUND);
     // A transfer runs only on the trips staff schedule: cancel a trip instead (ADR-0020).
     if (locked[0]?.kind === 'TRANSFER') throw new DomainError('BAD_REQUEST', TRANSFER_NOT_CLOSED);
+    if (through !== undefined && locked[0]?.kind !== 'ACCOMMODATION') {
+      throw new DomainError('BAD_REQUEST', CLOSE_ONE_DATE);
+    }
     const bookings = await tx.booking.count({
       where: {
         organizationId: organization.id,
@@ -90,13 +104,15 @@ export async function closeDate(
       },
     });
     if (bookings > 0) throw new DomainError('CONFLICT', DATE_HAS_BOOKINGS);
-    const row = await tx.serviceClosedDate.upsert({
-      where: { serviceId_date: { serviceId, date: toDateValue(date) } },
-      create: { organizationId: organization.id, serviceId, date: toDateValue(date), note },
-      update: { note },
-      select: { date: true, note: true },
-    });
-    return { date: toDateString(row.date), note: row.note };
+    for (const night of datesBetween(date, last)) {
+      const value = toDateValue(night);
+      await tx.serviceClosedDate.upsert({
+        where: { serviceId_date: { serviceId, date: value } },
+        create: { organizationId: organization.id, serviceId, date: value, note },
+        update: { note },
+      });
+    }
+    return { date, note };
   });
 }
 

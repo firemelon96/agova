@@ -1,8 +1,9 @@
-import type {
-  Booking,
-  BookingPaymentStatus,
-  BookingSource,
-  BookingStatus,
+import {
+  minuteToTimeInput,
+  type Booking,
+  type BookingPaymentStatus,
+  type BookingSource,
+  type BookingStatus,
 } from '@agova/validation';
 import type { Response } from 'express';
 import { toLocal } from '../departures/local-time';
@@ -161,8 +162,9 @@ export function bookingsCsv(bookings: Booking[], timezone: string): string {
   );
 }
 
-/** The trip's name, date and time: a departure's, or a rental booking's pick-up (ADR-0021). */
+/** The trip's name, date and time: a departure's, a rental's pick-up, or a stay's check-in. */
 function tripCells(b: Booking): [string, string, string] {
+  if (b.stay) return [b.stay.serviceName, b.stay.checkIn, minuteToTimeInput(b.stay.checkInMinute)];
   const on = b.departure ?? b.rental;
   return on ? [on.serviceName, on.localDate, on.localTime] : ['', '', ''];
 }

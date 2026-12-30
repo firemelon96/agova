@@ -19,12 +19,16 @@ import {
   RENTAL_OUTAGE_SELECT,
   toRentalOutage,
 } from './rentals';
-import { fitHolds, heldSpans, type HeldSpan, type UnitHold } from './rental-units';
+import { heldSpans, type HeldSpan } from './rental-units';
+import { BookingsBusyError, moveHolds, openHolds, placeUnits, type Hold } from './unit-holds';
 
 // Rental items out of use (ADR-0021 decisions 13-19). An outage holds hidden units as a booking
 // does, so guests, staff and late deposits cannot book them, and `rental_hold_no_overlap` is the
 // backstop. Every write locks the rental's service row first, as bookings do. Bookings in the way
 // are never cancelled: the outage is refused, with the bookings (decision 14).
+//
+// An accommodation's rooms go out the same way (ADR-0022 decision 9), but by whole nights, as they
+// are booked: from local midnight, even when tonight is the first.
 
 export interface OutageOrganization {
   id: string;
@@ -40,6 +44,10 @@ export const OUTAGE_DAY_PASSED = 'Pick today or a later day.';
 export const OUTAGE_TOO_FAR_AHEAD = `Pick days within ${SCHEDULE_AHEAD_MAX_DAYS} days.`;
 export const OUTAGE_BUSY = 'Bookings of this rental are changing right now. Please try again.';
 
+export function tooManyRoomsOutMessage(rooms: number): string {
+  return `You have ${rooms} ${rooms === 1 ? 'room' : 'rooms'} like this.`;
+}
+
 export function tooManyOutMessage(items: number): string {
   return `This rental has ${items} ${items === 1 ? 'item' : 'items'}.`;
 }
@@ -52,18 +60,21 @@ function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
-async function requireRental(
+async function requireUnits(
   db: Tx | PrismaClient,
   organizationId: string,
   serviceId: string,
-): Promise<{ status: string }> {
+): Promise<{ kind: 'RENTAL' | 'ACCOMMODATION'; status: string }> {
   const service = await db.service.findFirst({
     where: { id: serviceId, organizationId },
     select: { kind: true, status: true },
   });
   if (!service) throw new DomainError('NOT_FOUND', RENTAL_NOT_FOUND);
-  if (service.kind !== 'RENTAL') throw new DomainError('BAD_REQUEST', NOT_A_RENTAL);
-  return service;
+  const { kind, status } = service;
+  if (kind !== 'RENTAL' && kind !== 'ACCOMMODATION') {
+    throw new DomainError('BAD_REQUEST', NOT_A_RENTAL);
+  }
+  return { kind, status };
 }
 
 /** A rental's items out of use now or planned, soonest first. */
@@ -72,7 +83,7 @@ export async function listRentalOutages(
   organization: OutageOrganization,
   serviceId: string,
 ): Promise<RentalOutage[]> {
-  await requireRental(db, organization.id, serviceId);
+  await requireUnits(db, organization.id, serviceId);
   const now = new Date();
   const rows = await db.rentalOutage.findMany({
     where: {
@@ -86,11 +97,15 @@ export async function listRentalOutages(
   return rows.map((row) => toRentalOutage(row, organization.timezone, now));
 }
 
-/** Whole local days, except that no start day, or today, is from now (decision 17). */
+/**
+ * Whole local days. For a rental, no start day, or today, is from now (decision 17); for rooms it
+ * is tonight, so the whole night.
+ */
 function outagePeriod(
   input: Pick<CreateInput, 'startDate' | 'lastDate'>,
   timeZone: string,
   now: Date,
+  byNight: boolean,
 ): { startsAt: Date; endsAt: Date | null } {
   const { startDate, lastDate } = input;
   const today = toLocal(now, timeZone).date;
@@ -103,40 +118,11 @@ function outagePeriod(
   }
   return {
     startsAt:
-      startDate === null || startDate === today ? now : startOfLocalDay(startDate, timeZone),
+      !byNight && (startDate === null || startDate === today)
+        ? now
+        : startOfLocalDay(startDate ?? today, timeZone),
     endsAt: lastDate === null ? null : startOfLocalDay(addDays(lastDate, 1), timeZone),
   };
-}
-
-interface HoldRow {
-  id: string;
-  unitId: string;
-  bookingId: string | null;
-  outageId: string | null;
-  startsAt: Date;
-  endsAt: Date | null;
-}
-type Hold = UnitHold & Pick<HoldRow, 'bookingId' | 'outageId'>;
-
-/** The rental's holds not over yet. */
-async function openHolds(
-  tx: Tx,
-  organizationId: string,
-  serviceId: string,
-  now: Date,
-): Promise<Hold[]> {
-  const rows = await tx.$queryRaw<HoldRow[]>`
-    SELECT id, "unitId", "bookingId", "outageId", lower(period) AS "startsAt",
-      upper(period) AS "endsAt"
-    FROM rental_hold
-    WHERE "organizationId" = ${organizationId}::uuid AND "serviceId" = ${serviceId}::uuid
-      AND (upper_inf(period) OR upper(period) > ${now})
-    ORDER BY lower(period), id`;
-  return rows.map(({ startsAt, endsAt, ...hold }) => ({
-    ...hold,
-    from: startsAt.getTime(),
-    to: endsAt?.getTime() ?? Infinity,
-  }));
 }
 
 /** What a refusal says: when too few are free, what would work, and the bookings in the way. */
@@ -200,51 +186,6 @@ async function describeClash(
   };
 }
 
-/** A booking whose items must move is being changed by someone else: tried again. */
-class BookingsBusyError extends Error {}
-
-/**
- * Moves holds that have not started to other units, deleted then inserted, so two may trade
- * places. Everywhere else a booking is locked before its rental; here the rental is locked
- * first, so a booking locked by another transaction is never waited for (that could deadlock).
- */
-async function moveHolds(
-  tx: Tx,
-  organizationId: string,
-  serviceId: string,
-  holds: Hold[],
-  moves: Map<string, string>,
-): Promise<void> {
-  const moved = holds.filter((h) => moves.has(h.id));
-  if (moved.length === 0) return;
-  const bookingIds = [...new Set(moved.flatMap((h) => h.bookingId ?? []))];
-  const locked = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM booking
-    WHERE id = ANY(${bookingIds}::uuid[]) AND "organizationId" = ${organizationId}::uuid
-      AND status IN ('PENDING', 'CONFIRMED')
-    FOR SHARE SKIP LOCKED`;
-  if (locked.length < bookingIds.length) throw new BookingsBusyError();
-  await tx.$executeRaw`
-    DELETE FROM rental_hold
-    WHERE "organizationId" = ${organizationId}::uuid AND id = ANY(${moved.map((h) => h.id)}::uuid[])`;
-  const rows = moved.map((h) => ({
-    id: h.id,
-    bookingId: h.bookingId,
-    outageId: h.outageId,
-    unitId: moves.get(h.id),
-    from: new Date(h.from).toISOString(),
-    to: h.to === Infinity ? null : new Date(h.to).toISOString(),
-  }));
-  await tx.$executeRaw`
-    INSERT INTO rental_hold (id, "organizationId", "serviceId", "bookingId", "outageId", "unitId",
-      period)
-    SELECT h.id, ${organizationId}::uuid, ${serviceId}::uuid, h."bookingId", h."outageId",
-      h."unitId", tstzrange(h."from", h."to", '[)')
-    FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
-      AS h(id uuid, "bookingId" uuid, "outageId" uuid, "unitId" uuid, "from" timestamptz,
-        "to" timestamptz)`;
-}
-
 async function takeOut(
   tx: Tx,
   organization: OutageOrganization,
@@ -254,7 +195,7 @@ async function takeOut(
   if (!(await lockRentalService(tx, organization.id, serviceId))) {
     throw new DomainError('NOT_FOUND', RENTAL_NOT_FOUND);
   }
-  const { status } = await requireRental(tx, organization.id, serviceId);
+  const { kind, status } = await requireUnits(tx, organization.id, serviceId);
   // Read under the lock, so holds placed while waiting for it are before "now" or after it.
   const now = new Date();
   const { count, note } = input;
@@ -272,13 +213,21 @@ async function takeOut(
   }
   if (status === 'ARCHIVED') throw new DomainError('CONFLICT', RENTAL_ARCHIVED);
 
-  const { startsAt, endsAt } = outagePeriod(input, organization.timezone, now);
+  const { startsAt, endsAt } = outagePeriod(
+    input,
+    organization.timezone,
+    now,
+    kind === 'ACCOMMODATION',
+  );
   const units = await tx.rentalUnit.findMany({
     where: { organizationId: organization.id, serviceId, removedAt: null },
     select: { id: true },
     orderBy: { number: 'asc' },
   });
-  if (count > units.length) throw new DomainError('BAD_REQUEST', tooManyOutMessage(units.length));
+  if (count > units.length) {
+    const tooMany = kind === 'RENTAL' ? tooManyOutMessage : tooManyRoomsOutMessage;
+    throw new DomainError('BAD_REQUEST', tooMany(units.length));
+  }
 
   const holds = await openHolds(tx, organization.id, serviceId, now);
   const period = { from: startsAt.getTime(), to: endsAt?.getTime() ?? Infinity };
@@ -296,17 +245,14 @@ async function takeOut(
       ),
     };
   }
-  // Units free for the whole time, if there are enough; otherwise others make room.
-  const unitIds = units.map((u) => u.id);
-  const free = unitIds.filter(
-    (id) => !holds.some((h) => h.unitId === id && h.from < period.to && h.to > period.from),
+  const fit = placeUnits(
+    units.map((u) => u.id),
+    holds,
+    { count, ...period },
+    now.getTime(),
   );
-  const fit =
-    free.length >= count
-      ? { units: free.slice(0, count), moves: new Map<string, string>() }
-      : fitHolds(unitIds, holds, { count, ...period }, now.getTime());
   if (!fit) throw new Error('Rental holds could not be fitted, though enough items are free');
-  await moveHolds(tx, organization.id, serviceId, holds, fit.moves);
+  await moveHolds(tx, organization.id, holds, fit.moves);
 
   const row = await tx.rentalOutage.create({
     data: {
@@ -366,10 +312,11 @@ export async function createRentalOutage(
  */
 export async function endRentalOutage(
   db: PrismaClient,
-  organizationId: string,
+  organization: OutageOrganization,
   serviceId: string,
   outageId: string,
 ): Promise<boolean> {
+  const organizationId = organization.id;
   return db.$transaction(async (tx) => {
     if (!(await lockRentalService(tx, organizationId, serviceId))) {
       throw new DomainError('NOT_FOUND', RENTAL_NOT_FOUND);
@@ -379,14 +326,20 @@ export async function endRentalOutage(
       select: { startsAt: true, endsAt: true },
     });
     if (!outage) throw new DomainError('NOT_FOUND', OUTAGE_NOT_FOUND);
+    const { kind } = await requireUnits(tx, organizationId, serviceId);
+    // Rooms are back from tonight: a night is held whole, so an end at noon would still close it.
     const now = new Date();
+    const back =
+      kind === 'ACCOMMODATION'
+        ? startOfLocalDay(toLocal(now, organization.timezone).date, organization.timezone)
+        : now;
     if (outage.endsAt !== null && outage.endsAt <= now) return false;
-    if (outage.startsAt >= now) {
+    if (outage.startsAt >= back) {
       // Its holds go with it (ON DELETE CASCADE).
       await tx.rentalOutage.delete({ where: { id: outageId } });
       return true;
     }
-    await tx.rentalOutage.update({ where: { id: outageId }, data: { endsAt: now } });
+    await tx.rentalOutage.update({ where: { id: outageId }, data: { endsAt: back } });
     await tx.$executeRaw`
       UPDATE rental_hold h SET period = tstzrange(o."startsAt", o."endsAt", '[)')
       FROM rental_outage o

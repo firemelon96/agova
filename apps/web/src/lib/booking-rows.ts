@@ -3,6 +3,7 @@ import { type DepartureBooking as Booking } from './bookings';
 import { awaitingAnswer, bookingStatusLabel, partyLabel, privateWord } from './bookings';
 import { addDays, departureTimeLabel } from './departures';
 import { guestsLabel, lengthLabel, rentalSpan } from './rental-booking';
+import { nightsLabel, stayName, stayPartyLabel, staySpan } from './stay-booking';
 
 // The bookings List table by type (owner decisions, 2026-12-22; board TypeBookingsList): each
 // type words its own When, What and Party. A transfer's time is its departure time, not a pick-up
@@ -95,8 +96,18 @@ export function rowCells(b: AnyBooking, packageDays: ReadonlyMap<string, number>
       rental: null,
     };
   }
+  if (b.stay) {
+    return {
+      kind: 'ACCOMMODATION',
+      what: stayName(b.stay),
+      route: null,
+      when: `${staySpan(b.stay)} · ${nightsLabel(b.stay.nights)}`,
+      party: stayPartyLabel(b),
+      rental: null,
+    };
+  }
   const r = b.rental;
-  if (!r) throw new Error('A booking with neither a departure nor a rental');
+  if (!r) throw new Error('A booking with neither a departure, a rental nor a stay');
   return {
     kind: 'RENTAL',
     what: `${r.serviceName} × ${r.count}`,

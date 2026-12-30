@@ -17,8 +17,6 @@ import { useForm, useWatch } from 'react-hook-form';
 import { DayPicker } from '@/components/day-picker';
 import { FormField } from '@/components/form-field';
 import { Notice } from '@/components/notice';
-import { TextLink } from '@/components/text-link';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -34,15 +32,8 @@ import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
 import { apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { addDays, formatLocalDate, todayIn } from '@/lib/departures';
 import { notify } from '@/lib/notify';
-import {
-  afterwardsLine,
-  clashAdvice,
-  clashBookingLine,
-  clashHeadline,
-  itemsLabel,
-  lastDayOutLabel,
-  nowLabel,
-} from '@/lib/rental-outages';
+import { afterwardsLine, ITEM_CLASH_WORDS, itemsLabel, nowLabel } from '@/lib/rental-outages';
+import { OutageClashAlert } from './outage-clash-alert';
 
 interface TakeOutOfUseProps {
   /** The rental's outages in the API. */
@@ -81,9 +72,6 @@ export function TakeOutOfUseDialog(props: TakeOutOfUseProps) {
     </Dialog>
   );
 }
-
-/** The refusal is long, and may open under the dialog's edge. */
-const showRefusal = (alert: HTMLDivElement | null) => alert?.scrollIntoView({ block: 'nearest' });
 
 /** One choice of From or Until, with its day under it when it is chosen. */
 function ChoiceCard({
@@ -295,59 +283,15 @@ function TakeOutOfUseForm({
         hint="Only your team sees this."
       />
       {clash ? (
-        <Alert variant="destructive" data-testid="outage-clash" ref={showRefusal}>
-          <AlertDescription className="min-w-0 grid-cols-[minmax(0,1fr)] justify-items-stretch gap-2">
-            <p>
-              <strong className="font-semibold">{clashHeadline(clash)}</strong> Nothing was changed.{' '}
-              {clash.bookingCount === 0
-                ? 'The others are out of use then.'
-                : clash.bookingCount === 1
-                  ? 'This booking is in the way:'
-                  : 'These bookings are in the way:'}
-            </p>
-            {clash.bookings.length > 0 && (
-              <ul className="divide-y divide-destructive/30 border-t border-destructive/30">
-                {clash.bookings.map((b) => (
-                  <li key={b.id} className="flex items-center justify-between gap-3 py-2">
-                    <span className="grid min-w-0 text-foreground">
-                      <span className="font-medium break-words">{b.guestName}</span>
-                      <span className="text-xs">{clashBookingLine(b)}</span>
-                    </span>
-                    {/* A new tab, so what was typed here stays. */}
-                    <TextLink
-                      href={`${bookingsHref}/${b.id}`}
-                      target="_blank"
-                      rel="noopener"
-                      aria-label={`Open booking of ${b.guestName} in a new tab`}
-                      className="shrink-0 underline max-sm:py-3"
-                    >
-                      Open booking
-                    </TextLink>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {clash.bookingCount > clash.bookings.length && (
-              <p>And {clash.bookingCount - clash.bookings.length} more.</p>
-            )}
-            <p className="text-foreground">{clashAdvice(clash)}</p>
-            {clash.lastDate !== null && (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-auto min-h-9 justify-self-start whitespace-normal text-foreground max-sm:min-h-11"
-                onClick={() => {
-                  const last = clash.lastDate;
-                  if (last === null) return;
-                  set('until', 'DAY');
-                  set('lastDate', last);
-                }}
-              >
-                {lastDayOutLabel(clash.lastDate)}
-              </Button>
-            )}
-          </AlertDescription>
-        </Alert>
+        <OutageClashAlert
+          clash={clash}
+          words={ITEM_CLASH_WORDS}
+          bookingsHref={bookingsHref}
+          onLastDate={(last) => {
+            set('until', 'DAY');
+            set('lastDate', last);
+          }}
+        />
       ) : (
         line && (
           <p

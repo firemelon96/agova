@@ -32,6 +32,7 @@ import { serviceTypeOf } from '@/lib/service-types';
 import { cn } from '@/lib/utils';
 import { BookingDialog } from './booking-dialogs';
 import { NewRentalBookingDialog } from './new-rental-booking';
+import { NewStayBookingDialog } from './new-stay-booking';
 import {
   OutOfUseMark,
   RentalDaySection,
@@ -105,6 +106,7 @@ export function TypeCalendar({
   seats,
   packageDays,
   kinds,
+  bookKinds,
   kind,
   rangeLabel,
   filtered,
@@ -146,6 +148,8 @@ export function TypeCalendar({
   /** Days of each package service, by id (ADR-0014). */
   packageDays: Record<string, number>;
   kinds: readonly ServiceKind[];
+  /** The types New booking offers. */
+  bookKinds: readonly ServiceKind[];
   kind: ServiceKind | null;
   /** "December 2026", or the week, for the messages. */
   rangeLabel: string;
@@ -169,6 +173,7 @@ export function TypeCalendar({
   const [newDate, setNewDate] = useState<string | null>(null);
   const [newKind, setNewKind] = useState<ServiceKind | null>(kind);
   const [rentalDate, setRentalDate] = useState<string | null>(null);
+  const [stayDate, setStayDate] = useState<string | null>(null);
   const showType = kinds.length > 1 && kind === null;
   const booking =
     bookingId === null ? null : edited?.id === bookingId ? edited : (byId.get(bookingId) ?? null);
@@ -177,6 +182,10 @@ export function TypeCalendar({
     const start = day < today ? today : day > latest ? latest : day;
     if (type === 'RENTAL') {
       setRentalDate(start);
+      return;
+    }
+    if (type === 'ACCOMMODATION') {
+      setStayDate(start);
       return;
     }
     setNewKind(type);
@@ -236,7 +245,7 @@ export function TypeCalendar({
         actionsClassName="w-full sm:w-auto"
         actions={
           <NewBookingTrigger
-            kinds={kinds}
+            kinds={bookKinds}
             kind={kind}
             className="h-11 w-full sm:h-10 sm:w-auto"
             onPick={(type) => openNew(today, type)}
@@ -414,6 +423,17 @@ export function TypeCalendar({
         date={rentalDate}
         onOpenChange={(isOpen) => {
           if (!isOpen) setRentalDate(null);
+        }}
+        onCreated={() => router.refresh()}
+      />
+      <NewStayBookingDialog
+        organizationId={organizationId}
+        currency={currency}
+        today={today}
+        latest={latest}
+        date={stayDate}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setStayDate(null);
         }}
         onCreated={() => router.refresh()}
       />

@@ -9,12 +9,39 @@ export const CLOSED_DATE_NOTE_MAX_LENGTH = 200;
 /** The widest range one list request may ask for. */
 export const CLOSED_DATES_RANGE_MAX_DAYS = 366;
 
+/** The most nights one request closes (ADR-0022). */
+export const CLOSE_NIGHTS_MAX = 62;
+
 /** PUT .../services/:serviceId/closed-dates/:date: close the date; closing it again keeps it. */
 export const closeDateRequestSchema = z.object({
   /** Why, for staff, such as "Typhoon". Not shown to guests. */
   note: oneLineText(CLOSED_DATE_NOTE_MAX_LENGTH).default(''),
+  /** Accommodation only: also every night after `:date` up to this one (ADR-0022 decision 8). */
+  through: localDateSchema.optional(),
 });
 export type CloseDateRequest = z.input<typeof closeDateRequestSchema>;
+
+/** "Close nights" on an accommodation's page (board StayService). */
+export const closeNightsFormSchema = z
+  .object({
+    firstNight: z.string().min(1, 'Pick the first night.').pipe(localDateSchema),
+    lastNight: z.string().min(1, 'Pick the last night.').pipe(localDateSchema),
+    note: oneLineText(CLOSED_DATE_NOTE_MAX_LENGTH),
+  })
+  .superRefine(({ firstNight, lastNight }, ctx) => {
+    const nights = daysInRange(firstNight, lastNight);
+    if (nights >= 1 && nights <= CLOSE_NIGHTS_MAX) return;
+    ctx.addIssue({
+      code: 'custom',
+      path: ['lastNight'],
+      message:
+        nights < 1
+          ? 'The last night is on or after the first.'
+          : `Close at most ${CLOSE_NIGHTS_MAX} nights at once.`,
+    });
+  });
+export type CloseNightsFormValues = z.input<typeof closeNightsFormSchema>;
+export type CloseNightsFormOutput = z.output<typeof closeNightsFormSchema>;
 
 /** GET .../services/:serviceId/closed-dates?from=&to=: local dates, both included. */
 export const listClosedDatesQuerySchema = z

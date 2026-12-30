@@ -108,7 +108,8 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
     currency: current.organization.currency,
     today,
     latest,
-    kinds,
+    // Every type can be booked, accommodation too, which the calendars don't show yet.
+    kinds: services.state === 'ok' ? kindsOf(services.services) : [],
     kind,
   };
 
@@ -186,6 +187,7 @@ export default async function BookingsPage({ params, searchParams }: BookingsPag
         latest={latest}
         services={allServices}
         kinds={kinds}
+        bookKinds={newBooking.kinds}
         kind={kind}
         serviceParam={service}
         status={status}

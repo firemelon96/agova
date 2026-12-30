@@ -394,7 +394,7 @@ export const bookingSchema = z.object({
   reference: z.string(),
   status: bookingStatusSchema,
   holdExpiresAt: z.iso.datetime().nullable(),
-  /** The departure or trip booked; null for a rental booking (ADR-0021). */
+  /** The departure or trip booked; null for a rental booking or a stay (ADR-0021, ADR-0022). */
   departure: z
     .object({
       id: departureIdSchema,
@@ -412,7 +412,7 @@ export const bookingSchema = z.object({
       routeTo: z.string().nullable(),
     })
     .nullable(),
-  /** A rental booking's items and period (ADR-0021); null on a tour or transfer booking. */
+  /** A rental booking's items and period (ADR-0021); null on any other booking. */
   rental: z
     .object({
       serviceId: serviceIdSchema,
@@ -432,6 +432,26 @@ export const bookingSchema = z.object({
       /** The rental's pick-up place and what it holds at pick-up, as they are now. */
       place: z.string(),
       heldAtPickup: z.string().nullable(),
+    })
+    .nullable(),
+  /** An accommodation booking's rooms and nights (ADR-0022); null on any other booking. */
+  stay: z
+    .object({
+      serviceId: serviceIdSchema,
+      serviceName: z.string(),
+      /** Local dates: the first night, and the day the guests leave. */
+      checkIn: localDateSchema,
+      checkOut: localDateSchema,
+      nights: z.int(),
+      /** Rooms booked. */
+      rooms: z.int(),
+      /** From and by, in minutes after midnight, as they were when booked. */
+      checkInMinute: z.int(),
+      checkOutMinute: z.int(),
+      /** A deposit is returned in full up to this many days before check-in; null: no deposit. */
+      refundDays: z.int().nullable(),
+      /** The address, as it is now. */
+      place: z.string(),
     })
     .nullable(),
   /** Everyone in the party; a rental booking counts its guests here (decision 8). */

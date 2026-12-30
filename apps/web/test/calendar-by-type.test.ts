@@ -66,6 +66,7 @@ function booking(
       routeTo: null,
     },
     rental: null,
+    stay: null,
     ...people,
     isPrivate: false,
     seatsHeld: people.adults + people.children + people.infants,

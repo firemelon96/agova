@@ -208,7 +208,8 @@ decision 11.
 - [x] Price and night rules in `packages/booking` (2026-12-29)
 - [x] Services API, the form and the service's page, with season prices (2026-12-30); a house's
       rooms are linked later
-- [ ] Staff booking, with concurrency and tenant-isolation tests
+- [x] Staff booking, closed nights and rooms out of use, with concurrency and tenant-isolation
+      tests (2026-12-30)
 - [ ] Bookings Week, Month, day sheet and List, the Overview and emails
 - [ ] Guests booking online: public API, pages, deposit and widget, with a security review and
       browser tests

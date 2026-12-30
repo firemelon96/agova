@@ -125,3 +125,15 @@ export function clashBookingLine(b: RentalOutageClash['bookings'][number]): stri
 export function lastDayOutLabel(date: string): string {
   return `Make ${shortDate(date)} the last day out`;
 }
+
+/** How a refusal words what is out: a rental's items by time, or rooms by night. */
+export interface ClashWords {
+  headline: (clash: RentalOutageClash) => string;
+  booking: (booking: RentalOutageClash['bookings'][number]) => string;
+  lastDate: (date: string) => string;
+}
+export const ITEM_CLASH_WORDS: ClashWords = {
+  headline: clashHeadline,
+  booking: clashBookingLine,
+  lastDate: lastDayOutLabel,
+};

@@ -1,6 +1,7 @@
 import {
   CLOSED_DATES_RANGE_MAX_DAYS,
   DEPARTURE_RANGE_MAX_DAYS,
+  SCHEDULE_AHEAD_MAX_DAYS,
   organizationIdSchema,
   serviceIdSchema,
   type Service,
@@ -39,8 +40,11 @@ import { itemsOutNow } from '@/lib/rental-outages';
 import { AccommodationDetails } from './accommodation-details';
 import { SeasonPrices } from './season-prices';
 import { accommodationSummary } from '@/lib/accommodation';
+import { NewBookingButton } from '../../bookings/new-booking-button';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
+import { ClosedNights } from './closed-nights';
 import { OutOfUseCard } from './out-of-use-card';
+import { RoomsOutOfUse } from './rooms-out-of-use';
 import { ServiceFeesForm } from './service-fees-form';
 import { serviceTypeOf } from '@/lib/service-types';
 import { ServicePhotos } from './service-photos';
@@ -99,7 +103,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
   const today = todayIn(current.organization.timezone);
   const lastClosable = addDays(today, CLOSED_DATES_RANGE_MAX_DAYS - 1);
   const closed =
-    canManage && service.status !== 'ARCHIVED' && !transfer && !service.accommodation
+    canManage && service.status !== 'ARCHIVED' && !transfer
       ? await getClosedDates(apiBaseUrl, cookieHeader, organizationId, serviceId, {
           from: today,
           to: lastClosable,
@@ -280,6 +284,12 @@ export default async function ServicePage({ params }: ServicePageProps) {
   );
 
   if (service.accommodation) {
+    // Staff too take rooms out of use and put them back (ADR-0022 decision 9), and book them.
+    const canBook = current.permissions.includes('bookings:manage');
+    const outOfUse = canBook
+      ? await getRentalOutages(apiBaseUrl, cookieHeader, organizationId, service.id)
+      : null;
+    if (outOfUse?.state === 'signed-out') redirect('/sign-in');
     return (
       <PageMain>
         <p className="text-sm">
@@ -300,16 +310,40 @@ export default async function ServicePage({ params }: ServicePageProps) {
           }
           description={accommodationSummary(service.accommodation)}
           actions={
-            canManage && (
-              <ServiceStatusActions
-                organizationId={current.organization.id}
-                serviceId={service.id}
-                serviceName={service.name}
-                status={service.status}
-              />
-            )
+            <>
+              {canBook && service.status !== 'ARCHIVED' && (
+                <NewBookingButton
+                  organizationId={current.organization.id}
+                  currency={currency}
+                  today={today}
+                  latest={addDays(today, SCHEDULE_AHEAD_MAX_DAYS)}
+                  date={today}
+                  kind="ACCOMMODATION"
+                  serviceId={service.id}
+                />
+              )}
+              {canManage && (
+                <ServiceStatusActions
+                  organizationId={current.organization.id}
+                  serviceId={service.id}
+                  serviceName={service.name}
+                  status={service.status}
+                />
+              )}
+            </>
           }
         />
+        {outOfUse && (
+          <RoomsOutOfUse
+            organizationId={current.organization.id}
+            serviceId={service.id}
+            serviceName={service.name}
+            roomCount={service.accommodation.roomCount}
+            archived={service.status === 'ARCHIVED'}
+            timezone={current.organization.timezone}
+            outages={outOfUse.state === 'ok' ? outOfUse.outages : null}
+          />
+        )}
         {photosSection}
         {canManage ? (
           <AccommodationForm
@@ -331,6 +365,15 @@ export default async function ServicePage({ params }: ServicePageProps) {
           accommodation={service.accommodation}
           canManage={canManage}
         />
+        {closed && (
+          <ClosedNights
+            organizationId={current.organization.id}
+            serviceId={service.id}
+            today={today}
+            last={lastClosable}
+            closedNights={closed.state === 'ok' ? closed.closedDates : null}
+          />
+        )}
         <p className="text-sm">
           <TextLink href={`/o/${current.organization.id}/services`}>Back to services</TextLink>
         </p>

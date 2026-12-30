@@ -1,5 +1,6 @@
 import {
   BOOKING_AMOUNT_MAX_MINOR,
+  STAY_NIGHTS_MAX,
   type BookingPrice,
   type BookingPriceLine,
 } from '@agova/validation';
@@ -12,8 +13,7 @@ import type { PriceOverride } from './price';
 
 /** The longest stay guests book online (decision 11). */
 export const STAY_ONLINE_NIGHTS_MAX = 30;
-/** The longest stay staff book: a limit on size, not a business rule. */
-export const STAY_NIGHTS_MAX = 365;
+export { STAY_NIGHTS_MAX };
 
 export interface StaySeason {
   /** For staff only: guests see the price, not the season. */

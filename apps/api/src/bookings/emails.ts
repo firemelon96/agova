@@ -6,7 +6,7 @@ import {
   type EmailBrand,
   type EmailMessage,
 } from '@agova/notifications';
-import { GUEST_NAME_MAX_LENGTH, type BookingDetail } from '@agova/validation';
+import { GUEST_NAME_MAX_LENGTH, minuteToTimeInput, type BookingDetail } from '@agova/validation';
 
 /** Longest guest-written value, in characters, that goes into a business email. */
 const GUEST_TEXT_MAX_LENGTH = GUEST_NAME_MAX_LENGTH;
@@ -72,8 +72,9 @@ export function localWhen(localDate: string, localTime: string): string {
  * to itself (ADR-0014), or the whole vehicle on a transfer (ADR-0020). A rental is its item and how many: "Scooter × 2" (ADR-0021).
  */
 export function tripName(
-  booking: Pick<BookingDetail, 'departure' | 'rental' | 'isPrivate'>,
+  booking: Pick<BookingDetail, 'departure' | 'rental' | 'stay' | 'isPrivate'>,
 ): string {
+  if (booking.stay) return `${singleLine(booking.stay.serviceName)} × ${booking.stay.rooms}`;
   if (booking.rental) return `${singleLine(booking.rental.serviceName)} × ${booking.rental.count}`;
   const name = singleLine(booking.departure?.serviceName ?? '');
   if (!booking.isPrivate) return name;
@@ -83,9 +84,12 @@ export function tripName(
 
 /**
  * "8 Dec 2026, Morning · 08:00", or "8 Dec 2026, 08:00" for a departure without a period. A
- * rental's is its pick-up.
+ * rental's is its pick-up, and a stay's its check-in (its own rows are ADR-0022's next step).
  */
-export function tripWhen(booking: Pick<BookingDetail, 'departure' | 'rental'>): string {
+export function tripWhen(booking: Pick<BookingDetail, 'departure' | 'rental' | 'stay'>): string {
+  if (booking.stay) {
+    return localWhen(booking.stay.checkIn, minuteToTimeInput(booking.stay.checkInMinute));
+  }
   if (!booking.departure) {
     return booking.rental ? localWhen(booking.rental.localDate, booking.rental.localTime) : '';
   }
