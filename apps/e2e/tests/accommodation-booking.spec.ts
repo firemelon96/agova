@@ -15,10 +15,21 @@ const HOUSE_DETAILS = {
   houseRules: { smoking: null, pets: null, parties: null, quietHours: null, other: '' },
 };
 
-/** New booking on the listing's page, with its nights picked: `from` and `to` days from today. */
-async function startStay(page: Page, from: number, to: number): Promise<Locator> {
-  await page.getByRole('main').getByRole('button', { name: 'New booking' }).click();
+/**
+ * New booking from Bookings for the listing called `name`, with its nights picked: `from` and `to`
+ * days from today. A listing's own page has no such button.
+ */
+async function startStay(
+  page: Page,
+  organizationId: string,
+  name: string,
+  from: number,
+  to: number,
+): Promise<Locator> {
+  await page.goto(`/o/${organizationId}/bookings`);
+  await page.getByRole('main').getByRole('button', { name: 'New booking' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'New booking: accommodation' });
+  await dialog.getByRole('radio', { name }).click();
   await dialog.getByRole('button', { name: /^Check-in/ }).click();
   await pickDay(page, dateIn(from).iso);
   await dialog.getByRole('button', { name: /^Check-out/ }).click();
@@ -30,8 +41,10 @@ test('staff book a room by the night, and the last one can’t be booked again',
   const organizationId = await asOwner(page, await createBusiness('Night Stays'));
   const serviceId = await publishRoom(page, organizationId, 'Garden room', 1);
   await page.goto(`/o/${organizationId}/services/${serviceId}`);
+  await expect(page.getByTestId('service-name')).toHaveText('Garden room');
+  await expect(page.getByRole('button', { name: 'New booking' })).toHaveCount(0);
 
-  const dialog = await startStay(page, 3, 5);
+  const dialog = await startStay(page, organizationId, 'Garden room', 3, 5);
   await expect(dialog.getByTestId('stay-free')).toContainText('1 room is free for all 2 nights');
   await expect(dialog.getByTestId('stay-nights')).toHaveText('By 11:00 · 2 nights');
   await dialog.getByRole('button', { name: 'One more: adults' }).click();
@@ -53,8 +66,7 @@ test('staff book a room by the night, and the last one can’t be booked again',
   await expect(page.getByTestId('price-by-night')).toContainText('₱7,000');
 
   // The guest leaves on the fifth day: that night is free, the one before is not.
-  await page.goto(`/o/${organizationId}/services/${serviceId}`);
-  const next = await startStay(page, 4, 6);
+  const next = await startStay(page, organizationId, 'Garden room', 4, 6);
   await expect(next.getByTestId('stay-free')).toContainText('No room is free for all 2 nights');
   await next.getByTestId('step-continue').click();
   await expect(next.getByRole('alert')).toContainText('No room is free');
@@ -81,11 +93,12 @@ test('closed nights and rooms out of use can’t be booked', async ({ page }) =>
   await expect(closed.getByRole('listitem')).toHaveCount(2);
   await expect(closed).toContainText('Family visit');
 
-  let dialog = await startStay(page, 2, 5);
+  let dialog = await startStay(page, organizationId, 'Garden room', 2, 5);
   await expect(dialog.getByTestId('stay-free')).toContainText(
     /Closed on the night of .* and 1 more/,
   );
   await dialog.getByRole('button', { name: 'Close' }).first().click();
+  await page.goto(`/o/${organizationId}/services/${serviceId}`);
   for (const left of [1, 0]) {
     await closed
       .getByRole('button', { name: /^Open again/ })
@@ -104,10 +117,9 @@ test('closed nights and rooms out of use can’t be booked', async ({ page }) =>
   await expect(take).toHaveCount(0);
   await expect(out).toContainText('Sold on another site');
 
-  dialog = await startStay(page, 2, 5);
+  dialog = await startStay(page, organizationId, 'Garden room', 2, 5);
   await expect(dialog.getByTestId('stay-free')).toContainText('1 room is free for all 3 nights');
-  await dialog.getByRole('button', { name: 'Close' }).first().click();
-
+  await page.goto(`/o/${organizationId}/services/${serviceId}`);
   await out.getByRole('button', { name: /^Remove/ }).click();
   await expect(out.getByRole('listitem')).toHaveCount(0);
 });
@@ -196,7 +208,7 @@ test('an entire house and its rooms are never sold for the same night', async ({
     checkOut: to,
     guest: 'Ana Reyes',
   });
-  let dialog = await startStay(page, 3, 5);
+  let dialog = await startStay(page, organizationId, 'Palm House', 3, 5);
   await expect(dialog.getByTestId('stay-free')).toContainText(
     'The house is not free for all 2 nights',
   );
@@ -211,9 +223,10 @@ test('an entire house and its rooms are never sold for the same night', async ({
     checkOut: dateIn(6).iso,
     guest: 'Mark Santos',
   });
+  await page.goto(`/o/${organizationId}/services/${houseId}`);
   await rooms.getByRole('link', { name: 'Open Family room' }).click();
   await expect(page.getByTestId('room-of-house')).toContainText('Part of Palm House');
-  dialog = await startStay(page, 4, 5);
+  dialog = await startStay(page, organizationId, 'Family room', 4, 5);
   await expect(dialog.getByTestId('stay-free')).toContainText('No room is free for this night');
   await dialog.getByRole('button', { name: 'Close' }).first().click();
 

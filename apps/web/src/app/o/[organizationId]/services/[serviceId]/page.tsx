@@ -1,7 +1,6 @@
 import {
   CLOSED_DATES_RANGE_MAX_DAYS,
   DEPARTURE_RANGE_MAX_DAYS,
-  SCHEDULE_AHEAD_MAX_DAYS,
   organizationIdSchema,
   serviceIdSchema,
   type Service,
@@ -41,7 +40,6 @@ import { itemsOutNow } from '@/lib/rental-outages';
 import { AccommodationDetails } from './accommodation-details';
 import { SeasonPrices } from './season-prices';
 import { accommodationSummary, roomsToAdd } from '@/lib/accommodation';
-import { NewBookingButton } from '../../bookings/new-booking-button';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ClosedNights } from './closed-nights';
 import { HouseRooms } from './house-rooms';
@@ -289,11 +287,11 @@ export default async function ServicePage({ params }: ServicePageProps) {
     const { house, houseRooms, details } = service.accommodation;
     // An entire house can also be rented by the room (ADR-0022 decision 14).
     const showRooms = houseRooms.length > 0 || (details.placeType === 'HOUSE' && house === null);
-    // Staff too take rooms out of use and put them back (ADR-0022 decision 9), and book them. A
-    // house made of rooms has none of its own: its rooms are taken out on their pages.
-    const canBook = current.permissions.includes('bookings:manage');
+    // Staff too take rooms out of use and put them back (ADR-0022 decision 9). A house made
+    // of rooms has none of its own: its rooms are taken out on their pages.
+    const canTakeOut = current.permissions.includes('bookings:manage');
     const [outOfUse, services] = await Promise.all([
-      canBook && houseRooms.length === 0
+      canTakeOut && houseRooms.length === 0
         ? getRentalOutages(apiBaseUrl, cookieHeader, organizationId, service.id)
         : null,
       showRooms && canManage ? getServices(apiBaseUrl, cookieHeader, organizationId) : null,
@@ -319,27 +317,14 @@ export default async function ServicePage({ params }: ServicePageProps) {
           }
           description={accommodationSummary(service.accommodation)}
           actions={
-            <>
-              {canBook && service.status !== 'ARCHIVED' && (
-                <NewBookingButton
-                  organizationId={current.organization.id}
-                  currency={currency}
-                  today={today}
-                  latest={addDays(today, SCHEDULE_AHEAD_MAX_DAYS)}
-                  date={today}
-                  kind="ACCOMMODATION"
-                  serviceId={service.id}
-                />
-              )}
-              {canManage && (
-                <ServiceStatusActions
-                  organizationId={current.organization.id}
-                  serviceId={service.id}
-                  serviceName={service.name}
-                  status={service.status}
-                />
-              )}
-            </>
+            canManage && (
+              <ServiceStatusActions
+                organizationId={current.organization.id}
+                serviceId={service.id}
+                serviceName={service.name}
+                status={service.status}
+              />
+            )
           }
         />
         {house && (

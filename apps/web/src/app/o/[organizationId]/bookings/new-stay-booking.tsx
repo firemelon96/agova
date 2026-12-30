@@ -70,8 +70,6 @@ interface FlowProps {
   latest: string;
   /** The check-in date to start on, as a day's New booking does. */
   date?: string | undefined;
-  /** The listing to book, as "New booking" on its page does: the steps start on its nights. */
-  serviceId?: string | undefined;
   onClose: () => void;
   /** Called with the booking as soon as it is saved. */
   onCreated?: (booking: BookingDetail) => void;
@@ -125,12 +123,11 @@ function Flow({
   today,
   latest,
   date: initialDate,
-  serviceId: initialService,
   onClose,
   onCreated,
   onAnother,
 }: FlowProps & { onAnother: () => void }) {
-  const [step, setStep] = useState<StayBookingStepId | 'done'>(initialService ? 'nights' : 'room');
+  const [step, setStep] = useState<StayBookingStepId | 'done'>('room');
   const [attempt, setAttempt] = useState(0);
   const [stepError, setStepError] = useState<string | null>(null);
   const [save, setSave] = useState<Save>({ state: 'idle' });
@@ -140,7 +137,7 @@ function Flow({
     resolver: zodResolver(stayBookingFormSchema),
     mode: 'onTouched',
     defaultValues: {
-      ...emptyStayBookingForm(idempotencyKey, initialService),
+      ...emptyStayBookingForm(idempotencyKey),
       checkIn: initialDate ?? '',
     },
   });

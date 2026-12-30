@@ -11,8 +11,7 @@ import { NewStayBookingDialog } from './new-stay-booking';
 /**
  * "New booking": the steps in a dialog, starting on the day shown (the bookings header, and the
  * Overview's). With more than one type it asks first what is being booked (bookings by type); a
- * rental opens the rental steps (ADR-0021), and accommodation those of a stay (ADR-0022). On a
- * listing's own page (`serviceId`) the stay's steps start on its nights.
+ * rental opens the rental steps (ADR-0021), and accommodation those of a stay (ADR-0022).
  */
 export function NewBookingButton({
   organizationId,
@@ -22,7 +21,6 @@ export function NewBookingButton({
   date,
   kinds = [],
   kind = null,
-  serviceId,
   size = 'lg',
   className,
 }: {
@@ -35,8 +33,6 @@ export function NewBookingButton({
   kinds?: readonly ServiceKind[];
   /** The type tab open, whose trips the steps list; null on All. */
   kind?: ServiceKind | null;
-  /** The accommodation to book. */
-  serviceId?: string;
   size?: 'sm' | 'default' | 'lg';
   /** Classes for the button, such as `w-full sm:w-auto` on the bookings page. */
   className?: string;
@@ -85,7 +81,6 @@ export function NewBookingButton({
         today={today}
         latest={latest}
         date={picked === 'ACCOMMODATION' ? start : null}
-        serviceId={serviceId}
         onOpenChange={(open) => {
           if (!open) setPicked(undefined);
         }}
