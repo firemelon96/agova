@@ -23,7 +23,7 @@ import {
   type DaySummary,
 } from '@/lib/public-dates';
 import { departureOffer } from '@/lib/public-availability';
-import { formatTourDuration, tourTypeLabel } from '@/lib/services';
+import { formatTourDuration, tourTypeLabel, tripCardPrice } from '@/lib/services';
 import { loadCatalog, publicContext } from '../../../data';
 import { bookVerb, notBookableMessage, PriceList } from '../../../price-list';
 import { TourDetails } from '@/components/tour-details';
@@ -97,6 +97,7 @@ export async function ServiceView({
   // story: it shows only what booking needs, so it never shows other pictures or words than the
   // site's (owner decision, 2026-12-13). Prices, fees and the deposit stay: guests book on them.
   const details = channel === 'page';
+  const price = tripCardPrice(service, organization.currency);
 
   return (
     // minmax(0, 1fr): the date cards scroll inside the page instead of widening it.
@@ -134,6 +135,9 @@ export async function ServiceView({
         <TripPhotos
           name={service.name}
           photos={service.photos}
+          video={service.video}
+          price={price && [price.amount, price.unit].filter(Boolean).join(' ')}
+          fact={service.keyFacts[0] ?? null}
           mediaOrigin={getServerEnv().MEDIA_PUBLIC_URL}
           wide={wide}
         />
@@ -189,9 +193,11 @@ export async function ServiceView({
 
       <section
         id="availability"
+        // Takes the focus when a guest comes here from the video.
+        tabIndex={-1}
         aria-labelledby="dates-heading"
         className={cn(
-          'grid min-w-0 scroll-mt-6 grid-cols-[minmax(0,1fr)] gap-3',
+          'grid min-w-0 scroll-mt-6 outline-none grid-cols-[minmax(0,1fr)] gap-3',
           wide && 'lg:rounded-xl lg:border lg:bg-card lg:p-6',
         )}
       >

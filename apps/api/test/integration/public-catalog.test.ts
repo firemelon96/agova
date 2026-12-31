@@ -264,6 +264,7 @@ describe('GET /api/v1/public/organizations/:slug', () => {
       activity: null,
       keyFacts: [],
       photos: [],
+      video: null,
     });
     // Exactly the public shape: no status, capacity, timestamps or organization id.
     expect(keysOf(res.body, 'services')).toEqual(Object.keys(body.services[0]!).sort());
@@ -390,6 +391,7 @@ describe('trips on the Booking page plan (ADR-0017, amended 2026-12-15)', () => 
     expect(await trip()).toMatchObject({
       description: '',
       photos: [],
+      video: null,
       itinerary: [],
       inclusions: [],
       tourType: 'PACKAGE',

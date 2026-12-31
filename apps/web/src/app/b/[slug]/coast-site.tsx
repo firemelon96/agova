@@ -7,7 +7,8 @@ import { hasContactDetails, hasPolicies } from '@/lib/business-profile';
 import { isResizable } from '@/lib/photos';
 import { BookingPolicies, BusinessContact } from './business-details';
 import { FeaturedTrip } from './featured-trip';
-import { BusinessFooter, SiteFrame, SiteHeader, siteHeading } from './site-chrome';
+import { BusinessFooter, SiteFrame, SiteHeader } from './site-chrome';
+import { siteHeading } from './site-heading';
 import { TripList } from './trip-list';
 
 // The "coast" preset (ADR-0017 decision 3): a business's website at /b/<slug>. Everything the

@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createCredentialUser } from '@agova/auth';
-import { errorResponseSchema, serviceVideoResponseSchema } from '@agova/validation';
+import {
+  errorResponseSchema,
+  publicCatalogResponseSchema,
+  serviceVideoResponseSchema,
+} from '@agova/validation';
 import sharp from 'sharp';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -349,6 +353,30 @@ describe('removing a video', () => {
       }
       expect(videoOf((await see(owner, orgA, tripA)).body)?.id).toBe(id);
       expect((await remove(owner, orgA, tripA)).status).toBe(200);
+    } finally {
+      await db.organization.update({ where: { id: orgA }, data: { plan: 'WEBSITE' } });
+    }
+  });
+});
+
+describe('what guests get', () => {
+  it('carries the video of a published trip, on the Website plan and with storage only', async () => {
+    const slug = `video-${tag.slice(0, 8)}`;
+    await db.organization.update({ where: { id: orgA }, data: { slug } });
+    await db.service.update({ where: { id: tripA }, data: { status: 'PUBLISHED' } });
+    const saved = videoOf((await save(owner, orgA, tripA)).body);
+    const shown = async (target = app) => {
+      const res = await request(target)
+        .get(`/api/v1/public/organizations/${slug}`)
+        .set('x-forwarded-for', nextClientIp());
+      expect(res.status).toBe(200);
+      return publicCatalogResponseSchema.parse(res.body).services.find((s) => s.id === tripA);
+    };
+    expect((await shown())?.video).toEqual(saved);
+    expect((await shown(buildTestApp({ db, imageStorage: null }).app))?.video).toBeNull();
+    await db.organization.update({ where: { id: orgA }, data: { plan: 'BOOKING_PAGE' } });
+    try {
+      expect((await shown())?.video).toBeNull();
     } finally {
       await db.organization.update({ where: { id: orgA }, data: { plan: 'WEBSITE' } });
     }

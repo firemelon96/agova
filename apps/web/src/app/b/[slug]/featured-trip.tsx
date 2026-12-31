@@ -9,7 +9,8 @@ import { isResizable } from '@/lib/photos';
 import { formatTourDuration, tourTypeLabel, tripCardPrice } from '@/lib/services';
 import { KeyFacts } from './key-facts';
 import { notBookableMessage } from './price-list';
-import { siteHeading } from './site-chrome';
+import { siteHeading } from './site-heading';
+import { FeaturedVideo } from './trip-video';
 
 /**
  * The business's featured trip, large above its other trips on the website (ADR-0017 decision 9,
@@ -30,8 +31,11 @@ export function FeaturedTrip({
   /** The bucket's public origin, whose photos Next.js may resize (ADR-0018). */
   mediaOrigin: string | undefined;
 }) {
-  const photo = service.photos[0];
+  const { video } = service;
+  // The video takes the photo's place.
+  const photo = video ? undefined : service.photos[0];
   const price = tripCardPrice(service, currency);
+  const tripHref = `/b/${slug}/services/${service.id}`;
   return (
     <section
       aria-labelledby="featured-heading"
@@ -39,8 +43,19 @@ export function FeaturedTrip({
       data-testid="website-featured"
     >
       <div
-        className={`mx-auto grid w-full max-w-5xl gap-8 px-4 py-10 sm:px-6 sm:py-16 ${photo ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:items-center md:gap-12 lg:grid-cols-[minmax(0,1fr)_420px]' : ''}`}
+        className={`mx-auto grid w-full max-w-5xl gap-8 px-4 py-10 sm:px-6 sm:py-16 ${video ? 'md:grid-cols-[minmax(0,1fr)_300px] md:items-center md:gap-12 lg:gap-18' : photo ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:items-center md:gap-12 lg:grid-cols-[minmax(0,1fr)_420px]' : ''}`}
       >
+        {video && (
+          <FeaturedVideo
+            name={service.name}
+            video={video}
+            price={price && [price.amount, price.unit].filter(Boolean).join(' ')}
+            fact={service.keyFacts[0] ?? null}
+            mediaOrigin={mediaOrigin}
+            dates={service.bookableOnline ? `${tripHref}#availability` : null}
+            className="aspect-[4/5] rounded-2xl md:order-last md:aspect-[9/16]"
+          />
+        )}
         {photo && (
           <div className="relative aspect-[4/3] overflow-hidden rounded-2xl md:order-last md:aspect-[4/5]">
             <Image
@@ -95,7 +110,7 @@ export function FeaturedTrip({
                 // The light edge shows the button on every colour, charcoal included.
                 className="h-12 w-full border border-white/50 px-7 text-base focus-visible:ring-white sm:w-auto"
               >
-                <Link href={`/b/${slug}/services/${service.id}`}>See dates</Link>
+                <Link href={tripHref}>See dates</Link>
               </Button>
             )}
           </div>

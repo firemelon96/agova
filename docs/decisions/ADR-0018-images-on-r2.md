@@ -103,6 +103,11 @@ Trade-offs: backups to build, no CDN, and the photos tied to one server before h
    - *Still picture:* a frame of the video, one second in, stored as a clean image like any photo.
      The owner may choose another; the dashboard reads the video through the API for that, since a
      browser does not let a page copy pictures from another origin's video.
+   - *For guests:* a "Watch" tile beside the trip's photos opens the video at full height, with
+     "See dates". In the website's featured spot it takes the photo's place: on computers it plays
+     by itself while in view, with a pause button; on phones, and for guests who ask for less
+     movement or less data, it is a still to tap, and none of the video loads before that. The
+     widget never shows it.
    - *Records and removal:* `Video` and `ServiceVideo` rows, as images and trip photos. Replacing
      or removing deletes the old files, and the sweep covers videos too. Off the Website plan a
      saved video is kept, not shown, and can only be removed.
@@ -147,7 +152,7 @@ Trade-offs: backups to build, no CDN, and the photos tied to one server before h
 - [x] Website logo, cover and about photo (2026-12-13): `site_image` rows for the draft and the
       published copy; uploads and removals change the draft, publishing copies it.
 - [x] Highlight videos: upload, checks, still picture, removal and sweep (2026-12-31).
-- [ ] Highlight videos: shown to guests on the trip page and in the featured spot.
+- [x] Highlight videos: shown to guests on the trip page and in the featured spot (2026-12-31).
 - [ ] Highlight videos: tried with real iPhone and Android clips (HEVC, HDR).
 - [x] New dependencies, each explained when added: an S3 signing client (`aws4fetch`), a
       multipart parser (`busboy`), `sharp` as a direct API dependency.

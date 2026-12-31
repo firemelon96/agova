@@ -26,14 +26,32 @@ async function lockVideo(tx: Tx, serviceId: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`service-video:${serviceId}`}, 0))`;
 }
 
+/** What a client sees of a trip's video, to read with a trip or on its own. */
+export const videoSelect = {
+  video: { select: { id: true, key: true, durationMs: true, bytes: true } },
+  poster: { select: { id: true, key: true, width: true, height: true } },
+} as const;
+
+export function toVideo(
+  storage: ImageStorage,
+  row: {
+    video: { id: string; key: string; durationMs: number; bytes: number };
+    poster: { id: string; key: string; width: number; height: number };
+  },
+): ServiceVideo {
+  return {
+    id: row.video.id,
+    url: storage.url(row.video.key),
+    durationMs: row.video.durationMs,
+    bytes: row.video.bytes,
+    poster: toImage(storage, row.poster),
+  };
+}
+
 function videoRow(db: Tx, organizationId: string, serviceId: string) {
   return db.serviceVideo.findFirst({
     where: { organizationId, serviceId },
-    select: {
-      id: true,
-      video: { select: { id: true, key: true, durationMs: true, bytes: true } },
-      poster: { select: { id: true, key: true, width: true, height: true } },
-    },
+    select: { id: true, ...videoSelect },
   });
 }
 
@@ -45,14 +63,7 @@ export async function getServiceVideo(
 ): Promise<ServiceVideo | null> {
   await requireService(db, organizationId, serviceId);
   const row = await videoRow(db, organizationId, serviceId);
-  if (!row) return null;
-  return {
-    id: row.video.id,
-    url: storage.url(row.video.key),
-    durationMs: row.video.durationMs,
-    bytes: row.video.bytes,
-    poster: toImage(storage, row.poster),
-  };
+  return row && toVideo(storage, row);
 }
 
 /** The saved video's own bytes, for choosing another frame in the dashboard. */

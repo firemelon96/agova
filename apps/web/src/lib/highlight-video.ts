@@ -74,11 +74,16 @@ export function clipProblem(clip: {
   return null;
 }
 
+/** "24 seconds". */
+export function videoLength(durationMs: number): string {
+  const seconds = Math.max(1, Math.round(durationMs / 1000));
+  return `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
+}
+
 /** "24 seconds, 6.2 MB". */
 export function videoSummary({ durationMs, bytes }: { durationMs: number; bytes: number }): string {
-  const seconds = Math.max(1, Math.round(durationMs / 1000));
   const megabytes = Math.max(0.1, bytes / (1024 * 1024)).toFixed(1);
-  return `${seconds} ${seconds === 1 ? 'second' : 'seconds'}, ${megabytes} MB`;
+  return `${videoLength(durationMs)}, ${megabytes} MB`;
 }
 
 /** The bitrate for a second try, when the first came out over the limit; with room to spare. */

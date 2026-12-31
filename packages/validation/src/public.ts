@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { imageSchema, SERVICE_PHOTOS_MAX } from './images';
+import { serviceVideoSchema } from './videos';
 import { organizationProfileSchema } from './profile';
 import {
   bookingNotesSchema,
@@ -109,6 +110,8 @@ export const publicServiceSchema = z.object({
   fees: z.array(z.object({ name: z.string(), amount: z.int(), collection: feeCollectionSchema })),
   /** The trip's photos in the business's order, the cover first (ADR-0018). */
   photos: z.array(imageSchema).max(SERVICE_PHOTOS_MAX),
+  /** The trip's highlight video, or null (ADR-0018 decision 9). */
+  video: serviceVideoSchema.nullable(),
   /** The one trip the business shows first (ADR-0017 decision 9); the list stays by name. */
   featured: z.boolean(),
 });
