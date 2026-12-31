@@ -11,14 +11,17 @@ import {
   type GuestBookingResponse,
   type PublicCatalogResponse,
   type PublicDeparturesResponse,
+  type PublicDomainResponse,
 } from '@agova/validation';
 import { Router, type Request, type Response } from 'express';
 import type { ImageStorage } from '../media/storage';
 import { sendError } from '../errors';
 import { createBooking } from '../bookings/bookings';
+import { findLiveDomain } from '../domains/service';
 import { handle, parseBody } from '../http';
 import { getPublicWebsite } from '../website/service';
-import { guestCheckout, onlinePaymentsOpen } from '../payments/checkout';
+import { ownDomainOrigin } from '../origin-check';
+import { guestCheckout, onlinePaymentsOpen, publicPagesUrl } from '../payments/checkout';
 import {
   bookingLinkKey,
   bookingToken,
@@ -52,6 +55,7 @@ export const LOOKUPS_PER_REFERENCE_PER_15_MINUTES = 5;
 export { BOOKING_NOTICES_PER_ORGANIZATION_PER_HOUR } from './notify';
 
 const NOT_FOUND = 'Booking page not found';
+const DOMAIN_NOT_FOUND = 'No business uses this address';
 const BOOKING_NOT_FOUND = 'Booking not found';
 export const NO_SHARE_IMAGE = 'No picture to share';
 export const SHARE_IMAGE_CACHE_CONTROL = 'public, max-age=3600';
@@ -112,6 +116,17 @@ export function publicRouter({
     if (!organization) sendError(res, 404, 'NOT_FOUND', NOT_FOUND);
     return organization;
   };
+
+  // Whose pages a business's own domain shows (ADR-0017 decision 8), for the web app's proxy.
+  router.get(
+    '/domains/:host',
+    handle(async (req, res) => {
+      const domain = await findLiveDomain(db, String(req.params['host']));
+      if (!domain) return sendError(res, 404, 'NOT_FOUND', DOMAIN_NOT_FOUND);
+      const body: PublicDomainResponse = domain;
+      res.json(body);
+    }),
+  );
 
   router.get(
     '/organizations/:slug',
@@ -192,10 +207,15 @@ export function publicRouter({
       const parsed = parseBody(guestBookingRequestSchema, req, res);
       if (!parsed) return;
       const { returnTo, ...input } = parsed;
+      // PayMongo sends the guest back to where they booked: the business's own domain (ADR-0017
+      // decision 8), else Kumpas's pages, hosted or in the widget.
+      const pagesUrl =
+        ownDomainOrigin(res) ??
+        publicPagesUrl(webOrigin, organization.slug, returnTo === 'embed' ? '/embed/b' : '/b');
       const checkout = await guestCheckout(
         { db, ...payments },
         organization,
-        { webOrigin, linkKey, returnPath: returnTo === 'embed' ? '/embed/b' : '/b' },
+        { linkKey, pagesUrl },
         req.log,
       );
       const { booking, replayed } = await createBooking(

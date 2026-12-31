@@ -3,7 +3,8 @@ import { EmailSendError, type EmailMessage, type EmailSender } from '@agova/noti
 import type { Logger } from 'pino';
 import type { Tx } from '../bookings/bookings';
 
-// Security warning emails with retries (owner decision, 2026-12-08; ADR-0005). An email is saved
+// Security warning emails, and emails about a business's domain (ADR-0017 decision 8), with
+// retries (owner decision, 2026-12-08; ADR-0005). An email is saved
 // in the same transaction as the change it reports, so a crash or a provider outage cannot lose
 // it; it is sent at once after the answer, then retried by a loop inside the API (like the hold
 // sweep, no Redis) for 24 hours.
@@ -16,7 +17,7 @@ import type { Tx } from '../bookings/bookings';
 // forgotten their key. The row id is Resend's idempotency key:
 // sending again after such a crash returns Resend's first answer instead of a second email.
 
-export type OutboxKind = 'GATEWAY_CHANGE' | 'ADMIN_CHANGE';
+export type OutboxKind = 'GATEWAY_CHANGE' | 'ADMIN_CHANGE' | 'DOMAIN_CHANGE';
 
 /** How long an email is retried, from when it was saved. Resend remembers a key as long. */
 export const OUTBOX_RETRY_WINDOW_MS = 24 * 60 * 60 * 1000;

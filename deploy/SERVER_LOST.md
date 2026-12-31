@@ -49,6 +49,9 @@ Work inside tmux on the new server. Note the time at each step.
    `www` to the new IP, **DNS only** (grey cloud). Then nginx and HTTPS: deploy/README.md
    "One-time setup" step 5 (certbot). Nothing else changes address: PayMongo webhooks, Resend,
    Google sign-in and UptimeRobot all use the domain.
+   **Businesses' own domains** point at the old IP, which only their owners can change. Set
+   `DOMAIN_TARGET_IP` to the new one, ask each owner to change the `A` record shown on their Domain
+   tab (their Kumpas page works meanwhile), then `sudo ./domain.sh add <domain>` for each.
 7. **After a break-in only:** give every secret a new value ([SECRETS.md](SECRETS.md), "If the
    server itself may be compromised"), one at a time, checking each. `PAYMENT_KEYS_SECRET` too,
    since it was on the old server: every business then reconnects PayMongo, so tell them.

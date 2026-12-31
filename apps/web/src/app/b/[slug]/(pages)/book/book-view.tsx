@@ -18,8 +18,9 @@ import { departureOffer } from '@/lib/public-availability';
 import { formatTourDuration, tourTypeLabel } from '@/lib/services';
 import { loadCatalog, publicContext } from '../../data';
 import { notBookableMessage } from '../../price-list';
-import { publicBase, type PublicChannel } from '@/lib/public-paths';
+import { homeOf, type PublicChannel } from '@/lib/public-paths';
 import { cn } from '@/lib/utils';
+import { guestBase } from '@/lib/own-domain';
 import { BackLink } from '../../back-link';
 import { BookingSteps } from './booking-steps';
 import { GuestBookingForm } from './guest-booking-form';
@@ -36,13 +37,13 @@ export async function BookView({
 }) {
   const catalog = await loadCatalog(slug);
   if (catalog.state !== 'ok') return null;
-  const home = publicBase(slug, channel);
+  const root = await guestBase(slug, channel);
   // The departure, or an open date's start (ADR-0015), as departureKey names it.
   const departureParam = departureKeySchema.safeParse(query['departure']);
   const date = localDateSchema.safeParse(query['date']);
 
   // The widget has no page of all trips; the business's site closes it instead.
-  const back = channel === 'page' ? <BackLink href={home}>All trips</BackLink> : null;
+  const back = channel === 'page' ? <BackLink href={homeOf(root)}>All trips</BackLink> : null;
   const unavailable = (message: string) => (
     <div className="grid max-w-3xl gap-6">
       {back}
@@ -96,7 +97,7 @@ export async function BookView({
       ? formatLocalDate(departure.localDate)
       : `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`;
   // The trip's dates, where the guest picked this departure.
-  const datesHref = `${home}/services/${service.id}?${new URLSearchParams({ date: departure.localDate })}#availability`;
+  const datesHref = `${root}/services/${service.id}?${new URLSearchParams({ date: departure.localDate })}#availability`;
   const cover = wide ? service.photos[0] : undefined;
   const { profile } = catalog.organization;
   const fees = payOnDayFees(service, catalog.organization.currency);

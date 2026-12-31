@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { WEB_ORIGIN } from './setup/settings';
+import { OWN_DOMAINS, WEB_ORIGIN } from './setup/settings';
 
 /**
  * Browser tests, run on a development machine only: `pnpm test:e2e` at the repository root.
@@ -24,6 +24,14 @@ export default defineConfig({
     channel: 'chrome',
     locale: 'en-PH',
     timezoneId: 'Asia/Manila',
+    launchOptions: {
+      args: [
+        // Businesses' own domains (own-domain-pages.spec.ts): made-up names, all this machine.
+        `--host-resolver-rules=MAP *.${OWN_DOMAINS} localhost`,
+        // As over https on the server: a plain http page lacks what the booking form needs.
+        `--unsafely-treat-insecure-origin-as-secure=*.${OWN_DOMAINS}`,
+      ],
+    },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

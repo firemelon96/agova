@@ -28,10 +28,13 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
  */
 export function ThemeProvider({
   initialChoice,
+  lightOnly = false,
   children,
 }: {
   /** The cookie's choice, read on the server so the menus render it without a mismatch. */
   initialChoice: ThemeChoice;
+  /** Every page is light: on a business's own domain, where the path does not say so. */
+  lightOnly?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -50,8 +53,8 @@ export function ThemeProvider({
   }, []);
 
   useEffect(() => {
-    applyTheme(document.documentElement, isDark(choice, pathname, deviceDark));
-  }, [choice, pathname, deviceDark]);
+    applyTheme(document.documentElement, !lightOnly && isDark(choice, pathname, deviceDark));
+  }, [lightOnly, choice, pathname, deviceDark]);
 
   const setChoice = useCallback((next: ThemeChoice) => {
     document.cookie = themeCookie(next, window.location.protocol === 'https:');

@@ -197,6 +197,14 @@ When you get one:
 3. Reply to the owner: **Website** is now in their sidebar. They fill it in, preview it, and
    publish it; nothing shows to guests until they do.
 
+### When a business adds its own domain
+
+On the Website plan, the owner adds it on the **Domain** tab of the Website page. You are emailed at
+`CONTACT_EMAIL` once its records are right ("Domain ready to set up"). Run the command in that
+email on the server; deploy/README.md, "Businesses' own domains", has the details. The owner is
+emailed when it is live. If the owner needs help with the records, the tab shows which one is wrong
+and what it says now. Never ask them to change their email (MX) records.
+
 ### What a switch changes
 
 - **To Website:** the owner and admins can build and publish a website, and add descriptions,
@@ -207,6 +215,8 @@ When you get one:
   `/b/<address>` shows the trip list again. The website draft and the trips' descriptions,
   photos and itineraries are kept, hidden from guests, for if the business moves back. A share
   image already posted may show the old picture for up to an hour.
+- **Own domain:** back on Booking page and widget, it sends guests to `/b/<address>` and is no
+  longer checked. It works again if the business returns to Website.
 - Bookings, services, departures, members and payments do not change either way.
 
 Tell the owner before you move them back: guests lose the website immediately.

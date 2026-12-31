@@ -14,17 +14,21 @@ function rememberTab(tab: WebsiteTab) {
 }
 
 /**
- * The Website page's two tabs, "Website" and "Business details". The page reads `?tab=` to open
+ * The Website page's tabs: "Website", "Business details" and, where the business may have its own
+ * domain, "Domain". The page reads `?tab=` to open
  * one; switching tabs updates the address.
  */
 export function WebsiteTabs({
   initial,
   website,
   details,
+  domain,
 }: {
   initial: WebsiteTab;
   website: ReactNode;
   details: ReactNode;
+  /** Null leaves the tab out. */
+  domain: ReactNode;
 }) {
   const [value, setValue] = useState<WebsiteTab>(initial);
   const open = (tab: WebsiteTab) => {
@@ -48,6 +52,11 @@ export function WebsiteTabs({
           <TabsTrigger value="details" data-testid="details-tab">
             Business details
           </TabsTrigger>
+          {domain && (
+            <TabsTrigger value="domain" data-testid="domain-tab">
+              Domain
+            </TabsTrigger>
+          )}
         </TabsList>
         <TabsContent value="website" className="grid gap-6">
           {website}
@@ -55,6 +64,11 @@ export function WebsiteTabs({
         <TabsContent value="details" className="grid gap-6">
           {details}
         </TabsContent>
+        {domain && (
+          <TabsContent value="domain" className="grid gap-6">
+            {domain}
+          </TabsContent>
+        )}
       </Tabs>
     </OpenTab.Provider>
   );

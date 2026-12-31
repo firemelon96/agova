@@ -13,6 +13,7 @@ import {
   type PaymentGatewayClient,
 } from '@agova/payments';
 import { createApp } from '../src/app';
+import type { DomainLookup } from '../src/domains/dns';
 import { createLogger } from '../src/logger';
 import { createMemoryImageStorage, type ImageStorage } from '../src/media/storage';
 
@@ -183,6 +184,13 @@ export function unusedDbClient(): PrismaClient {
   return createDbClient('postgresql://unit-tests@127.0.0.1:1/never-connected');
 }
 
+/** DNS with nothing in it: tests never ask the real one. */
+const noDns: DomainLookup = {
+  txt: () => Promise.resolve([]),
+  ipv4: () => Promise.resolve([]),
+  ipv6: () => Promise.resolve([]),
+};
+
 interface BuildAppOptions {
   db?: PrismaClient;
   checkDatabase?: () => Promise<void>;
@@ -201,6 +209,8 @@ interface BuildAppOptions {
   /** Where trip photos go: memory by default, returned as `images`; null turns uploads off. */
   imageStorage?: ImageStorage | null;
   contactEmail?: string;
+  /** Businesses' own domains: off by default. */
+  domains?: { lookup: DomainLookup; targetIp: string | null };
 }
 
 /** Builds the app with captured log output, mirroring server.ts wiring. */
@@ -215,6 +225,7 @@ export function buildTestApp({
   support,
   imageStorage = createMemoryImageStorage(MEDIA_ORIGIN),
   contactEmail,
+  domains = { lookup: noDns, targetIp: null },
 }: BuildAppOptions = {}) {
   const lines: string[] = [];
   const destination = new Writable({
@@ -255,6 +266,7 @@ export function buildTestApp({
     ...(support ? { support } : {}),
     contactEmail,
     imageStorage,
+    domains,
   });
   return {
     app,

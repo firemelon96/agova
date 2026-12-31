@@ -14,6 +14,14 @@ export const PAYMONGO_PORT = 4300;
 export const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
 export const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
 
+/** Businesses' made-up domains sit under this name, which the tests' browser sends to the web app. */
+export const OWN_DOMAINS = 'own-domain.test';
+/**
+ * Kumpas's address as businesses' domains see it. Not localhost, where the web app listens:
+ * Next.js drops the host from a redirect to that address, which never happens on the server.
+ */
+export const KUMPAS_ORIGIN = `http://kumpas.${OWN_DOMAINS}:${WEB_PORT}`;
+
 /** The stand-in for PayMongo's API (paymongo-stand-in.ts). */
 export const PAYMONGO_ORIGIN = `http://127.0.0.1:${PAYMONGO_PORT}`;
 /** Its payment page: a made-up address that only the tests' browser answers (tests/paymongo.ts). */
@@ -49,6 +57,8 @@ export const apiEnv: Record<string, string> = {
   CONTACT_EMAIL,
   PAYMENT_KEYS_SECRET: 'e2e-made-up-payment-secret-used-only-by-browser-tests',
   PAYMONGO_API_URL: PAYMONGO_ORIGIN,
+  // Turns businesses' own domains on. A documentation address: nothing answers there.
+  DOMAIN_TARGET_IP: '203.0.113.10',
 };
 
 export const webEnv: Record<string, string> = {
@@ -57,5 +67,7 @@ export const webEnv: Record<string, string> = {
   SKIP_ROOT_ENV: 'true',
   NEXT_TELEMETRY_DISABLED: '1',
   API_INTERNAL_URL: API_ORIGIN,
+  // Every other host is a business's own domain.
+  PUBLIC_ORIGIN: KUMPAS_ORIGIN,
   CONTACT_EMAIL,
 };

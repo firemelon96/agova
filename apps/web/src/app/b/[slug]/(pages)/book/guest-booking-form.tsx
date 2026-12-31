@@ -34,6 +34,7 @@ import {
   apiRequest,
 } from '@/lib/api-client';
 import { bookingLinkPath } from '@/lib/booking-link';
+import { useKumpasOrigin } from '@/components/own-domain';
 import type { PublicChannel } from '@/lib/public-paths';
 import { safePayUrl } from '@/lib/payments';
 import { formatMoney, privateTierLabel } from '@/lib/services';
@@ -82,6 +83,7 @@ export function GuestBookingForm({
   after,
 }: GuestBookingFormProps) {
   const router = useRouter();
+  const ownDomain = useKumpasOrigin() !== null;
   // A request the business approves (ADR-0004 decision 3): nothing is paid when it is sent.
   const onRequest = service.confirmationMode === 'ON_REQUEST';
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +137,13 @@ export function GuestBookingForm({
         setError(API_GENERIC_ERROR);
         return;
       }
-      const link = bookingLinkPath(slug, parsed.data.booking.reference, parsed.data.token, channel);
+      const link = bookingLinkPath(
+        slug,
+        parsed.data.booking.reference,
+        parsed.data.token,
+        channel,
+        ownDomain,
+      );
       const payUrl = safePayUrl(parsed.data.booking.deposit?.payUrl);
       // In the widget, PayMongo cannot open inside the frame: the booking page offers it in a new
       // tab, from the guest's own click, so pop-up blockers let it through (ADR-0006 decision 5).

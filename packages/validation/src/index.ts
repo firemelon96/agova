@@ -20,6 +20,7 @@ export * from './public';
 export * from './profile';
 export * from './reports';
 export * from './website';
+export * from './domains';
 export * from './images';
 export * from './videos';
 export * from './access-requests';

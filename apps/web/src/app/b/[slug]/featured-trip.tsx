@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { activityLabel } from '@/lib/activities';
 import { isResizable } from '@/lib/photos';
 import { formatTourDuration, tourTypeLabel, tripCardPrice } from '@/lib/services';
+import { guestBase } from '@/lib/own-domain';
 import { KeyFacts } from './key-facts';
 import { notBookableMessage } from './price-list';
 import { siteHeading } from './site-heading';
@@ -17,7 +18,7 @@ import { FeaturedVideo } from './trip-video';
  * board "Website home with a featured trip"). The background is a dark shade of the site's own
  * colour, so white text reads on every colour. The trip also stays in the list below.
  */
-export function FeaturedTrip({
+export async function FeaturedTrip({
   slug,
   service,
   currency,
@@ -35,7 +36,7 @@ export function FeaturedTrip({
   // The video takes the photo's place.
   const photo = video ? undefined : service.photos[0];
   const price = tripCardPrice(service, currency);
-  const tripHref = `/b/${slug}/services/${service.id}`;
+  const tripHref = `${await guestBase(slug)}/services/${service.id}`;
   return (
     <section
       aria-labelledby="featured-heading"

@@ -138,6 +138,9 @@ const baseSchema = z.object({
   ),
   // The bucket's public origin, such as https://media.example.com: photos load from it.
   MEDIA_PUBLIC_URL: z.preprocess(emptyAsUnset, origin.optional()),
+  // The server's public IPv4 address, which businesses point their own domains at (ADR-0017
+  // decision 8). Unset: no business can add a domain.
+  DOMAIN_TARGET_IP: z.preprocess(emptyAsUnset, z.ipv4('Must be an IPv4 address').optional()),
   // Error reporting to Sentry (PILOT_READINESS D3): off when unset. The DSN only lets a server
   // send events to the project; it reads nothing.
   SENTRY_DSN: z.preprocess(

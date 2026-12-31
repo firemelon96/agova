@@ -32,6 +32,8 @@ import type { SupportContact } from './emails';
 import { gatewayRouter } from '../payments/routes';
 import { reportsRouter } from '../reports/routes';
 import { websiteRouter } from '../website/routes';
+import type { DomainSettings } from '../domains/service';
+import { domainRouter } from '../domains/routes';
 import {
   addMember,
   changeMemberRole,
@@ -61,6 +63,8 @@ export interface OrganizationsRouterDeps {
   support?: SupportContact;
   /** Where trip photos are kept (ADR-0018); null when uploads are off. */
   imageStorage: ImageStorage | null;
+  /** Businesses' own domains (ADR-0017 decision 8); `targetIp` null turns them off. */
+  domains: DomainSettings;
   /**
    * Online payments (ADR-0005): the provider client, the key from PAYMENT_KEYS_SECRET (null when
    * unset), and the public origin webhooks are registered at.
@@ -93,6 +97,7 @@ export function organizationsRouter({
   support,
   payments,
   imageStorage,
+  domains,
 }: OrganizationsRouterDeps): Router {
   const router = Router();
   const deps: MemberDeps = {
@@ -141,6 +146,7 @@ export function organizationsRouter({
     '/:organizationId/website',
     websiteRouter({ db, storage: imageStorage, uploadLimiter }),
   );
+  router.use('/:organizationId/domain', domainRouter({ db, webOrigin, ...domains }));
   router.use(
     '/:organizationId/bookings',
     bookingsRouter({ db, payments, webOrigin, linkKey, notifier }),

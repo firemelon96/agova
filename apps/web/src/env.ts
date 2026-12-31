@@ -9,6 +9,18 @@ const serverEnvSchema = z.object({
       (value) => /^https?:\/\/[^/]+$/.test(value),
       'Must be an http(s) base URL with no path',
     ),
+  // Kumpas's own address (ADR-0017 decision 8). Set: every other host but this machine's own names
+  // is a business's domain. Unset: every host shows Kumpas, and no business domain works.
+  PUBLIC_ORIGIN: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .string()
+      .refine(
+        (value) => /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(value),
+        'Must be an http(s) origin with no path',
+      )
+      .optional(),
+  ),
   // Shown on the marketing pages for "Request access" and "Contact". Optional: empty means unset.
   CONTACT_EMAIL: z.preprocess(
     (value) => (value === '' ? undefined : value),

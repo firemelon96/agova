@@ -22,7 +22,7 @@ import { getSession } from '../auth/session';
 import { sendError } from '../errors';
 import { handle, parseBody, pathId } from '../http';
 import { getMembership, requirePermission } from '../organizations/membership';
-import { guestCheckout } from '../payments/checkout';
+import { publicPagesUrl, guestCheckout } from '../payments/checkout';
 import {
   cancelBooking,
   createBooking,
@@ -235,7 +235,7 @@ export function bookingsRouter({
           ? guestCheckout(
               { db, ...payments },
               { ...organization, slug },
-              { webOrigin, linkKey },
+              { linkKey, pagesUrl: publicPagesUrl(webOrigin, slug) },
               req.log,
             )
           : Promise.resolve(undefined);

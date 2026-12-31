@@ -50,6 +50,17 @@ describe('parseServerEnv', () => {
     }
   });
 
+  it('reads Kumpas’s own optional address, and refuses one with a path (ADR-0017)', () => {
+    const base = { API_INTERNAL_URL: 'http://127.0.0.1:4000' };
+    expect(parseServerEnv({ ...base, PUBLIC_ORIGIN: 'https://kumpas.example' }).PUBLIC_ORIGIN).toBe(
+      'https://kumpas.example',
+    );
+    expect(parseServerEnv({ ...base, PUBLIC_ORIGIN: '' }).PUBLIC_ORIGIN).toBeUndefined();
+    for (const value of ['https://kumpas.example/', 'kumpas.example']) {
+      expect(() => parseServerEnv({ ...base, PUBLIC_ORIGIN: value })).toThrow(EnvError);
+    }
+  });
+
   it('rejects a contact address that is not an email, without echoing it', () => {
     try {
       parseServerEnv({ API_INTERNAL_URL: 'http://127.0.0.1:4000', CONTACT_EMAIL: 'not-an-email' });

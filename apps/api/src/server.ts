@@ -3,6 +3,8 @@ import { createDbClient } from '@agova/db';
 import { createErrorReporter } from '@agova/error-reporting';
 import { createPayMongoClient, paymentKeysKey } from '@agova/payments';
 import { createApp } from './app';
+import { createDomainLookup } from './domains/dns';
+import { startDomainSweeper } from './domains/sweep';
 import { createEmailSender } from './email';
 import { startImageSweeper } from './media/sweep';
 import { createImageStorage } from './media/storage';
@@ -86,6 +88,13 @@ const notifier = createBookingNotifier({
   linkKey: bookingLinkKey(env.BETTER_AUTH_SECRET),
 });
 
+// Businesses' own domains (ADR-0017 decision 8): off without this server's address.
+const domains = {
+  lookup: createDomainLookup(),
+  targetIp: env.DOMAIN_TARGET_IP ?? null,
+  teamEmail: env.CONTACT_EMAIL ?? null,
+};
+
 const app = createApp({
   env,
   logger,
@@ -95,6 +104,7 @@ const app = createApp({
   payments,
   notifier,
   imageStorage,
+  domains,
   errorReporter,
   ...(env.support ? { support: env.support } : {}),
   contactEmail: env.CONTACT_EMAIL,
@@ -115,6 +125,18 @@ const emailOutbox = startEmailOutbox({ db, sender: emailSender, log: logger });
 const imageSweeper = imageStorage
   ? startImageSweeper({ db, storage: imageStorage, log: logger })
   : null;
+// Checks businesses' domains: waiting ones hourly, live ones daily. Safe with several instances.
+const domainSweeper =
+  domains.targetIp === null
+    ? null
+    : startDomainSweeper({
+        db,
+        lookup: domains.lookup,
+        targetIp: domains.targetIp,
+        teamEmail: domains.teamEmail,
+        webOrigin: env.BETTER_AUTH_URL,
+        log: logger,
+      });
 
 function shutdown(signal: string): void {
   logger.info({ signal }, 'Shutting down');
@@ -123,6 +145,7 @@ function shutdown(signal: string): void {
     holdSweeper.stop(),
     emailOutbox.stop(),
     imageSweeper?.stop(),
+    domainSweeper?.stop(),
   ]);
   server.close(() => {
     void sweeperStopped

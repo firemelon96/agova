@@ -106,6 +106,7 @@ services:
       MEDIA_PUBLIC_URL: ${MEDIA_PUBLIC_URL:-}
       CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
       CLOUDFLARE_PURGE_TOKEN: ${CLOUDFLARE_PURGE_TOKEN:-}
+      DOMAIN_TARGET_IP: ${DOMAIN_TARGET_IP:-}
       # Error reporting (PILOT_READINESS D3): off when SENTRY_DSN is empty. Events name the commit.
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-}
@@ -122,6 +123,8 @@ services:
         condition: service_healthy
     environment:
       API_INTERNAL_URL: http://api:4000
+      # Any other host is a business's own domain (ADR-0017 decision 8).
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       # Must match the value the image was built with (a CI variable): next.config reads it then.
       MEDIA_PUBLIC_URL: ${MEDIA_PUBLIC_URL:-}

@@ -6,6 +6,7 @@ export function bookingLinkPath(
   reference: string,
   token: string,
   channel: PublicChannel = 'page',
+  ownDomain = false,
 ): string {
-  return `${publicBase(slug, channel)}/bookings/${encodeURIComponent(reference)}?${new URLSearchParams({ t: token })}`;
+  return `${publicBase(slug, channel, ownDomain)}/bookings/${encodeURIComponent(reference)}?${new URLSearchParams({ t: token })}`;
 }

@@ -17,6 +17,7 @@ import {
   type publicDeparturesQuerySchema,
 } from '@agova/validation';
 import { z } from 'zod';
+import { liveAddress } from '../domains/service';
 import { holdLimit } from '../bookings/bookings';
 import { packageWindows } from '../bookings/package-window';
 import { localRange, toLocal } from '../departures/local-time';
@@ -123,7 +124,7 @@ export async function getPublicCatalog(
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   });
   const today = toLocal(new Date(), organization.timezone).date;
-  const [closed, profile] = await Promise.all([
+  const [closed, profile, ownAddress] = await Promise.all([
     closedDatesOf(
       db,
       organization.id,
@@ -132,12 +133,14 @@ export async function getPublicCatalog(
       addLocalDays(today, SCHEDULE_AHEAD_MAX_DAYS),
     ),
     loadProfile(db, organization.id),
+    liveAddress(db, organization),
   ]);
   const { id: _id, plan, ...publicOrganization } = organization;
   // Off the Website plan a trip shows only what booking needs; what is saved is kept, not sent.
   const full = plan === 'WEBSITE';
   return {
     organization: { ...publicOrganization, profile },
+    ownAddress,
     services: services.map(({ photos, video, ...service }) => ({
       ...service,
       description: full ? service.description : '',

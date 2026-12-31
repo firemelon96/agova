@@ -4,10 +4,12 @@ import { connection } from 'next/server';
 import { Inter, Space_Grotesk } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { ClientSetup } from '@/components/client-setup';
+import { OwnDomainProvider } from '@/components/own-domain';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteChrome } from '@/components/site-chrome';
 import { SiteHeader } from '@/components/site-header';
 import { ThemeProvider } from '@/components/theme-provider';
+import { kumpasOriginOffSite } from '@/lib/own-domain';
 import { parseThemeChoice, THEME_COOKIE, THEME_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
@@ -31,6 +33,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const choice = parseThemeChoice((await cookies()).get(THEME_COOKIE)?.value);
   // The policy's nonce lets the theme script run before the page paints (no light flash).
   const nonce = /'nonce-([^']+)'/.exec((await headers()).get('content-security-policy') ?? '')?.[1];
+  const kumpasOrigin = await kumpasOriginOffSite();
   return (
     // The head script sets the theme class before React hydrates, so <html> may differ.
     <html
@@ -41,20 +44,25 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       suppressHydrationWarning
     >
       <head>
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        {/* A business's own domain is always light, as the page already is without this. */}
+        {kumpasOrigin === null && (
+          <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        )}
       </head>
       <body className="flex min-h-dvh flex-col">
-        <ThemeProvider initialChoice={choice}>
-          <ClientSetup />
-          {/* The signed-in app (/account, /o/...) has its own sidebar instead. */}
-          <SiteChrome>
-            <SiteHeader />
-          </SiteChrome>
-          <div className="flex flex-1 flex-col">{children}</div>
-          <SiteChrome>
-            <SiteFooter />
-          </SiteChrome>
-        </ThemeProvider>
+        <OwnDomainProvider kumpasOrigin={kumpasOrigin}>
+          <ThemeProvider initialChoice={choice} lightOnly={kumpasOrigin !== null}>
+            <ClientSetup />
+            {/* The signed-in app (/account, /o/...) has its own sidebar instead. */}
+            <SiteChrome>
+              <SiteHeader />
+            </SiteChrome>
+            <div className="flex flex-1 flex-col">{children}</div>
+            <SiteChrome>
+              <SiteFooter />
+            </SiteChrome>
+          </ThemeProvider>
+        </OwnDomainProvider>
       </body>
     </html>
   );

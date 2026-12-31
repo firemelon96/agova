@@ -146,6 +146,7 @@ model Organization {
   gateway        OrganizationGateway?
   profile        OrganizationProfile?
   site           OrganizationSite?
+  domain         OrganizationDomain?
   gatewayChanges GatewayChange[]
   emailOutbox    EmailOutbox[]
   webhookEvents  WebhookEvent[]
@@ -748,6 +749,8 @@ model GatewayChange {
 enum EmailOutboxKind {
   GATEWAY_CHANGE
   ADMIN_CHANGE
+  /// A business's own domain is ready, live or no longer working (ADR-0017 decision 8).
+  DOMAIN_CHANGE
 
   @@map("email_outbox_kind")
 }
@@ -825,6 +828,47 @@ model OrganizationSite {
   updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
 
   @@map("organization_site")
+}
+
+enum DomainStatus {
+  /// Waiting for the DNS records.
+  PENDING
+  /// The records are right; waiting for the Kumpas team to add the certificate.
+  VERIFIED
+  /// Serving the business's pages.
+  LIVE
+  /// Was live, and stopped pointing to Kumpas.
+  OFF
+}
+
+/// A business's own domain (ADR-0017 decision 8), one per business. Anyone may add any name; only
+/// one that proved ownership in DNS holds it (`claimed`), so an unproven claim blocks nobody.
+model OrganizationDomain {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @unique @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  /// Lowercase, never starting with "www." (database check).
+  hostname       String
+  /// Whether www.<hostname> works too: a main domain, not a part of one such as book.<domain>.
+  withWww        Boolean
+  /// Whether www.<hostname> is the main address; only with `withWww` (database check).
+  useWww         Boolean      @default(false)
+  /// The random part of the TXT record that proves ownership. Public once in DNS: not a secret.
+  token          String
+  status         DomainStatus @default(PENDING)
+  /// True exactly while VERIFIED or LIVE (database check).
+  claimed        Boolean      @default(false)
+  /// What the last check found for each record (checked with Zod when read).
+  checks         Json?
+  lastCheckedAt  DateTime?    @db.Timestamptz(3)
+  /// First time it went live; an OFF domain has been live before.
+  liveAt         DateTime?    @db.Timestamptz(3)
+  offAt          DateTime?    @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@unique([hostname], map: "organization_domain_one_claim", where: { claimed: true })
+  @@map("organization_domain")
 }
 
 enum SiteCopy {

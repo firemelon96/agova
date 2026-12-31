@@ -3,7 +3,7 @@ import express from 'express';
 import pino from 'pino';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { requireTrustedOrigin } from '../../src/origin-check';
+import { ownDomainOrigin, requireTrustedOrigin } from '../../src/origin-check';
 import { buildTestApp, WEB_ORIGIN } from '../helpers';
 
 /** A tiny app with one write route, to show which requests reach the handler. */
@@ -79,6 +79,32 @@ describe('requireTrustedOrigin', () => {
         .set('cookie', 'better-auth.session_token=x');
       expect(res.status, method).toBe(200);
     }
+  });
+});
+
+describe('requireTrustedOrigin with guest pages elsewhere', () => {
+  const shop = 'https://shop.example';
+  const app = express();
+  app.use((req, _res, next) => {
+    req.log = pino({ level: 'silent' });
+    next();
+  });
+  app.use(
+    requireTrustedOrigin([WEB_ORIGIN], (req, origin) =>
+      Promise.resolve(req.path === '/guest' && origin === shop),
+    ),
+  );
+  app.all('/*splat', (_req, res) => {
+    res.json({ from: ownDomainOrigin(res) });
+  });
+
+  it('lets only what it is told is a guest’s write through, and says from where', async () => {
+    expect((await request(app).post('/guest').set('origin', shop)).body).toEqual({ from: shop });
+    expect((await request(app).post('/guest').set('origin', WEB_ORIGIN)).body).toEqual({
+      from: null,
+    });
+    expect((await request(app).post('/other').set('origin', shop)).status).toBe(403);
+    expect((await request(app).post('/guest').set('origin', 'null')).status).toBe(403);
   });
 });
 

@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { KumpasLogo } from '@/components/kumpas-logo';
 import { marketingButton } from '@/components/marketing/styles';
-import { isGuestPage, SiteContainer } from '@/components/site-container';
+import { useKumpasOrigin } from '@/components/own-domain';
+import { useIsGuestPage, SiteContainer } from '@/components/site-container';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -23,14 +24,15 @@ const linkClass = cn(buttonVariants({ variant: 'ghost' }), 'h-11 px-3 text-base'
  */
 export function SiteHeaderBar({ signedIn }: { signedIn: boolean }) {
   const pathname = usePathname();
-  const guest = isGuestPage(pathname);
+  const guest = useIsGuestPage();
+  const kumpasOrigin = useKumpasOrigin();
   return (
     <header className={cn('border-b bg-card', !guest && 'sticky top-0 z-30')} data-site-chrome="">
       <SiteContainer
         className={cn('flex items-center', guest ? 'h-14' : 'h-[60px] gap-4 md:h-[72px]')}
       >
         <Link
-          href="/"
+          href={`${kumpasOrigin ?? ''}/`}
           aria-label="Kumpas home"
           className="flex min-h-11 items-center rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
         >
