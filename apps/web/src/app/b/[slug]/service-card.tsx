@@ -1,5 +1,5 @@
 import type { PublicService } from '@agova/validation';
-import { ImageIcon } from 'lucide-react';
+import { ImageIcon, Star } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
@@ -18,12 +18,15 @@ export function ServiceCard({
   service,
   currency,
   businessName,
+  outlined = false,
   mediaOrigin,
 }: {
   slug: string;
   service: PublicService;
   currency: string;
   businessName: string;
+  /** Drawn with a stronger edge, for the featured trip on the booking page. */
+  outlined?: boolean;
   /** The bucket's public origin, whose photos Next.js may resize (ADR-0018). */
   mediaOrigin: string | undefined;
 }) {
@@ -32,7 +35,7 @@ export function ServiceCard({
   const price = tripCardPrice(service, currency);
   return (
     <article
-      className="flex h-full flex-col overflow-hidden rounded-xl border bg-card text-card-foreground"
+      className={`flex h-full flex-col overflow-hidden rounded-xl bg-card text-card-foreground ${outlined ? 'border-2 border-primary' : 'border'}`}
       data-testid="trip-card"
     >
       {/* On the website, the site's tint; on the plain booking page, the muted grey. */}
@@ -57,6 +60,12 @@ export function ServiceCard({
       <div className="flex flex-1 flex-col gap-1.5 p-4">
         <h3 className="flex flex-wrap items-center gap-2 text-base font-semibold break-words">
           {service.name}
+          {service.featured && (
+            <Badge variant="secondary">
+              <Star aria-hidden="true" />
+              Featured
+            </Badge>
+          )}
           {onRequest && <Badge variant="secondary">On request</Badge>}
         </h3>
         <p className="text-xs text-muted-foreground">

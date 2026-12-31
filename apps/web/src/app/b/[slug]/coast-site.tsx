@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { hasContactDetails, hasPolicies } from '@/lib/business-profile';
 import { isResizable } from '@/lib/photos';
 import { BookingPolicies, BusinessContact } from './business-details';
+import { FeaturedTrip } from './featured-trip';
 import { BusinessFooter, SiteFrame, SiteHeader, siteHeading } from './site-chrome';
 import { TripList } from './trip-list';
 
@@ -65,6 +66,8 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
   // Both come from the business details (Website, Business details) and show only when those hold something.
   const policies = content.policies.enabled && hasPolicies(profile);
   const contact = content.contact.enabled && hasContactDetails(profile);
+  // With the Trips section off, the site shows no trips at all.
+  const featured = content.trips.enabled && catalog.services.find((service) => service.featured);
   // Shown sections alternate plain and tinted backgrounds, starting tinted.
   const shown = [
     about && 'about',
@@ -136,6 +139,16 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
           )}
         </div>
       </section>
+
+      {featured && (
+        <FeaturedTrip
+          slug={slug}
+          service={featured}
+          currency={organization.currency}
+          businessName={organization.name}
+          mediaOrigin={mediaOrigin}
+        />
+      )}
 
       {about && (
         <section

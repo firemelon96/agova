@@ -513,6 +513,8 @@ export const serviceSchema = z.object({
   name: z.string(),
   description: z.string(),
   status: serviceStatusSchema,
+  /** The one trip shown first on the business's page; only a published one (ADR-0017). */
+  featured: z.boolean(),
   confirmationMode: confirmationModeSchema,
   kind: serviceKindSchema,
   tourType: tourTypeSchema,

@@ -104,6 +104,8 @@ export const publicServiceSchema = z.object({
   fees: z.array(z.object({ name: z.string(), amount: z.int(), collection: feeCollectionSchema })),
   /** The trip's photos in the business's order, the cover first (ADR-0018). */
   photos: z.array(imageSchema).max(SERVICE_PHOTOS_MAX),
+  /** The one trip the business shows first (ADR-0017 decision 9); the list stays by name. */
+  featured: z.boolean(),
 });
 export type PublicService = z.infer<typeof publicServiceSchema>;
 

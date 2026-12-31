@@ -146,6 +146,7 @@ describe('serviceFormSchema', () => {
           collection: 'PAY_ON_DAY',
         },
       ],
+      featured: false,
       createdAt: '2026-12-06T00:00:00.000Z',
       updatedAt: '2026-12-06T00:00:00.000Z',
     };
@@ -284,6 +285,7 @@ describe('serviceFormSchema for tours (ADR-0014)', () => {
       kind: 'TOUR',
       durationMinutes: 510,
       fees: [],
+      featured: false,
       createdAt: '2026-12-06T00:00:00.000Z',
       updatedAt: '2026-12-06T00:00:00.000Z',
     });
@@ -361,6 +363,7 @@ describe('serviceFormSchema for tours (ADR-0014)', () => {
       durationMinutes: 4320,
       operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
       fees: [],
+      featured: false,
       createdAt: '2026-12-06T00:00:00.000Z',
       updatedAt: '2026-12-06T00:00:00.000Z',
     };

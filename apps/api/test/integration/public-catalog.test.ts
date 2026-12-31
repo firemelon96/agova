@@ -260,6 +260,7 @@ describe('GET /api/v1/public/organizations/:slug', () => {
         { name: 'First', amount: 20000, collection: 'PAY_ON_DAY' },
         { name: 'Second', amount: 5000, collection: 'INCLUDED' },
       ],
+      featured: false,
       photos: [],
     });
     // Exactly the public shape: no status, capacity, timestamps or organization id.

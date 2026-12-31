@@ -15,6 +15,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DATE_HAS_BOOKINGS } from '../../src/catalog/closed-dates';
 import {
+  FEATURE_NEEDS_PUBLISHED,
   NEEDS_WEBSITE_PLAN_FOR_DETAILS,
   serviceLimitReached,
   TOUR_SHAPE_LOCKED,
@@ -490,6 +491,97 @@ describe('changing services', () => {
     expect(logs()).toContain(
       `"event":"service.published","organizationId":"${orgA}","serviceId":"${service.id}"`,
     );
+  });
+});
+
+describe('the featured trip (ADR-0017 decision 9)', () => {
+  const published = async (who = owner, org = orgA) => {
+    const service = await create(who, islandTour, org);
+    expect((await write('post', who, `/${service.id}/publish`, {}, org)).status).toBe(200);
+    return service.id;
+  };
+  const featuredIn = async (org: string) =>
+    (
+      await db.service.findMany({
+        where: { organizationId: org, featured: true },
+        select: { id: true },
+      })
+    ).map((s) => s.id);
+
+  it('features one trip at a time; repeating a step changes nothing', async () => {
+    const [first, second] = [await published(), await published()];
+    const other = await published(ownerB, orgB);
+    expect((await write('post', ownerB, `/${other}/feature`, {}, orgB)).status).toBe(200);
+
+    const res = await write('post', owner, `/${first}/feature`);
+    expect(serviceResponseSchema.parse(res.body).service.featured).toBe(true);
+    expect((await write('post', owner, `/${first}/feature`)).status).toBe(200);
+    expect(await featuredIn(orgA)).toEqual([first]);
+
+    expect((await write('post', admin, `/${second}/feature`)).status).toBe(200);
+    expect(await featuredIn(orgA)).toEqual([second]);
+    // Stopping a trip that is not the featured one leaves the featured one alone.
+    expect((await write('post', admin, `/${first}/unfeature`)).status).toBe(200);
+    expect(await featuredIn(orgA)).toEqual([second]);
+    expect((await write('post', admin, `/${second}/unfeature`)).status).toBe(200);
+    expect(await featuredIn(orgA)).toEqual([]);
+    // Another business's featured trip was never touched.
+    expect(await featuredIn(orgB)).toEqual([other]);
+  });
+
+  it('refuses drafts and archived trips, and keeps the trip featured before', async () => {
+    const kept = await published();
+    await write('post', owner, `/${kept}/feature`);
+    const draft = await create(owner);
+    const res = await write('post', owner, `/${draft.id}/feature`);
+    expect(res.status).toBe(409);
+    expect(errorOf(res).message).toBe(FEATURE_NEEDS_PUBLISHED);
+    expect(await featuredIn(orgA)).toEqual([kept]);
+  });
+
+  it('ends when the trip is archived, and does not come back when it is published again', async () => {
+    const id = await published();
+    await write('post', owner, `/${id}/feature`);
+    expect((await write('post', owner, `/${id}/archive`)).status).toBe(200);
+    expect(await featuredIn(orgA)).toEqual([]);
+    expect((await write('post', owner, `/${id}/publish`)).status).toBe(200);
+    expect(await featuredIn(orgA)).toEqual([]);
+  });
+
+  it('refuses staff (403) and other organizations (404)', async () => {
+    const id = await published();
+    expect((await write('post', staff, `/${id}/feature`)).status).toBe(403);
+    expect((await write('post', staff, `/${id}/unfeature`)).status).toBe(403);
+    expect((await write('post', ownerB, `/${id}/feature`, {}, orgB)).status).toBe(404);
+    expect((await write('post', ownerB, `/${id}/feature`)).status).toBe(404);
+    expect((await write('post', owner, '/not-a-uuid/feature')).status).toBe(404);
+    expect(await featuredIn(orgA)).not.toContain(id);
+  });
+
+  it('cannot be set through an ordinary update', async () => {
+    const id = await published();
+    await write('patch', owner, `/${id}`, { name: 'Renamed', featured: true });
+    expect(await featuredIn(orgA)).not.toContain(id);
+  });
+
+  it('leaves exactly one when several are chosen at once', async () => {
+    const ids = await Promise.all(Array.from({ length: 5 }, () => published()));
+    const results = await Promise.all(ids.map((id) => write('post', owner, `/${id}/feature`)));
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    const left = await featuredIn(orgA);
+    expect(left).toHaveLength(1);
+    expect(ids).toContain(left[0]);
+  });
+
+  it('is backed by database checks', async () => {
+    const [first, second] = [await published(), await published()];
+    await write('post', owner, `/${first}/feature`);
+    await expect(
+      db.service.update({ where: { id: second }, data: { featured: true } }),
+    ).rejects.toThrow();
+    await expect(
+      db.service.update({ where: { id: first }, data: { status: 'ARCHIVED' } }),
+    ).rejects.toThrow(/service_featured_published/);
   });
 });
 

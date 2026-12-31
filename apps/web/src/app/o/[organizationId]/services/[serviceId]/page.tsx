@@ -4,6 +4,7 @@ import {
   serviceIdSchema,
   type Service,
 } from '@agova/validation';
+import { Star } from 'lucide-react';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
@@ -23,6 +24,7 @@ import {
   getClosedDates,
   getService,
   getServicePhotos,
+  getServices,
   privateTierLabel,
   serviceStatusLabel,
 } from '@/lib/services';
@@ -33,6 +35,7 @@ import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ServiceFeesForm } from './service-fees-form';
 import { ServicePhotos } from './service-photos';
 import { ServiceStatusActions } from './service-status-actions';
+import { FeatureTripAction } from './feature-trip-action';
 import { PageMain } from '@/components/page-main';
 
 export const metadata = { title: 'Service · Kumpas' };
@@ -88,6 +91,15 @@ export default async function ServicePage({ params }: ServicePageProps) {
       : null;
   if (closed?.state === 'signed-out') redirect('/sign-in');
 
+  // One trip is featured at a time (ADR-0017 decision 9): the one this trip would replace.
+  const canFeature = canManage && service.status === 'PUBLISHED';
+  const others =
+    canFeature && !service.featured
+      ? await getServices(apiBaseUrl, cookieHeader, organizationId)
+      : null;
+  const replaces =
+    others?.state === 'ok' ? (others.services.find((s) => s.featured)?.name ?? null) : null;
+
   // Photos come with the Website plan (ADR-0017, amended 2026-12-15); elsewhere saved ones are
   // listed so they can be removed, and nothing shows when there are none.
   const onWebsitePlan = current.organization.plan === 'WEBSITE';
@@ -142,10 +154,26 @@ export default async function ServicePage({ params }: ServicePageProps) {
             >
               {serviceStatusLabel(service.status)}
             </Badge>
+            {service.featured && (
+              <Badge variant="secondary" data-testid="service-featured">
+                <Star aria-hidden="true" />
+                Featured
+              </Badge>
+            )}
           </span>
         }
         actions={
           <>
+            {canFeature && (
+              <FeatureTripAction
+                organizationId={current.organization.id}
+                serviceId={service.id}
+                serviceName={service.name}
+                featured={service.featured}
+                replaces={replaces}
+                plan={current.organization.plan}
+              />
+            )}
             {canManage && (
               <ServiceStatusActions
                 organizationId={current.organization.id}

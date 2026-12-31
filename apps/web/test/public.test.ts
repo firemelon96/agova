@@ -58,6 +58,7 @@ const catalog: PublicCatalogResponse = {
       bookableOnline: true,
       fees: [],
       photos: [],
+      featured: false,
     },
   ],
 };

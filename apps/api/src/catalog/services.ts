@@ -25,6 +25,7 @@ const SELECT = {
   name: true,
   description: true,
   status: true,
+  featured: true,
   confirmationMode: true,
   kind: true,
   tourType: true,
@@ -296,9 +297,47 @@ export async function setServiceStatus(
     }
     const { count } = await tx.service.updateMany({
       where: { id: serviceId, organizationId },
-      data: { status },
+      // An archived trip is no longer featured, and is not again when it is published again.
+      data: status === 'ARCHIVED' ? { status, featured: false } : { status },
     });
     if (count === 0) throw new DomainError('NOT_FOUND', NOT_FOUND);
+  });
+  return getService(db, organizationId, serviceId);
+}
+
+export const FEATURE_NEEDS_PUBLISHED = 'Publish this trip before you feature it.';
+
+/**
+ * Features a published trip in place of the one featured before, or stops featuring it (ADR-0017
+ * decision 9). Under the per-organization lock, so two choices at once leave exactly one.
+ * Repeating a step changes nothing.
+ */
+export async function setServiceFeatured(
+  db: PrismaClient,
+  organizationId: string,
+  serviceId: string,
+  featured: boolean,
+): Promise<Service> {
+  await db.$transaction(async (tx) => {
+    await lockServices(tx, organizationId);
+    const current = await tx.service.findFirst({
+      where: { id: serviceId, organizationId },
+      select: { featured: true },
+    });
+    if (!current) throw new DomainError('NOT_FOUND', NOT_FOUND);
+    if (current.featured === featured) return;
+    // Frees the one place: the trip featured before, or this one when it stops.
+    await tx.service.updateMany({
+      where: { organizationId, featured: true },
+      data: { featured: false },
+    });
+    if (!featured) return;
+    // Archiving does not take the lock above: the status is checked by the update itself.
+    const { count } = await tx.service.updateMany({
+      where: { id: serviceId, organizationId, status: 'PUBLISHED' },
+      data: { featured: true },
+    });
+    if (count === 0) throw new DomainError('CONFLICT', FEATURE_NEEDS_PUBLISHED);
   });
   return getService(db, organizationId, serviceId);
 }

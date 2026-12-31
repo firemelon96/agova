@@ -240,6 +240,9 @@ model Service {
   name              String
   description       String              @default("")
   status            ServiceStatus       @default(DRAFT)
+  /// The one trip shown first on the business's page (ADR-0017 decision 9). At most one per
+  /// organization, and only a published one (checked in the database).
+  featured          Boolean             @default(false)
   confirmationMode  ConfirmationMode    @default(INSTANT)
   kind              ServiceKind         @default(TOUR)
   tourType          TourType            @default(DAY)
@@ -282,6 +285,7 @@ model Service {
 
   // Target of composite foreign keys, so child rows cannot point at another organization's service.
   @@unique([id, organizationId])
+  @@unique([organizationId], map: "service_one_featured", where: { featured: true })
   @@index([organizationId, status])
   @@map("service")
 }

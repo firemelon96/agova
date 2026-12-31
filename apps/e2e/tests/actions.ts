@@ -12,6 +12,20 @@ export async function signIn(page: Page, { email, password }: { email: string; p
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
+/** Publishes the business's website with its first draft and this headline (Website plan). */
+export async function publishWebsite(page: Page, organizationId: string, headline: string) {
+  const website = `/api/v1/organizations/${organizationId}/website`;
+  const { draft } = (await (await page.request.get(website)).json()) as {
+    draft: { cover: object };
+  };
+  const saved = await page.request.put(`${website}/draft`, {
+    data: { ...draft, cover: { ...draft.cover, headline } },
+    headers: { origin: WEB_ORIGIN },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  await post(page, `${website}/publish`, {});
+}
+
 async function post(page: Page, path: string, data: object): Promise<APIResponse> {
   const res = await page.request.post(path, { data, headers: { origin: WEB_ORIGIN } });
   expect(res.ok(), `POST ${path}: ${res.status()} ${await res.text()}`).toBe(true);

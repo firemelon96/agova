@@ -106,6 +106,7 @@ export async function getPublicCatalog(
       privatePrice: true,
       privateTiers: true,
       depositPercent: true,
+      featured: true,
       fees: {
         select: { name: true, amount: true, collection: true },
         orderBy: { position: 'asc' },

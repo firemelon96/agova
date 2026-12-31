@@ -1,7 +1,7 @@
 # ADR-0017: Business websites from a preset, with plans and domains
 
 - Status: Accepted (domains: direction accepted, on hold until a pilot business asks)
-- Date: 2026-12-12; decision 8 amended 2026-12-26 (no subdomains)
+- Date: 2026-12-12; decision 8 amended 2026-12-26 (no subdomains); decision 9 added 2026-12-31
 - Decision owner: Product owner (decisions of 2026-12-12)
 
 ## Context
@@ -134,6 +134,13 @@ Owner decisions, 2026-12-12:
      a domain that no longer points at Kumpas is switched off, so its address cannot be taken
      over. A domain is unique across businesses; the app's own domains cannot be added.
    - Pages name the main address as canonical for search engines.
+
+9. **One featured trip (owner decision, 2026-12-31).** The owner and admins may feature one
+   published trip; choosing another replaces it, and archiving the trip ends it. The database
+   allows at most one per business and only a published one. A published website shows it large
+   under the cover, on a dark shade of the site's colour, unless its Trips section is off; the
+   booking page (either plan) lists it first with a "Featured" label. The public catalog stays in
+   name order and marks the trip, so share pictures and the widget do not change.
 
 ## Consequences
 
