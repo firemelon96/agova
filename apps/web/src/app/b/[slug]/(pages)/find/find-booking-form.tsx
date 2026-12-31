@@ -20,12 +20,14 @@ import {
   apiRequest,
 } from '@/lib/api-client';
 import { bookingLinkPath } from '@/lib/booking-link';
+import { useKumpasOrigin } from '@/components/own-domain';
 
 type LookupOutput = z.output<typeof bookingLookupRequestSchema>;
 
 /** Reference plus phone or email; on a match, opens the booking's link. */
 export function FindBookingForm({ slug }: { slug: string }) {
   const router = useRouter();
+  const ownDomain = useKumpasOrigin() !== null;
   const [error, setError] = useState<string | null>(null);
   const form = useForm<BookingLookupRequest, unknown, LookupOutput>({
     resolver: zodResolver(bookingLookupRequestSchema),
@@ -50,7 +52,9 @@ export function FindBookingForm({ slug }: { slug: string }) {
         setError(API_GENERIC_ERROR);
         return;
       }
-      router.push(bookingLinkPath(slug, parsed.data.reference, parsed.data.token));
+      router.push(
+        bookingLinkPath(slug, parsed.data.reference, parsed.data.token, 'page', ownDomain),
+      );
     } catch {
       setError(API_NETWORK_ERROR);
     }

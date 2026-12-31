@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { activityLabel } from '@/lib/activities';
 import { isResizable } from '@/lib/photos';
 import { formatTourDuration, tourTypeLabel, tripCardPrice } from '@/lib/services';
+import { guestBase } from '@/lib/own-domain';
 import { notBookableMessage } from './price-list';
 
 /**
@@ -15,7 +16,7 @@ import { notBookableMessage } from './price-list';
  * its cover photo, name, kind and length, description, the price it starts from, and a link to
  * its dates. The full price list, fees and deposit are on the trip's own page.
  */
-export function ServiceCard({
+export async function ServiceCard({
   slug,
   service,
   currency,
@@ -113,7 +114,7 @@ export function ServiceCard({
           )}
           {service.bookableOnline && (
             <Button asChild size="sm">
-              <Link href={`/b/${slug}/services/${service.id}`}>See dates</Link>
+              <Link href={`${await guestBase(slug)}/services/${service.id}`}>See dates</Link>
             </Button>
           )}
         </div>

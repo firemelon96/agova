@@ -1,12 +1,14 @@
 import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '@agova/db';
 import {
+  domainNameSchema,
   domainPrefix,
   domainRecordPurposeSchema,
   domainRecordStatusSchema,
   type DomainRecord,
   type DomainResponse,
   type DomainStatus,
+  type PublicDomainResponse,
   type OrganizationPlan,
 } from '@agova/validation';
 import { z } from 'zod';
@@ -83,12 +85,15 @@ function recordsOf(row: DomainRow, targetIp: string | null): DomainRecord[] {
   ];
 }
 
+const mainHostOf = (row: { hostname: string; useWww: boolean }): string =>
+  row.useWww ? `www.${row.hostname}` : row.hostname;
+
 function toResponse(row: DomainRow | null, targetIp: string | null): DomainResponse {
   return {
     available: targetIp !== null,
     domain: row && {
       hostname: row.hostname,
-      mainHost: row.useWww ? `www.${row.hostname}` : row.hostname,
+      mainHost: mainHostOf(row),
       withWww: row.withWww,
       useWww: row.useWww,
       status: row.status,
@@ -107,6 +112,36 @@ export async function getDomain(
   organizationId: string,
 ): Promise<DomainResponse> {
   return toResponse(await findDomain(db, organizationId), targetIp);
+}
+
+/**
+ * The business whose pages an address shows: a live domain, or www in front of one that has it.
+ * Null for any other name. Public, so it tells only what opening the address would.
+ */
+export async function findLiveDomain(
+  db: PrismaClient,
+  host: string,
+): Promise<PublicDomainResponse | null> {
+  const parsed = domainNameSchema.safeParse(host);
+  if (!parsed.success) return null;
+  const hostname = parsed.data;
+  const row = await db.organizationDomain.findFirst({
+    where: { hostname, claimed: true, status: 'LIVE' },
+    select: {
+      hostname: true,
+      withWww: true,
+      useWww: true,
+      organization: { select: { slug: true, plan: true } },
+    },
+  });
+  if (!row || row.organization.slug === null) return null;
+  // Only the two names it has, exactly: domainNameSchema also reads an address typed by a person.
+  if (host !== hostname && !(row.withWww && host === `www.${hostname}`)) return null;
+  return {
+    slug: row.organization.slug,
+    mainHost: mainHostOf(row),
+    onPlan: row.organization.plan === 'WEBSITE',
+  };
 }
 
 function isUniqueViolation(err: unknown): boolean {

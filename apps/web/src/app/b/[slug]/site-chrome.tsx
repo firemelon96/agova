@@ -6,6 +6,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import { mailtoHref, safeHttpsUrl, telHref } from '@/lib/business-profile';
 import { isResizable } from '@/lib/photos';
 import { BRAND_COLOURS } from '@/lib/website';
+import { guestBase } from '@/lib/own-domain';
+import { homeOf } from '@/lib/public-paths';
 import { siteHeading } from './site-heading';
 
 // A published website's look (ADR-0017): its colour, heading font, header and footer. Drawn on
@@ -60,7 +62,7 @@ export function SiteFrame({
  * The website's header: the business's logo and name, home, and its sections and "Find my
  * booking". The logo stands beside the name, which stays as text for every guest and reader.
  */
-export function SiteHeader({
+export async function SiteHeader({
   slug,
   name,
   trips,
@@ -77,7 +79,8 @@ export function SiteHeader({
   /** The bucket's public origin, whose photos Next.js may resize (ADR-0018). */
   mediaOrigin?: string;
 }) {
-  const home = `/b/${slug}`;
+  const base = await guestBase(slug);
+  const home = homeOf(base);
   return (
     <header className="border-b" data-testid="website-header">
       <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6">
@@ -113,7 +116,7 @@ export function SiteHeader({
               FAQ
             </Link>
           )}
-          <Link href={`${home}/find`} className="underline-offset-4 hover:underline">
+          <Link href={`${base}/find`} className="underline-offset-4 hover:underline">
             Find my booking
           </Link>
         </nav>
@@ -129,7 +132,7 @@ const footerLink = 'underline-offset-4 hover:underline';
  * The website's own footer, in place of Kumpas's (ADR-0017): built from the business's name and
  * its business details: contact details and links, so there is nothing more to fill in.
  */
-export function BusinessFooter({
+export async function BusinessFooter({
   slug,
   name,
   profile,
@@ -166,7 +169,7 @@ export function BusinessFooter({
             )}
           </div>
           <nav aria-label={`${name} links`} className="flex flex-wrap gap-x-5 gap-y-2">
-            <Link href={`/b/${slug}/find`} className={footerLink}>
+            <Link href={`${await guestBase(slug)}/find`} className={footerLink}>
               Find my booking
             </Link>
             {social.map((link) => (

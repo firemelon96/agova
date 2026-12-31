@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { bookingLinkPath } from '../src/lib/booking-link';
-import { bookButtonSnippet, publicBase } from '../src/lib/public-paths';
+import { bookButtonSnippet, homeOf, publicBase } from '../src/lib/public-paths';
 
 // The hosted pages and the booking widget's pages (ADR-0006).
 describe('publicBase', () => {
   it('puts the widget’s pages under /embed', () => {
     expect(publicBase('el-nido-tours', 'page')).toBe('/b/el-nido-tours');
     expect(publicBase('el-nido-tours', 'embed')).toBe('/embed/b/el-nido-tours');
+  });
+
+  it('puts the pages at the top of the business’s own domain', () => {
+    expect(publicBase('shop', 'page', true)).toBe('');
+    expect(publicBase('shop', 'embed', true)).toBe('/embed/b/shop');
+    expect(homeOf('')).toBe('/');
+    expect(homeOf('/b/shop')).toBe('/b/shop');
+    expect(bookingLinkPath('shop', 'ABCD2345', 'tok', 'page', true)).toBe(
+      '/bookings/ABCD2345?t=tok',
+    );
   });
 });
 

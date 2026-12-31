@@ -14,8 +14,9 @@ import { formatMoney } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import { BusinessContact } from '../../../business-details';
 import { isSlugShape, loadCatalog, publicContext } from '../../../data';
-import { publicBase, type PublicChannel } from '@/lib/public-paths';
+import type { PublicChannel } from '@/lib/public-paths';
 import { EmbedBookingBridge, OpenedFromWidget } from '@/components/embed-bridge';
+import { guestBase } from '@/lib/own-domain';
 import { BookingSteps } from '../../book/booking-steps';
 import { RefreshWhileConfirming } from './refresh-while-confirming';
 
@@ -65,7 +66,7 @@ export async function BookingView({
   if (catalog.state !== 'ok') return null;
   const embed = channel === 'embed';
   // The hosted "find my booking" page; the widget opens it in a new tab.
-  const findPath = `${publicBase(slug, 'page')}/find`;
+  const findPath = `${await guestBase(slug)}/find`;
   const newTab = embed ? { target: '_blank', rel: 'noopener noreferrer' } : { rel: 'noreferrer' };
   const t = query['t'];
   const token = typeof t === 'string' ? t : null;

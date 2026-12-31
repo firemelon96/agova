@@ -401,3 +401,55 @@ it('sets the main address', async () => {
   expect(domainOf(www)).toMatchObject({ useWww: true, mainHost: `www.${host}` });
   expect((await call(owner, 'put', orgA, '/main-address', {})).status).toBe(400);
 });
+
+describe('GET /api/v1/public/domains/:host', () => {
+  const find = (name: string) =>
+    request(app).get(`/api/v1/public/domains/${name}`).set('x-forwarded-for', nextClientIp());
+
+  it('names the business of a live domain, at both its addresses', async () => {
+    await add(owner);
+    await add(ownerB, orgB, `other-${short}.com`);
+    await goLive(orgA);
+    await goLive(orgB);
+    for (const name of [host, `www.${host}`]) {
+      const res = await find(name);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ slug: `dom-a-${short}`, mainHost: host, onPlan: true });
+    }
+    expect((await find(`other-${short}.com`)).body).toMatchObject({ slug: `dom-b-${short}` });
+    await call(owner, 'put', orgA, '/main-address', { useWww: true });
+    expect((await find(host)).body).toMatchObject({ mainHost: `www.${host}` });
+  });
+
+  it('finds nothing for a domain that is not live, or a name that is not one', async () => {
+    await add(owner);
+    expect((await find(host)).status).toBe(404);
+    await goLive(orgA);
+    for (const name of [`x.${host}`, `www.www.${host}`, `${host}%2F`, 'localhost', '%00']) {
+      expect((await find(name)).status, name).toBe(404);
+    }
+    await db.organizationDomain.update({
+      where: { organizationId: orgA },
+      data: { status: 'OFF', claimed: false },
+    });
+    expect((await find(host)).status).toBe(404);
+  });
+
+  it('has no www address for a part of a domain', async () => {
+    await add(owner, orgA, `book.${host}`);
+    await goLive(orgA);
+    expect((await find(`book.${host}`)).status).toBe(200);
+    expect((await find(`www.book.${host}`)).status).toBe(404);
+  });
+
+  it('says when the business left the Website plan', async () => {
+    await add(owner);
+    await goLive(orgA);
+    await setOrganizationPlan(db, orgA, 'BOOKING_PAGE');
+    try {
+      expect((await find(host)).body).toMatchObject({ slug: `dom-a-${short}`, onPlan: false });
+    } finally {
+      await setOrganizationPlan(db, orgA, 'WEBSITE');
+    }
+  });
+});

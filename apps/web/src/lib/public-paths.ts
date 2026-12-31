@@ -4,10 +4,17 @@
  */
 export type PublicChannel = 'page' | 'embed';
 
-/** The business's base path in a channel: `/b/<slug>` or `/embed/b/<slug>`. */
-export function publicBase(slug: string, channel: PublicChannel): string {
+/**
+ * The business's base path in a channel: `/b/<slug>` or `/embed/b/<slug>`. On the business's own
+ * domain (ADR-0017 decision 8) the hosted pages sit at the top, so it is empty.
+ */
+export function publicBase(slug: string, channel: PublicChannel, ownDomain = false): string {
+  if (ownDomain && channel === 'page') return '';
   return `${channel === 'embed' ? '/embed' : ''}/b/${encodeURIComponent(slug)}`;
 }
+
+/** The business's first page: its base path, or `/` at the top of its own domain. */
+export const homeOf = (base: string): string => base || '/';
 
 /**
  * The code a business pastes on its own site for one trip's Book button (ADR-0006 decision 2):

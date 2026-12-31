@@ -28,8 +28,9 @@ import { loadCatalog, publicContext } from '../../../data';
 import { bookVerb, notBookableMessage, PriceList } from '../../../price-list';
 import { TourDetails } from '@/components/tour-details';
 import { cn } from '@/lib/utils';
-import { publicBase, type PublicChannel } from '@/lib/public-paths';
+import { homeOf, type PublicChannel } from '@/lib/public-paths';
 import { getServerEnv } from '@/env';
+import { guestBase } from '@/lib/own-domain';
 import { BackLink } from '../../../back-link';
 import { KeyFacts } from '../../../key-facts';
 import { TripPhotos } from './trip-photos';
@@ -77,8 +78,8 @@ export async function ServiceView({
     serviceId: service.id,
   });
 
-  const home = publicBase(slug, channel);
-  const base = `${home}/services/${service.id}`;
+  const root = await guestBase(slug, channel);
+  const base = `${root}/services/${service.id}`;
   const link = (params: Record<string, string>) => `${base}?${new URLSearchParams(params)}`;
   const bookable = service.bookableOnline;
   const days = result.state === 'ok' ? daySummaries(from, to, result.departures, service) : [];
@@ -104,7 +105,7 @@ export async function ServiceView({
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
       <div className="grid gap-3">
         {/* The widget opens on one trip, over the business's own site: no way out to the rest. */}
-        {channel === 'page' && <BackLink href={`${home}#trips`}>All trips</BackLink>}
+        {channel === 'page' && <BackLink href={`${homeOf(root)}#trips`}>All trips</BackLink>}
         <section aria-labelledby="service-heading" className="grid gap-1">
           <h2
             id="service-heading"
@@ -296,7 +297,7 @@ export async function ServiceView({
                           {bookable && (offer.shared || offer.private) && (
                             <Button asChild size="sm">
                               <Link
-                                href={`${home}/book?${new URLSearchParams({ departure: departureKey(d), date: d.localDate })}`}
+                                href={`${root}/book?${new URLSearchParams({ departure: departureKey(d), date: d.localDate })}`}
                                 aria-label={`${bookVerb(service)} ${service.name} on ${formatLocalDate(d.localDate)}, ${departureTimeLabel(d)}`}
                               >
                                 {bookVerb(service)}

@@ -131,3 +131,15 @@ export const domainResponseSchema = z.object({
     .nullable(),
 });
 export type DomainResponse = z.infer<typeof domainResponseSchema>;
+
+/**
+ * GET /api/v1/public/domains/:host: whose pages an address shows. Only live domains are found.
+ */
+export const publicDomainResponseSchema = z.object({
+  slug: z.string(),
+  /** The address guests are sent to: the hostname, or www in front of it. */
+  mainHost: z.string(),
+  /** False off the Website plan: guests are sent to the business's page on Kumpas. */
+  onPlan: z.boolean(),
+});
+export type PublicDomainResponse = z.infer<typeof publicDomainResponseSchema>;

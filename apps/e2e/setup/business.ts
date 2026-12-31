@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { acceptInvitation } from './accounts';
 import { run } from './processes';
-import { API_DIST, apiEnv, E2E_DIR } from './settings';
+import { API_DIST, apiEnv, E2E_DIR, OWN_DOMAINS } from './settings';
 
 export interface Business {
   name: string;
@@ -61,4 +61,29 @@ export async function createBusiness(name: string): Promise<Business> {
   const business = await inviteBusiness(name);
   await acceptInvitation(business.owner.email, business.owner.password, visitorAddress());
   return business;
+}
+
+/**
+ * Gives a business a live domain with a www address, and returns its name. Written to the tests'
+ * database: going live for real takes DNS records and a certificate.
+ */
+export async function giveLiveDomain(organizationId: string, useWww = false): Promise<string> {
+  const hostname = `tours-${randomUUID().slice(0, 8)}.${OWN_DOMAINS}`;
+  if (!/^[0-9a-f-]{36}$/.test(organizationId)) throw new Error('Not an organization ID');
+  const sql = `INSERT INTO organization_domain
+    ("id", "organizationId", "hostname", "withWww", "useWww", "token", "status", "claimed",
+     "liveAt", "updatedAt")
+    VALUES ('${randomUUID()}', '${organizationId}', '${hostname}', true, ${useWww}, 'made-up',
+      'LIVE', true, now(), now())`;
+  await run({
+    name: 'Making the domain live',
+    command: 'docker',
+    args: [
+      ...['compose', '--file', join(E2E_DIR, 'compose.yaml'), 'exec', '-T', 'db'],
+      ...['psql', '-U', 'e2e', '-d', 'agova_e2e', '-v', 'ON_ERROR_STOP=1', '-c', sql],
+    ],
+    cwd: E2E_DIR,
+    env: apiEnv,
+  });
+  return hostname;
 }

@@ -5,6 +5,8 @@ import { Notice } from '@/components/notice';
 import { loadCatalog, loadWebsite } from './data';
 import { cn } from '@/lib/utils';
 import { getServerEnv } from '@/env';
+import { guestBase } from '@/lib/own-domain';
+import { homeOf } from '@/lib/public-paths';
 import { BusinessFooter, SiteFrame, SiteHeader } from './site-chrome';
 
 /**
@@ -44,6 +46,7 @@ export async function PublicShell({ slug, children }: { slug: string; children: 
       </SiteFrame>
     );
   }
+  const base = await guestBase(slug);
   return (
     <main className={MAIN}>
       {catalog.state === 'ok' ? (
@@ -51,7 +54,7 @@ export async function PublicShell({ slug, children }: { slug: string; children: 
           <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b pb-4">
             <div className="grid min-w-0 gap-1">
               <Link
-                href={`/b/${slug}`}
+                href={homeOf(base)}
                 className="font-heading text-2xl font-semibold tracking-tight break-words hover:underline"
               >
                 {catalog.organization.name}
@@ -63,7 +66,7 @@ export async function PublicShell({ slug, children }: { slug: string; children: 
               )}
             </div>
             <Link
-              href={`/b/${slug}/find`}
+              href={`${base}/find`}
               className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
             >
               Find my booking
