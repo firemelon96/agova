@@ -16,6 +16,8 @@ interface FormFieldProps<TValues extends FieldValues, TTransformed = TValues> ex
   /** The field in the form's Zod schema. Also the input's id and name. */
   name: Path<TValues>;
   label: string;
+  /** Only for screen readers, in a list of rows whose title says what they are. */
+  hideLabel?: boolean;
   /** Shown under the input and linked to it for screen readers. */
   hint?: ReactNode;
   /** Shown at the end of the label row, such as a "Forgot your password?" link. */
@@ -31,6 +33,7 @@ export function FormField<TValues extends FieldValues, TTransformed = TValues>({
   control,
   name,
   label,
+  hideLabel = false,
   hint,
   labelAction,
   ...inputProps
@@ -45,7 +48,7 @@ export function FormField<TValues extends FieldValues, TTransformed = TValues>({
         const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
         return (
           <Field data-invalid={fieldState.invalid} className="gap-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className={hideLabel ? 'sr-only' : 'flex items-center justify-between gap-2'}>
               <FieldLabel htmlFor={name}>{label}</FieldLabel>
               {labelAction}
             </div>

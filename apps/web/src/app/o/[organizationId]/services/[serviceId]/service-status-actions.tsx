@@ -16,7 +16,7 @@ interface ServiceStatusProps {
 }
 
 /**
- * Publishing and archiving a service (ADR-0004), shared by the service page's header and the
+ * Publishing, archiving and featuring a service (ADR-0004, ADR-0017), shared by the service page's header and the
  * Services table's row menu. The API checks the role and the change again.
  */
 export function useServiceStatusChange({ organizationId, serviceId }: ServiceStatusProps) {
@@ -25,7 +25,7 @@ export function useServiceStatusChange({ organizationId, serviceId }: ServiceSta
   const [error, setError] = useState<string | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
 
-  async function change(action: 'publish' | 'archive'): Promise<boolean> {
+  async function change(action: 'publish' | 'archive' | 'feature' | 'unfeature'): Promise<boolean> {
     setPending(true);
     setError(null);
     try {

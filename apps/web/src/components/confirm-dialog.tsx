@@ -17,19 +17,22 @@ interface ConfirmDialogProps {
   title: string;
   description: ReactNode;
   confirmLabel: string;
+  /** False when the action takes nothing away, for the ordinary button colour. */
+  destructive?: boolean;
   pending: boolean;
   onConfirm: () => void;
   /** Shown inside the dialog when the action failed. */
   error?: ReactNode;
 }
 
-/** Asks before a destructive action, such as removing a member. */
+/** Asks before an action that takes something away, such as removing a member. */
 export function ConfirmDialog({
   open,
   onOpenChange,
   title,
   description,
   confirmLabel,
+  destructive = true,
   pending,
   onConfirm,
   error,
@@ -51,7 +54,12 @@ export function ConfirmDialog({
           >
             Cancel
           </Button>
-          <Button type="button" variant="destructive" onClick={onConfirm} disabled={pending}>
+          <Button
+            type="button"
+            variant={destructive ? 'destructive' : 'default'}
+            onClick={onConfirm}
+            disabled={pending}
+          >
             {pending ? 'Please wait…' : confirmLabel}
           </Button>
         </DialogFooter>

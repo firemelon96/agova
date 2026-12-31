@@ -74,6 +74,13 @@ override. This ADR keeps the departure model.
    staff can book it only with a price override. Rates are stored as JSON on the service
    (`privateTiers`, migration `20261218150000_service_private_tiers`), checked by the API.
 
+10. **Activity and key facts are information** (owner decision, 2026-12-31). Diving, trekking and
+    the like stay tours: seats, prices and deposits work the same. A tour may name one activity
+    from a fixed list and up to four short facts ("No licence needed"), on either plan. Guests see
+    both on the trip's card and page, and can filter the trips once a business offers two or more
+    activities. Kumpas does not check the facts when a guest books, and the widget does not show
+    them.
+
 ## Consequences
 
 ### Positive

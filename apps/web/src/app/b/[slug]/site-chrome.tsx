@@ -6,6 +6,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { mailtoHref, safeHttpsUrl, telHref } from '@/lib/business-profile';
 import { isResizable } from '@/lib/photos';
 import { BRAND_COLOURS } from '@/lib/website';
+import { siteHeading } from './site-heading';
 
 // A published website's look (ADR-0017): its colour, heading font, header and footer. Drawn on
 // the website itself and on every public page under it (trip, booking, "find my booking"), so a
@@ -19,9 +20,6 @@ const HEADING_FONTS = {
   modern: 'var(--font-space-grotesk)',
   classic: 'var(--font-site-serif)',
 } as const;
-
-/** A heading in the website's heading font. */
-export const siteHeading = 'font-semibold tracking-tight [font-family:var(--site-heading)]';
 
 /**
  * The website's colours and fonts for what is inside. Buttons, links styled as primary and focus

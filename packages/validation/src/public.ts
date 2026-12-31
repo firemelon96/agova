@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { imageSchema, SERVICE_PHOTOS_MAX } from './images';
+import { serviceVideoSchema } from './videos';
 import { organizationProfileSchema } from './profile';
 import {
   bookingNotesSchema,
@@ -25,6 +26,7 @@ import {
   isoWeekdaySchema,
   itineraryDaySchema,
   serviceIdSchema,
+  tourActivitySchema,
   tourTypeSchema,
 } from './services';
 
@@ -71,6 +73,10 @@ export const publicServiceSchema = z.object({
   tourType: tourTypeSchema,
   durationDays: z.int().nullable(),
   durationNights: z.int().nullable(),
+  /** What guests do, shown and filtered by; null when the business chose none (ADR-0014). */
+  activity: tourActivitySchema.nullable(),
+  /** Up to 4 short facts, such as "No licence needed": information only. */
+  keyFacts: z.array(z.string()),
   /** A package's day-by-day plan and what it includes: information only (ADR-0014 decision 7). */
   itinerary: z.array(itineraryDaySchema),
   inclusions: z.array(inclusionSchema),
@@ -104,6 +110,10 @@ export const publicServiceSchema = z.object({
   fees: z.array(z.object({ name: z.string(), amount: z.int(), collection: feeCollectionSchema })),
   /** The trip's photos in the business's order, the cover first (ADR-0018). */
   photos: z.array(imageSchema).max(SERVICE_PHOTOS_MAX),
+  /** The trip's highlight video, or null (ADR-0018 decision 9). */
+  video: serviceVideoSchema.nullable(),
+  /** The one trip the business shows first (ADR-0017 decision 9); the list stays by name. */
+  featured: z.boolean(),
 });
 export type PublicService = z.infer<typeof publicServiceSchema>;
 

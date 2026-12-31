@@ -19,6 +19,8 @@ import {
   ITINERARY_ITEM_MAX_LENGTH,
   ITINERARY_ITEMS_MAX,
   itineraryDaySchema,
+  KEY_FACTS_MAX,
+  keyFactSchema,
   moneySchema,
   PACKAGE_DAYS_MAX,
   PRIVATE_TIERS_MAX,
@@ -27,6 +29,7 @@ import {
   SERVICE_FEES_MAX,
   serviceDescriptionSchema,
   serviceNameSchema,
+  tourActivitySchema,
   tourConfigIssues,
   tourTypeSchema,
   type Service,
@@ -131,6 +134,9 @@ const itemLines = z
       .max(ITINERARY_ITEMS_MAX, `Use at most ${ITINERARY_ITEMS_MAX} lines.`),
   );
 
+/** The form's choice for a tour without an activity: a Select has no empty value. */
+export const NO_ACTIVITY = 'NONE';
+
 const itineraryDayFields = itineraryDaySchema.shape;
 
 /** The form's fields, before the rules across them. */
@@ -200,6 +206,11 @@ const serviceFormFields = z.object({
   inclusions: z.array(inclusionSchema).max(INCLUSIONS_MAX, `Use at most ${INCLUSIONS_MAX} items.`),
   /** The days of the week the tour runs (ADR-0015). */
   operatingWeekdays: operatingWeekdaysSchema,
+  activity: z.union([z.literal(NO_ACTIVITY), tourActivitySchema]),
+  /** Rows left empty are dropped. */
+  keyFacts: z
+    .array(z.object({ text: z.union([z.string().trim().length(0), keyFactSchema]) }))
+    .max(KEY_FACTS_MAX, `Use at most ${KEY_FACTS_MAX} facts.`),
 });
 type ServiceFormFields = z.output<typeof serviceFormFields>;
 
@@ -229,6 +240,8 @@ function toServiceRequest(v: ServiceFormFields) {
     itinerary: isPackage ? v.itinerary.map((day, i) => ({ ...day, day: i + 1 })) : [],
     inclusions: isPackage ? v.inclusions : [],
     operatingWeekdays: v.operatingWeekdays,
+    activity: v.activity === NO_ACTIVITY ? null : v.activity,
+    keyFacts: v.keyFacts.map((fact) => fact.text).filter((text) => text !== ''),
   };
 }
 
@@ -308,6 +321,8 @@ export const EMPTY_SERVICE_FORM: ServiceFormValues = {
   itinerary: [],
   inclusions: [],
   operatingWeekdays: [...ALL_WEEKDAYS],
+  activity: NO_ACTIVITY,
+  keyFacts: [],
 };
 
 /** How a service's booking modes show in the form. */
@@ -352,6 +367,8 @@ export function serviceToFormValues(service: Service): ServiceFormValues {
     })),
     inclusions: service.inclusions.map((i) => ({ ...i })),
     operatingWeekdays: [...service.operatingWeekdays],
+    activity: service.activity ?? NO_ACTIVITY,
+    keyFacts: service.keyFacts.map((text) => ({ text })),
   };
 }
 

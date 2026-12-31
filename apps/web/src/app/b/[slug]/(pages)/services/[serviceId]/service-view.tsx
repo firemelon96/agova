@@ -7,8 +7,10 @@ import {
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ActivityIcon } from '@/components/activity-icon';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
+import { activityLabel } from '@/lib/activities';
 import { addDays, departureTimeLabel, formatLocalDate, todayIn } from '@/lib/departures';
 import { getPublicDepartures } from '@/lib/public';
 import {
@@ -21,7 +23,7 @@ import {
   type DaySummary,
 } from '@/lib/public-dates';
 import { departureOffer } from '@/lib/public-availability';
-import { formatTourDuration, tourTypeLabel } from '@/lib/services';
+import { formatTourDuration, tourTypeLabel, tripCardPrice } from '@/lib/services';
 import { loadCatalog, publicContext } from '../../../data';
 import { bookVerb, notBookableMessage, PriceList } from '../../../price-list';
 import { TourDetails } from '@/components/tour-details';
@@ -29,6 +31,7 @@ import { cn } from '@/lib/utils';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
 import { getServerEnv } from '@/env';
 import { BackLink } from '../../../back-link';
+import { KeyFacts } from '../../../key-facts';
 import { TripPhotos } from './trip-photos';
 import { DatePicker } from './date-picker';
 
@@ -94,6 +97,7 @@ export async function ServiceView({
   // story: it shows only what booking needs, so it never shows other pictures or words than the
   // site's (owner decision, 2026-12-13). Prices, fees and the deposit stay: guests book on them.
   const details = channel === 'page';
+  const price = tripCardPrice(service, organization.currency);
 
   return (
     // minmax(0, 1fr): the date cards scroll inside the page instead of widening it.
@@ -111,8 +115,19 @@ export async function ServiceView({
           >
             {service.name}
           </h2>
-          <p className="text-sm text-muted-foreground">
-            {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            {details && service.activity && (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--site-tint,var(--color-accent))] px-3 py-1 font-semibold text-primary"
+                data-testid="trip-activity"
+              >
+                <ActivityIcon activity={service.activity} className="size-4" />
+                {activityLabel(service.activity)}
+              </span>
+            )}
+            <span>
+              {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
+            </span>
           </p>
         </section>
       </div>
@@ -120,6 +135,9 @@ export async function ServiceView({
         <TripPhotos
           name={service.name}
           photos={service.photos}
+          video={service.video}
+          price={price && [price.amount, price.unit].filter(Boolean).join(' ')}
+          fact={service.keyFacts[0] ?? null}
           mediaOrigin={getServerEnv().MEDIA_PUBLIC_URL}
           wide={wide}
         />
@@ -156,7 +174,18 @@ export async function ServiceView({
           )}
         </aside>
         {details && (
-          <div className={cn('min-w-0 empty:hidden', wide && 'lg:col-start-1')}>
+          <div className={cn('grid min-w-0 gap-6 empty:hidden', wide && 'lg:col-start-1')}>
+            {service.keyFacts.length > 0 && (
+              <section
+                aria-labelledby="key-facts-heading"
+                className="grid gap-3 rounded-xl bg-[var(--site-tint,var(--color-accent))] p-4 sm:p-5"
+              >
+                <h3 id="key-facts-heading" className="font-semibold">
+                  Good to know
+                </h3>
+                <KeyFacts facts={service.keyFacts} />
+              </section>
+            )}
             <TourDetails service={service} />
           </div>
         )}
@@ -164,9 +193,11 @@ export async function ServiceView({
 
       <section
         id="availability"
+        // Takes the focus when a guest comes here from the video.
+        tabIndex={-1}
         aria-labelledby="dates-heading"
         className={cn(
-          'grid min-w-0 scroll-mt-6 grid-cols-[minmax(0,1fr)] gap-3',
+          'grid min-w-0 scroll-mt-6 outline-none grid-cols-[minmax(0,1fr)] gap-3',
           wide && 'lg:rounded-xl lg:border lg:bg-card lg:p-6',
         )}
       >

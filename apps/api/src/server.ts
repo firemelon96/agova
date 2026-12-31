@@ -4,7 +4,7 @@ import { createErrorReporter } from '@agova/error-reporting';
 import { createPayMongoClient, paymentKeysKey } from '@agova/payments';
 import { createApp } from './app';
 import { createEmailSender } from './email';
-import { startImageSweeper } from './media/photos';
+import { startImageSweeper } from './media/sweep';
 import { createImageStorage } from './media/storage';
 import { EnvError, parseEnv, type Env } from './env';
 import { createLogger, REPORTED } from './logger';

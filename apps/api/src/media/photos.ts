@@ -22,7 +22,7 @@ export function toImage(
   return { id: image.id, url: storage.url(image.key), width: image.width, height: image.height };
 }
 
-async function requireService(db: Tx, organizationId: string, id: string) {
+export async function requireService(db: Tx, organizationId: string, id: string) {
   const service = await db.service.findFirst({
     where: { id, organizationId },
     select: { id: true },
@@ -150,7 +150,7 @@ export const IMAGE_IN_USE = 'Image still in use';
 
 /**
  * Deletes an image's object, then its row; the row stays, for the sweep, if storage fails. An
- * image a trip or either copy of the website still uses is refused, loudly, and kept: callers
+ * image a trip, its video or either copy of the website still uses is refused, loudly, and kept: callers
  * detach first, so this only stops a mistake from taking a live picture down.
  */
 export async function discardImage(
@@ -159,7 +159,14 @@ export async function discardImage(
   image: { id: string; key: string },
 ): Promise<void> {
   const inUse = await db.image.count({
-    where: { id: image.id, OR: [{ servicePhoto: { isNot: null } }, { siteImages: { some: {} } }] },
+    where: {
+      id: image.id,
+      OR: [
+        { servicePhoto: { isNot: null } },
+        { siteImages: { some: {} } },
+        { videoPoster: { isNot: null } },
+      ],
+    },
   });
   if (inUse > 0) throw new Error(IMAGE_IN_USE);
   await storage.delete(image.key);
@@ -244,8 +251,8 @@ export async function requireRoomForPhoto(
 }
 
 /**
- * Deletes images attached to nothing (no trip photo, no website picture in either copy) for
- * longer than the grace period: uploads whose attaching failed, removals whose storage delete
+ * Deletes images attached to nothing (no trip photo, no video's still picture, no website picture
+ * in either copy) for longer than the grace period: uploads whose attaching failed, removals whose storage delete
  * failed, and photos of a deleted service. A failure is
  * left for the next run. Returns how many were deleted.
  */
@@ -259,6 +266,7 @@ export async function sweepUnusedImages(
     where: {
       servicePhoto: null,
       siteImages: { none: {} },
+      videoPoster: null,
       createdAt: { lt: new Date(now.getTime() - UNUSED_IMAGE_GRACE_MS) },
     },
     orderBy: { createdAt: 'asc' },
@@ -276,53 +284,4 @@ export async function sweepUnusedImages(
     }
   }
   return { deleted, failed };
-}
-
-/** How often the sweep runs: hourly is plenty for a day's grace. */
-export const IMAGE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
-
-/**
- * Runs sweepUnusedImages every `intervalMs`, never two at once in this process, as the hold sweep
- * does (ADR-0005); safe with several instances, since deleting twice is harmless.
- */
-export function startImageSweeper(
-  deps: {
-    db: PrismaClient;
-    storage: ImageStorage;
-    log: {
-      info: (fields: object, message: string) => void;
-      error: (fields: object, message: string) => void;
-    };
-  },
-  intervalMs = IMAGE_SWEEP_INTERVAL_MS,
-): { stop: () => Promise<void> } {
-  let running: Promise<void> | null = null;
-  let stopped = false;
-  const tick = () => {
-    if (running || stopped) return;
-    running = sweepUnusedImages(deps.db, deps.storage)
-      .then((report) => {
-        if (report.deleted + report.failed > 0) {
-          deps.log.info({ event: 'image.sweep', ...report }, 'Unused images swept');
-        }
-      })
-      .catch((err: unknown) =>
-        deps.log.error(
-          { event: 'image.sweep_failed', error: err instanceof Error ? err.name : 'unknown' },
-          'Image sweep failed',
-        ),
-      )
-      .finally(() => {
-        running = null;
-      });
-  };
-  const timer = setInterval(tick, intervalMs);
-  timer.unref();
-  return {
-    async stop() {
-      stopped = true;
-      clearInterval(timer);
-      await running;
-    },
-  };
 }

@@ -3,10 +3,14 @@
 import {
   DEPARTURE_PERIODS_MAX,
   INCLUSIONS_MAX,
+  KEY_FACT_MAX_LENGTH,
+  KEY_FACTS_MAX,
+  NO_ACTIVITY,
   PACKAGE_DAYS_MAX,
   PRIVATE_TIERS_MAX,
   serviceFormSchema,
   serviceResponseSchema,
+  tourActivitySchema,
   type InclusionCategory,
   type OrganizationPlan,
   type Service,
@@ -25,6 +29,7 @@ import {
   type Control,
   type FieldPath,
 } from 'react-hook-form';
+import { ActivityIcon } from '@/components/activity-icon';
 import { FormField } from '@/components/form-field';
 import { FormSelect } from '@/components/form-select';
 import { FormTextarea } from '@/components/form-textarea';
@@ -33,6 +38,7 @@ import { TextLink } from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FieldError, FieldLegend, FieldSet } from '@/components/ui/field';
+import { activityLabel } from '@/lib/activities';
 import { notify } from '@/lib/notify';
 import { serviceFormValuesFor, serviceRequestFor } from '@/lib/service-plan';
 import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
@@ -131,6 +137,19 @@ const INCLUSION_OPTIONS: { value: InclusionCategory; label: string }[] = [
   { value: 'MEAL', label: 'Meal' },
   { value: 'ACTIVITY', label: 'Activity' },
   { value: 'OTHER', label: 'Other' },
+];
+
+const ACTIVITY_OPTIONS = [
+  { value: NO_ACTIVITY, label: 'No activity' },
+  ...tourActivitySchema.options.map((activity) => ({
+    value: activity,
+    label: (
+      <span className="flex items-center gap-2">
+        <ActivityIcon activity={activity} className="size-4 text-primary" />
+        {activityLabel(activity)}
+      </span>
+    ),
+  })),
 ];
 
 type FormControl = Control<ServiceFormValues, unknown, ServiceFormOutput>;
@@ -293,13 +312,22 @@ function RowsSection({
   );
 }
 
-function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+function RemoveButton({
+  label,
+  onClick,
+  className = 'sm:mt-6',
+}: {
+  label: string;
+  onClick: () => void;
+  /** The default lines it up with an input under a label. */
+  className?: string;
+}) {
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon"
-      className="sm:mt-6"
+      className={className}
       onClick={onClick}
       aria-label={label}
     >
@@ -337,6 +365,7 @@ export function ServiceForm({
   const periods = useFieldArray({ control: form.control, name: 'departurePeriods' });
   const itinerary = useFieldArray({ control: form.control, name: 'itinerary' });
   const inclusions = useFieldArray({ control: form.control, name: 'inclusions' });
+  const keyFacts = useFieldArray({ control: form.control, name: 'keyFacts' });
   const errors = form.formState.errors;
   const isPackage = tourType === 'PACKAGE';
 
@@ -402,6 +431,43 @@ export function ServiceForm({
           </TextLink>
         </p>
       )}
+      <FormSelect
+        control={form.control}
+        name="activity"
+        label="Activity"
+        options={ACTIVITY_OPTIONS}
+        hint="Guests see it on the trip and can filter by it. It does not change how the trip is booked."
+      />
+      <RowsSection
+        legend="Good to know"
+        hint={`Up to ${KEY_FACTS_MAX} short facts, such as the licence, the number of dives or the youngest age. Kumpas does not check them when a guest books.`}
+        error={errors.keyFacts?.message ?? errors.keyFacts?.root?.message}
+        addLabel="Add fact"
+        canAdd={keyFacts.fields.length < KEY_FACTS_MAX}
+        onAdd={() => keyFacts.append({ text: '' })}
+      >
+        {keyFacts.fields.length > 0 && (
+          <ul className="grid gap-2">
+            {keyFacts.fields.map((item, index) => (
+              <li key={item.id} className="grid grid-cols-[1fr_auto] items-start gap-2">
+                <FormField
+                  control={form.control}
+                  name={`keyFacts.${index}.text`}
+                  label={`Fact ${index + 1}`}
+                  hideLabel
+                  maxLength={KEY_FACT_MAX_LENGTH}
+                  placeholder="No licence needed"
+                />
+                <RemoveButton
+                  label={`Remove fact ${index + 1}`}
+                  onClick={() => keyFacts.remove(index)}
+                  className=""
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </RowsSection>
       <ChoiceField
         control={form.control}
         name="tourType"
@@ -763,7 +829,7 @@ export function ServiceForm({
           <div className="flex flex-wrap items-center justify-end gap-3">
             <p className="mr-auto text-sm text-muted-foreground">
               {photos
-                ? 'Photos save as you add or move them. Details, prices and schedule save here.'
+                ? 'Photos and the video save as you change them. Details, prices and schedule save here.'
                 : 'Details, prices and schedule save here.'}
             </p>
             {submit}

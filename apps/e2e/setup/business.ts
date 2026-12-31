@@ -45,6 +45,17 @@ export async function inviteBusiness(name: string): Promise<Business> {
   return business;
 }
 
+/** Moves a business to a plan with the operator's own command. */
+export async function setPlan(organizationId: string, plan: 'website' | 'booking-page') {
+  await run({
+    name: 'Setting the plan',
+    command: process.execPath,
+    args: [join(API_DIST, 'org-set-plan.js'), '--organization', organizationId, '--plan', plan],
+    cwd: E2E_DIR,
+    env: apiEnv,
+  });
+}
+
 /** A business whose owner has already set a password. */
 export async function createBusiness(name: string): Promise<Business> {
   const business = await inviteBusiness(name);

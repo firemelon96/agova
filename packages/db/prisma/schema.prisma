@@ -37,6 +37,7 @@ model User {
   bookingChanges    BookingStatusChange[] @relation("BookingStatusChangedBy")
   paymentsRecorded  Payment[]             @relation("PaymentRecordedBy")
   imagesUploaded    Image[]               @relation("ImageUploadedBy")
+  videosUploaded    Video[]               @relation("VideoUploadedBy")
   paymentsVoided    Payment[]             @relation("PaymentVoidedBy")
   gatewaysConnected OrganizationGateway[]
   gatewayChanges    GatewayChange[]
@@ -140,6 +141,7 @@ model Organization {
   memberships    Membership[]
   services       Service[]
   images         Image[]
+  videos         Video[]
   siteImages     SiteImage[]
   gateway        OrganizationGateway?
   profile        OrganizationProfile?
@@ -233,6 +235,22 @@ enum TourType {
   @@map("tour_type")
 }
 
+/// What guests do on a tour, shown and filtered by; it changes nothing about booking (ADR-0014).
+enum TourActivity {
+  ISLAND_HOPPING
+  DIVING
+  SNORKELLING
+  FREEDIVING
+  TREKKING
+  WILDLIFE
+  CITY_AND_CULTURE
+  FISHING
+  WATER_SPORTS
+  EXPEDITION
+
+  @@map("tour_activity")
+}
+
 model Service {
   id                String              @id @default(uuid(7)) @db.Uuid
   organizationId    String              @db.Uuid
@@ -240,9 +258,16 @@ model Service {
   name              String
   description       String              @default("")
   status            ServiceStatus       @default(DRAFT)
+  /// The one trip shown first on the business's page (ADR-0017 decision 9). At most one per
+  /// organization, and only a published one (checked in the database).
+  featured          Boolean             @default(false)
   confirmationMode  ConfirmationMode    @default(INSTANT)
   kind              ServiceKind         @default(TOUR)
   tourType          TourType            @default(DAY)
+  /// Null: the owner has not chosen one.
+  activity          TourActivity?
+  /// Short facts for guests, at most 4 (checked in the database): "No licence needed".
+  keyFacts          String[]            @default([])
   /// A day tour's duration; for a package, its days × 1,440, derived (checked in the database).
   durationMinutes   Int
   /// A package's days (2-30) and nights (days or days - 1); null for a day tour.
@@ -279,9 +304,11 @@ model Service {
   departures        Departure[]
   closedDates       ServiceClosedDate[]
   photos            ServicePhoto[]
+  video             ServiceVideo?
 
   // Target of composite foreign keys, so child rows cannot point at another organization's service.
   @@unique([id, organizationId])
+  @@unique([organizationId], map: "service_one_featured", where: { featured: true })
   @@index([organizationId, status])
   @@map("service")
 }
@@ -349,6 +376,7 @@ model Image {
   createdAt      DateTime      @default(now()) @db.Timestamptz(3)
   servicePhoto   ServicePhoto?
   siteImages     SiteImage[]
+  videoPoster    ServiceVideo?
 
   // Target of composite foreign keys, so a use cannot point at another organization's image.
   @@unique([id, organizationId])
@@ -373,6 +401,43 @@ model ServicePhoto {
   @@unique([imageId, organizationId])
   @@unique([serviceId, position])
   @@map("service_photo")
+}
+
+/// A stored highlight video (ADR-0018 decision 9): one MP4 object, 720 x 1280, without sound.
+model Video {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  organizationId String        @db.Uuid
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  key            String        @unique
+  durationMs     Int
+  bytes          Int
+  uploadedById   String?
+  uploadedBy     User?         @relation("VideoUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  serviceVideo   ServiceVideo?
+
+  // Target of composite foreign keys, so a trip cannot use another organization's video.
+  @@unique([id, organizationId])
+  // The hourly sweep reads the oldest videos of every business (ADR-0018 decision 6).
+  @@index([createdAt])
+  @@map("video")
+}
+
+/// A trip's highlight video, one at most, and the picture shown before it plays.
+model ServiceVideo {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  serviceId      String  @db.Uuid
+  service        Service @relation(fields: [serviceId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  videoId        String  @db.Uuid
+  video          Video   @relation(fields: [videoId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  posterId       String  @db.Uuid
+  poster         Image   @relation(fields: [posterId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@unique([serviceId, organizationId])
+  @@unique([videoId, organizationId])
+  @@unique([posterId, organizationId])
+  @@map("service_video")
 }
 
 // Departures (ADR-0004, booking slice 1): a dated trip of one service with its own seat count.

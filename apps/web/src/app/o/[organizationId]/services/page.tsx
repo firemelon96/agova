@@ -1,5 +1,5 @@
 import { organizationIdSchema, type Service, type ServiceStatus } from '@agova/validation';
-import { Search } from 'lucide-react';
+import { Search, Star } from 'lucide-react';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -315,6 +315,12 @@ function ServiceRow({
         <Badge variant={STATUS_VARIANTS[service.status]}>
           {serviceStatusLabel(service.status)}
         </Badge>
+        {service.featured && (
+          <span className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+            <Star aria-hidden="true" className="size-3" />
+            Featured
+          </span>
+        )}
       </TableCell>
       <TableCell className="py-1 pr-2 text-right align-top">{actions}</TableCell>
     </TableRow>

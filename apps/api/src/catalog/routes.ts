@@ -25,6 +25,7 @@ import {
   listServices,
   serviceLimitOf,
   replaceServiceFees,
+  setServiceFeatured,
   setServiceStatus,
   updateService,
 } from './services';
@@ -130,6 +131,26 @@ export function servicesRouter({ db }: { db: PrismaClient }): Router {
         req.log.info(
           { event: `service.${action}ed`, organizationId: orgId(res), serviceId },
           `Service ${action}ed`,
+        );
+        send(res, service);
+      }),
+    );
+  }
+
+  for (const [action, featured] of [
+    ['feature', true],
+    ['unfeature', false],
+  ] as const) {
+    router.post(
+      `/:serviceId/${action}`,
+      requirePermission('services:manage'),
+      handle(async (req, res) => {
+        const serviceId = serviceIdOf(req, res);
+        if (!serviceId) return;
+        const service = await setServiceFeatured(db, orgId(res), serviceId, featured);
+        req.log.info(
+          { event: `service.${action}d`, organizationId: orgId(res), serviceId },
+          `Service ${action}d`,
         );
         send(res, service);
       }),

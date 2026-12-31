@@ -54,9 +54,10 @@ const nextConfig: NextConfig = {
     // the maps stay on the server, never served.
     serverSourceMaps: true,
     // The proxy (proxy.ts) passes /api/* bodies on to the API and cuts any longer than this. A
-    // photo upload is at most 10 MB plus the form's own lines (ADR-0018); the API sets the exact
-    // limit and refuses a larger one, so here it only needs to let a whole one through.
-    proxyClientMaxBodySize: 10 * 1024 * 1024 + 64 * 1024,
+    // photo upload is at most 10 MB plus the form's own lines (ADR-0018), and a highlight video
+    // brings its still picture, at most 512 KB; the API sets the exact limits and refuses larger
+    // ones, so here it only needs to let a whole one through. Below nginx's 11 MB.
+    proxyClientMaxBodySize: 10 * 1024 * 1024 + 512 * 1024 + 64 * 1024,
   },
   // Workspace packages ship TypeScript source.
   transpilePackages: ['@agova/validation', '@agova/booking', '@agova/error-reporting'],

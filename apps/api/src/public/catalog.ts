@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@agova/db';
 import { toImage } from '../media/photos';
+import { toVideo, videoSelect } from '../media/videos';
 import type { ImageStorage } from '../media/storage';
 import { loadProfile } from '../organizations/profile';
 import {
@@ -96,6 +97,8 @@ export async function getPublicCatalog(
       tourType: true,
       durationDays: true,
       durationNights: true,
+      activity: true,
+      keyFacts: true,
       itinerary: true,
       inclusions: true,
       joinerEnabled: true,
@@ -106,6 +109,7 @@ export async function getPublicCatalog(
       privatePrice: true,
       privateTiers: true,
       depositPercent: true,
+      featured: true,
       fees: {
         select: { name: true, amount: true, collection: true },
         orderBy: { position: 'asc' },
@@ -114,6 +118,7 @@ export async function getPublicCatalog(
         select: { image: { select: { id: true, key: true, width: true, height: true } } },
         orderBy: { position: 'asc' },
       },
+      video: { select: videoSelect },
     },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   });
@@ -133,10 +138,11 @@ export async function getPublicCatalog(
   const full = plan === 'WEBSITE';
   return {
     organization: { ...publicOrganization, profile },
-    services: services.map(({ photos, ...service }) => ({
+    services: services.map(({ photos, video, ...service }) => ({
       ...service,
       description: full ? service.description : '',
       photos: full && imageStorage ? photos.map((p) => toImage(imageStorage, p.image)) : [],
+      video: full && imageStorage && video ? toVideo(imageStorage, video) : null,
       // Stored as JSON, written only through the validated service API (ADR-0014).
       itinerary: full ? z.array(itineraryDaySchema).parse(service.itinerary) : [],
       inclusions: full ? z.array(inclusionSchema).parse(service.inclusions) : [],
