@@ -18,11 +18,13 @@ import {
   KUMPAS_DOMAIN,
   NO_DOMAIN,
   NO_WWW,
+  WWW_NOT_READY,
   ONE_DOMAIN,
 } from '../../src/domains/service';
 import { sweepDomains } from '../../src/domains/sweep';
 import { createOrganization, setOrganizationPlan } from '../../src/organizations/service';
 import { NEEDS_ADDRESS, NEEDS_WEBSITE_PLAN } from '../../src/website/service';
+import { OWN_DOMAIN_WRITE_RULE } from '../../src/app';
 import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
 import { integrationDb } from './db';
 
@@ -409,6 +411,25 @@ it('sets the main address', async () => {
   expect((await call(owner, 'put', orgA, '/main-address', {})).status).toBe(400);
 });
 
+it('sends the guests of a live domain only to a www address that works', async () => {
+  await add(owner);
+  await point(orgA);
+  await goLive(orgA);
+  const set = (useWww: boolean) => call(owner, 'put', orgA, '/main-address', { useWww });
+  ipv4.set(`www.${host}`, ['198.51.100.7']);
+  const wrong = await set(true);
+  expect([wrong.status, messageOf(wrong)]).toEqual([409, WWW_NOT_READY]);
+  dnsDown = true;
+  expect((await set(true)).status).toBe(409);
+  dnsDown = false;
+  expect(domainOf(await call(owner, 'get')).mainHost).toBe(host);
+  await point(orgA);
+  expect(domainOf(await set(true)).mainHost).toBe(`www.${host}`);
+  // Back is always possible, even while www is broken.
+  ipv4.delete(`www.${host}`);
+  expect(domainOf(await set(false)).mainHost).toBe(host);
+});
+
 describe('GET /api/v1/public/domains/:host', () => {
   const find = (name: string) =>
     request(app).get(`/api/v1/public/domains/${name}`).set('x-forwarded-for', nextClientIp());
@@ -424,6 +445,7 @@ describe('GET /api/v1/public/domains/:host', () => {
       expect(res.body).toEqual({ slug: `dom-a-${short}`, mainHost: host, onPlan: true });
     }
     expect((await find(`other-${short}.com`)).body).toMatchObject({ slug: `dom-b-${short}` });
+    await point(orgA);
     await call(owner, 'put', orgA, '/main-address', { useWww: true });
     expect((await find(host)).body).toMatchObject({ mainHost: `www.${host}` });
   });
@@ -518,6 +540,23 @@ describe('guest writes from a business’s own domain', () => {
     }
   });
 
+  it('are refused without a look in the database for a client that keeps trying', async () => {
+    const from = nextClientIp();
+    const post = (origin: string) =>
+      request(app)
+        .post(`/api/v1${bookPath}`)
+        .set('origin', origin)
+        .set('x-forwarded-for', from)
+        .send({});
+    for (let i = 0; i < OWN_DOMAIN_WRITE_RULE.max; i++) {
+      expect((await post(at(`n${i}.example.com`))).status).toBe(403);
+    }
+    expect((await post(at(host))).status).toBe(403);
+    // Another guest is not held up, and Kumpas's own address is never counted.
+    expect((await write(bookPath, at(host))).status).toBe(400);
+    expect((await post(WEB_ORIGIN)).status).toBe(400);
+  });
+
   it('stop when the domain is not live, or the business leaves the Website plan', async () => {
     await setOrganizationPlan(db, orgA, 'BOOKING_PAGE');
     try {
@@ -542,6 +581,7 @@ describe('guest writes from a business’s own domain', () => {
         ).body,
       ).ownAddress;
     expect(await address()).toBe(host);
+    await point(orgA);
     await call(owner, 'put', orgA, '/main-address', { useWww: true });
     expect(await address()).toBe(`www.${host}`);
     await add(ownerB, orgB, `other-${short}.com`);
@@ -664,6 +704,72 @@ describe('the regular checks and their emails', () => {
     expect(await emails(orgB)).toEqual([[team, `Domain ready to set up: ${host}`]]);
   });
 
+  it('does not send the same news twice a day, however often it changes', async () => {
+    await add(owner);
+    for (let i = 0; i < 4; i++) {
+      await point(orgA);
+      await call(owner, 'post', orgA, '/check');
+      txt.clear();
+      await call(owner, 'post', orgA, '/check');
+    }
+    // The app under test has no team address, so the sweep sends the one there is.
+    for (let i = 1; i < 4; i++) {
+      await point(orgA);
+      await sweep(i * 2);
+      txt.clear();
+      await sweep(i * 2 + 1);
+    }
+    expect(await emails()).toEqual([[team, `Domain ready to set up: ${host}`]]);
+    // A day later it is news again.
+    await db.emailOutbox.updateMany({
+      where: { organizationId: orgA },
+      data: { createdAt: new Date(Date.now() - 25 * HOUR) },
+    });
+    await point(orgA);
+    await sweep(10);
+    expect(await emails()).toHaveLength(2);
+  });
+
+  it('stops at a few emails a day about ever new domains', async () => {
+    for (let i = 0; i < 7; i++) {
+      const name = `n${i}.${host}`;
+      await add(owner, orgA, name);
+      await point(orgA, name);
+      await sweep();
+      await call(owner, 'delete');
+    }
+    expect(await emails()).toHaveLength(5);
+  });
+
+  it('saves what DNS says even with characters the database refuses', async () => {
+    await add(owner);
+    txt.set(`_kumpas.${host}`, ['a\u0000b\ud83d', `${'x'.repeat(99)}😀😀`]);
+    expect(await sweep()).toEqual({ checked: 1, changed: 0, failed: 0 });
+    const domain = domainOf(await call(owner, 'get'));
+    expect(domain.records[0]?.found).toEqual(['ab', `${'x'.repeat(99)}😀`]);
+  });
+
+  it('gives a domain that fails to be checked its next turn like any other', async () => {
+    await add(owner);
+    // The real database, except that saving a check fails.
+    const failing = new Proxy(db, {
+      get: (target, key) =>
+        key === '$transaction'
+          ? () => Promise.reject(new Error('refused'))
+          : (Reflect.get(target, key) as unknown),
+    });
+    const report = await sweepDomains({
+      ...deps,
+      db: failing,
+      targetIp: IP,
+      log,
+      organizationIds: orgIds,
+    });
+    expect(report).toEqual({ checked: 1, changed: 0, failed: 1 });
+    expect(await checkedAt()).not.toBeNull();
+    expect((await sweep(0.5)).checked).toBe(0);
+  });
+
   it('writes links the reader can use', async () => {
     await add(owner);
     await point(orgA);
@@ -675,6 +781,11 @@ describe('the regular checks and their emails', () => {
       await db.emailOutbox.findMany({ where: { organizationId: orgA }, orderBy: { id: 'asc' } })
     ).map((email) => email.body);
     expect(bodies[0]).toContain(`sudo ./domain.sh add ${host}`);
+    // The words the business chose come last, labelled.
+    expect(bodies[0]?.split('\n\n').at(-1)).toBe(
+      `The business, by the name it typed itself: "Domain A ${tag}"`,
+    );
+    expect(bodies[0]?.split(`Domain A ${tag}`)).toHaveLength(2);
     expect(bodies[1]).toContain(`https://${host}`);
     expect(bodies[1]).toContain(`https://kumpas.example/o/${orgA}/website?tab=domain`);
     expect(bodies[2]).toContain(`https://kumpas.example/b/dom-a-${short}`);

@@ -1,7 +1,36 @@
 import type { DomainStatus } from '@agova/validation';
 import type { Tx } from '../bookings/bookings';
+import type { EmailMessage } from '@agova/notifications';
 import { queueEmails } from '../outbox/outbox';
 import { domainLiveEmail, domainOffEmail, domainReadyEmail } from './emails';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Emails about domains one person gets for a business in a day, whatever happens to them. */
+const MAX_A_DAY = 5;
+
+/**
+ * Queues the emails, except one the same person already got in the last day, or one too many:
+ * whoever runs a domain's DNS could otherwise switch it back and forth to flood them.
+ */
+async function queueOnceADay(
+  tx: Tx,
+  organizationId: string,
+  messages: readonly EmailMessage[],
+): Promise<void> {
+  const recent = await tx.emailOutbox.findMany({
+    where: {
+      organizationId,
+      kind: 'DOMAIN_CHANGE',
+      createdAt: { gt: new Date(Date.now() - DAY_MS) },
+    },
+    select: { toAddress: true, subject: true },
+  });
+  const due = messages.filter(({ to, subject }) => {
+    const theirs = recent.filter((email) => email.toAddress === to);
+    return theirs.length < MAX_A_DAY && theirs.every((email) => email.subject !== subject);
+  });
+  await queueEmails(tx, organizationId, 'DOMAIN_CHANGE', due);
+}
 
 /**
  * Saves the emails of a domain's change of status, in the transaction of the change; the outbox
@@ -28,7 +57,7 @@ export async function queueDomainEmails(
   const organizationName = organization.name;
   if (to === 'VERIFIED') {
     const messages = teamEmail ? [domainReadyEmail(teamEmail, { organizationName, hostname })] : [];
-    await queueEmails(tx, organizationId, 'DOMAIN_CHANGE', messages);
+    await queueOnceADay(tx, organizationId, messages);
     return;
   }
   const members = await tx.membership.findMany({
@@ -45,10 +74,9 @@ export async function queueDomainEmails(
     url: `${webOrigin}/o/${organizationId}/website?tab=domain`,
   };
   const bookingPage = `${webOrigin}/b/${organization.slug ?? ''}`;
-  await queueEmails(
+  await queueOnceADay(
     tx,
     organizationId,
-    'DOMAIN_CHANGE',
     [...new Set(members.map((m) => m.user.email))].map((address) =>
       to === 'LIVE'
         ? domainLiveEmail(address, { ...about, again: from === 'OFF' })

@@ -60,6 +60,8 @@ flock -n 9 || { say "another domain is being set up" >&2; exit 1; }
 MAIN="$(grep -lE '^[[:space:]]*log_format kumpas ' "$NGINX_ETC"/conf.d/*.conf "$NGINX_ETC"/sites-enabled/* 2>/dev/null | head -n 1 || true)"
 [ -n "$MAIN" ] || fail "Kumpas's own nginx file was not found in $NGINX_ETC"
 SITE="$(dirname "$MAIN")/zz-kumpas-$DOMAIN.conf"
+# Marks the certificates made here: no other is ever changed or deleted.
+MARK="$LETSENCRYPT/kumpas-domains/$DOMAIN"
 BEFORE="$(mktemp)"
 trap 'rm -f "$BEFORE"' EXIT
 HAD_SITE=false
@@ -79,14 +81,51 @@ reload() {
   fail "nginx's settings were already wrong before this change: run 'nginx -t' and fix that first"
 }
 
+# The names other files of nginx already answer for, among those given ("*.example.com" and
+# ".example.com" included). Reads nginx's own list of its settings, which names each file.
+taken() {
+  nginx -T 2>/dev/null | awk -v site="$SITE" -v wanted="$*" '
+    BEGIN { n = split(wanted, want, " ") }
+    /^# configuration file / { file = $4; sub(/:$/, "", file); inside = 0; next }
+    file == site { next }
+    {
+      sub(/#.*/, "")
+      gsub(/[;{}]/, " & ")
+      m = split(tolower($0), word, " ")
+      for (i = 1; i <= m; i++) {
+        w = word[i]
+        gsub(/["\047]/, "", w)
+        if (w == "server_name") { inside = 1; continue }
+        if (w == ";") inside = 0
+        if (!inside) continue
+        for (j = 1; j <= n; j++) {
+          end = w
+          sub(/^\*/, "", end)
+          covers = substr(end, 1, 1) == "." && length(want[j]) > length(end) &&
+            substr(want[j], length(want[j]) - length(end) + 1) == end
+          if (w == want[j] || w == "." want[j] || covers) print want[j] " (in " file ")"
+        }
+      }
+    }' | sort -u
+}
+
 if [ "$ACTION" = remove ]; then
+  if [ "$HAD_SITE" = false ] && [ ! -f "$MARK" ]; then
+    fail "this script never set $DOMAIN up here: nothing was removed"
+  fi
   kumpas unused "$DOMAIN" || fail "nothing was removed"
   if [ "$HAD_SITE" = true ]; then
     rm -f "$SITE"
     reload
   fi
-  if [ -d "$LETSENCRYPT/live/$DOMAIN" ]; then
-    certbot delete --non-interactive --cert-name "$DOMAIN" || fail "the certificate was not deleted"
+  if [ -f "$MARK" ]; then
+    if nginx -T 2>/dev/null | grep -F "$LETSENCRYPT/live/$DOMAIN/" >/dev/null; then
+      fail "another site uses this certificate, so it was kept"
+    fi
+    if [ -d "$LETSENCRYPT/live/$DOMAIN" ]; then
+      certbot delete --non-interactive --cert-name "$DOMAIN" || fail "the certificate was not deleted"
+    fi
+    rm -f "$MARK"
   fi
   log "remove $DOMAIN done"
   say "done: $DOMAIN is no longer set up here"
@@ -104,6 +143,13 @@ while IFS= read -r name; do
   CERT_NAMES+=(-d "$name")
   SERVER_NAMES="$SERVER_NAMES $name"
 done <<<"$NAMES"
+
+# shellcheck disable=SC2086 # one word per name
+TAKEN="$(taken $SERVER_NAMES)"
+[ -z "$TAKEN" ] || fail "another site on this server already uses it: $(tr '\n' ' ' <<<"$TAKEN")"
+if [ ! -f "$MARK" ] && { [ -e "$LETSENCRYPT/live/$DOMAIN" ] || [ -e "$LETSENCRYPT/renewal/$DOMAIN.conf" ]; }; then
+  fail "a certificate for it is already here, not made by this script: check what uses it (certbot certificates)"
+fi
 
 PORT="$(setting KUMPAS_WEB_PORT)"
 PORT="${PORT:-3100}"
@@ -163,6 +209,10 @@ server {
         proxy_set_header X-Forwarded-Port 443;
         proxy_set_header Forwarded "";
         proxy_read_timeout 60s;
+        # Browsers keep "HTTPS only" for a day, not Kumpas's year: the business may take its
+        # domain elsewhere. Here, so that it holds for images, scripts and redirects too.
+        proxy_hide_header Strict-Transport-Security;
+        add_header Strict-Transport-Security "max-age=86400" always;
     }
 }
 EOF
@@ -174,7 +224,8 @@ if [ ! -f "$LETSENCRYPT/live/$DOMAIN/fullchain.pem" ]; then
   http_site >"$SITE"
   reload
 fi
-mkdir -p "$WEBROOT"
+mkdir -p "$WEBROOT" "$(dirname "$MARK")"
+touch "$MARK"
 # Kept until near its end when run again; certbot renews it by itself and then reloads nginx.
 if ! certbot certonly --non-interactive --webroot -w "$WEBROOT" --cert-name "$DOMAIN" \
   --keep-until-expiring --expand --deploy-hook 'nginx -t && systemctl reload nginx' \
@@ -183,6 +234,7 @@ if ! certbot certonly --non-interactive --webroot -w "$WEBROOT" --cert-name "$DO
     rm -f "$SITE"
     nginx -t 2>/dev/null && systemctl reload nginx
   fi
+  [ -e "$LETSENCRYPT/live/$DOMAIN" ] || rm -f "$MARK"
   fail "no certificate: read certbot's message above, then run this again"
 fi
 

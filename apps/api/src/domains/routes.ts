@@ -27,6 +27,13 @@ export const DOMAIN_CHECK_RULE = { max: 20, windowMs: 10 * 60 * 1000 };
 export function domainRouter(deps: DomainDeps): Router {
   const router = Router({ mergeParams: true });
   const limiter = new FixedWindowLimiter(DOMAIN_CHECK_RULE);
+  /** Both "Check now" and a new main address ask DNS. */
+  const countCheck = (organizationId: string, res: Response) => {
+    const retryAfter = limiter.hit(organizationId);
+    if (retryAfter === null) return;
+    res.setHeader('retry-after', String(retryAfter));
+    throw new DomainError('RATE_LIMITED', 'Too many checks. Try again in a few minutes.');
+  };
   const organizationOf = (res: Response) => getMembership(res).organization;
 
   router.get(
@@ -59,11 +66,7 @@ export function domainRouter(deps: DomainDeps): Router {
     requirePermission('settings:manage'),
     handle(async (req, res) => {
       const { id, plan } = organizationOf(res);
-      const retryAfter = limiter.hit(id);
-      if (retryAfter !== null) {
-        res.setHeader('retry-after', String(retryAfter));
-        throw new DomainError('RATE_LIMITED', 'Too many checks. Try again in a few minutes.');
-      }
+      countCheck(id, res);
       const { response, outcomes } = await checkOrganizationDomain(deps, { id, plan });
       for (const outcome of outcomes) {
         if (outcome.from === outcome.to) continue;
@@ -81,6 +84,7 @@ export function domainRouter(deps: DomainDeps): Router {
       const input = parseBody(setMainAddressRequestSchema, req, res);
       if (!input) return;
       const { id } = organizationOf(res);
+      countCheck(id, res);
       const body: DomainResponse = await setMainAddress(deps, id, input.useWww);
       req.log.info(
         { event: 'domain.main_address_set', organizationId: id, useWww: input.useWww },

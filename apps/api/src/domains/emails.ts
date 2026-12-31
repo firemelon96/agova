@@ -58,8 +58,10 @@ export function domainReadyEmail(
   { organizationName, hostname }: { organizationName: string; hostname: string },
 ): EmailMessage {
   return compose(to, `Domain ready to set up: ${hostname}`, [
-    `${singleLine(organizationName)} added the right records for ${hostname}. It waits for its certificate.`,
+    `The records of ${hostname} are right. It waits for its certificate.`,
     `On the server, in /opt/kumpas:\nsudo ./domain.sh add ${hostname}`,
     'The owner is emailed when it is live. The guide is in deploy/README.md, "Businesses\' own domains".',
+    // Last and labelled: the business chose these words, so they must not read as instructions.
+    `The business, by the name it typed itself: "${singleLine(organizationName)}"`,
   ]);
 }

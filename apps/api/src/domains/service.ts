@@ -26,6 +26,8 @@ export const NO_DOMAIN = 'Your business has no domain yet.';
 export const KUMPAS_DOMAIN = 'This domain belongs to Kumpas. Enter your own.';
 export const DOMAIN_TAKEN =
   'This domain is connected to another business on Kumpas. Ask the Kumpas team for help.';
+export const WWW_NOT_READY =
+  'The www address does not point to Kumpas yet. Check its CNAME record at your domain provider, then try again.';
 export const NO_WWW = 'This domain has no www address.';
 
 /** The server's settings for domains. */
@@ -163,12 +165,15 @@ export async function isGuestWriteOnOwnDomain(
   webOrigin: string,
   path: string,
   origin: string,
+  /** Asked last, before the database: false refuses, for a client that asks too often. */
+  mayLookUp: () => boolean = () => true,
 ): Promise<boolean> {
   const slug = GUEST_WRITE.exec(path)?.[1];
   const from = URL.parse(origin);
   const kumpas = new URL(webOrigin);
   if (!slug || !from || from.origin !== origin) return false;
   if (from.protocol !== kumpas.protocol || from.port !== kumpas.port) return false;
+  if (!mayLookUp()) return false;
   const domain = await findLiveDomain(db, from.hostname);
   return domain !== null && domain.onPlan && domain.slug === slug;
 }
@@ -233,11 +238,23 @@ export async function removeDomain(
   return toResponse(null, targetIp);
 }
 
+/**
+ * Sets the main address. On a live domain every guest is sent there at once, so www must point to
+ * Kumpas now; the other address is one a live domain always has.
+ */
 export async function setMainAddress(
-  { db, targetIp }: DomainDeps,
+  { db, lookup, targetIp }: DomainDeps,
   organizationId: string,
   useWww: boolean,
 ): Promise<DomainResponse> {
+  const before = await findDomain(db, organizationId);
+  if (before?.status === 'LIVE' && before.withWww && useWww && !before.useWww) {
+    if (targetIp === null) throw new DomainError('UNAVAILABLE', DOMAINS_OFF);
+    const checks = await checkRecords(lookup, before, targetIp);
+    if (checks.find((check) => check.purpose === 'WWW')?.status !== 'OK') {
+      throw new DomainError('CONFLICT', WWW_NOT_READY);
+    }
+  }
   const { count } = await db.organizationDomain.updateMany({
     where: { organizationId, ...(useWww ? { withWww: true } : {}) },
     data: { useWww },

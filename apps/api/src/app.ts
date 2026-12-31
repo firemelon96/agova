@@ -20,6 +20,7 @@ import { requireTrustedOrigin } from './origin-check';
 import type { SupportContact } from './organizations/emails';
 import { createBookingNotifier, type BookingNotifier } from './public/notify';
 import { bookingLinkKey } from './public/bookings';
+import { clientKey, FixedWindowLimiter } from './public/rate-limit';
 import { publicRouter } from './public/routes';
 import { webhooksRouter } from './payments/webhooks';
 import { requestLogSerializers } from './redact';
@@ -67,6 +68,12 @@ export interface AppDependencies {
   /** Reports unexpected errors to Sentry (PILOT_READINESS D3); off when not given. */
   errorReporter?: ErrorReporter;
 }
+
+/**
+ * Guest writes from an address that is not Kumpas's, per client: each is looked up in the
+ * database. Well above what the limits on booking and finding a booking let through.
+ */
+export const OWN_DOMAIN_WRITE_RULE = { max: 60, windowMs: 10 * 60_000 };
 
 // Accept a caller-supplied request ID only if it is short and safe to echo and log.
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{1,64}$/;
@@ -130,11 +137,18 @@ export function createApp({
 
   // CSRF protection for /api/v1 writes (ADR-0009, review M4). Better Auth checks only
   // /api/auth. The trusted origin is the web app, the same one Better Auth trusts.
+  const ownDomainWrites = new FixedWindowLimiter(OWN_DOMAIN_WRITE_RULE);
   // Guests on a business's own domain may also book there and find their booking.
   app.use(
     '/api/v1',
     requireTrustedOrigin([env.BETTER_AUTH_URL], (req, origin) =>
-      isGuestWriteOnOwnDomain(db, env.BETTER_AUTH_URL, req.path, origin),
+      isGuestWriteOnOwnDomain(
+        db,
+        env.BETTER_AUTH_URL,
+        req.path,
+        origin,
+        () => ownDomainWrites.hit(clientKey(req)) === null,
+      ),
     ),
   );
 

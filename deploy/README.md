@@ -155,7 +155,8 @@ sudo ./domain.sh add example.com     # without www
 
 `add` checks the records again, gets the certificate, turns the address on in nginx, tries it over
 HTTPS, and only then makes it live; the owner is emailed. It writes one file of its own next to
-`kumpas.conf` (`zz-kumpas-<domain>.conf`) and never touches another site's. nginx reloads only when
+`kumpas.conf` (`zz-kumpas-<domain>.conf`) and never touches another site's: it refuses a domain
+that another site here already answers for, or whose certificate it did not make. nginx reloads only when
 its test passes; if not, the file is put back as it was. If a step fails, fix what it says and run
 it again: nothing is done twice. Every run is a line in `domains.log`.
 
@@ -173,7 +174,11 @@ and admins are emailed. It comes back within about an hour of its records being 
 
 **When a business removes its domain**, or loses it, take it off the server too, or certbot keeps
 trying to renew it: `sudo ./domain.sh remove example.com`. It refuses while a business still uses
-the domain. Compare `sudo ./domain.sh list` with `ls /etc/nginx/*/zz-kumpas-*` now and then.
+the domain. It deletes only what it set up itself. Compare `sudo ./domain.sh list` with `ls /etc/nginx/*/zz-kumpas-*` now and then.
+
+`domain.sh` runs with full rights from a folder your own login can write to, so whoever gets that
+login could change it before the next `sudo`. That login can already do as much if it runs Docker
+without `sudo`: protect it with an SSH key, and never share it.
 
 ## Moving to another domain
 

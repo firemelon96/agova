@@ -63,6 +63,8 @@ export const domainNameSchema = z
       .refine((value) => {
         const labels = value.split('.');
         return (
+          // One www. was dropped above: a second is a slip, and never a name Kumpas serves.
+          labels[0] !== 'www' &&
           labels.length > endingLabels(labels) &&
           labels.every((label) => LABEL.test(label)) &&
           TOP_LEVEL.test(labels.at(-1) ?? '')

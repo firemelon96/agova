@@ -17,6 +17,7 @@ describe('a domain name', () => {
     'elnidotours',
     'com.ph',
     'www.com',
+    'www.www.example.com',
     '203.0.113.10',
     'localhost:3000',
     'elnido tours.com',

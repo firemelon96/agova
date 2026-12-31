@@ -47,6 +47,11 @@ export interface RecordCheck {
   found: string[];
 }
 
+/** Without what PostgreSQL's JSON refuses (NUL, half a character), or a page can't show. */
+function cleanValue(value: string): string {
+  return [...value.replace(/[\p{Cc}\p{Cs}]/gu, '')].slice(0, FOUND_LENGTH).join('');
+}
+
 function result(
   purpose: DomainRecordPurpose,
   status: DomainRecordStatus,
@@ -55,7 +60,7 @@ function result(
   return {
     purpose,
     status,
-    found: found.slice(0, FOUND_MAX).map((value) => value.slice(0, FOUND_LENGTH)),
+    found: found.slice(0, FOUND_MAX).map(cleanValue),
   };
 }
 

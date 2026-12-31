@@ -58,6 +58,10 @@ export async function sweepDomains(
       // Another business holds it: the check was saved, and the page says so on "Check now".
       if (err instanceof DomainError) continue;
       report.failed += 1;
+      // Its next turn comes as for any other, so one that always fails can't crowd the rest out.
+      await deps.db.organizationDomain
+        .updateMany({ where: { id: row.id }, data: { lastCheckedAt: new Date(at) } })
+        .catch(() => undefined);
       deps.log.error(
         {
           event: 'domain.check_failed',
