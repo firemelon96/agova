@@ -135,6 +135,7 @@ describe('parseWebsiteTab', () => {
   it('reads the tab from the address, and nothing else', () => {
     expect(parseWebsiteTab('details')).toBe('details');
     expect(parseWebsiteTab('website')).toBe('website');
+    expect(parseWebsiteTab('domain')).toBe('domain');
     expect(parseWebsiteTab('other')).toBeNull();
     expect(parseWebsiteTab(['details', 'website'])).toBeNull();
     expect(parseWebsiteTab(undefined)).toBeNull();

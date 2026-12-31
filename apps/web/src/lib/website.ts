@@ -82,9 +82,9 @@ export function websiteStatus(site: Pick<WebsiteResponse, 'live' | 'unpublishedC
     : { label: 'Published', variant: 'success' };
 }
 
-export type WebsiteTab = 'website' | 'details';
+export type WebsiteTab = 'website' | 'details' | 'domain';
 
 /** The tab named by `?tab=`, or null for none or an unknown one. */
 export function parseWebsiteTab(value: string | string[] | undefined): WebsiteTab | null {
-  return value === 'website' || value === 'details' ? value : null;
+  return value === 'website' || value === 'details' || value === 'domain' ? value : null;
 }

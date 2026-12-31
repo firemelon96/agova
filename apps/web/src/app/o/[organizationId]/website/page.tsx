@@ -3,11 +3,15 @@ import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { Notice } from '@/components/notice';
 import { PageHeader } from '@/components/page-header';
+import { getDomain, showsDomainTab } from '@/lib/domains';
 import { getOrganization } from '@/lib/organizations';
 import { getOrganizationProfile } from '@/lib/profile';
+import { displayAddress } from '@/lib/public-page-status';
+import { requestOrigin } from '@/lib/share-image';
 import { getWebsite, parseWebsiteTab } from '@/lib/website';
 import { getServerEnv } from '../../../../env';
 import { WebsiteRequest } from '../website-request';
+import { DomainSettings } from './domain-settings';
 import { PublicPageForm } from './public-page-form';
 import { WebsiteEditor } from './website-editor';
 import { WebsiteTabs } from './website-tabs';
@@ -32,10 +36,11 @@ export default async function WebsitePage({ params, searchParams }: Props) {
   const apiBaseUrl = env.API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
-  const [current, website, profile] = await Promise.all([
+  const [current, website, profile, domain] = await Promise.all([
     getOrganization(apiBaseUrl, cookieHeader, organizationId),
     getWebsite(apiBaseUrl, cookieHeader, organizationId),
     getOrganizationProfile(apiBaseUrl, cookieHeader, organizationId),
+    getDomain(apiBaseUrl, cookieHeader, organizationId),
   ]);
   const states = [current.state, website.state, profile.state];
   if (states.includes('signed-out')) redirect('/sign-in');
@@ -54,9 +59,13 @@ export default async function WebsitePage({ params, searchParams }: Props) {
 
   const canManage = current.permissions.includes('settings:manage');
   // Businesses without the Website plan open on their details: that tab is the one they can use.
+  const onPlan = website.state === 'ok' && website.plan === 'WEBSITE';
+  const withDomain = domain.state === 'ok' && showsDomainTab(domain, onPlan);
+  const asked = parseWebsiteTab((await searchParams).tab);
   const initial =
-    parseWebsiteTab((await searchParams).tab) ??
-    (website.state === 'ok' && website.plan === 'WEBSITE' ? 'website' : 'details');
+    asked && (asked !== 'domain' || withDomain) ? asked : onPlan ? 'website' : 'details';
+  const { slug, timezone } = current.organization;
+  const origin = await requestOrigin();
 
   // The Website board narrows the page to 960 px, inside the usual main.
   return (
@@ -111,6 +120,18 @@ export default async function WebsitePage({ params, searchParams }: Props) {
                 </Notice>
               )}
             </>
+          }
+          domain={
+            withDomain ? (
+              <DomainSettings
+                organizationId={current.organization.id}
+                initial={{ available: domain.available, domain: domain.domain }}
+                timezone={timezone}
+                kumpasAddress={slug && origin ? displayAddress(`${origin}/b/${slug}`) : null}
+                canManage={canManage}
+                onPlan={onPlan}
+              />
+            ) : null
           }
         />
       </div>

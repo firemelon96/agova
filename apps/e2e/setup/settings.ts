@@ -49,6 +49,8 @@ export const apiEnv: Record<string, string> = {
   CONTACT_EMAIL,
   PAYMENT_KEYS_SECRET: 'e2e-made-up-payment-secret-used-only-by-browser-tests',
   PAYMONGO_API_URL: PAYMONGO_ORIGIN,
+  // Turns businesses' own domains on. A documentation address: nothing answers there.
+  DOMAIN_TARGET_IP: '203.0.113.10',
 };
 
 export const webEnv: Record<string, string> = {
