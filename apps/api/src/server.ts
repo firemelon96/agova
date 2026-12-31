@@ -3,6 +3,7 @@ import { createDbClient } from '@agova/db';
 import { createErrorReporter } from '@agova/error-reporting';
 import { createPayMongoClient, paymentKeysKey } from '@agova/payments';
 import { createApp } from './app';
+import { createDomainLookup } from './domains/dns';
 import { createEmailSender } from './email';
 import { startImageSweeper } from './media/sweep';
 import { createImageStorage } from './media/storage';
@@ -95,6 +96,7 @@ const app = createApp({
   payments,
   notifier,
   imageStorage,
+  domains: { lookup: createDomainLookup(), targetIp: env.DOMAIN_TARGET_IP ?? null },
   errorReporter,
   ...(env.support ? { support: env.support } : {}),
   contactEmail: env.CONTACT_EMAIL,

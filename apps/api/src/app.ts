@@ -25,6 +25,7 @@ import { webhooksRouter } from './payments/webhooks';
 import { requestLogSerializers } from './redact';
 import { authProvidersRouter } from './routes/auth-providers';
 import { healthRouter, type DatabaseCheck } from './routes/health';
+import type { DomainLookup } from './domains/dns';
 import { meRouter } from './routes/me';
 import { sessionRouter } from './routes/session';
 
@@ -61,6 +62,8 @@ export interface AppDependencies {
   contactEmail?: string | undefined;
   /** Where trip photos are kept (ADR-0018); null when uploads are off. */
   imageStorage: ImageStorage | null;
+  /** Businesses' own domains (ADR-0017 decision 8); `targetIp` null turns them off. */
+  domains: { lookup: DomainLookup; targetIp: string | null };
   /** Reports unexpected errors to Sentry (PILOT_READINESS D3); off when not given. */
   errorReporter?: ErrorReporter;
 }
@@ -79,6 +82,7 @@ export function createApp({
   support,
   contactEmail,
   imageStorage,
+  domains,
   errorReporter = createErrorReporter({ dsn: undefined, service: 'api', environment: 'test' }),
   notifier = createBookingNotifier({
     db,
@@ -173,6 +177,7 @@ export function createApp({
       ...(support ? { support } : {}),
       payments: { ...payments, webhookBaseUrl: env.WEBHOOK_BASE_URL },
       imageStorage,
+      domains,
     }),
   );
 
