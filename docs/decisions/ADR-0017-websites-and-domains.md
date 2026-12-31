@@ -1,7 +1,8 @@
 # ADR-0017: Business websites from a preset, with plans and domains
 
-- Status: Accepted (domains: direction accepted, on hold until a pilot business asks)
-- Date: 2026-12-12; decision 8 amended 2026-12-26 (no subdomains); decision 9 added 2026-12-31
+- Status: Accepted (own domains: approved 2026-12-31, not built yet)
+- Date: 2026-12-12; decision 8 amended 2026-12-26 (no subdomains) and 2026-12-31
+  (own domains restarted); decision 9 added 2026-12-31
 - Decision owner: Product owner (decisions of 2026-12-12)
 
 ## Context
@@ -119,7 +120,7 @@ Owner decisions, 2026-12-12:
 7. **Switching back.** A business moved from "Website" to "Booking page and widget" loses its
    published site at once: `/b/<slug>` shows the trip list again. Its draft is kept, so moving
    back to "Website" lets it publish again.
-8. **Domains (direction accepted; on hold until a pilot business asks).**
+8. **Domains (approved 2026-12-31; not built yet).**
    - **Amended 2026-12-26 (owner):** no subdomains. Every business keeps `/b/<slug>` (option A), and
      the next step is its own domain. This replaces "a subdomain per business on a separate sites
      domain (option B)" first: it is less to build, and no second domain has to be bought.
@@ -134,6 +135,35 @@ Owner decisions, 2026-12-12:
      a domain that no longer points at Kumpas is switched off, so its address cannot be taken
      over. A domain is unique across businesses; the app's own domains cannot be added.
    - Pages name the main address as canonical for search engines.
+   - **Amended 2026-12-31 (owner):** no longer waits for a pilot business to ask. The tours pilot
+     does not depend on it. The owner approved these rules:
+     - *Plan and roles.* The Website plan includes it. The owner and admins add and remove the
+       domain; staff see it. Off the plan, the domain redirects to `/b/<slug>`.
+     - *Which domain.* One the business buys from any registrar, or one it has; Kumpas sells none.
+       A business that already has a website is told to use a part of its domain, such as
+       `book.<domain>`: connecting the main domain would replace that website. Kumpas never asks
+       for a change to email records.
+     - *`www`.* Both forms work; the owner picks the main one and the other redirects to it.
+     - *Addresses.* Without `/b/<slug>`: `/`, `/services/<id>`, `/book`, `/find`. `/b/<slug>` on
+       Kumpas's domain keeps working and names the business's domain as canonical once it is live.
+     - *Claims.* A domain is unique among verified ones only, so an unproven claim cannot keep the
+       real owner out.
+     - *Payments and emails.* PayMongo returns the guest to the domain they booked on. Links in
+       emails stay on Kumpas's domain, so they work after a domain expires.
+     - *Forged requests.* The API accepts guest writes (`/api/v1/public`) from a live business
+       domain besides Kumpas's own. Every other route still trusts only Kumpas's origin (ADR-0009).
+     - *Checks and emails.* A domain waiting for its records is checked every hour, a live one every
+       day. The owner is emailed when it goes live, the owner and admins when it stops working. A
+       domain that was switched off comes back by itself once its records are right.
+     - *Screens.* A "Domain" tab on the Website page, as drawn on the wireframes canvas (approved
+       2026-12-31).
+     - *Certificates (replaces "the reverse proxy asks the API" above, for now).* The Kumpas team
+       runs one command on the server per domain. It goes on only for a verified domain, gets the
+       certificate with certbot, tests nginx's settings and reloads only if they pass, since that
+       nginx serves other sites too. Rejected for now: automatic certificates, which change the
+       shared server's setup, and an outside service such as Cloudflare, which adds a supplier and
+       changes how the rate limits read visitors' addresses. Look again when running the command
+       by hand becomes a burden.
 
 9. **One featured trip (owner decision, 2026-12-31).** The owner and admins may feature one
    published trip; choosing another replaces it, and archiving the trip ends it. The database
@@ -156,6 +186,7 @@ Owner decisions, 2026-12-12:
 - One preset and no images make the first sites plain; images and more presets follow.
 - Plans are set by the Kumpas team, not chosen by owners, until pricing is decided.
 - Until domains arrive, the website's address is `/b/<slug>` on Kumpas's domain.
+- Each own domain needs the Kumpas team to run a command on the server before it goes live.
 
 ### Risks
 
@@ -175,9 +206,10 @@ Owner decisions, 2026-12-12:
 - [x] The Website editor at `/o/<id>/website`.
 - [x] Image uploads (ADR-0018): the logo, cover and about photo.
 - [ ] A gallery section, if wanted.
-- [ ] On hold until a pilot business asks (owner, 2026-12-25): own domains as in decision 8, with
-      a security review. To decide then: which plan includes it, and how certificates are issued,
-      since the server's nginx does not issue them for new domains by itself.
+- [ ] Own domains as in decision 8 (approved 2026-12-31): the Domain tab, its API and table, guest
+      pages by host, booking and payment return on the domain, the daily check, the server command
+      and its guide. Before a business gets it: a security review, and a trial with a domain the
+      product owner owns.
 
 ## References
 
