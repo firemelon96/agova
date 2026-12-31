@@ -55,6 +55,9 @@ export function readPhotoUpload(req: Request): Promise<Uint8Array> {
       });
 
     parser.on('file', (name, stream) => {
+      // A body that ends inside a file fails on the file's own stream. Unheard, that error would
+      // end the whole process, so listen before anything else.
+      stream.on('error', () => refuse('The upload could not be read. Try again.'));
       if (name !== PHOTO_FIELD || received) {
         stream.resume();
         refuse('Send one photo.');
