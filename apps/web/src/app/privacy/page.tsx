@@ -60,8 +60,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Businesses:</strong> the business&apos;s name, contact details, description,
-            location, links, booking policies, trips, prices, departures, the photos and logo it
-            uploads, and who is a member with which role.
+            location, links, booking policies, trips, prices, departures, the photos, videos and
+            logo it uploads, and who is a member with which role.
           </li>
           <li>
             <strong>Bookings:</strong> the guest&apos;s name, phone number and email address (when
@@ -145,8 +145,8 @@ export default function PrivacyPage() {
             Kuala Lumpur.
           </li>
           <li>
-            <strong>Cloudflare</strong> stores the photos and logos businesses upload, and the
-            backup copies of our database in a separate private storage area.
+            <strong>Cloudflare</strong> stores the photos, videos and logos businesses upload, and
+            the backup copies of our database in a separate private storage area.
           </li>
           <li>Authorities, when the law requires it.</li>
         </ul>
