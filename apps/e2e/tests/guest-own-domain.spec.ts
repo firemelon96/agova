@@ -2,6 +2,7 @@ import { createBusiness, giveLiveDomain, setPlan } from '../setup/business';
 import { KUMPAS_ORIGIN, WEB_PORT } from '../setup/settings';
 import { asOwner, dateIn, publishTour, publishWebsite } from './actions';
 import { expect, test } from './fixtures';
+import { checkoutIdOf, connectPayMongo, sendWebhook, servePaymentPage } from './paymongo';
 
 // A business's guest pages on its own domain (ADR-0017 decision 8). Made-up names, which the
 // tests' browser sends to the web app (playwright.config.ts).
@@ -56,6 +57,58 @@ test('a guest walks through the website on the business’s own domain', async (
     expect((await page.goto(at(host, path)))?.status(), path).toBe(404);
   }
   expect((await page.goto(at(host, '/api/auth/get-session')))?.status()).toBe(404);
+});
+
+test('a guest books with a deposit on the domain, pays, and finds the booking again', async ({
+  page,
+  staffPage,
+}) => {
+  const business = await createBusiness('Domain Deposit Tours');
+  const organizationId = await asOwner(staffPage, business);
+  await setPlan(organizationId, 'website');
+  await connectPayMongo(staffPage, organizationId);
+  const serviceId = await publishTour(staffPage, organizationId, 'Island hopping', {
+    depositPercent: 50,
+  });
+  const host = await giveLiveDomain(organizationId);
+  await servePaymentPage(page);
+
+  await page.goto(at(host, `/services/${serviceId}?date=${dateIn(3).iso}`));
+  await page.getByTestId('public-departures').getByRole('link').click();
+  await page.getByLabel('Full name').fill('Ana Cruz');
+  await page.getByLabel('Mobile number').fill('0917 123 4567');
+  await page.getByRole('button', { name: 'Book and pay ₱750.00' }).click();
+  await expect(page.getByRole('heading', { name: 'Pay PHP 750.00' })).toBeVisible();
+  const checkoutId = checkoutIdOf(page);
+  await page.getByRole('link', { name: 'Pay', exact: true }).click();
+
+  // Back on the domain. As anywhere, only PayMongo's own message confirms the booking.
+  const status = page.getByTestId('booking-status');
+  await expect(status).toHaveText('Confirming your deposit');
+  expect(page.url()).toContain(at(host, '/bookings/'));
+  expect(await sendWebhook(checkoutId)).toBe(200);
+  await expect(status).toHaveText('Confirmed', { timeout: 20_000 });
+  const reference = await page.getByTestId('reference').innerText();
+
+  await page.goto(at(host, '/find'));
+  await page.getByLabel('Booking reference').fill(reference);
+  await page.getByLabel(/phone/i).fill('0917 123 4567');
+  await page.getByRole('button', { name: /^Find/ }).click();
+  await expect(status).toHaveText('Confirmed');
+  expect(page.url()).toContain(at(host, `/bookings/${reference}?`));
+
+  // The pages on Kumpas name the domain as the address to list.
+  for (const [path, own] of [
+    ['', '/'],
+    [`/services/${serviceId}`, `/services/${serviceId}`],
+    ['/find', '/find'],
+  ]) {
+    await page.goto(`/b/${business.slug}${path}`);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      'href',
+      new RegExp(`^https://${host}${own === '/' ? '/?' : own}$`),
+    );
+  }
 });
 
 test('without a published website the domain shows the trips, light and for guests', async ({

@@ -17,6 +17,17 @@ export function publicBase(slug: string, channel: PublicChannel, ownDomain = fal
 export const homeOf = (base: string): string => base || '/';
 
 /**
+ * The one address search engines should list for a page shown both on Kumpas and on the business's
+ * own live domain (ADR-0017 decision 8): the domain's. Nothing without one. Always https, which a
+ * live domain has. `path` is "" for the first page.
+ */
+export function canonicalMetadata(ownAddress: string | null, path: string) {
+  return ownAddress === null
+    ? {}
+    : { alternates: { canonical: `https://${ownAddress}${homeOf(path)}` } };
+}
+
+/**
  * The code a business pastes on its own site for one trip's Book button (ADR-0006 decision 2):
  * the loader, and a plain link to the trip page that still works without it. The link opens a new
  * tab when the loader is missing: website builders may show the code in a frame, where the trip

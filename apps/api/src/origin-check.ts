@@ -1,5 +1,13 @@
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 import { sendError } from './errors';
+
+const GUEST_ORIGIN = 'ownDomainOrigin';
+
+/** The business's own domain a guest's write came from, checked above; null for Kumpas's. */
+export function ownDomainOrigin(res: Response): string | null {
+  const origin: unknown = res.locals[GUEST_ORIGIN];
+  return typeof origin === 'string' ? origin : null;
+}
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -15,10 +23,15 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  *   `Sec-Fetch-Site: cross-site`. Browsers always send `Origin` on these methods, so a
  *   request without it is a non-browser client. Server-side callers that forward the user's
  *   cookie must send `Origin` set to the web app's origin.
+ * - `isGuestWrite` may allow one more: a business's guest pages on its own domain (ADR-0017
+ *   decision 8). It is asked only about an origin that is not trusted.
  */
-export function requireTrustedOrigin(trustedOrigins: readonly string[]): RequestHandler {
+export function requireTrustedOrigin(
+  trustedOrigins: readonly string[],
+  isGuestWrite: (req: Request, origin: string) => Promise<boolean> = () => Promise.resolve(false),
+): RequestHandler {
   const trusted = new Set(trustedOrigins);
-  return (req, res, next) => {
+  return async (req, res, next) => {
     if (SAFE_METHODS.has(req.method)) {
       next();
       return;
@@ -29,6 +42,11 @@ export function requireTrustedOrigin(trustedOrigins: readonly string[]): Request
         ? trusted.has(origin)
         : !cookie && req.headers['sec-fetch-site'] !== 'cross-site';
     if (allowed) {
+      next();
+      return;
+    }
+    if (origin !== undefined && (await isGuestWrite(req, origin))) {
+      res.locals[GUEST_ORIGIN] = origin;
       next();
       return;
     }

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { canonicalMetadata } from '@/lib/public-paths';
 import { shareImageMetadata, shareImagePath } from '@/lib/share-image';
 import { findService, ServiceView } from './service-view';
 
@@ -26,6 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
+    ...canonicalMetadata(catalog.ownAddress, `/services/${service.id}`),
     openGraph: {
       type: 'website',
       title,

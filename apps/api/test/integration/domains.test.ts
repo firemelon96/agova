@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { createCredentialUser } from '@agova/auth';
-import { domainResponseSchema, errorResponseSchema, type DomainStatus } from '@agova/validation';
+import {
+  domainResponseSchema,
+  errorResponseSchema,
+  publicCatalogResponseSchema,
+  type DomainStatus,
+} from '@agova/validation';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { DomainLookup } from '../../src/domains/dns';
@@ -448,6 +453,100 @@ describe('GET /api/v1/public/domains/:host', () => {
     await setOrganizationPlan(db, orgA, 'BOOKING_PAGE');
     try {
       expect((await find(host)).body).toMatchObject({ slug: `dom-a-${short}`, onPlan: false });
+    } finally {
+      await setOrganizationPlan(db, orgA, 'WEBSITE');
+    }
+  });
+});
+
+describe('guest writes from a business’s own domain', () => {
+  const at = (name: string) => `http://${name}:3000`;
+  const write = (path: string, origin: string, cookie?: string) => {
+    const req = request(app)
+      .post(`/api/v1${path}`)
+      .set('origin', origin)
+      .set('x-forwarded-for', nextClientIp());
+    return (cookie ? req.set('cookie', cookie) : req).send({
+      reference: 'ABCD2345',
+      contact: '09171234567',
+    });
+  };
+  const slug = `dom-a-${short}`;
+  const lookupPath = `/public/organizations/${slug}/bookings/lookup`;
+  const bookPath = `/public/organizations/${slug}/bookings`;
+
+  beforeEach(async () => {
+    await add(owner);
+    await goLive(orgA);
+  });
+
+  it('reach booking and the booking lookup, at both its addresses', async () => {
+    for (const name of [host, `www.${host}`]) {
+      // Past the check: no such booking, and an incomplete booking form.
+      expect((await write(lookupPath, at(name))).status).toBe(404);
+      expect((await write(bookPath, at(name))).status).toBe(400);
+    }
+  });
+
+  it('are refused everywhere else', async () => {
+    for (const path of [
+      `/public/organizations/dom-b-${short}/bookings`,
+      `/public/organizations/dom-b-${short}/bookings/lookup`,
+      `/organizations/${orgA}/bookings`,
+      `/organizations/${orgA}/domain/check`,
+      '/access-requests',
+      '/me',
+      `${bookPath}/x`,
+    ]) {
+      expect((await write(path, at(host), owner.cookie)).status, path).toBe(403);
+    }
+  });
+
+  it('are refused from any other address', async () => {
+    for (const origin of [
+      at(`x.${host}`),
+      at(`${host}.evil.example`),
+      `http://${host}`,
+      `http://${host}:3001`,
+      `https://${host}:3000`,
+      `${at(host)}/`,
+      'null',
+    ]) {
+      expect((await write(bookPath, origin)).status, origin).toBe(403);
+    }
+  });
+
+  it('stop when the domain is not live, or the business leaves the Website plan', async () => {
+    await setOrganizationPlan(db, orgA, 'BOOKING_PAGE');
+    try {
+      expect((await write(bookPath, at(host))).status).toBe(403);
+    } finally {
+      await setOrganizationPlan(db, orgA, 'WEBSITE');
+    }
+    await db.organizationDomain.update({
+      where: { organizationId: orgA },
+      data: { status: 'OFF', claimed: false },
+    });
+    expect((await write(bookPath, at(host))).status).toBe(403);
+  });
+
+  it('names the live main address for search engines', async () => {
+    const address = async (org = 'a') =>
+      publicCatalogResponseSchema.parse(
+        (
+          await request(app)
+            .get(`/api/v1/public/organizations/dom-${org}-${short}`)
+            .set('x-forwarded-for', nextClientIp())
+        ).body,
+      ).ownAddress;
+    expect(await address()).toBe(host);
+    await call(owner, 'put', orgA, '/main-address', { useWww: true });
+    expect(await address()).toBe(`www.${host}`);
+    await add(ownerB, orgB, `other-${short}.com`);
+    expect(await address('b')).toBeNull();
+    await setOrganizationPlan(db, orgA, 'BOOKING_PAGE');
+    try {
+      expect(await address()).toBeNull();
     } finally {
       await setOrganizationPlan(db, orgA, 'WEBSITE');
     }

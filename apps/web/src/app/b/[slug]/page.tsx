@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getServerEnv } from '@/env';
+import { canonicalMetadata } from '@/lib/public-paths';
 import { shareImageMetadata, shareImagePath } from '@/lib/share-image';
 import { BookingPolicies, BusinessContact } from './business-details';
 import { CoastSite } from './coast-site';
@@ -34,6 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
+    ...canonicalMetadata(catalog.ownAddress, ''),
     openGraph: { type: 'website', title, description, siteName: name, ...share.openGraph },
     twitter: { card: 'summary', title, description, ...share.twitter },
   };

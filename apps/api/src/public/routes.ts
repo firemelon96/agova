@@ -20,7 +20,8 @@ import { createBooking } from '../bookings/bookings';
 import { findLiveDomain } from '../domains/service';
 import { handle, parseBody } from '../http';
 import { getPublicWebsite } from '../website/service';
-import { guestCheckout, onlinePaymentsOpen } from '../payments/checkout';
+import { ownDomainOrigin } from '../origin-check';
+import { guestCheckout, onlinePaymentsOpen, publicPagesUrl } from '../payments/checkout';
 import {
   bookingLinkKey,
   bookingToken,
@@ -206,10 +207,15 @@ export function publicRouter({
       const parsed = parseBody(guestBookingRequestSchema, req, res);
       if (!parsed) return;
       const { returnTo, ...input } = parsed;
+      // PayMongo sends the guest back to where they booked: the business's own domain (ADR-0017
+      // decision 8), else Kumpas's pages, hosted or in the widget.
+      const pagesUrl =
+        ownDomainOrigin(res) ??
+        publicPagesUrl(webOrigin, organization.slug, returnTo === 'embed' ? '/embed/b' : '/b');
       const checkout = await guestCheckout(
         { db, ...payments },
         organization,
-        { webOrigin, linkKey, returnPath: returnTo === 'embed' ? '/embed/b' : '/b' },
+        { linkKey, pagesUrl },
         req.log,
       );
       const { booking, replayed } = await createBooking(

@@ -1,7 +1,19 @@
 import type { Metadata } from 'next';
+import { canonicalMetadata } from '@/lib/public-paths';
+import { loadCatalog } from '../../data';
 import { FindBookingForm } from './find-booking-form';
 
-export const metadata: Metadata = { title: 'Find my booking' };
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const catalog = await loadCatalog((await params).slug);
+  return {
+    title: 'Find my booking',
+    ...(catalog.state === 'ok' ? canonicalMetadata(catalog.ownAddress, '/find') : {}),
+  };
+}
 
 /** Finding a booking again by its reference and the guest's phone or email (ADR-0004 slice 2). */
 export default async function FindBookingPage({ params }: { params: Promise<{ slug: string }> }) {

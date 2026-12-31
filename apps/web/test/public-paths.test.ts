@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bookingLinkPath } from '../src/lib/booking-link';
-import { bookButtonSnippet, homeOf, publicBase } from '../src/lib/public-paths';
+import { bookButtonSnippet, canonicalMetadata, homeOf, publicBase } from '../src/lib/public-paths';
 
 // The hosted pages and the booking widget's pages (ADR-0006).
 describe('publicBase', () => {
@@ -41,5 +41,17 @@ describe('bookButtonSnippet', () => {
         `<a href="${trip}" target="_blank" data-kumpas-book>Book now</a>`,
       ].join('\n'),
     );
+  });
+});
+
+describe('canonicalMetadata', () => {
+  it('names the live domain for search engines, and nothing without one (ADR-0017)', () => {
+    expect(canonicalMetadata(null, '/find')).toEqual({});
+    expect(canonicalMetadata('www.elnido.example', '')).toEqual({
+      alternates: { canonical: 'https://www.elnido.example/' },
+    });
+    expect(canonicalMetadata('elnido.example', '/services/x')).toEqual({
+      alternates: { canonical: 'https://elnido.example/services/x' },
+    });
   });
 });

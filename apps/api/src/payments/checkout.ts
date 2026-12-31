@@ -64,6 +64,10 @@ function failure(err: unknown) {
     : { errorName: err instanceof Error ? err.name : typeof err };
 }
 
+/** The business's guest pages on Kumpas: hosted (`/b`), or the widget's (`/embed/b`). */
+export const publicPagesUrl = (webOrigin: string, slug: string, path: '/b' | '/embed/b' = '/b') =>
+  `${webOrigin}${path}/${slug}`;
+
 /**
  * The organization's checkout for guest deposits, or undefined when it cannot take them (the
  * booking is then refused with "contact the business"). The secret key is opened here, per
@@ -73,10 +77,12 @@ export async function guestCheckout(
   deps: OnlinePaymentDeps,
   organization: PublicOrganizationContext,
   links: {
-    webOrigin: string;
     linkKey: Buffer;
-    /** The booking page PayMongo returns to: hosted (`/b`) or the widget's (`/embed/b`). */
-    returnPath?: '/b' | '/embed/b';
+    /**
+     * What the address of the booking page PayMongo returns to starts with (publicPagesUrl), or
+     * the business's own domain.
+     */
+    pagesUrl: string;
   },
   log: Logger,
 ): Promise<GuestCheckout | undefined> {
@@ -104,7 +110,7 @@ export async function guestCheckout(
       const token = bookingToken(links.linkKey, organization.id, draft.bookingId);
       // The guest comes back to their booking link. Returning proves nothing: only the verified
       // webhook confirms the payment (CLAUDE.md rule 7).
-      const back = `${links.webOrigin}${links.returnPath ?? '/b'}/${organization.slug}/bookings/${draft.reference}?t=${token}`;
+      const back = `${links.pagesUrl}/bookings/${draft.reference}?t=${token}`;
       const local = toLocal(draft.startsAt, organization.timezone);
       try {
         return await client.createCheckout(secretKey, {

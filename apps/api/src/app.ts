@@ -26,6 +26,7 @@ import { requestLogSerializers } from './redact';
 import { authProvidersRouter } from './routes/auth-providers';
 import { healthRouter, type DatabaseCheck } from './routes/health';
 import type { DomainLookup } from './domains/dns';
+import { isGuestWriteOnOwnDomain } from './domains/service';
 import { meRouter } from './routes/me';
 import { sessionRouter } from './routes/session';
 
@@ -130,7 +131,13 @@ export function createApp({
 
   // CSRF protection for /api/v1 writes (ADR-0009, review M4). Better Auth checks only
   // /api/auth. The trusted origin is the web app, the same one Better Auth trusts.
-  app.use('/api/v1', requireTrustedOrigin([env.BETTER_AUTH_URL]));
+  // Guests on a business's own domain may also book there and find their booking.
+  app.use(
+    '/api/v1',
+    requireTrustedOrigin([env.BETTER_AUTH_URL], (req, origin) =>
+      isGuestWriteOnOwnDomain(db, env.BETTER_AUTH_URL, req.path, origin),
+    ),
+  );
 
   // Gateway webhooks (ADR-0005 part 5) read their raw body for the signature, so they come
   // before express.json(). PayMongo sends no Origin and no cookie, which the check above allows.

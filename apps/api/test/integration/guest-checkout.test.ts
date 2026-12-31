@@ -19,7 +19,7 @@ import {
   phoneKey,
   PRICE_CHANGED_MESSAGE,
 } from '../../src/bookings/bookings';
-import { createOrganization } from '../../src/organizations/service';
+import { createOrganization, setOrganizationPlan } from '../../src/organizations/service';
 import {
   CHECKOUT_REFUSED_MESSAGE,
   CHECKOUT_UNAVAILABLE_MESSAGE,
@@ -293,6 +293,37 @@ describe('booking with a deposit', () => {
     expect(checkout.request.successUrl).toBe(`${back}&checkout=done`);
     expect(checkout.request.cancelUrl).toBe(back);
     // Only the landing page changes: the booking waits for the verified webhook as any other.
+    expect(booking.status).toBe('PENDING');
+  });
+
+  it('returns a booking made on the business’s own domain to that domain (ADR-0017)', async () => {
+    const own = await org('owndomain');
+    await setOrganizationPlan(db, own.id, 'WEBSITE');
+    const hostname = `pay-${short}.com`;
+    await db.organizationDomain.create({
+      data: {
+        organizationId: own.id,
+        hostname,
+        withWww: true,
+        token: 'made-up',
+        status: 'LIVE',
+        claimed: true,
+        liveAt: new Date(),
+      },
+    });
+    const dep = await departure(own.id, await service(own.id));
+    const origin = `http://${hostname}:3000`;
+    const res = await request(app)
+      .post(`/api/v1/public/organizations/${own.slug}/bookings`)
+      .set('origin', origin)
+      .set('x-forwarded-for', nextClientIp())
+      .send(guestBody(dep));
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const { booking, token } = guestBookingResponseSchema.parse(res.body);
+    const checkout = gateway.checkouts.at(-1)!;
+    const back = `${origin}/bookings/${booking.reference}?t=${token}`;
+    expect(checkout.request.successUrl).toBe(`${back}&checkout=done`);
+    expect(checkout.request.cancelUrl).toBe(back);
     expect(booking.status).toBe('PENDING');
   });
 

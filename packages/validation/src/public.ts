@@ -129,6 +129,8 @@ export type PublicOrganization = z.infer<typeof publicOrganizationSchema>;
 export const publicCatalogResponseSchema = z.object({
   /** With the business's public page settings (owner decision, 2026-12-08). */
   organization: publicOrganizationSchema.extend({ profile: organizationProfileSchema }),
+  /** The main address of its own live domain (ADR-0017 decision 8), for search engines; or null. */
+  ownAddress: z.string().nullable(),
   services: z.array(publicServiceSchema),
 });
 export type PublicCatalogResponse = z.infer<typeof publicCatalogResponseSchema>;

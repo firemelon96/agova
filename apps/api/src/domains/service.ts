@@ -144,6 +144,38 @@ export async function findLiveDomain(
   };
 }
 
+/** The guest writes: booking, and finding a booking. */
+const GUEST_WRITE = /^\/public\/organizations\/([a-z0-9-]{3,40})\/bookings(?:\/lookup)?$/;
+
+/**
+ * Whether a write under /api/v1 is a guest's, made on that same business's own live domain. Any
+ * other route, business or address is refused, as is http where Kumpas itself is on https.
+ */
+export async function isGuestWriteOnOwnDomain(
+  db: PrismaClient,
+  webOrigin: string,
+  path: string,
+  origin: string,
+): Promise<boolean> {
+  const slug = GUEST_WRITE.exec(path)?.[1];
+  const from = URL.parse(origin);
+  const kumpas = new URL(webOrigin);
+  if (!slug || !from || from.origin !== origin) return false;
+  if (from.protocol !== kumpas.protocol || from.port !== kumpas.port) return false;
+  const domain = await findLiveDomain(db, from.hostname);
+  return domain !== null && domain.onPlan && domain.slug === slug;
+}
+
+/** The main address of the business's live domain, while it is on the Website plan; else null. */
+export async function liveAddress(
+  db: PrismaClient,
+  organization: { id: string; plan: OrganizationPlan },
+): Promise<string | null> {
+  if (organization.plan !== 'WEBSITE') return null;
+  const row = await findDomain(db, organization.id);
+  return row?.status === 'LIVE' ? mainHostOf(row) : null;
+}
+
 function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2002';
 }
