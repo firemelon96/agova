@@ -96,6 +96,8 @@ export async function getPublicCatalog(
       tourType: true,
       durationDays: true,
       durationNights: true,
+      activity: true,
+      keyFacts: true,
       itinerary: true,
       inclusions: true,
       joinerEnabled: true,

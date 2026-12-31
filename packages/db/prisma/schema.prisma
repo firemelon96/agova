@@ -233,6 +233,22 @@ enum TourType {
   @@map("tour_type")
 }
 
+/// What guests do on a tour, shown and filtered by; it changes nothing about booking (ADR-0014).
+enum TourActivity {
+  ISLAND_HOPPING
+  DIVING
+  SNORKELLING
+  FREEDIVING
+  TREKKING
+  WILDLIFE
+  CITY_AND_CULTURE
+  FISHING
+  WATER_SPORTS
+  EXPEDITION
+
+  @@map("tour_activity")
+}
+
 model Service {
   id                String              @id @default(uuid(7)) @db.Uuid
   organizationId    String              @db.Uuid
@@ -246,6 +262,10 @@ model Service {
   confirmationMode  ConfirmationMode    @default(INSTANT)
   kind              ServiceKind         @default(TOUR)
   tourType          TourType            @default(DAY)
+  /// Null: the owner has not chosen one.
+  activity          TourActivity?
+  /// Short facts for guests, at most 4 (checked in the database): "No licence needed".
+  keyFacts          String[]            @default([])
   /// A day tour's duration; for a package, its days × 1,440, derived (checked in the database).
   durationMinutes   Int
   /// A package's days (2-30) and nights (days or days - 1); null for a day tour.

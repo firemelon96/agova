@@ -1,5 +1,7 @@
 import type { PublicCatalogResponse } from '@agova/validation';
+import { activityFilters } from '@/lib/activities';
 import { ServiceCard } from './service-card';
+import { TripFilter } from './trip-filter';
 
 /** The business's trips open for booking, as photo cards, or a note that there are none yet. */
 export function TripList({
@@ -31,26 +33,34 @@ export function TripList({
   const listed = featuredFirst
     ? [...services].sort((a, b) => Number(b.featured) - Number(a.featured))
     : services;
+  // Without any photo, as on the booking page plan, the activities head the cards instead of
+  // empty picture frames.
+  const strips =
+    services.every((service) => service.photos.length === 0) &&
+    services.some((service) => service.activity !== null);
   return (
     <section aria-labelledby="trips-heading" className="grid gap-4">
       <h2 id="trips-heading" className={headingClassName}>
         Trips
       </h2>
-      {/* As wide as the page allows: three across on the website, two on the booking page. */}
-      <ul className="grid gap-5 sm:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
-        {listed.map((service) => (
-          <li key={service.id}>
+      <TripFilter
+        activities={activityFilters(services)}
+        trips={listed.map((service) => ({
+          id: service.id,
+          activity: service.activity,
+          card: (
             <ServiceCard
               slug={slug}
               service={service}
               outlined={featuredFirst && service.featured}
+              strip={strips}
               currency={organization.currency}
               businessName={organization.name}
               mediaOrigin={mediaOrigin}
             />
-          </li>
-        ))}
-      </ul>
+          ),
+        }))}
+      />
     </section>
   );
 }

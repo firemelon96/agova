@@ -76,6 +76,8 @@ describe('serviceFormSchema', () => {
       departurePeriods: [],
       itinerary: [],
       inclusions: [],
+      activity: null,
+      keyFacts: [],
       operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
     });
     expect(createServiceRequestSchema.parse(output)).toEqual(output);
@@ -147,6 +149,8 @@ describe('serviceFormSchema', () => {
         },
       ],
       featured: false,
+      activity: null,
+      keyFacts: [],
       createdAt: '2026-12-06T00:00:00.000Z',
       updatedAt: '2026-12-06T00:00:00.000Z',
     };
@@ -286,6 +290,8 @@ describe('serviceFormSchema for tours (ADR-0014)', () => {
       durationMinutes: 510,
       fees: [],
       featured: false,
+      activity: null,
+      keyFacts: [],
       createdAt: '2026-12-06T00:00:00.000Z',
       updatedAt: '2026-12-06T00:00:00.000Z',
     });
@@ -364,6 +370,8 @@ describe('serviceFormSchema for tours (ADR-0014)', () => {
       operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
       fees: [],
       featured: false,
+      activity: null,
+      keyFacts: [],
       createdAt: '2026-12-06T00:00:00.000Z',
       updatedAt: '2026-12-06T00:00:00.000Z',
     };
@@ -404,5 +412,31 @@ describe('operating days in the service form (ADR-0015)', () => {
     expect(none.error?.issues.find((i) => i.path[0] === 'operatingWeekdays')?.message).toBe(
       'Pick at least one day the tour runs.',
     );
+  });
+});
+
+describe('activity and key facts (ADR-0014 decision 10)', () => {
+  const values = {
+    ...EMPTY_SERVICE_FORM,
+    name: 'Fun dives',
+    durationHours: '7',
+    defaultCapacity: '8',
+    adultPrice: '4800',
+  };
+
+  it('sends the activity chosen, or null for none', () => {
+    expect(serviceFormSchema.parse(values).activity).toBeNull();
+    expect(serviceFormSchema.parse({ ...values, activity: 'DIVING' }).activity).toBe('DIVING');
+    expect(serviceFormSchema.safeParse({ ...values, activity: 'SKYDIVING' }).success).toBe(false);
+  });
+
+  it('trims facts, drops empty rows, and refuses long, broken or too many facts', () => {
+    const facts = (...texts: string[]) =>
+      serviceFormSchema.safeParse({ ...values, keyFacts: texts.map((text) => ({ text })) });
+    expect(facts(' 3 dives ', '', '  ').data?.keyFacts).toEqual(['3 dives']);
+    expect(facts('x'.repeat(60)).success).toBe(true);
+    expect(facts('x'.repeat(61)).success).toBe(false);
+    expect(facts('two\nlines').success).toBe(false);
+    expect(facts('1', '2', '3', '4', '5').success).toBe(false);
   });
 });

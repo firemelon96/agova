@@ -59,6 +59,8 @@ const catalog: PublicCatalogResponse = {
       fees: [],
       photos: [],
       featured: false,
+      activity: null,
+      keyFacts: [],
     },
   ],
 };

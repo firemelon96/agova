@@ -13,6 +13,7 @@ import { TextLink } from '@/components/text-link';
 import { Badge } from '@/components/ui/badge';
 import { TourDetails } from '@/components/tour-details';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { activityLabel } from '@/lib/activities';
 import { getOrganization } from '@/lib/organizations';
 import {
   confirmationModeLabel,
@@ -268,6 +269,12 @@ function ServiceDetails({ service, currency }: { service: Service; currency: str
     minor === null ? none : formatMoney(minor, currency);
   const rows: [string, string][] = [
     ['Tour type', tourTypeLabel(service.tourType)],
+    ...(service.activity
+      ? ([['Activity', activityLabel(service.activity)]] as [string, string][])
+      : []),
+    ...(service.keyFacts.length > 0
+      ? ([['Good to know', service.keyFacts.join(' · ')]] as [string, string][])
+      : []),
     ['Duration', formatTourDuration(service)],
     ['Seats per departure', String(service.defaultCapacity)],
     ['Who can book', bookingModesLabel(service)],

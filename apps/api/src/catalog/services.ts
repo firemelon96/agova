@@ -37,6 +37,8 @@ const SELECT = {
   itinerary: true,
   inclusions: true,
   operatingWeekdays: true,
+  activity: true,
+  keyFacts: true,
   defaultCapacity: true,
   adultPrice: true,
   childPrice: true,

@@ -35,6 +35,8 @@ const packageTour: Service = {
   operatingWeekdays: [1, 2, 3, 4, 5, 6, 7],
   fees: [],
   featured: false,
+  activity: null,
+  keyFacts: [],
   createdAt: '2026-12-06T00:00:00.000Z',
   updatedAt: '2026-12-06T00:00:00.000Z',
 };

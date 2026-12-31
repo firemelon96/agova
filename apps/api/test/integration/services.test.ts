@@ -585,6 +585,45 @@ describe('the featured trip (ADR-0017 decision 9)', () => {
   });
 });
 
+describe('activity and key facts (ADR-0014 decision 10)', () => {
+  it('starts with neither, saves both, and an update leaves them unless given', async () => {
+    const plain = await create(owner);
+    expect(plain).toMatchObject({ activity: null, keyFacts: [] });
+    const facts = ['Open Water licence needed', '3 dives'];
+    const service = await create(owner, { ...islandTour, activity: 'DIVING', keyFacts: facts });
+    expect(service).toMatchObject({ activity: 'DIVING', keyFacts: facts });
+
+    const renamed = await write('patch', admin, `/${service.id}`, { name: 'Fun dives' });
+    expect(serviceResponseSchema.parse(renamed.body).service).toMatchObject({
+      name: 'Fun dives',
+      activity: 'DIVING',
+      keyFacts: facts,
+    });
+    const cleared = await write('patch', owner, `/${service.id}`, { activity: null, keyFacts: [] });
+    expect(serviceResponseSchema.parse(cleared.body).service).toMatchObject({
+      activity: null,
+      keyFacts: [],
+    });
+  });
+
+  it('refuses an unknown activity, and too many, empty or long facts', async () => {
+    const { id } = await create(owner);
+    for (const body of [
+      { activity: 'SKYDIVING' },
+      { keyFacts: ['1', '2', '3', '4', '5'] },
+      { keyFacts: [' '] },
+      { keyFacts: ['x'.repeat(61)] },
+    ]) {
+      expect((await write('patch', owner, `/${id}`, body)).status).toBe(400);
+    }
+    expect((await write('patch', staff, `/${id}`, { activity: 'DIVING' })).status).toBe(403);
+    expect((await write('patch', ownerB, `/${id}`, { activity: 'DIVING' }, orgB)).status).toBe(404);
+    await expect(
+      db.service.update({ where: { id }, data: { keyFacts: ['1', '2', '3', '4', '5'] } }),
+    ).rejects.toThrow(/service_key_facts_check/);
+  });
+});
+
 describe('fees', () => {
   const fees = [
     { name: 'Environmental fee', amount: 40000, collection: 'PAY_ON_DAY' },

@@ -48,7 +48,7 @@ export async function publishTour(
   page: Page,
   organizationId: string,
   name: string,
-  extra: { depositPercent?: number } = {},
+  extra: { depositPercent?: number; activity?: string; keyFacts?: string[] } = {},
 ) {
   const services = `/api/v1/organizations/${organizationId}/services`;
   const created = await post(page, services, {

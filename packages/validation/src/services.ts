@@ -121,6 +121,31 @@ export type ServiceKind = z.infer<typeof serviceKindSchema>;
 export const tourTypeSchema = z.enum(['DAY', 'PACKAGE']);
 export type TourType = z.infer<typeof tourTypeSchema>;
 
+/**
+ * What guests do on a tour (ADR-0014 decision 10), in the order lists show them. Guests see it on
+ * the trip and filter by it; it changes nothing about how the tour is booked.
+ */
+export const tourActivitySchema = z.enum([
+  'ISLAND_HOPPING',
+  'DIVING',
+  'SNORKELLING',
+  'FREEDIVING',
+  'TREKKING',
+  'WILDLIFE',
+  'CITY_AND_CULTURE',
+  'FISHING',
+  'WATER_SPORTS',
+  'EXPEDITION',
+]);
+export type TourActivity = z.infer<typeof tourActivitySchema>;
+
+export const KEY_FACTS_MAX = 4;
+export const KEY_FACT_MAX_LENGTH = 60;
+/** A short fact for guests, such as "No licence needed". Nothing is checked against it. */
+export const keyFactSchema = oneLineText(KEY_FACT_MAX_LENGTH).pipe(
+  z.string().min(1, 'Remove empty facts.'),
+);
+
 export const PACKAGE_DAYS_MIN = 2;
 export const PACKAGE_DAYS_MAX = 30;
 export const DEPARTURE_PERIODS_MAX = 6;
@@ -442,6 +467,9 @@ const serviceFields = {
     .transform((days) => [...days].sort((a, b) => a.day - b.day)),
   inclusions: z.array(inclusionSchema).max(INCLUSIONS_MAX, `Use at most ${INCLUSIONS_MAX} items.`),
   operatingWeekdays: operatingWeekdaysSchema,
+  /** Null: none chosen. */
+  activity: tourActivitySchema.nullable(),
+  keyFacts: z.array(keyFactSchema).max(KEY_FACTS_MAX, `Use at most ${KEY_FACTS_MAX} facts.`),
 };
 
 /** POST /api/v1/organizations/:organizationId/services */
@@ -465,6 +493,8 @@ export const createServiceRequestSchema = z
     itinerary: serviceFields.itinerary.default([]),
     inclusions: serviceFields.inclusions.default([]),
     operatingWeekdays: serviceFields.operatingWeekdays.default([...ALL_WEEKDAYS]),
+    activity: serviceFields.activity.default(null),
+    keyFacts: serviceFields.keyFacts.default([]),
   })
   .superRefine((value, ctx) => {
     for (const issue of tourConfigIssues(value)) {
@@ -534,6 +564,8 @@ export const serviceSchema = z.object({
   itinerary: z.array(itineraryDaySchema),
   inclusions: z.array(inclusionSchema),
   operatingWeekdays: z.array(isoWeekdaySchema),
+  activity: tourActivitySchema.nullable(),
+  keyFacts: z.array(z.string()),
   fees: z.array(serviceFeeSchema),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),

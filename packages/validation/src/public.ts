@@ -25,6 +25,7 @@ import {
   isoWeekdaySchema,
   itineraryDaySchema,
   serviceIdSchema,
+  tourActivitySchema,
   tourTypeSchema,
 } from './services';
 
@@ -71,6 +72,10 @@ export const publicServiceSchema = z.object({
   tourType: tourTypeSchema,
   durationDays: z.int().nullable(),
   durationNights: z.int().nullable(),
+  /** What guests do, shown and filtered by; null when the business chose none (ADR-0014). */
+  activity: tourActivitySchema.nullable(),
+  /** Up to 4 short facts, such as "No licence needed": information only. */
+  keyFacts: z.array(z.string()),
   /** A package's day-by-day plan and what it includes: information only (ADR-0014 decision 7). */
   itinerary: z.array(itineraryDaySchema),
   inclusions: z.array(inclusionSchema),

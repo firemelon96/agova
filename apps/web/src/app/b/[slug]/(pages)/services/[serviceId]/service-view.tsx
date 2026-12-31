@@ -7,8 +7,10 @@ import {
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ActivityIcon } from '@/components/activity-icon';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
+import { activityLabel } from '@/lib/activities';
 import { addDays, departureTimeLabel, formatLocalDate, todayIn } from '@/lib/departures';
 import { getPublicDepartures } from '@/lib/public';
 import {
@@ -29,6 +31,7 @@ import { cn } from '@/lib/utils';
 import { publicBase, type PublicChannel } from '@/lib/public-paths';
 import { getServerEnv } from '@/env';
 import { BackLink } from '../../../back-link';
+import { KeyFacts } from '../../../key-facts';
 import { TripPhotos } from './trip-photos';
 import { DatePicker } from './date-picker';
 
@@ -111,8 +114,19 @@ export async function ServiceView({
           >
             {service.name}
           </h2>
-          <p className="text-sm text-muted-foreground">
-            {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            {details && service.activity && (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--site-tint,var(--color-accent))] px-3 py-1 font-semibold text-primary"
+                data-testid="trip-activity"
+              >
+                <ActivityIcon activity={service.activity} className="size-4" />
+                {activityLabel(service.activity)}
+              </span>
+            )}
+            <span>
+              {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
+            </span>
           </p>
         </section>
       </div>
@@ -156,7 +170,18 @@ export async function ServiceView({
           )}
         </aside>
         {details && (
-          <div className={cn('min-w-0 empty:hidden', wide && 'lg:col-start-1')}>
+          <div className={cn('grid min-w-0 gap-6 empty:hidden', wide && 'lg:col-start-1')}>
+            {service.keyFacts.length > 0 && (
+              <section
+                aria-labelledby="key-facts-heading"
+                className="grid gap-3 rounded-xl bg-[var(--site-tint,var(--color-accent))] p-4 sm:p-5"
+              >
+                <h3 id="key-facts-heading" className="font-semibold">
+                  Good to know
+                </h3>
+                <KeyFacts facts={service.keyFacts} />
+              </section>
+            )}
             <TourDetails service={service} />
           </div>
         )}

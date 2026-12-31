@@ -2,9 +2,12 @@ import type { PublicService } from '@agova/validation';
 import { Star } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { ActivityIcon } from '@/components/activity-icon';
 import { Button } from '@/components/ui/button';
+import { activityLabel } from '@/lib/activities';
 import { isResizable } from '@/lib/photos';
 import { formatTourDuration, tourTypeLabel, tripCardPrice } from '@/lib/services';
+import { KeyFacts } from './key-facts';
 import { notBookableMessage } from './price-list';
 import { siteHeading } from './site-chrome';
 
@@ -63,7 +66,13 @@ export function FeaturedTrip({
           >
             {service.name}
           </h2>
-          <p className="font-medium text-white/90">
+          <p className="flex flex-wrap items-center gap-x-2 font-medium text-white/90">
+            {service.activity && (
+              <>
+                <ActivityIcon activity={service.activity} className="size-5" />
+                {activityLabel(service.activity)} ·{' '}
+              </>
+            )}
             {tourTypeLabel(service.tourType)} · {formatTourDuration(service)}
           </p>
           {service.description && (
@@ -71,6 +80,7 @@ export function FeaturedTrip({
               {service.description}
             </p>
           )}
+          {service.keyFacts.length > 0 && <KeyFacts facts={service.keyFacts} />}
           <div className="flex w-full flex-wrap items-center gap-x-6 gap-y-4">
             {price && (
               <p>

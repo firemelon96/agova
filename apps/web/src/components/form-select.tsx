@@ -15,7 +15,7 @@ interface FormSelectProps<TValues extends FieldValues, TTransformed = TValues> {
   control: Control<TValues, unknown, TTransformed>;
   name: Path<TValues>;
   label: string;
-  options: readonly { value: string; label: string }[];
+  options: readonly { value: string; label: ReactNode }[];
   /** Shown while nothing is picked, such as "Pick one". */
   placeholder?: string;
   hint?: ReactNode;
