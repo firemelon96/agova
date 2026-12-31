@@ -3,7 +3,7 @@ import { AwsClient } from 'aws4fetch';
 import type { ImageSettings } from '../env';
 
 /**
- * Where images are kept (ADR-0018): Cloudflare R2, or memory for tests and local development.
+ * Where images and highlight videos are kept (ADR-0018): Cloudflare R2, or memory for tests and local development.
  * The API writes and deletes; guests and staff read each object from its public address.
  */
 export interface ImageStorage {
@@ -25,16 +25,23 @@ export function newImageKey(): string {
   return `i/${randomUUID()}.webp`;
 }
 
-// A key the API made: "i/<uuid>.webp". Anything else is refused before it reaches a URL.
-const KEY = /^i\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/;
+/** A new, random key for a highlight video (ADR-0018 decision 9). */
+export function newVideoKey(): string {
+  return `v/${randomUUID()}.mp4`;
+}
+
+// A key the API made: "i/<uuid>.webp" or "v/<uuid>.mp4". Anything else is refused before it
+// reaches a URL.
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const KEY = new RegExp(`^(?:i/${UUID}\\.webp|v/${UUID}\\.mp4)$`);
 
 /** Whether this is a key the API makes. */
-export function isImageKey(key: string): boolean {
+export function isMediaKey(key: string): boolean {
   return KEY.test(key);
 }
 
 function checkKey(key: string): string {
-  if (!KEY.test(key)) throw new Error('Not an image key');
+  if (!KEY.test(key)) throw new Error('Not a media key');
   return key;
 }
 

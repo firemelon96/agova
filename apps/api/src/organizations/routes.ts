@@ -21,6 +21,7 @@ import { bookingsRouter } from '../bookings/routes';
 import type { BookingNotifier } from '../public/notify';
 import { servicesRouter } from '../catalog/routes';
 import { PHOTO_UPLOAD_RULE, servicePhotosRouter } from '../media/routes';
+import { serviceVideoRouter } from '../media/video-routes';
 import { FixedWindowLimiter } from '../public/rate-limit';
 import type { ImageStorage } from '../media/storage';
 import { departuresRouter } from '../departures/routes';
@@ -123,11 +124,15 @@ export function organizationsRouter({
   // Every route under /:organizationId gets the membership check, including ones added later.
   router.use('/:organizationId', requireMembership(db));
 
-  // One upload limit per person across trip photos and website pictures.
+  // One upload limit per person across trip photos, videos and website pictures.
   const uploadLimiter = new FixedWindowLimiter(PHOTO_UPLOAD_RULE);
   router.use(
     '/:organizationId/services/:serviceId/photos',
     servicePhotosRouter({ db, storage: imageStorage, uploadLimiter }),
+  );
+  router.use(
+    '/:organizationId/services/:serviceId/video',
+    serviceVideoRouter({ db, storage: imageStorage, uploadLimiter }),
   );
   router.use('/:organizationId/services', servicesRouter({ db }));
   router.use('/:organizationId/departures', departuresRouter({ db }));

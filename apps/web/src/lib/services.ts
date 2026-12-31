@@ -6,6 +6,8 @@ import {
   type ClosedDate,
   servicesResponseSchema,
   servicePhotosResponseSchema,
+  serviceVideoResponseSchema,
+  type ServiceVideo,
   type StoredImage,
   type ConfirmationMode,
   type FeeCollection,
@@ -113,6 +115,33 @@ export async function getServicePhotos(
   if (result.status === 404) return { state: 'not-found' };
   const parsed = servicePhotosResponseSchema.safeParse(result.body);
   return parsed.success ? { state: 'ok', photos: parsed.data.photos } : { state: 'unavailable' };
+}
+
+export type ServiceVideoResult =
+  | { state: 'ok'; video: ServiceVideo | null }
+  | { state: 'not-found' }
+  | { state: 'signed-out' }
+  | { state: 'unavailable' };
+
+/** A trip's highlight video, or null (ADR-0018 decision 9). Every member may see it. */
+export async function getServiceVideo(
+  apiBaseUrl: string,
+  cookieHeader: string | null,
+  organizationId: string,
+  serviceId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ServiceVideoResult> {
+  if (!cookieHeader) return { state: 'signed-out' };
+  const result = await getJson(
+    `${servicesUrl(apiBaseUrl, organizationId, serviceId)}/video`,
+    cookieHeader,
+    fetchImpl,
+  );
+  if (!result) return { state: 'unavailable' };
+  if (result.status === 401) return { state: 'signed-out' };
+  if (result.status === 404) return { state: 'not-found' };
+  const parsed = serviceVideoResponseSchema.safeParse(result.body);
+  return parsed.success ? { state: 'ok', video: parsed.data.video } : { state: 'unavailable' };
 }
 
 export type ClosedDatesResult =

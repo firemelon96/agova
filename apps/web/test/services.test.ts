@@ -13,6 +13,7 @@ import {
   tourTypeLabel,
   getService,
   getServicePhotos,
+  getServiceVideo,
   getServices,
   serviceRoom,
   serviceRoomLabel,
@@ -32,6 +33,39 @@ function respondWith(expectedUrl: string, status: number, body: unknown): typeof
 }
 
 const neverCalled: typeof fetch = () => Promise.reject(new Error('should not be called'));
+
+describe('getServiceVideo', () => {
+  const url = `${BASE}/api/v1/organizations/${ORG_ID}/services/${SERVICE_ID}/video`;
+  const video = {
+    id: '019a0000-0000-7000-8000-000000000010',
+    url: 'https://media.example.com/v/019a0000-0000-7000-8000-000000000010.mp4',
+    durationMs: 24000,
+    bytes: 6_500_000,
+    poster: {
+      id: '019a0000-0000-7000-8000-000000000011',
+      url: 'https://media.example.com/i/019a0000-0000-7000-8000-000000000011.webp',
+      width: 720,
+      height: 1280,
+    },
+  };
+  const at = (status: number, body: unknown) =>
+    getServiceVideo(BASE, COOKIE, ORG_ID, SERVICE_ID, respondWith(url, status, body));
+
+  it('returns the video, or none', async () => {
+    expect(await at(200, { video })).toEqual({ state: 'ok', video });
+    expect(await at(200, { video: null })).toEqual({ state: 'ok', video: null });
+  });
+
+  it('maps signed-out, not found and a broken answer', async () => {
+    expect(await getServiceVideo(BASE, null, ORG_ID, SERVICE_ID, neverCalled)).toEqual({
+      state: 'signed-out',
+    });
+    expect(await at(401, {})).toEqual({ state: 'signed-out' });
+    expect(await at(404, {})).toEqual({ state: 'not-found' });
+    expect(await at(200, {})).toEqual({ state: 'unavailable' });
+    expect(await at(500, {})).toEqual({ state: 'unavailable' });
+  });
+});
 
 describe('getServicePhotos', () => {
   const url = `${BASE}/api/v1/organizations/${ORG_ID}/services/${SERVICE_ID}/photos`;

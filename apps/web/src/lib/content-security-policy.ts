@@ -21,7 +21,7 @@ export function contentSecurityPolicy({
 }: {
   nonce: string;
   dev: boolean;
-  /** Where photos are served from, when not this origin (ADR-0018). */
+  /** Where photos and videos are served from, when not this origin (ADR-0018). */
   mediaOrigin?: string | undefined;
   /** The booking widget's pages, which any site may frame (ADR-0006 decision 4). */
   frameable?: boolean;
@@ -32,6 +32,8 @@ export function contentSecurityPolicy({
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob:${mediaOrigin ? ` ${mediaOrigin}` : ''}`,
+    // Highlight videos (ADR-0018 decision 9), and the owner's own copy while choosing a frame.
+    `media-src 'self' blob:${mediaOrigin ? ` ${mediaOrigin}` : ''}`,
     // next/font serves the fonts from this origin.
     "font-src 'self'",
     "connect-src 'self'",

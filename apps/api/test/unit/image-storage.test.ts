@@ -67,9 +67,9 @@ describe('memory storage', () => {
   it('refuses a key the API did not make', async () => {
     const storage = createMemoryImageStorage('http://media.localhost');
     await expect(storage.put('../secret', new Uint8Array(), 'image/webp')).rejects.toThrow(
-      'Not an image key',
+      'Not a media key',
     );
-    expect(() => storage.url('i/x.webp')).toThrow('Not an image key');
+    expect(() => storage.url('i/x.webp')).toThrow('Not a media key');
   });
 });
 
@@ -178,7 +178,7 @@ describe('R2 storage', () => {
     const r2 = fakeR2();
     await expect(
       createR2ImageStorage(R2, r2.fetchImpl).put('other/../../bucket', new Uint8Array(), 'x'),
-    ).rejects.toThrow('Not an image key');
+    ).rejects.toThrow('Not a media key');
     expect(r2.requests).toHaveLength(0);
   });
 });

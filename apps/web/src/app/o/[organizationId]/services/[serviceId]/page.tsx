@@ -25,6 +25,7 @@ import {
   getClosedDates,
   getService,
   getServicePhotos,
+  getServiceVideo,
   getServices,
   privateTierLabel,
   serviceStatusLabel,
@@ -35,6 +36,7 @@ import { addDays, todayIn } from '@/lib/departures';
 import { ClosedDatesCalendar } from './closed-dates-calendar';
 import { ServiceFeesForm } from './service-fees-form';
 import { ServicePhotos } from './service-photos';
+import { ServiceVideoManager } from './service-video';
 import { ServiceStatusActions } from './service-status-actions';
 import { FeatureTripAction } from './feature-trip-action';
 import { PageMain } from '@/components/page-main';
@@ -56,10 +58,11 @@ export default async function ServicePage({ params }: ServicePageProps) {
   ) {
     notFound();
   }
-  const [current, result, photos] = await Promise.all([
+  const [current, result, photos, video] = await Promise.all([
     getOrganization(apiBaseUrl, cookieHeader, organizationId),
     getService(apiBaseUrl, cookieHeader, organizationId, serviceId),
     getServicePhotos(apiBaseUrl, cookieHeader, organizationId, serviceId),
+    getServiceVideo(apiBaseUrl, cookieHeader, organizationId, serviceId),
   ]);
 
   if (current.state === 'signed-out' || result.state === 'signed-out') redirect('/sign-in');
@@ -140,6 +143,48 @@ export default async function ServicePage({ params }: ServicePageProps) {
     </section>
   );
 
+  // The highlight video follows the photos' rule (ADR-0018 decision 9).
+  const savedVideo = video.state === 'ok' ? video.video : null;
+  const videoSection = (onWebsitePlan || savedVideo) && (
+    <section
+      aria-labelledby="service-video"
+      className="grid min-w-0 gap-4 rounded-xl border bg-card p-4 text-card-foreground sm:p-6"
+    >
+      <div className="grid gap-1">
+        <h2 id="service-video" className="text-base font-semibold">
+          {onWebsitePlan ? 'Highlight video' : 'Saved video'}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {onWebsitePlan
+            ? 'Shown on the trip page and in the featured spot on your website.'
+            : canManage
+              ? 'A highlight video comes with the Website plan and is not shown to guests now. It is kept in case you move to it; remove it if you no longer need it.'
+              : 'A highlight video comes with the Website plan and is not shown to guests now.'}
+        </p>
+      </div>
+      {video.state === 'ok' ? (
+        <ServiceVideoManager
+          organizationId={current.organization.id}
+          serviceId={service.id}
+          serviceName={service.name}
+          video={savedVideo}
+          canManage={canManage && service.status !== 'ARCHIVED'}
+          removeOnly={!onWebsitePlan}
+        />
+      ) : (
+        <Notice tone="error">
+          We could not load the video right now. Please try again shortly.
+        </Notice>
+      )}
+    </section>
+  );
+  const mediaSections = (videoSection || photosSection) && (
+    <>
+      {videoSection}
+      {photosSection}
+    </>
+  );
+
   return (
     <PageMain>
       <p className="text-sm">
@@ -193,7 +238,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
             currency={currency}
             service={service}
             layout="page"
-            photos={photosSection || undefined}
+            photos={mediaSections || undefined}
             plan={current.organization.plan}
           />
           {service.status !== 'ARCHIVED' && (
@@ -253,7 +298,7 @@ export default async function ServicePage({ params }: ServicePageProps) {
               <TextLink href={departuresHref}>See this service’s departures</TextLink>
             </p>
           </div>
-          {photosSection}
+          {mediaSections && <div className="grid min-w-0 gap-6">{mediaSections}</div>}
         </div>
       )}
       <p className="text-sm">

@@ -829,7 +829,7 @@ export function ServiceForm({
           <div className="flex flex-wrap items-center justify-end gap-3">
             <p className="mr-auto text-sm text-muted-foreground">
               {photos
-                ? 'Photos save as you add or move them. Details, prices and schedule save here.'
+                ? 'Photos and the video save as you change them. Details, prices and schedule save here.'
                 : 'Details, prices and schedule save here.'}
             </p>
             {submit}

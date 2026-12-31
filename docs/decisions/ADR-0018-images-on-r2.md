@@ -86,6 +86,26 @@ Trade-offs: backups to build, no CDN, and the photos tied to one server before h
    icon on the business's public pages and in the signed-in app while that business is viewed,
    and stands in for its initials in the sidebar. It follows what guests see: only while the
    website is live (the website response's `liveLogo`); otherwise Kumpas's icon and the initials.
+9. **Highlight videos** (added 2026-12-31, owner decision). A trip may have one short portrait
+   video, on the Website plan, stored in the same bucket.
+   - *Limits:* at most 30 seconds and 10 MB as stored, 720 by 1280, H.264 in MP4, no sound. The
+     owner may pick any portrait MP4 or MOV; sideways, square and longer clips are refused with
+     the reason.
+   - *Converted in the owner's browser*, with Mediabunny (MPL-2.0, used unmodified) on the
+     browser's own video tools; it loads only when a video is chosen. The server never decodes
+     video: that would need FFmpeg and far more processor time than the one VPS has to spare.
+     Cloudflare Stream, paid per minute stored and watched, stays the fallback if phones' clips
+     turn out not to convert reliably.
+   - *Checked by the API without decoding:* the file must be exactly what the browser makes. A
+     list names every part an MP4 may hold; anything else is refused, so location, device notes, a
+     sound track or data hidden between the pictures cannot be stored. Length is counted from
+     the frames. At most four videos are sent or read at once, to bound the API's memory.
+   - *Still picture:* a frame of the video, one second in, stored as a clean image like any photo.
+     The owner may choose another; the dashboard reads the video through the API for that, since a
+     browser does not let a page copy pictures from another origin's video.
+   - *Records and removal:* `Video` and `ServiceVideo` rows, as images and trip photos. Replacing
+     or removing deletes the old files, and the sweep covers videos too. Off the Website plan a
+     saved video is kept, not shown, and can only be removed.
 
 ## Consequences
 
@@ -108,6 +128,9 @@ Trade-offs: backups to build, no CDN, and the photos tied to one server before h
   clear message to save it as JPEG.
 - A draft trip's photos can be opened by anyone with their exact address. Keys cannot be
   guessed, but the photos are not private.
+- A highlight video's frames are not decoded, so a file made by hand to pass the checks could show
+  another size or not play. Only a business's own owners and admins can upload, and only to their
+  own trips.
 - R2 credentials are secrets: environment only, never in source or logs.
 - Link previews (ADR-0006 decision 6) are JPEG copies the API makes on request and keeps in
   memory; their addresses change with the photo. Facebook, Messenger and X keep their own copy of
@@ -123,6 +146,9 @@ Trade-offs: backups to build, no CDN, and the photos tied to one server before h
 - [x] The service page's photo manager; the trip page collage; CSP and Next.js image settings.
 - [x] Website logo, cover and about photo (2026-12-13): `site_image` rows for the draft and the
       published copy; uploads and removals change the draft, publishing copies it.
+- [x] Highlight videos: upload, checks, still picture, removal and sweep (2026-12-31).
+- [ ] Highlight videos: shown to guests on the trip page and in the featured spot.
+- [ ] Highlight videos: tried with real iPhone and Android clips (HEVC, HDR).
 - [x] New dependencies, each explained when added: an S3 signing client (`aws4fetch`), a
       multipart parser (`busboy`), `sharp` as a direct API dependency.
 
