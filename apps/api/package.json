@@ -16,6 +16,7 @@
     "org:create": "tsx --env-file-if-exists=../../.env src/cli/org-create.ts",
     "org:set-slug": "tsx --env-file-if-exists=../../.env src/cli/org-set-slug.ts",
     "org:set-plan": "tsx --env-file-if-exists=../../.env src/cli/org-set-plan.ts",
+    "domain": "tsx --env-file-if-exists=../../.env src/cli/domain.ts",
     "org:set-service-limit": "tsx --env-file-if-exists=../../.env src/cli/org-set-service-limit.ts"
   },
   "dependencies": {

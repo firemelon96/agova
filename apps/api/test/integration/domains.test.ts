@@ -14,11 +14,13 @@ import {
   addDomain,
   DOMAIN_TAKEN,
   DOMAINS_OFF,
+  goLive as goLiveCommand,
   KUMPAS_DOMAIN,
   NO_DOMAIN,
   NO_WWW,
   ONE_DOMAIN,
 } from '../../src/domains/service';
+import { sweepDomains } from '../../src/domains/sweep';
 import { createOrganization, setOrganizationPlan } from '../../src/organizations/service';
 import { NEEDS_ADDRESS, NEEDS_WEBSITE_PLAN } from '../../src/website/service';
 import { buildTestApp, nextClientIp, WEB_ORIGIN } from '../helpers';
@@ -550,5 +552,131 @@ describe('guest writes from a business’s own domain', () => {
     } finally {
       await setOrganizationPlan(db, orgA, 'WEBSITE');
     }
+  });
+});
+
+describe('the regular checks and their emails', () => {
+  const HOUR = 60 * 60 * 1000;
+  const team = 'team@example.test';
+  const deps = { db, lookup, webOrigin: 'https://kumpas.example', teamEmail: team };
+  const log = { info: () => undefined, error: () => undefined };
+  /** A sweep `hours` from now, of these tests' businesses only. */
+  const sweep = (hours = 0) =>
+    sweepDomains({
+      ...deps,
+      targetIp: IP,
+      log,
+      organizationIds: orgIds,
+      now: () => new Date(Date.now() + hours * HOUR),
+    });
+  const emails = async (org = orgA) =>
+    (
+      await db.emailOutbox.findMany({
+        where: { organizationId: org, kind: 'DOMAIN_CHANGE' },
+        orderBy: [{ createdAt: 'asc' }, { toAddress: 'asc' }],
+      })
+    ).map((email) => [email.toAddress.split('-')[0], email.subject]);
+  const checkedAt = async (org = orgA) =>
+    (await db.organizationDomain.findUniqueOrThrow({ where: { organizationId: org } }))
+      .lastCheckedAt;
+
+  beforeEach(async () => {
+    await db.emailOutbox.deleteMany({ where: { organizationId: { in: orgIds } } });
+  });
+
+  it('goes from waiting to live, off and back, telling who should know', async () => {
+    await add(owner);
+    await sweep();
+    expect([await statusOf(orgA), await emails()]).toEqual(['PENDING', []]);
+
+    // The owner fixes the records: the next hourly check finds them.
+    await point(orgA);
+    await sweep(0.5);
+    expect(await statusOf(orgA)).toBe('PENDING');
+    await sweep(1);
+    expect(await statusOf(orgA)).toBe('VERIFIED');
+    expect(await emails()).toEqual([[team, `Domain ready to set up: ${host}`]]);
+
+    // The operator's command, twice: one email.
+    expect(await goLiveCommand(deps, host)).toEqual({ changed: true });
+    expect(await goLiveCommand(deps, host)).toEqual({ changed: false });
+    expect(await statusOf(orgA)).toBe('LIVE');
+    expect((await emails()).slice(1)).toEqual([['owner', `${host} is live`]]);
+
+    // Once a day while live.
+    ipv4.set(host, ['198.51.100.7']);
+    await sweep(23);
+    expect(await statusOf(orgA)).toBe('LIVE');
+    await sweep(24);
+    expect(await statusOf(orgA)).toBe('OFF');
+    expect((await emails()).slice(2)).toEqual([
+      ['admin', `${host} stopped working`],
+      ['owner', `${host} stopped working`],
+    ]);
+
+    // Still wrong an hour later: nobody is told again. Then it comes back by itself.
+    await sweep(1);
+    expect(await emails()).toHaveLength(4);
+    await point(orgA);
+    await sweep(1);
+    expect(await statusOf(orgA)).toBe('LIVE');
+    expect((await emails()).slice(4)).toEqual([['owner', `${host} is working again`]]);
+  });
+
+  it('leaves domains alone off the Website plan', async () => {
+    await add(owner);
+    await point(orgA);
+    await setOrganizationPlan(db, orgA, 'BOOKING_PAGE');
+    try {
+      expect(await sweep(48)).toEqual({ checked: 0, changed: 0, failed: 0 });
+      expect(await checkedAt()).toBeNull();
+      expect(await goLiveCommand(deps, host)).toBeNull();
+    } finally {
+      await setOrganizationPlan(db, orgA, 'WEBSITE');
+    }
+  });
+
+  it('makes only a verified domain live', async () => {
+    await add(owner);
+    expect(await goLiveCommand(deps, host)).toBeNull();
+    expect(await goLiveCommand(deps, `nobody-${short}.com`)).toBeNull();
+    expect([await statusOf(orgA), await emails()]).toEqual(['PENDING', []]);
+  });
+
+  it('goes on after a domain another business holds, and tells one that lost its own', async () => {
+    await add(owner);
+    await point(orgA);
+    await sweep();
+    await goLiveCommand(deps, host);
+    await add(ownerB, orgB);
+    // Both claims are in DNS: A keeps it, and B is checked without failing the sweep.
+    txt.set(`_kumpas.${host}`, [await tokenOf(orgA), await tokenOf(orgB)]);
+    expect(await sweep()).toEqual({ checked: 1, changed: 0, failed: 0 });
+    expect(await checkedAt(orgB)).not.toBeNull();
+    // A's record is gone: the domain changed hands.
+    txt.set(`_kumpas.${host}`, [await tokenOf(orgB)]);
+    await sweep(1);
+    expect([await statusOf(orgA), await statusOf(orgB)]).toEqual(['OFF', 'VERIFIED']);
+    expect((await emails()).slice(-2)).toEqual([
+      ['admin', `${host} stopped working`],
+      ['owner', `${host} stopped working`],
+    ]);
+    expect(await emails(orgB)).toEqual([[team, `Domain ready to set up: ${host}`]]);
+  });
+
+  it('writes links the reader can use', async () => {
+    await add(owner);
+    await point(orgA);
+    await sweep();
+    await goLiveCommand(deps, host);
+    ipv4.set(host, []);
+    await sweep(24);
+    const bodies = (
+      await db.emailOutbox.findMany({ where: { organizationId: orgA }, orderBy: { id: 'asc' } })
+    ).map((email) => email.body);
+    expect(bodies[0]).toContain(`sudo ./domain.sh add ${host}`);
+    expect(bodies[1]).toContain(`https://${host}`);
+    expect(bodies[1]).toContain(`https://kumpas.example/o/${orgA}/website?tab=domain`);
+    expect(bodies[2]).toContain(`https://kumpas.example/b/dom-a-${short}`);
   });
 });

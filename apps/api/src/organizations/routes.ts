@@ -32,7 +32,7 @@ import type { SupportContact } from './emails';
 import { gatewayRouter } from '../payments/routes';
 import { reportsRouter } from '../reports/routes';
 import { websiteRouter } from '../website/routes';
-import type { DomainLookup } from '../domains/dns';
+import type { DomainSettings } from '../domains/service';
 import { domainRouter } from '../domains/routes';
 import {
   addMember,
@@ -64,7 +64,7 @@ export interface OrganizationsRouterDeps {
   /** Where trip photos are kept (ADR-0018); null when uploads are off. */
   imageStorage: ImageStorage | null;
   /** Businesses' own domains (ADR-0017 decision 8); `targetIp` null turns them off. */
-  domains: { lookup: DomainLookup; targetIp: string | null };
+  domains: DomainSettings;
   /**
    * Online payments (ADR-0005): the provider client, the key from PAYMENT_KEYS_SECRET (null when
    * unset), and the public origin webhooks are registered at.

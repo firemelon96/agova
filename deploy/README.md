@@ -9,6 +9,7 @@ to a private Cloudflare R2 bucket. CI builds the images; the server only pulls a
 | [compose.yml](compose.yml) | The production services: `db`, `api`, `web`, `backup`, and `migrate` (run before each start) |
 | [.env.production.example](.env.production.example) | Every setting, with placeholders. The filled-in copy lives only on the server. |
 | [nginx/kumpas.conf](nginx/kumpas.conf) | The nginx site: HTTPS, the forwarding headers the apps rely on, logs without query strings |
+| [domain.sh](domain.sh) | Sets up a business's own domain: certificate, nginx, then live |
 | [backup/](backup/) | The backup image: `backup.sh` (hourly) and `restore.sh` |
 | [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) | What to check before, during and after every release |
 | [SECRETS.md](SECRETS.md) | Where each production secret lives, and how to change it |
@@ -111,7 +112,7 @@ a migration that removes or renames). Every run is a line in `deploys.log`; it e
 command to go back (`./deploy.sh <previous>`). `--skip-backup` skips the copy (when the backup
 service itself is broken). Two deploys cannot run at once.
 
-When `compose.yml` or `deploy.sh` change in the repository, copy them to the server before the
+When `compose.yml`, `deploy.sh` or `domain.sh` change in the repository, copy them to the server before the
 next deploy; `.env.production.example` lists any new setting.
 
 ## The first start, or by hand
@@ -138,6 +139,41 @@ docker compose --env-file .env.production exec api node dist/org-create.js --nam
 docker compose --env-file .env.production exec api node dist/create-user.js --email person@example.com --name "Person Name"
 docker compose --env-file .env.production exec api node dist/org-set-plan.js --help
 ```
+
+## Businesses' own domains
+
+A business on the Website plan can use its own domain (ADR-0017 decision 8). The owner adds it on
+the Website page's **Domain** tab and copies the records shown there to the domain's provider.
+Kumpas checks them every hour and emails `CONTACT_EMAIL` when they are right: "Domain ready to set
+up". Then, on the server:
+
+```bash
+cd /opt/kumpas
+sudo ./domain.sh list                # every domain, and its status
+sudo ./domain.sh add example.com     # without www
+```
+
+`add` checks the records again, gets the certificate, turns the address on in nginx, tries it over
+HTTPS, and only then makes it live; the owner is emailed. It writes one file of its own next to
+`kumpas.conf` (`zz-kumpas-<domain>.conf`) and never touches another site's. nginx reloads only when
+its test passes; if not, the file is put back as it was. If a step fails, fix what it says and run
+it again: nothing is done twice. Every run is a line in `domains.log`.
+
+**Once, before the first domain:**
+
+1. Copy `domain.sh` to `/opt/kumpas` (`chmod +x domain.sh`).
+2. Set `DOMAIN_TARGET_IP` in `.env.production` to this server's public IPv4 address, then
+   `docker compose --env-file .env.production up -d`. Until then no business sees the Domain tab.
+   Set it only after the security review and the trial with a domain of our own (ADR-0017).
+3. Check that `CONTACT_EMAIL` is set, or nobody is told when a domain is ready.
+
+**After that, by itself:** live domains are checked every day, and certbot renews their
+certificates and reloads nginx. If a domain stops pointing here, it is switched off, and the owner
+and admins are emailed. It comes back within about an hour of its records being right.
+
+**When a business removes its domain**, or loses it, take it off the server too, or certbot keeps
+trying to renew it: `sudo ./domain.sh remove example.com`. It refuses while a business still uses
+the domain. Compare `sudo ./domain.sh list` with `ls /etc/nginx/*/zz-kumpas-*` now and then.
 
 ## Moving to another domain
 

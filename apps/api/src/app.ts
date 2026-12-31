@@ -25,8 +25,7 @@ import { webhooksRouter } from './payments/webhooks';
 import { requestLogSerializers } from './redact';
 import { authProvidersRouter } from './routes/auth-providers';
 import { healthRouter, type DatabaseCheck } from './routes/health';
-import type { DomainLookup } from './domains/dns';
-import { isGuestWriteOnOwnDomain } from './domains/service';
+import { isGuestWriteOnOwnDomain, type DomainSettings } from './domains/service';
 import { meRouter } from './routes/me';
 import { sessionRouter } from './routes/session';
 
@@ -64,7 +63,7 @@ export interface AppDependencies {
   /** Where trip photos are kept (ADR-0018); null when uploads are off. */
   imageStorage: ImageStorage | null;
   /** Businesses' own domains (ADR-0017 decision 8); `targetIp` null turns them off. */
-  domains: { lookup: DomainLookup; targetIp: string | null };
+  domains: DomainSettings;
   /** Reports unexpected errors to Sentry (PILOT_READINESS D3); off when not given. */
   errorReporter?: ErrorReporter;
 }

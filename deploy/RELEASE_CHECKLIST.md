@@ -24,8 +24,8 @@ On your own machine, in the repository, on an up-to-date `main`:
   - Only additions (new tables, columns, indexes): going back stays safe.
   - Anything that drops, renames or rewrites data: going back past it is not safe. Read the
     migration and decide what you would do if the release fails before deploying.
-- [ ] **Server files**: `git diff --stat <live>..<tag> -- deploy/compose.yml deploy/deploy.sh deploy/nginx deploy/.env.production.example`.
-  - `compose.yml` or `deploy.sh` changed: copy them to `/opt/kumpas` first.
+- [ ] **Server files**: `git diff --stat <live>..<tag> -- deploy/compose.yml deploy/deploy.sh deploy/domain.sh deploy/nginx deploy/.env.production.example`.
+  - `compose.yml`, `deploy.sh` or `domain.sh` changed: copy them to `/opt/kumpas` first.
   - `.env.production.example` changed: add the new settings to `.env.production` first.
   - `nginx/kumpas.conf` changed: apply it by hand, then `nginx -t` and reload (README, step 5).
   - Everything else in `deploy/` is built into the images and needs nothing.

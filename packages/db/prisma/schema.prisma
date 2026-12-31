@@ -749,6 +749,8 @@ model GatewayChange {
 enum EmailOutboxKind {
   GATEWAY_CHANGE
   ADMIN_CHANGE
+  /// A business's own domain is ready, live or no longer working (ADR-0017 decision 8).
+  DOMAIN_CHANGE
 
   @@map("email_outbox_kind")
 }

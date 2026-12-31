@@ -14,6 +14,7 @@ import {
 import { z } from 'zod';
 import { DomainError } from '../http';
 import { NEEDS_ADDRESS, NEEDS_WEBSITE_PLAN } from '../website/service';
+import { queueDomainEmails } from './notify';
 import { checkRecords, VERIFY_PREFIX, type DomainLookup, type RecordCheck } from './dns';
 
 // A business's own domain (ADR-0017 decision 8). Adding one proves nothing: it is the business's
@@ -27,11 +28,17 @@ export const DOMAIN_TAKEN =
   'This domain is connected to another business on Kumpas. Ask the Kumpas team for help.';
 export const NO_WWW = 'This domain has no www address.';
 
-export interface DomainDeps {
-  db: PrismaClient;
+/** The server's settings for domains. */
+export interface DomainSettings {
   lookup: DomainLookup;
   /** The server's public IPv4 address (DOMAIN_TARGET_IP); null when domains are off. */
   targetIp: string | null;
+  /** The Kumpas team's address (CONTACT_EMAIL), told when a domain waits for its certificate. */
+  teamEmail?: string | null;
+}
+
+export interface DomainDeps extends DomainSettings {
+  db: PrismaClient;
   /** The web app's own origin: its domain, and names around it, can't be added. */
   webOrigin: string;
 }
@@ -280,25 +287,30 @@ export interface CheckOutcome {
  * but another business holds it. Returns what happened to this domain, and to a former holder's.
  */
 export async function checkDomain(
-  { db, lookup }: Pick<DomainDeps, 'db' | 'lookup'>,
+  deps: Omit<DomainDeps, 'targetIp'>,
   targetIp: string,
   row: DomainRow,
 ): Promise<CheckOutcome[]> {
+  const { db, lookup } = deps;
   const checks = await checkRecords(lookup, row, targetIp);
   const status = nextStatus(row, checks);
   const now = new Date();
   const save = (to: DomainStatus) =>
-    db.organizationDomain.updateMany({
-      // Only the row that was read: not one removed, added again or changed by another check.
-      where: { id: row.id, status: row.status, useWww: row.useWww },
-      data: {
-        status: to,
-        claimed: to === 'VERIFIED' || to === 'LIVE',
-        checks: checks.map((check) => ({ ...check })),
-        lastCheckedAt: now,
-        ...(to === 'OFF' && row.status !== 'OFF' ? { offAt: now } : {}),
-        ...(to === 'LIVE' ? { offAt: null } : {}),
-      },
+    db.$transaction(async (tx) => {
+      const saved = await tx.organizationDomain.updateMany({
+        // Only the row that was read: not one removed, added again or changed by another check.
+        where: { id: row.id, status: row.status, useWww: row.useWww },
+        data: {
+          status: to,
+          claimed: to === 'VERIFIED' || to === 'LIVE',
+          checks: checks.map((check) => ({ ...check })),
+          lastCheckedAt: now,
+          ...(to === 'OFF' && row.status !== 'OFF' ? { offAt: now } : {}),
+          ...(to === 'LIVE' ? { offAt: null } : {}),
+        },
+      });
+      if (saved.count > 0) await queueDomainEmails(tx, deps, { ...row, to });
+      return saved;
     });
   const released: CheckOutcome[] = [];
   let count: number;
@@ -313,7 +325,7 @@ export async function checkDomain(
     if (holder && holder.id !== row.id) {
       const [ownership] = await checkRecords(lookup, holder, targetIp);
       if (ownership?.status === 'MISSING' || ownership?.status === 'WRONG') {
-        released.push(...(await checkDomain({ db, lookup }, targetIp, holder)));
+        released.push(...(await checkDomain(deps, targetIp, holder)));
       }
     }
     try {
@@ -333,6 +345,28 @@ export async function checkDomain(
     },
     ...released,
   ];
+}
+
+/**
+ * Marks a domain live, once its certificate is in place (the operator's `domain` command). Null
+ * when no business on the Website plan has verified it; a domain already live stays so.
+ */
+export async function goLive(
+  deps: Pick<DomainDeps, 'db' | 'webOrigin' | 'teamEmail'>,
+  hostname: string,
+): Promise<{ changed: boolean } | null> {
+  return deps.db.$transaction(async (tx) => {
+    const row = await tx.organizationDomain.findFirst({
+      where: { hostname, claimed: true, organization: { plan: 'WEBSITE' } },
+    });
+    if (!row) return null;
+    const { count } = await tx.organizationDomain.updateMany({
+      where: { id: row.id, status: 'VERIFIED' },
+      data: { status: 'LIVE', liveAt: new Date(), offAt: null },
+    });
+    if (count > 0) await queueDomainEmails(tx, deps, { ...row, to: 'LIVE' });
+    return { changed: count > 0 };
+  });
 }
 
 /** "Check now". Off the Website plan nothing is checked: the domain has nothing to show. */
