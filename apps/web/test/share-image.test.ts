@@ -65,6 +65,12 @@ describe('shareImageMetadata', () => {
     });
   });
 
+  it('says when the picture is the PNG card', async () => {
+    requestHeaders = new Headers({ host: 'kumpas.example' });
+    const share = await shareImageMetadata('/b/island-tours/share-card', 'x', 'image/png');
+    expect(share.openGraph?.images[0]?.type).toBe('image/png');
+  });
+
   it('adds nothing without a picture or an origin', async () => {
     expect(await shareImageMetadata(null, 'x')).toEqual({});
     expect(await shareImageMetadata('/p', 'x')).toEqual({});

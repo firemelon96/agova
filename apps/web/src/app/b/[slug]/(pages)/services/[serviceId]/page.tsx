@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { canonicalMetadata } from '@/lib/public-paths';
+import { guestBase } from '@/lib/own-domain';
+import { shareCardPath, tripShareCard } from '@/lib/share-card';
 import { shareImageMetadata, shareImagePath } from '@/lib/share-image';
 import { findService, ServiceView } from './service-view';
 
@@ -20,10 +22,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   )
     .replace(/\s+/g, ' ')
     .slice(0, 200);
-  const share = await shareImageMetadata(
-    service.photos[0] ? shareImagePath(slug, service.photos[0].id, service.id) : null,
-    service.name,
-  );
+  const photo = service.photos[0];
+  const card = photo ? null : tripShareCard(catalog.organization, service);
+  const share = card
+    ? await shareImageMetadata(
+        shareCardPath(await guestBase(slug), card, service.id),
+        service.name,
+        'image/png',
+      )
+    : await shareImageMetadata(
+        photo ? shareImagePath(slug, photo.id, service.id) : null,
+        service.name,
+      );
   return {
     title,
     description,

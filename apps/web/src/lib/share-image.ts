@@ -1,7 +1,8 @@
 import { headers } from 'next/headers';
 
-// The picture a shared link shows, as on Facebook or Messenger (ADR-0006 decision 6): a JPEG the
-// API makes from the website's cover or a trip's first photo, 1200 × 630.
+// The picture a shared link shows, as on Facebook or Messenger (ADR-0006 decision 6), 1200 × 630: a
+// JPEG the API makes from the website's cover or a trip's first photo, or without one the card in
+// share-card.ts.
 
 const SIZE = { width: 1200, height: 630 } as const;
 const HOST = /^[a-z0-9.-]+(:\d{1,5})?$/i;
@@ -38,6 +39,7 @@ export function shareImagePath(slug: string, imageId: string, serviceId?: string
 export async function shareImageMetadata(
   path: string | null,
   alt: string,
+  type: 'image/jpeg' | 'image/png' = 'image/jpeg',
 ): Promise<{
   openGraph?: {
     images: { url: string; width: number; height: number; type: string; alt: string }[];
@@ -48,7 +50,7 @@ export async function shareImageMetadata(
   if (!path || !origin) return {};
   const url = `${origin}${path}`;
   return {
-    openGraph: { images: [{ url, ...SIZE, type: 'image/jpeg', alt }] },
+    openGraph: { images: [{ url, ...SIZE, type, alt }] },
     twitter: { card: 'summary_large_image', images: [url] },
   };
 }
