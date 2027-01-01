@@ -1,6 +1,6 @@
 # ADR-0017: Business websites from a preset, with plans and domains
 
-- Status: Accepted (own domains: approved 2026-12-31, not built yet)
+- Status: Accepted (own domains: approved 2026-12-31, built and deployed 2027-01-01, trial in progress)
 - Date: 2026-12-12; decision 8 amended 2026-12-26 (no subdomains) and 2026-12-31
   (own domains restarted); decision 9 added 2026-12-31
 - Decision owner: Product owner (decisions of 2026-12-12)
@@ -208,8 +208,8 @@ Owner decisions, 2026-12-12:
 - [ ] A gallery section, if wanted.
 - [ ] Own domains as in decision 8 (approved 2026-12-31): the Domain tab, its API and table, guest
       pages by host, booking and payment return on the domain, the daily check, the server command
-      and its guide. Before a business gets it: a security review, and a trial with a domain the
-      product owner owns.
+      and its guide. Built, with the security review done (2027-01-01). Before a business gets it:
+      a trial with a domain the product owner owns.
 
 ## References
 

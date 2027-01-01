@@ -63,7 +63,8 @@ SITE="$(dirname "$MAIN")/zz-kumpas-$DOMAIN.conf"
 # Marks the certificates made here: no other is ever changed or deleted.
 MARK="$LETSENCRYPT/kumpas-domains/$DOMAIN"
 BEFORE="$(mktemp)"
-trap 'rm -f "$BEFORE"' EXIT
+CURL_SAID="$(mktemp)"
+trap 'rm -f "$BEFORE" "$CURL_SAID"' EXIT
 HAD_SITE=false
 if [ -f "$SITE" ]; then
   HAD_SITE=true
@@ -241,10 +242,22 @@ fi
 say "3/4 turning the address on in nginx"
 { http_site; https_site; } >"$SITE"
 reload
+# nginx goes on answering with its old settings for a moment after a reload, so a wrong certificate
+# at first is normal: asked again for about 20 seconds before giving up.
+answers() {
+  local try
+  for try in {1..10}; do
+    if curl -sS --max-time 15 -o /dev/null --resolve "$1:443:127.0.0.1" "https://$1/" 2>"$CURL_SAID"; then
+      return 0
+    fi
+    [ "$try" = 10 ] || sleep 2
+  done
+  cat "$CURL_SAID" >&2
+  return 1
+}
 for name in $SERVER_NAMES; do
   # Any answer over a valid certificate will do: Kumpas shows the website only once it is live.
-  curl -sS --max-time 15 -o /dev/null --retry 3 --retry-connrefused --resolve "$name:443:127.0.0.1" "https://$name/" ||
-    fail "https://$name does not answer: the domain was not made live"
+  answers "$name" || fail "https://$name does not answer: the domain was not made live"
 done
 
 say "4/4 making it live"
