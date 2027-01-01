@@ -70,11 +70,54 @@ export const RECORD_PURPOSE: Record<DomainRecord['purpose'], string> = {
   WWW: 'Makes www work too',
 };
 
+/**
+ * Cloudflare's own IPv4 ranges (cloudflare.com/ips-v4, read 2027-01-01; they rarely change). With
+ * its proxy on, DNS gives these in place of the address the owner typed. Only the help text uses
+ * them: a range missing here brings back the plain "wrong value" text.
+ */
+const CLOUDFLARE_RANGES = [
+  '173.245.48.0/20',
+  '103.21.244.0/22',
+  '103.22.200.0/22',
+  '103.31.4.0/22',
+  '141.101.64.0/18',
+  '108.162.192.0/18',
+  '190.93.240.0/20',
+  '188.114.96.0/20',
+  '197.234.240.0/22',
+  '198.41.128.0/17',
+  '162.158.0.0/15',
+  '104.16.0.0/13',
+  '104.24.0.0/14',
+  '172.64.0.0/13',
+  '131.0.72.0/22',
+].map((range) => {
+  const [base = '', bits] = range.split('/');
+  const size = 2 ** (32 - Number(bits));
+  const start = ipv4Number(base) ?? 0;
+  return { start, end: start + size };
+});
+
+function ipv4Number(address: string): number | null {
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) return null;
+  return address.split('.').reduce((total, part) => total * 256 + Number(part), 0);
+}
+
+function isCloudflare(address: string): boolean {
+  const number = ipv4Number(address);
+  return (
+    number !== null && CLOUDFLARE_RANGES.some(({ start, end }) => number >= start && number < end)
+  );
+}
+
 /** What to do about a record, or null when there is nothing to say. */
 export function recordHelp(record: DomainRecord): string | null {
   const found = record.found.join(', ');
   switch (record.status) {
     case 'WRONG':
+      if (record.found.length > 0 && record.found.every(isCloudflare)) {
+        return `Now: ${found}. These are Cloudflare’s addresses. In Cloudflare, edit this record: check its value, then turn the orange cloud off (DNS only).`;
+      }
       return `Now: ${found}. Change it to the value shown.`;
     case 'EXTRA_IPV6':
       return `Remove the AAAA record (${found}): it sends some guests elsewhere.`;

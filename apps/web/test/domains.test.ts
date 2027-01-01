@@ -68,6 +68,23 @@ it('says what to do about a record', () => {
   expect(recordHelp(record({ status: 'UNKNOWN' }))).toContain('Try again');
 });
 
+it('names Cloudflare’s proxy when that is what hides the address', () => {
+  const help = (...found: string[]) => recordHelp(record({ status: 'WRONG', found }));
+  const PROXY = 'turn the orange cloud off (DNS only)';
+  expect(help('104.21.67.78', '172.67.218.111')).toContain(PROXY);
+  expect(help('104.21.67.78', '172.67.218.111')).toContain('Now: 104.21.67.78, 172.67.218.111.');
+  // The first and last address of a range, and the ones just outside.
+  expect(help('172.64.0.0')).toContain(PROXY);
+  expect(help('172.71.255.255')).toContain(PROXY);
+  expect(help('172.63.255.255')).not.toContain(PROXY);
+  expect(help('172.72.0.0')).not.toContain(PROXY);
+  // Another address as well means a second record, not only the proxy.
+  expect(help('104.21.67.78', '198.51.100.7')).not.toContain(PROXY);
+  expect(help('2606:4700::1')).not.toContain(PROXY);
+  expect(help('kumpas-verify=old')).not.toContain(PROXY);
+  expect(help()).not.toContain(PROXY);
+});
+
 it('sums the records up', () => {
   const of = (...all: DomainRecord['status'][]) =>
     recordsSummary(all.map((status) => record({ status })));
