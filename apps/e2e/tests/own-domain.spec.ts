@@ -64,6 +64,11 @@ test('an owner adds a domain, fixes its records, and removes it', async ({ page 
   await expect(page.getByText('1 of 3 found. 1 needs a change.')).toBeVisible();
   await expect(row('203.0.113.10')).toContainText('Now: 198.51.100.7.');
 
+  // Cloudflare's proxy hides the address the owner typed.
+  await answerCheck(page, path, 'PENDING', [['OK'], ['WRONG', '104.21.67.78'], ['MISSING']]);
+  await check.click();
+  await expect(row('203.0.113.10')).toContainText('turn the orange cloud off (DNS only)');
+
   await answerCheck(page, path, 'OFF', [['OK'], ['WRONG', '198.51.100.7'], ['OK']]);
   await check.click();
   await expect(page.getByRole('alert').filter({ hasText: 'can’t reach' })).toBeVisible();
