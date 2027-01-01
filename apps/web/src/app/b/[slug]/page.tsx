@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getServerEnv } from '@/env';
+import { guestBase } from '@/lib/own-domain';
 import { canonicalMetadata } from '@/lib/public-paths';
+import { businessShareCard, shareCardPath } from '@/lib/share-card';
 import { shareImageMetadata, shareImagePath } from '@/lib/share-image';
 import { BookingPolicies, BusinessContact } from './business-details';
 import { CoastSite } from './coast-site';
@@ -31,7 +33,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // The website's cover, or else the first trip photo: the API picks the same one.
   const picture =
     website?.images.cover ?? catalog.services.find((service) => service.photos[0])?.photos[0];
-  const share = await shareImageMetadata(picture ? shareImagePath(slug, picture.id) : null, name);
+  const card = picture ? null : businessShareCard(catalog.organization);
+  const share = card
+    ? await shareImageMetadata(shareCardPath(await guestBase(slug), card), name, 'image/png')
+    : await shareImageMetadata(picture ? shareImagePath(slug, picture.id) : null, name);
   return {
     title,
     description,

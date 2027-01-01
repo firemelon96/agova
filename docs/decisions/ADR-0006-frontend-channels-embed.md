@@ -98,7 +98,10 @@ Trade-offs:
    in-app browsers. *Added 2026-12-13:* the preview shows a picture: the trip's first photo, or
    for the business's link its live website's cover, else its first trip's first photo. The API
    makes it as a 1200 × 630 JPEG (Facebook does not take WebP there) at
-   `/api/v1/public/organizations/<slug>/share-image`.
+   `/api/v1/public/organizations/<slug>/share-image`. *Added 2027-01-01 (owner decision):* a link
+   with no photo, as every link off the Website plan, shows a card the web app draws at
+   `/b/<slug>/share-card`: the trip's or business's name, like a ticket. It leaves the price out:
+   Facebook and others keep their own copy of a picture, so an old price could stay on a post.
 7. **Website builders** (*added 2026-12-24, owner request that the widget work in WordPress, Google
    Sites, Wix and similar*). Builders change where and how the pasted code runs:
    - *Pasted code in a frame* (Wix): a window can't leave that frame. When `embed.js` finds itself
