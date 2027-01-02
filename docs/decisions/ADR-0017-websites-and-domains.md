@@ -171,6 +171,13 @@ Owner decisions, 2026-12-12:
    under the cover, on a dark shade of the site's colour, unless its Trips section is off; the
    booking page (either plan) lists it first with a "Featured" label. The public catalog stays in
    name order and marks the trip, so share pictures and the widget do not change.
+   - *The website's home (owner decision, 2027-01-03; board "Business website home, built to be
+     found"; being built on `feat/website-home`, tours only).* Replaces "large under the cover"
+     above. The page opens with the headline, a plain sentence and a search by day and adults,
+     beside the featured trip's video or photo with the "Featured trip" label. Without one that
+     has a picture, the cover photo stands there unlabelled, then the trips' own photos; without
+     any, the heading and search take the full width and the featured trip leads the list. Kumpas
+     never picks a featured trip itself and claims nothing the business did not enter.
 
 ## Consequences
 

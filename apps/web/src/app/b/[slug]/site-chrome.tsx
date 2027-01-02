@@ -23,6 +23,8 @@ const HEADING_FONTS = {
   classic: 'var(--font-site-serif)',
 } as const;
 
+const column = (wide: boolean) => (wide ? 'max-w-[1248px]' : 'max-w-5xl');
+
 /**
  * The website's colours and fonts for what is inside. Buttons, links styled as primary and focus
  * rings take the brand colour. `data-own-chrome` hides Kumpas's header and footer.
@@ -69,6 +71,7 @@ export async function SiteHeader({
   faq,
   logo = null,
   mediaOrigin,
+  wide = false,
 }: {
   slug: string;
   name: string;
@@ -78,12 +81,16 @@ export async function SiteHeader({
   logo?: StoredImage | null;
   /** The bucket's public origin, whose photos Next.js may resize (ADR-0018). */
   mediaOrigin?: string;
+  /** As wide as the website's home; the pages under it are narrower. */
+  wide?: boolean;
 }) {
   const base = await guestBase(slug);
   const home = homeOf(base);
   return (
     <header className="border-b" data-testid="website-header">
-      <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6">
+      <div
+        className={`mx-auto flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 sm:px-6 ${column(wide)}`}
+      >
         <Link
           href={home}
           className={`${siteHeading} flex min-w-0 items-center gap-3 text-xl break-words hover:underline`}
@@ -136,10 +143,13 @@ export async function BusinessFooter({
   slug,
   name,
   profile,
+  wide = false,
 }: {
   slug: string;
   name: string;
   profile: OrganizationProfile;
+  /** As wide as the website's home; the pages under it are narrower. */
+  wide?: boolean;
 }) {
   const mailto = profile.contactEmail ? mailtoHref(profile.contactEmail) : null;
   const social = [
@@ -149,7 +159,7 @@ export async function BusinessFooter({
   ].filter((link): link is { label: string; url: URL } => link.url !== null);
   return (
     <footer className="mt-auto bg-[var(--site-brand)] text-white" data-testid="website-footer">
-      <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-10 text-sm sm:px-6">
+      <div className={`mx-auto grid w-full gap-6 px-4 py-10 text-sm sm:px-6 ${column(wide)}`}>
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="grid gap-2">
             <p className={`${siteHeading} text-lg break-words`}>{name}</p>

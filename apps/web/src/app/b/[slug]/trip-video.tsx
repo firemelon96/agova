@@ -40,14 +40,20 @@ interface TripVideoProps extends TripVideoDetails {
 const roundButton =
   'grid size-11 shrink-0 place-items-center rounded-full bg-slate-900/80 text-white outline-none focus-visible:ring-[3px] focus-visible:ring-white';
 
+const pill =
+  'inline-flex min-h-11 items-center gap-2 rounded-full bg-slate-900/80 pr-4 pl-3 text-[15px] font-semibold text-white';
+
 function Poster({
   video,
   mediaOrigin,
   sizes,
+  first = false,
 }: {
   video: ServiceVideo;
   mediaOrigin: string | undefined;
   sizes: string;
+  /** The page's largest picture: fetched at once. */
+  first?: boolean;
 }) {
   return (
     <Image
@@ -56,6 +62,7 @@ function Poster({
       alt=""
       fill
       sizes={sizes}
+      {...(first ? { preload: true, loading: 'eager' as const } : {})}
       unoptimized={!isResizable(video.poster.url, mediaOrigin)}
       className="object-cover"
     />
@@ -304,12 +311,11 @@ export function FeaturedVideo({ className, ...trip }: TripVideoProps & { classNa
             <Poster
               video={trip.video}
               mediaOrigin={trip.mediaOrigin}
-              sizes="(min-width: 768px) 300px, 100vw"
+              sizes="(min-width: 1024px) 320px, 250px"
+              first
             />
-            <span className="absolute top-1/2 left-1/2 grid size-18 -translate-1/2 place-items-center rounded-full bg-white text-[var(--site-brand)]">
-              <Play aria-hidden className="size-7 fill-current" />
-            </span>
-            <span className="absolute bottom-3 left-3 rounded-full bg-slate-900/80 px-3 py-1.5 text-sm font-medium text-white">
+            <span className={cn(pill, 'absolute bottom-3 left-3')}>
+              <Play aria-hidden className="size-4 fill-current" />
               Watch, {length}
             </span>
           </button>
@@ -364,15 +370,19 @@ function Loop({ trip, onRefused }: { trip: TripVideoProps; onRefused: () => void
       />
       <button
         type="button"
-        className={cn(roundButton, 'absolute bottom-3.5 left-3.5')}
+        className={cn(
+          pill,
+          'absolute bottom-3 left-3 outline-none focus-visible:ring-[3px] focus-visible:ring-white',
+        )}
         aria-label={stopped ? 'Play the video' : 'Pause the video'}
         onClick={() => setStopped(!stopped)}
       >
         {stopped ? (
-          <Play aria-hidden className="size-5" />
+          <Play aria-hidden className="size-4 fill-current" />
         ) : (
-          <Pause aria-hidden className="size-5" />
+          <Pause aria-hidden className="size-4 fill-current" />
         )}
+        {stopped ? 'Play' : 'Pause'}
       </button>
     </>
   );

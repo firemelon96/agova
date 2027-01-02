@@ -2,11 +2,11 @@ import type { PublicCatalogResponse, WebsiteContent, WebsiteImages } from '@agov
 import { ChevronDown, Quote } from 'lucide-react';
 import Image from 'next/image';
 import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
 import { hasContactDetails, hasPolicies } from '@/lib/business-profile';
 import { isResizable } from '@/lib/photos';
+import { homePictures } from '@/lib/website-home';
 import { BookingPolicies, BusinessContact } from './business-details';
-import { FeaturedTrip } from './featured-trip';
+import { HomeHero } from './home-hero';
 import { BusinessFooter, SiteFrame, SiteHeader } from './site-chrome';
 import { siteHeading } from './site-heading';
 import { TripList } from './trip-list';
@@ -35,7 +35,7 @@ function Section({
       className={`scroll-mt-4 ${tinted ? 'bg-[var(--site-tint)]' : ''}`}
       data-testid={`website-${id}`}
     >
-      <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-12 sm:px-6 sm:py-16">
+      <div className="mx-auto grid w-full max-w-[1248px] gap-6 px-4 py-12 sm:px-6 sm:py-16">
         <h2 id={`${id}-heading`} className={sectionHeading}>
           {title}
         </h2>
@@ -68,7 +68,7 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
   const policies = content.policies.enabled && hasPolicies(profile);
   const contact = content.contact.enabled && hasContactDetails(profile);
   // With the Trips section off, the site shows no trips at all.
-  const featured = content.trips.enabled && catalog.services.find((service) => service.featured);
+  const pictures = homePictures(content.trips.enabled ? catalog.services : [], images.cover);
   // Shown sections alternate plain and tinted backgrounds, starting tinted.
   const shown = [
     about && 'about',
@@ -87,69 +87,17 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
         trips={content.trips.enabled}
         faq={questions.length > 0}
         logo={images.logo}
+        wide
         mediaOrigin={mediaOrigin}
       />
 
-      <section
-        aria-labelledby="cover-heading"
-        className="relative isolate overflow-hidden bg-[var(--site-brand)] text-white"
-        data-testid="website-cover"
-      >
-        {images.cover && (
-          <>
-            <Image
-              src={images.cover.url}
-              // Decorative: the headline says what the page is.
-              alt=""
-              fill
-              sizes="100vw"
-              // The first thing a guest sees: fetched at once.
-              preload
-              loading="eager"
-              unoptimized={!isResizable(images.cover.url, mediaOrigin)}
-              className="-z-20 object-cover"
-              data-testid="website-cover-photo"
-            />
-            {/* Keeps white text readable on any photo. */}
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/45 to-black/25"
-            />
-          </>
-        )}
-        <div
-          className={`mx-auto grid w-full max-w-5xl gap-6 px-4 sm:px-6 ${images.cover ? 'py-24 sm:py-36' : 'py-16 sm:py-24'}`}
-        >
-          <h1
-            id="cover-heading"
-            className={`${siteHeading} max-w-3xl text-4xl break-words sm:text-5xl lg:text-6xl`}
-          >
-            {content.cover.headline}
-          </h1>
-          {content.cover.tagline && (
-            <p className="max-w-2xl text-lg break-words text-white/90 sm:text-xl">
-              {content.cover.tagline}
-            </p>
-          )}
-          {content.trips.enabled && catalog.services.length > 0 && (
-            <div>
-              <Button asChild size="lg" variant="secondary">
-                <a href="#trips">See trips and book</a>
-              </Button>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {featured && (
-        <FeaturedTrip
-          slug={slug}
-          service={featured}
-          currency={organization.currency}
-          businessName={organization.name}
-          mediaOrigin={mediaOrigin}
-        />
-      )}
+      <HomeHero
+        slug={slug}
+        content={content}
+        catalog={catalog}
+        pictures={pictures}
+        mediaOrigin={mediaOrigin}
+      />
 
       {about && (
         <section
@@ -161,7 +109,7 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
           {/* With a photo: the heading and text as one block, centred beside the photo
               (wireframe "Business website"); on phones the photo follows the text. */}
           <div
-            className={`mx-auto grid w-full max-w-5xl gap-6 px-4 py-12 sm:px-6 sm:py-16 ${images.about ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center md:gap-10' : ''}`}
+            className={`mx-auto grid w-full max-w-[1248px] gap-6 px-4 py-12 sm:px-6 sm:py-16 ${images.about ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-center md:gap-10' : ''}`}
           >
             <div className="grid gap-6">
               <h2 id="about-heading" className={sectionHeading}>
@@ -194,11 +142,13 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
           className={`scroll-mt-4 ${tinted('trips') ? 'bg-[var(--site-tint)]' : ''}`}
           data-testid="website-trips"
         >
-          <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
+          <div className="mx-auto w-full max-w-[1248px] px-4 py-12 sm:px-6 sm:py-16">
             <TripList
               slug={slug}
               catalog={catalog}
               headingClassName={sectionHeading}
+              // Without a picture of its own at the top, the featured trip leads the list instead.
+              featuredFirst={!pictures?.featured}
               mediaOrigin={mediaOrigin}
             />
           </div>
@@ -248,14 +198,14 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
 
       {(policies || contact) && (
         <div
-          className={`mx-auto grid w-full max-w-5xl gap-6 px-4 py-12 sm:px-6 sm:py-16 md:items-start ${policies && contact ? 'md:grid-cols-2' : ''}`}
+          className={`mx-auto grid w-full max-w-[1248px] gap-6 px-4 py-12 sm:px-6 sm:py-16 md:items-start ${policies && contact ? 'md:grid-cols-2' : ''}`}
         >
           {policies && <BookingPolicies profile={profile} />}
           {contact && <BusinessContact businessName={organization.name} profile={profile} />}
         </div>
       )}
 
-      <BusinessFooter slug={slug} name={organization.name} profile={profile} />
+      <BusinessFooter slug={slug} name={organization.name} profile={profile} wide />
     </SiteFrame>
   );
 }

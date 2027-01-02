@@ -89,7 +89,7 @@ test('the featured trip plays by itself on a computer, and waits for a tap on a 
   const { business, serviceId } = await tripWithVideo(page);
   const loaded = watchVideoRequests(page);
   await page.goto(site(business));
-  const featured = page.getByTestId('website-featured');
+  const featured = page.getByTestId('website-featured-video');
   await featured.scrollIntoViewIfNeeded();
   const watch = featured.getByRole('button', { name: /^Watch the video of Scuba diving/ });
   await noSideScroll(page);
@@ -118,7 +118,7 @@ test('nothing plays by itself for a guest who asks for less movement or less dat
 }) => {
   const { business } = await tripWithVideo(page);
   const loaded = watchVideoRequests(page);
-  const featured = page.getByTestId('website-featured');
+  const featured = page.getByTestId('website-featured-video');
   const watch = featured.getByRole('button', { name: /^Watch the video/ });
 
   await page.emulateMedia({ reducedMotion: 'reduce' });

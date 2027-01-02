@@ -305,7 +305,7 @@ export function WebsiteEditor({
                   name="cover.tagline"
                   label="Tagline"
                   maxLength={WEBSITE_TAGLINE_MAX_LENGTH}
-                  hint="One line under the headline. Leave it empty to leave it out."
+                  hint="Under the headline. Leave it empty and we name your trips' activities instead."
                 />
               </div>
               <SiteImagePicker
@@ -313,7 +313,7 @@ export function WebsiteEditor({
                 slot="cover"
                 label="cover photo"
                 image={images.cover}
-                hint="Shown behind your headline, darkened so the text stays readable. Use a wide photo, at least 1,600 pixels across."
+                hint="Shown beside your headline, or smaller when a featured trip has its own photo or video. The sides may be cut off, so keep what matters in the middle. At least 1,600 pixels across."
               />
             </div>
           </Section>
