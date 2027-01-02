@@ -76,6 +76,48 @@ describe('websiteContentSchema (ADR-0017)', () => {
     expect(parsed.about.photoAlt).toBe('');
   });
 
+  it('reads content saved before the new home page, and keeps its text', () => {
+    const { facts: _facts, compare: _compare, ...rest } = base;
+    const old = {
+      ...rest,
+      cover: { headline: 'Hello', tagline: 'Small boats.' },
+      contact: { enabled: false },
+    };
+    const parsed = websiteContentSchema.parse(old);
+    expect(parsed.cover.tagline).toBe('Small boats.');
+    expect(parsed.facts).toEqual({ enabled: true, since: '', groupSize: '' });
+    expect(parsed.compare).toEqual({ enabled: true, advice: '', tripIds: [] });
+    expect(parsed.contact).toEqual({ enabled: false, directions: '' });
+  });
+
+  it('compares at most five trips, each once', () => {
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const compare = (tripIds: string[]) => ({
+      ...base,
+      compare: { enabled: true, advice: '', tripIds },
+    });
+    const five = [1, 2, 3, 4, 5].map(id);
+    expect(websiteContentSchema.parse(compare(five)).compare.tripIds).toEqual(five);
+    expect(issue(compare([...five, id(6)]))).toBe('Pick at most 5 trips to compare.');
+    expect(issue(compare([id(1), id(1)]))).toBe('Pick each trip once.');
+    expect(websiteContentSchema.safeParse(compare(['tour-a'])).success).toBe(false);
+  });
+
+  it('keeps the new texts short, and only directions may have line breaks', () => {
+    const facts = (since: string) => ({ ...base, facts: { enabled: true, since, groupSize: '' } });
+    expect(websiteContentSchema.parse(facts(' 2012 ')).facts.since).toBe('2012');
+    expect(issue(facts('x'.repeat(61)))).toBe('Use at most 60 characters.');
+    expect(websiteContentSchema.safeParse(facts('a\nb')).success).toBe(false);
+    const directions = (text: string) => ({
+      ...base,
+      contact: { enabled: true, directions: text },
+    });
+    expect(websiteContentSchema.safeParse(directions('By tricycle.\nAsk for us.')).success).toBe(
+      true,
+    );
+    expect(issue(directions('x'.repeat(501)))).toBe('Use at most 500 characters.');
+  });
+
   it('keeps the about photo description to one short line', () => {
     const about = (photoAlt: string) => ({ ...base, about: { enabled: true, body: '', photoAlt } });
     expect(websiteContentSchema.parse(about('  Our boat  ')).about.photoAlt).toBe('Our boat');

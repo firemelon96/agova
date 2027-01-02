@@ -177,7 +177,9 @@ Owner decisions, 2026-12-12:
      beside the featured trip's video or photo with the "Featured trip" label. Without one that
      has a picture, the cover photo stands there unlabelled, then the trips' own photos; without
      any, the heading and search take the full width and the featured trip leads the list. Kumpas
-     never picks a featured trip itself and claims nothing the business did not enter.
+     never picks a featured trip itself and claims nothing the business did not enter. The owner
+     and admins write an introduction, since when they work, their group size, advice on which
+     tour to choose with up to 5 trips to compare, and directions in words.
 
 ## Consequences
 

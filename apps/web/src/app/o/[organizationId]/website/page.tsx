@@ -7,6 +7,7 @@ import { getDomain, showsDomainTab } from '@/lib/domains';
 import { getOrganization } from '@/lib/organizations';
 import { getOrganizationProfile } from '@/lib/profile';
 import { displayAddress } from '@/lib/public-page-status';
+import { getServices } from '@/lib/services';
 import { requestOrigin } from '@/lib/share-image';
 import { getWebsite, parseWebsiteTab } from '@/lib/website';
 import { getServerEnv } from '../../../../env';
@@ -36,11 +37,12 @@ export default async function WebsitePage({ params, searchParams }: Props) {
   const apiBaseUrl = env.API_INTERNAL_URL;
   const { organizationId } = await params;
   if (!organizationIdSchema.safeParse(organizationId).success) notFound();
-  const [current, website, profile, domain] = await Promise.all([
+  const [current, website, profile, domain, services] = await Promise.all([
     getOrganization(apiBaseUrl, cookieHeader, organizationId),
     getWebsite(apiBaseUrl, cookieHeader, organizationId),
     getOrganizationProfile(apiBaseUrl, cookieHeader, organizationId),
     getDomain(apiBaseUrl, cookieHeader, organizationId),
+    getServices(apiBaseUrl, cookieHeader, organizationId),
   ]);
   const states = [current.state, website.state, profile.state];
   if (states.includes('signed-out')) redirect('/sign-in');
@@ -84,6 +86,13 @@ export default async function WebsitePage({ params, searchParams }: Props) {
                   organizationId={current.organization.id}
                   businessName={current.organization.name}
                   initial={website}
+                  trips={
+                    services.state === 'ok'
+                      ? services.services
+                          .filter((service) => service.status === 'PUBLISHED')
+                          .map(({ id, name }) => ({ id, name }))
+                      : null
+                  }
                   canManage={canManage}
                   request={
                     <WebsiteRequest

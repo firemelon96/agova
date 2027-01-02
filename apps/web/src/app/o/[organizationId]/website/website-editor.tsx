@@ -2,8 +2,12 @@
 
 import {
   WEBSITE_ABOUT_MAX_LENGTH,
+  WEBSITE_ADVICE_MAX_LENGTH,
   WEBSITE_ANSWER_MAX_LENGTH,
+  WEBSITE_DIRECTIONS_MAX_LENGTH,
+  WEBSITE_GROUP_SIZE_MAX_LENGTH,
   WEBSITE_HEADLINE_MAX_LENGTH,
+  WEBSITE_MAX_COMPARED_TRIPS,
   WEBSITE_PHOTO_ALT_MAX_LENGTH,
   WEBSITE_MAX_QUESTIONS,
   WEBSITE_MAX_QUOTES,
@@ -11,6 +15,7 @@ import {
   WEBSITE_QUOTE_DETAIL_MAX_LENGTH,
   WEBSITE_QUOTE_MAX_LENGTH,
   WEBSITE_QUOTE_NAME_MAX_LENGTH,
+  WEBSITE_SINCE_MAX_LENGTH,
   WEBSITE_TAGLINE_MAX_LENGTH,
   websiteContentSchema,
   websiteResponseSchema,
@@ -30,6 +35,7 @@ import { FormTextarea } from '@/components/form-textarea';
 import { Notice } from '@/components/notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Switch } from '@/components/ui/switch';
 import { API_GENERIC_ERROR, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { notify } from '@/lib/notify';
@@ -40,10 +46,17 @@ import { TabLink } from './website-tabs';
 type Values = z.input<typeof websiteContentSchema>;
 type Busy = 'save' | 'publish' | 'unpublish' | null;
 
+interface Trip {
+  id: string;
+  name: string;
+}
+
 interface WebsiteEditorProps {
   organizationId: string;
   businessName: string;
   initial: WebsiteResponse;
+  /** The business's published trips, to pick from; null when they could not be loaded. */
+  trips: readonly Trip[] | null;
   /** The owner and admins (`settings:manage`); staff read the website only. */
   canManage: boolean;
   /** Off the Website plan: how to ask the Kumpas team for it (`WebsiteRequest`). */
@@ -59,6 +72,7 @@ export function WebsiteEditor({
   organizationId,
   businessName,
   initial,
+  trips,
   canManage,
   request,
 }: WebsiteEditorProps) {
@@ -300,12 +314,13 @@ export function WebsiteEditor({
                   required
                   hint="The first thing guests read, in large letters."
                 />
-                <FormField
+                <FormTextarea
                   control={control}
                   name="cover.tagline"
-                  label="Tagline"
+                  label="Introduction"
+                  rows={4}
                   maxLength={WEBSITE_TAGLINE_MAX_LENGTH}
-                  hint="Under the headline. Leave it empty and we name your trips' activities instead."
+                  hint="One or two plain sentences: who you are, what you do and where. Search engines and AI answers quote it. Leave it empty and we name your trips' activities instead."
                 />
               </div>
               <SiteImagePicker
@@ -316,6 +331,68 @@ export function WebsiteEditor({
                 hint="Shown beside your headline, or smaller when a featured trip has its own photo or video. The sides may be cut off, so keep what matters in the middle. At least 1,600 pixels across."
               />
             </div>
+          </Section>
+
+          <Section
+            id="website-trips"
+            title="Trips"
+            description="Your published trips, read live: nothing to fill in."
+            toggle={<ShowSwitch control={control} name="trips.enabled" section="Trips" />}
+          >
+            <p className="text-sm text-muted-foreground">
+              Your published trips show here, each with its photo, price and Book button. Change
+              them under{' '}
+              <Link href={`/o/${organizationId}/services`} className="underline underline-offset-4">
+                Services
+              </Link>
+              .
+            </p>
+          </Section>
+
+          <Section
+            id="website-facts"
+            title="At a glance"
+            description="A short list of facts. What you do, where you are, your prices and how to pay come from your trips and details."
+            toggle={<ShowSwitch control={control} name="facts.enabled" section="At a glance" />}
+          >
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              <FormField
+                control={control}
+                name="facts.since"
+                label="Since"
+                maxLength={WEBSITE_SINCE_MAX_LENGTH}
+                hint="Such as “2012, family-run”."
+              />
+              <FormField
+                control={control}
+                name="facts.groupSize"
+                label="Group size"
+                maxLength={WEBSITE_GROUP_SIZE_MAX_LENGTH}
+                hint="Such as “Up to 20 guests on a boat”."
+              />
+            </div>
+          </Section>
+
+          <Section
+            id="website-compare"
+            title="Which tour should you choose?"
+            description="A table that helps guests choose: length, times, good to know and price, from your trips."
+            toggle={
+              <ShowSwitch
+                control={control}
+                name="compare.enabled"
+                section="Which tour should you choose?"
+              />
+            }
+          >
+            <FormField
+              control={control}
+              name="compare.advice"
+              label="Your advice"
+              maxLength={WEBSITE_ADVICE_MAX_LENGTH}
+              hint="Such as “First time in El Nido? Take Tour A. Short on time? The sunrise kayak is back by 08:30.”"
+            />
+            <ComparePicker control={control} trips={trips} />
           </Section>
 
           <Section
@@ -352,22 +429,6 @@ export function WebsiteEditor({
             </div>
           </Section>
 
-          <Section
-            id="website-trips"
-            title="Trips"
-            description="Your published trips, read live: nothing to fill in."
-            toggle={<ShowSwitch control={control} name="trips.enabled" section="Trips" />}
-          >
-            <p className="text-sm text-muted-foreground">
-              Your published trips show here, each with its photo, price and Book button. Change
-              them under{' '}
-              <Link href={`/o/${organizationId}/services`} className="underline underline-offset-4">
-                Services
-              </Link>
-              .
-            </p>
-          </Section>
-
           <QuotesBlock control={control} />
           <QuestionsBlock control={control} />
 
@@ -390,6 +451,14 @@ export function WebsiteEditor({
                 hint="Your phone, email, location with its map link, and social links."
               />
             </div>
+            <FormTextarea
+              control={control}
+              name="contact.directions"
+              label="How to find you"
+              rows={3}
+              maxLength={WEBSITE_DIRECTIONS_MAX_LENGTH}
+              hint="In words, such as “On the sand at Corong-Corong beach, about 10 minutes by tricycle from El Nido town.”"
+            />
             <TabLink
               href={`/o/${organizationId}/website?tab=details`}
               tab="details"
@@ -664,6 +733,84 @@ function FontChoice({ control }: { control: FormControl }) {
           </div>
         </fieldset>
       )}
+    />
+  );
+}
+
+/**
+ * The trips to compare, as checkboxes. Trips picked before and no longer published are not
+ * listed, and leave the picks with the next change.
+ */
+function ComparePicker({
+  control,
+  trips,
+}: {
+  control: FormControl;
+  trips: readonly Trip[] | null;
+}) {
+  if (trips === null) {
+    return (
+      <Notice tone="error">We could not load your trips right now. Your picks are kept.</Notice>
+    );
+  }
+  if (trips.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">Publish trips first, then pick them here.</p>
+    );
+  }
+  return (
+    <Controller
+      control={control}
+      name="compare.tripIds"
+      render={({ field, fieldState }) => {
+        const picked = (field.value ?? []).filter((id) => trips.some((trip) => trip.id === id));
+        const full = picked.length >= WEBSITE_MAX_COMPARED_TRIPS;
+        return (
+          <fieldset className="grid min-w-0 gap-2" aria-describedby="compare-hint">
+            <legend className="mb-2 text-sm font-medium">Trips to compare</legend>
+            <p id="compare-hint" className="text-xs text-muted-foreground">
+              {`Up to ${WEBSITE_MAX_COMPARED_TRIPS}, shown in the order you pick them. With none picked, the table shows all your trips when you have 2 to ${WEBSITE_MAX_COMPARED_TRIPS}, and is left out otherwise.`}
+            </p>
+            <ul className="grid max-h-72 gap-x-4 overflow-y-auto rounded-lg border p-2 sm:grid-cols-2">
+              {trips.map((trip) => {
+                const id = `compare-${trip.id}`;
+                const checked = picked.includes(trip.id);
+                return (
+                  <li key={trip.id} className="flex min-w-0 items-center gap-2.5 px-1">
+                    <Checkbox
+                      id={id}
+                      checked={checked}
+                      disabled={!checked && full}
+                      onBlur={field.onBlur}
+                      onCheckedChange={(on) =>
+                        field.onChange(
+                          on === true
+                            ? [...picked, trip.id]
+                            : picked.filter((other) => other !== trip.id),
+                        )
+                      }
+                    />
+                    <label
+                      htmlFor={id}
+                      className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center text-sm break-words"
+                    >
+                      {trip.name}
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <p role="status" className="text-xs text-muted-foreground">
+              {picked.length} of {WEBSITE_MAX_COMPARED_TRIPS} picked
+            </p>
+            {fieldState.error?.message && (
+              <p role="alert" className="text-sm text-destructive-text">
+                {fieldState.error.message}
+              </p>
+            )}
+          </fieldset>
+        );
+      }}
     />
   );
 }

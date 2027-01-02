@@ -119,6 +119,13 @@ const content: WebsiteContent = {
     items: [{ quote: 'Best day of our trip.', name: 'Ana', detail: 'Manila, March 2026' }],
   },
   faq: { enabled: false, items: [{ question: 'Is lunch included?', answer: 'Yes.' }] },
+  facts: { enabled: true, since: '2010, family-run', groupSize: 'Up to 12 guests on a boat' },
+  compare: {
+    enabled: true,
+    advice: 'First time? Take Tour A.',
+    tripIds: ['00000000-0000-4000-8000-000000000001'],
+  },
+  contact: { enabled: true, directions: 'Ten minutes by tricycle from town.' },
 };
 
 describe('reading the website', () => {
@@ -171,6 +178,8 @@ describe('saving and publishing', () => {
         ...content,
         quotes: { enabled: true, items: Array(7).fill(content.quotes.items[0]) },
       },
+      { ...content, compare: { enabled: true, advice: '', tripIds: ['not-an-id'] } },
+      { ...content, contact: { enabled: true, directions: '', map: 'https://x.test' } },
     ];
     for (const body of bad) {
       expect((await saveDraft(owner, body)).status, JSON.stringify(body)).toBe(400);
@@ -222,6 +231,25 @@ describe('saving and publishing', () => {
     expect((await publicSite())?.content).toEqual(content);
     await post(owner, 'publish');
     expect((await publicSite())?.content).toEqual(edited);
+    await saveDraft(owner, content);
+    await post(owner, 'publish');
+  });
+
+  it('still shows a website published before the new home page had its own texts', async () => {
+    const { facts: _facts, compare: _compare, contact: _contact, ...rest } = content;
+    const old = { ...rest, contact: { enabled: true } };
+    await db.organizationSite.update({
+      where: { organizationId: orgA },
+      data: { draft: old, published: old },
+    });
+    expect((await publicSite())?.content).toMatchObject({
+      cover: content.cover,
+      facts: { enabled: true, since: '', groupSize: '' },
+      compare: { enabled: true, advice: '', tripIds: [] },
+      contact: { enabled: true, directions: '' },
+    });
+    // Nothing for the owner to publish just because the editor has new fields.
+    expect(websiteResponseSchema.parse((await get(owner)).body).unpublishedChanges).toBe(false);
     await saveDraft(owner, content);
     await post(owner, 'publish');
   });

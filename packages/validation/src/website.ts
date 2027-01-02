@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { imageSchema } from './images';
 import { organizationPlanSchema } from './organizations';
-import { multiLineText, oneLineText } from './services';
+import { multiLineText, oneLineText, serviceIdSchema } from './services';
 
 // A business's website from a preset (ADR-0017). Owners and admins fill in a preset's fixed
 // sections; there is no custom HTML, CSS or script, and every text is shown as text. Contact
@@ -42,7 +42,14 @@ export const websiteFontPairingSchema = z.enum(['modern', 'classic']);
 export type WebsiteFontPairing = z.infer<typeof websiteFontPairingSchema>;
 
 export const WEBSITE_HEADLINE_MAX_LENGTH = 80;
-export const WEBSITE_TAGLINE_MAX_LENGTH = 160;
+/** One or two plain sentences; 160 until 2027-01-03, when it was a tagline. */
+export const WEBSITE_TAGLINE_MAX_LENGTH = 300;
+export const WEBSITE_SINCE_MAX_LENGTH = 60;
+export const WEBSITE_GROUP_SIZE_MAX_LENGTH = 80;
+export const WEBSITE_ADVICE_MAX_LENGTH = 300;
+/** Most trips the website compares side by side. */
+export const WEBSITE_MAX_COMPARED_TRIPS = 5;
+export const WEBSITE_DIRECTIONS_MAX_LENGTH = 500;
 export const WEBSITE_ABOUT_MAX_LENGTH = 3000;
 export const WEBSITE_QUOTE_MAX_LENGTH = 500;
 export const WEBSITE_QUOTE_NAME_MAX_LENGTH = 80;
@@ -87,7 +94,7 @@ export const websiteContentSchema = z
     cover: z
       .object({
         headline: required(oneLineText(WEBSITE_HEADLINE_MAX_LENGTH), 'Enter a headline.'),
-        /** Empty when not shown. */
+        /** The introduction: who the business is, what it does and where. Empty when not shown. */
         tagline: oneLineText(WEBSITE_TAGLINE_MAX_LENGTH),
       })
       .strict(),
@@ -102,6 +109,40 @@ export const websiteContentSchema = z
       .strict(),
     /** The business's published trips, read live. */
     trips: z.object(toggle).strict(),
+    /**
+     * "At a glance": what only the business can say. What it does, where, its prices and how to
+     * pay come from its trips and details. Content saved before 2027-01-03 has none of this nor
+     * `compare` and `contact.directions`, hence the defaults.
+     */
+    facts: z
+      .object({
+        ...toggle,
+        /** Such as "2012, family-run"; empty when not shown. */
+        since: oneLineText(WEBSITE_SINCE_MAX_LENGTH),
+        /** Such as "Up to 20 guests on a boat"; empty when not shown. */
+        groupSize: oneLineText(WEBSITE_GROUP_SIZE_MAX_LENGTH),
+      })
+      .strict()
+      .default({ enabled: true, since: '', groupSize: '' }),
+    /** "Which tour should you choose?": a table of trips, with the business's own advice. */
+    compare: z
+      .object({
+        ...toggle,
+        advice: oneLineText(WEBSITE_ADVICE_MAX_LENGTH),
+        /**
+         * The trips compared, in the order picked. One no longer published, or not the
+         * business's, is never shown: the page looks them up among its own published trips.
+         */
+        tripIds: z
+          .array(serviceIdSchema)
+          .max(
+            WEBSITE_MAX_COMPARED_TRIPS,
+            `Pick at most ${WEBSITE_MAX_COMPARED_TRIPS} trips to compare.`,
+          )
+          .refine((ids) => new Set(ids).size === ids.length, 'Pick each trip once.'),
+      })
+      .strict()
+      .default({ enabled: true, advice: '', tripIds: [] }),
     quotes: z
       .object({
         ...toggle,
@@ -121,7 +162,13 @@ export const websiteContentSchema = z
     /** The cancellation policy and what to bring, from the "Public page" settings. */
     policies: z.object(toggle).strict(),
     /** Contact details and the map link, from the "Public page" settings. */
-    contact: z.object(toggle).strict(),
+    contact: z
+      .object({
+        ...toggle,
+        /** How to get there, in words; empty when not shown. */
+        directions: multiLineText(WEBSITE_DIRECTIONS_MAX_LENGTH).default(''),
+      })
+      .strict(),
   })
   .strict();
 export type WebsiteContent = z.infer<typeof websiteContentSchema>;
@@ -142,10 +189,12 @@ export function defaultWebsiteContent(name: string, description: string | null):
       photoAlt: '',
     },
     trips: { enabled: true },
+    facts: { enabled: true, since: '', groupSize: '' },
+    compare: { enabled: true, advice: '', tripIds: [] },
     quotes: { enabled: true, items: [] },
     faq: { enabled: true, items: [] },
     policies: { enabled: true },
-    contact: { enabled: true },
+    contact: { enabled: true, directions: '' },
   };
 }
 
