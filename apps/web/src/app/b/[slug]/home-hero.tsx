@@ -1,8 +1,6 @@
 import type { PublicCatalogResponse, PublicService, WebsiteContent } from '@agova/validation';
-import { SCHEDULE_AHEAD_MAX_DAYS } from '@agova/validation';
 import Image from 'next/image';
 import Link from 'next/link';
-import { addDays, todayIn } from '@/lib/departures';
 import { videoLength } from '@/lib/highlight-video';
 import { guestBase } from '@/lib/own-domain';
 import { isResizable } from '@/lib/photos';
@@ -43,7 +41,6 @@ export async function HomeHero({
   const bookable = services.filter((service) => service.bookableOnline);
   const intro = content.cover.tagline || introSentence(organization.name, services);
   const payment = paymentLine(services);
-  const today = todayIn(organization.timezone);
   return (
     <section
       aria-labelledby="cover-heading"
@@ -72,16 +69,7 @@ export async function HomeHero({
             </div>
           )}
         </div>
-        {bookable.length > 0 && (
-          <TripSearch
-            trips={bookable.map(({ operatingWeekdays, closedDates }) => ({
-              operatingWeekdays,
-              closedDates,
-            }))}
-            today={today}
-            last={addDays(today, SCHEDULE_AHEAD_MAX_DAYS)}
-          />
-        )}
+        {bookable.length > 0 && <TripSearch />}
       </div>
       {pictures && (
         <Pictures

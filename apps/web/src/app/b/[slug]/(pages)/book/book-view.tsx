@@ -21,6 +21,7 @@ import { notBookableMessage } from '../../price-list';
 import { homeOf, type PublicChannel } from '@/lib/public-paths';
 import { cn } from '@/lib/utils';
 import { guestBase } from '@/lib/own-domain';
+import { adultsParam } from '@/lib/website-home';
 import { BackLink } from '../../back-link';
 import { BookingSteps } from './booking-steps';
 import { GuestBookingForm } from './guest-booking-form';
@@ -41,6 +42,7 @@ export async function BookView({
   // The departure, or an open date's start (ADR-0015), as departureKey names it.
   const departureParam = departureKeySchema.safeParse(query['departure']);
   const date = localDateSchema.safeParse(query['date']);
+  const adults = adultsParam(query['adults']);
 
   // The widget has no page of all trips; the business's site closes it instead.
   const back = channel === 'page' ? <BackLink href={homeOf(root)}>All trips</BackLink> : null;
@@ -97,7 +99,7 @@ export async function BookView({
       ? formatLocalDate(departure.localDate)
       : `${formatLocalDate(trip.start)} to ${formatLocalDate(trip.end)}`;
   // The trip's dates, where the guest picked this departure.
-  const datesHref = `${root}/services/${service.id}?${new URLSearchParams({ date: departure.localDate })}#availability`;
+  const datesHref = `${root}/services/${service.id}?${new URLSearchParams({ date: departure.localDate, ...(adults === null ? {} : { adults: String(adults) }) })}#availability`;
   const cover = wide ? service.photos[0] : undefined;
   const { profile } = catalog.organization;
   const fees = payOnDayFees(service, catalog.organization.currency);
@@ -201,6 +203,7 @@ export async function BookView({
         departure={departure}
         offer={offer}
         channel={channel}
+        adults={adults}
       />
     </div>
   );

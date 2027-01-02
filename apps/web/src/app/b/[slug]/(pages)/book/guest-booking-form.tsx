@@ -51,6 +51,8 @@ interface GuestBookingFormProps {
   offer: Pick<DepartureOffer, 'shared' | 'private'>;
   /** The hosted page or the widget (ADR-0006). */
   channel: PublicChannel;
+  /** The group chosen before, to start from; the guest can change it. */
+  adults: number | null;
   /** Wide screens on the hosted page: the fields beside a card with the total and the button. */
   wide?: boolean;
   /** The top of the summary card: the trip, its date and time. */
@@ -78,6 +80,7 @@ export function GuestBookingForm({
   departure,
   offer,
   channel,
+  adults,
   wide = false,
   tripCard,
   after,
@@ -91,7 +94,10 @@ export function GuestBookingForm({
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const form = useForm<GuestBookingFormValues, unknown, GuestBookingFormOutput>({
     resolver: zodResolver(onRequest ? guestRequestFormSchema : guestBookingFormSchema),
-    defaultValues: emptyGuestBookingForm(idempotencyKey, departureKey(departure), !offer.shared),
+    defaultValues: {
+      ...emptyGuestBookingForm(idempotencyKey, departureKey(departure), !offer.shared),
+      ...(adults === null ? {} : { adults: String(adults) }),
+    },
   });
   const pending = form.formState.isSubmitting;
   const values = useWatch({ control: form.control });

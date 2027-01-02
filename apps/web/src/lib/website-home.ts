@@ -1,6 +1,13 @@
-import type { PublicCatalogResponse, PublicService, StoredImage } from '@agova/validation';
+import { priceBooking } from '@agova/booking';
+import type {
+  PublicCatalogResponse,
+  PublicDeparture,
+  PublicService,
+  StoredImage,
+} from '@agova/validation';
 import { activityLabel } from './activities';
 import { addDays } from './departures';
+import { partyLimit } from './guest-booking';
 import { cardLabel, weekdayOf } from './public-dates';
 
 // The top of a business's website (board "Business website home, built to be found"): what it says
@@ -36,6 +43,21 @@ export function suggestedDay(trips: readonly TripDays[], today: string): string 
 export function shortDay(date: string): string {
   const { weekday, day, month } = cardLabel(date);
   return `${weekday} ${day} ${month}`;
+}
+
+/** "Saturday 16 Jan". */
+export function longDay(date: string): string {
+  const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long' }).format(
+    new Date(`${date}T00:00:00Z`),
+  );
+  return `${weekday} ${shortDay(date).split(' ').slice(1).join(' ')}`;
+}
+
+/** What the search button says; `free` is null until the seats are known. */
+export function seeToursText(free: number | null, day: string): string {
+  if (free === null) return `See tours for ${shortDay(day)}`;
+  if (free === 0) return 'See the next free days';
+  return `See ${free} ${free === 1 ? 'tour' : 'tours'} free`;
 }
 
 /**
@@ -106,4 +128,125 @@ export function homePictures(
     ? [...own.slice(0, 1), ...coverPicture, ...own.slice(1), ...rest]
     : [...coverPicture, ...rest];
   return main ? { featured, main, side: side.slice(0, 2) } : null;
+}
+
+/** What the list of free trips needs of a trip in the browser. */
+export type SearchTrip = Omit<PublicService, 'itinerary' | 'inclusions' | 'video' | 'closedDates'>;
+
+/** Seats as the API listed them, complete for the dates `from` to `to`. */
+export interface KnownSeats {
+  from: string;
+  to: string;
+  /** By trip, then by date. */
+  starts: ReadonlyMap<string, ReadonlyMap<string, readonly PublicDeparture[]>>;
+}
+
+/**
+ * The departures of one answer, by trip and date. A cut-off answer is complete only up to the day
+ * before the last one it lists.
+ */
+export function knownSeats(
+  asked: { from: string; to: string },
+  { departures, truncated }: { departures: readonly PublicDeparture[]; truncated: boolean },
+): KnownSeats {
+  const starts = new Map<string, Map<string, PublicDeparture[]>>();
+  for (const d of departures) {
+    const days = starts.get(d.serviceId) ?? new Map<string, PublicDeparture[]>();
+    starts.set(d.serviceId, days);
+    days.set(d.localDate, [...(days.get(d.localDate) ?? []), d]);
+  }
+  const lastListed = departures.at(-1)?.localDate;
+  const to = truncated && lastListed ? addDays(lastListed, -1) : asked.to;
+  // One day always counts as known, or it would be asked for again and again.
+  return { from: asked.from, to: to < asked.from ? asked.from : to, starts };
+}
+
+export interface TripOnDay {
+  /** The group can book it online that day. */
+  free: boolean;
+  /** Each start and its seats, such as "08:00, 11 left"; `fits` when the group can take it. */
+  starts: { key: string; label: string; fits: boolean }[];
+  /** "Room for 2." or why not. */
+  says: string;
+  /** What the whole group pays, fees on the day included; null when it is not free. */
+  total: { amount: number; feesOnDay: boolean } | null;
+}
+
+const seats = (n: number) => `${n} ${n === 1 ? 'seat' : 'seats'}`;
+
+/**
+ * Whether a group of adults can book a trip on a day, and what it says. The API decides the seats
+ * and refuses a booking by the same numbers; the price follows its own rules (packages/booking).
+ */
+export function tripOnDay(
+  trip: SearchTrip,
+  known: KnownSeats,
+  date: string,
+  adults: number,
+): TripOnDay {
+  // Closed by a private package of the same tour (ADR-0014 decision 5): no trip, not a full one.
+  const open = (known.starts.get(trip.id)?.get(date) ?? []).filter((d) => !d.closed);
+  const isPrivate = !trip.joinerEnabled;
+  const quote = priceBooking(trip, { adults, children: 0, infants: 0, isPrivate });
+  const fits = (d: PublicDeparture) =>
+    trip.bookableOnline &&
+    quote.ok &&
+    (!isPrivate || d.privateOnline) &&
+    partyLimit(d, isPrivate) >= adults;
+  const starts = open.map((d) => {
+    const taken = isPrivate ? !d.privateAvailable : d.seatsLeft <= 0;
+    const left = isPrivate ? (taken ? 'taken' : 'free') : taken ? 'full' : `${d.seatsLeft} left`;
+    return { key: d.id ?? d.startsAt, label: `${d.localTime}, ${left}`, fits: fits(d) };
+  });
+  const free = starts.some((start) => start.fits);
+  return {
+    free,
+    starts,
+    says: free ? (isPrivate ? 'Free for your group.' : `Room for ${adults}.`) : whyNot(),
+    total:
+      free && quote.ok
+        ? { amount: quote.price.totalAmount, feesOnDay: quote.price.payOnDayAmount > 0 }
+        : null,
+  };
+
+  function whyNot(): string {
+    const day = shortDay(date);
+    if (open.length === 0) return `No trip on ${day}.`;
+    if (isPrivate) {
+      const available = open.filter((d) => d.privateAvailable);
+      if (available.length === 0) return `Taken on ${day}.`;
+      const most = Math.max(...available.map((d) => d.seatsLeft));
+      if (most < adults) return `Takes groups of up to ${most}.`;
+      return 'Contact us to book this for your group.';
+    }
+    const left = Math.max(...open.map((d) => d.seatsLeft));
+    if (left <= 0) return `Full on ${day}.`;
+    if (left < adults) return `Only ${seats(left)} left.`;
+    const online = Math.max(...open.map((d) => partyLimit(d, false)));
+    return online > 0
+      ? `Only ${seats(online)} can be booked online right now.`
+      : 'Contact us to book this day.';
+  }
+}
+
+/** The next day after `date` the group can book the trip, among the days known; or null. */
+export function nextFreeDay(
+  trip: SearchTrip,
+  known: KnownSeats,
+  date: string,
+  adults: number,
+): string | null {
+  if (!trip.bookableOnline) return null;
+  const days = [...(known.starts.get(trip.id)?.keys() ?? [])].sort();
+  return (
+    days.find((day) => day > date && day <= known.to && tripOnDay(trip, known, day, adults).free) ??
+    null
+  );
+}
+
+/** The adults in a page's address (`?adults=3`), or null when missing or out of range. */
+export function adultsParam(value: string | string[] | undefined): number | null {
+  if (typeof value !== 'string' || !/^\d{1,2}$/.test(value)) return null;
+  const adults = Number(value);
+  return adults >= 1 && adults <= SEARCH_ADULTS_MAX ? adults : null;
 }

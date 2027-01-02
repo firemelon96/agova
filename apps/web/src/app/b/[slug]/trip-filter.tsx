@@ -22,36 +22,12 @@ export function TripFilter({
   const shown = chosen === null ? trips : trips.filter((trip) => trip.activity === chosen);
   return (
     <>
+      <ActivityButtons activities={activities} chosen={chosen} onChoose={setChosen} />
       {activities.length > 0 && (
-        <>
-          <div
-            role="group"
-            aria-label="Show trips by activity"
-            className="flex flex-wrap gap-2"
-            data-testid="trip-filter"
-          >
-            {[null, ...activities].map((activity) => (
-              <button
-                key={activity ?? 'ALL'}
-                type="button"
-                aria-pressed={chosen === activity}
-                onClick={() => setChosen(activity)}
-                className={cn(
-                  'min-h-11 cursor-pointer rounded-full border px-4 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  chosen === activity
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-input bg-card hover:border-primary',
-                )}
-              >
-                {activity === null ? 'All' : activityLabel(activity)}
-              </button>
-            ))}
-          </div>
-          <p role="status" className="sr-only">
-            {chosen !== null &&
-              `${shown.length} ${shown.length === 1 ? 'trip' : 'trips'}, ${activityLabel(chosen)}`}
-          </p>
-        </>
+        <p role="status" className="sr-only">
+          {chosen !== null &&
+            `${shown.length} ${shown.length === 1 ? 'trip' : 'trips'}, ${activityLabel(chosen)}`}
+        </p>
       )}
       {/* As wide as the page allows: three across on the website, two on the booking page. */}
       <ul className="grid gap-5 sm:grid-cols-[repeat(auto-fill,minmax(280px,1fr))]">
@@ -60,5 +36,45 @@ export function TripFilter({
         ))}
       </ul>
     </>
+  );
+}
+
+/** The buttons to show one activity, or all; nothing without a choice to make. */
+export function ActivityButtons({
+  activities,
+  chosen,
+  onChoose,
+  className,
+}: {
+  activities: readonly TourActivity[];
+  chosen: TourActivity | null;
+  onChoose: (activity: TourActivity | null) => void;
+  className?: string;
+}) {
+  if (activities.length === 0) return null;
+  return (
+    <div
+      role="group"
+      aria-label="Show trips by activity"
+      className={cn('flex flex-wrap gap-2', className)}
+      data-testid="trip-filter"
+    >
+      {[null, ...activities].map((activity) => (
+        <button
+          key={activity ?? 'ALL'}
+          type="button"
+          aria-pressed={chosen === activity}
+          onClick={() => onChoose(activity)}
+          className={cn(
+            'min-h-11 cursor-pointer rounded-full border px-4 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            chosen === activity
+              ? 'border-primary bg-primary text-primary-foreground'
+              : 'border-input bg-card hover:border-primary',
+          )}
+        >
+          {activity === null ? 'All' : activityLabel(activity)}
+        </button>
+      ))}
+    </div>
   );
 }

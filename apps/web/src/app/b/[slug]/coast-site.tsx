@@ -1,15 +1,25 @@
-import type { PublicCatalogResponse, WebsiteContent, WebsiteImages } from '@agova/validation';
+import {
+  SCHEDULE_AHEAD_MAX_DAYS,
+  type PublicCatalogResponse,
+  type PublicService,
+  type WebsiteContent,
+  type WebsiteImages,
+} from '@agova/validation';
 import { ChevronDown, Quote } from 'lucide-react';
 import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { hasContactDetails, hasPolicies } from '@/lib/business-profile';
 import { isResizable } from '@/lib/photos';
-import { homePictures } from '@/lib/website-home';
+import { homePictures, type SearchTrip } from '@/lib/website-home';
+import { addDays, todayIn } from '@/lib/departures';
+import { guestBase } from '@/lib/own-domain';
 import { BookingPolicies, BusinessContact } from './business-details';
 import { HomeHero } from './home-hero';
 import { BusinessFooter, SiteFrame, SiteHeader } from './site-chrome';
 import { siteHeading } from './site-heading';
 import { TripList } from './trip-list';
+import { TripResults, TripSearchBar } from './trip-results';
+import { TripSearchProvider } from './trip-search-provider';
 
 // The "coast" preset (ADR-0017 decision 3): a business's website at /b/<slug>. Everything the
 // business wrote is shown as text, never as markup, and is never turned into links; colours and
@@ -57,7 +67,14 @@ export interface CoastSiteProps {
   banner?: ReactNode;
 }
 
-export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner }: CoastSiteProps) {
+export async function CoastSite({
+  slug,
+  content,
+  catalog,
+  images,
+  mediaOrigin,
+  banner,
+}: CoastSiteProps) {
   const { organization } = catalog;
   const { profile } = organization;
 
@@ -68,18 +85,23 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
   const policies = content.policies.enabled && hasPolicies(profile);
   const contact = content.contact.enabled && hasContactDetails(profile);
   // With the Trips section off, the site shows no trips at all.
-  const pictures = homePictures(content.trips.enabled ? catalog.services : [], images.cover);
-  // Shown sections alternate plain and tinted backgrounds, starting tinted.
+  const services = content.trips.enabled ? catalog.services : [];
+  const pictures = homePictures(services, images.cover);
+  const featuredFirst = !pictures?.featured;
+  const bookable = services.filter((service) => service.bookableOnline);
+  const searchable = bookable.length > 0;
+  const base = await guestBase(slug);
+  const today = todayIn(organization.timezone);
+  // Shown sections under the trips alternate plain and tinted backgrounds, starting tinted.
   const shown = [
     about && 'about',
-    content.trips.enabled && 'trips',
     quotes.length > 0 && 'quotes',
     questions.length > 0 && 'faq',
   ].filter(Boolean);
   const tinted = (id: string) => shown.indexOf(id) % 2 === 0;
 
-  return (
-    <SiteFrame content={content}>
+  const page = (
+    <>
       {banner}
       <SiteHeader
         slug={slug}
@@ -98,6 +120,31 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
         pictures={pictures}
         mediaOrigin={mediaOrigin}
       />
+
+      {content.trips.enabled && (
+        <section id="trips" className="scroll-mt-4" data-testid="website-trips">
+          <div className="mx-auto w-full max-w-[1248px] px-4 pb-12 sm:px-6 sm:pb-16">
+            {searchable ? (
+              <TripResults
+                base={base}
+                currency={organization.currency}
+                businessName={organization.name}
+                mediaOrigin={mediaOrigin}
+                headingClassName={sectionHeading}
+              />
+            ) : (
+              <TripList
+                slug={slug}
+                catalog={catalog}
+                headingClassName={sectionHeading}
+                // Without a picture of its own at the top, the featured trip leads the list instead.
+                featuredFirst={featuredFirst}
+                mediaOrigin={mediaOrigin}
+              />
+            )}
+          </div>
+        </section>
+      )}
 
       {about && (
         <section
@@ -132,25 +179,6 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
                 />
               </div>
             )}
-          </div>
-        </section>
-      )}
-
-      {content.trips.enabled && (
-        <section
-          id="trips"
-          className={`scroll-mt-4 ${tinted('trips') ? 'bg-[var(--site-tint)]' : ''}`}
-          data-testid="website-trips"
-        >
-          <div className="mx-auto w-full max-w-[1248px] px-4 py-12 sm:px-6 sm:py-16">
-            <TripList
-              slug={slug}
-              catalog={catalog}
-              headingClassName={sectionHeading}
-              // Without a picture of its own at the top, the featured trip leads the list instead.
-              featuredFirst={!pictures?.featured}
-              mediaOrigin={mediaOrigin}
-            />
           </div>
         </section>
       )}
@@ -206,6 +234,36 @@ export function CoastSite({ slug, content, catalog, images, mediaOrigin, banner 
       )}
 
       <BusinessFooter slug={slug} name={organization.name} profile={profile} wide />
+      {searchable && <TripSearchBar />}
+    </>
+  );
+
+  return (
+    <SiteFrame content={content}>
+      {searchable ? (
+        <TripSearchProvider
+          slug={slug}
+          trips={[...services]
+            .sort((a, b) => (featuredFirst ? Number(b.featured) - Number(a.featured) : 0))
+            .map(searchTrip)}
+          days={bookable.map(({ operatingWeekdays, closedDates }) => ({
+            operatingWeekdays,
+            closedDates,
+          }))}
+          today={today}
+          last={addDays(today, SCHEDULE_AHEAD_MAX_DAYS)}
+        >
+          {page}
+        </TripSearchProvider>
+      ) : (
+        page
+      )}
     </SiteFrame>
   );
+}
+
+/** Leaves out what the list in the browser does not show. */
+function searchTrip(service: PublicService): SearchTrip {
+  const { itinerary: _i, inclusions: _n, video: _v, closedDates: _c, ...trip } = service;
+  return trip;
 }

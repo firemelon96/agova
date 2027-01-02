@@ -12,6 +12,8 @@ import { fromPickerDate, toPickerDate, tripDates, tripRangeModifiers } from '@/l
 interface DatePickerProps {
   /** The tour page's path; the date picked is added as `?date=`. */
   base: string;
+  /** Other parameters to keep in the address. */
+  keep: Record<string, string>;
   today: string;
   /** The last date open for booking (SCHEDULE_AHEAD_MAX_DAYS ahead). */
   last: string;
@@ -33,6 +35,7 @@ const isoWeekday = (value: Date) => (value.getDay() === 0 ? 7 : value.getDay());
  */
 export function DatePicker({
   base,
+  keep,
   today,
   last,
   date,
@@ -84,7 +87,7 @@ export function DatePicker({
           onSelect={(day) => {
             if (!day) return;
             setOpen(false);
-            router.push(`${base}?${new URLSearchParams({ date: fromPickerDate(day) })}`, {
+            router.push(`${base}?${new URLSearchParams({ date: fromPickerDate(day), ...keep })}`, {
               scroll: false,
             });
           }}

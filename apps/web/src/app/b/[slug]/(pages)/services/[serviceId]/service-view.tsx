@@ -31,6 +31,7 @@ import { cn } from '@/lib/utils';
 import { homeOf, type PublicChannel } from '@/lib/public-paths';
 import { getServerEnv } from '@/env';
 import { guestBase } from '@/lib/own-domain';
+import { adultsParam } from '@/lib/website-home';
 import { BackLink } from '../../../back-link';
 import { KeyFacts } from '../../../key-facts';
 import { TripPhotos } from './trip-photos';
@@ -80,7 +81,11 @@ export async function ServiceView({
 
   const root = await guestBase(slug, channel);
   const base = `${root}/services/${service.id}`;
-  const link = (params: Record<string, string>) => `${base}?${new URLSearchParams(params)}`;
+  // The group chosen on the website's home goes along to the booking form.
+  const adults = adultsParam(query['adults']);
+  const group: Record<string, string> = adults === null ? {} : { adults: String(adults) };
+  const link = (params: Record<string, string>) =>
+    `${base}?${new URLSearchParams({ ...params, ...group })}`;
   const bookable = service.bookableOnline;
   const days = result.state === 'ok' ? daySummaries(from, to, result.departures, service) : [];
   // The date asked for, else the first date with a start to book.
@@ -208,6 +213,7 @@ export async function ServiceView({
           </h3>
           <DatePicker
             base={base}
+            keep={group}
             today={today}
             last={last}
             date={date}
@@ -297,7 +303,7 @@ export async function ServiceView({
                           {bookable && (offer.shared || offer.private) && (
                             <Button asChild size="sm">
                               <Link
-                                href={`${root}/book?${new URLSearchParams({ departure: departureKey(d), date: d.localDate })}`}
+                                href={`${root}/book?${new URLSearchParams({ departure: departureKey(d), date: d.localDate, ...group })}`}
                                 aria-label={`${bookVerb(service)} ${service.name} on ${formatLocalDate(d.localDate)}, ${departureTimeLabel(d)}`}
                               >
                                 {bookVerb(service)}

@@ -6,7 +6,7 @@ import { formatMoney, privateTierLabel } from '@/lib/services';
  * Why guests cannot book this service on the page; the API decides `bookableOnline`. Only a
  * deposit the business cannot take online stops it: on-request services are requested online.
  */
-export function notBookableMessage(_service: PublicService, businessName: string): string {
+export function notBookableMessage(_service: unknown, businessName: string): string {
   return `This trip needs a deposit paid online, which ${businessName} has not set up. Contact them to book it.`;
 }
 

@@ -1,19 +1,12 @@
 'use client';
 
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { addDays, formatLocalDate } from '@/lib/departures';
 import { cardLabel } from '@/lib/public-dates';
 import { cn } from '@/lib/utils';
-import {
-  runsOn,
-  SEARCH_ADULTS_MAX,
-  shortDay,
-  STRIP_DAYS,
-  suggestedDay,
-  type TripDays,
-} from '@/lib/website-home';
+import { runsOn, SEARCH_ADULTS_MAX, seeToursText, STRIP_DAYS } from '@/lib/website-home';
+import { useTripSearch } from './trip-search-provider';
 
 const round = 'size-11 rounded-full';
 
@@ -21,19 +14,20 @@ const round = 'size-11 rounded-full';
  * "Which day, and how many of you?" at the top of the website (board "Business website home,
  * built to be found"). Days no trip runs cannot be picked.
  */
-export function TripSearch({
-  trips,
-  today,
-  last,
-}: {
-  trips: readonly TripDays[];
-  /** Today and the last day open for booking, in the business's timezone. */
-  today: string;
-  last: string;
-}) {
-  const [day, setDay] = useState(() => suggestedDay(trips, today));
-  const [adults, setAdults] = useState(2);
-  const [from, setFrom] = useState(() => (day > addDays(today, STRIP_DAYS - 1) ? day : today));
+export function TripSearch() {
+  const {
+    days: trips,
+    today,
+    last,
+    day,
+    pickDay,
+    from,
+    setFrom,
+    adults,
+    setAdults,
+    freeCount,
+    card,
+  } = useTripSearch();
   const days = Array.from({ length: STRIP_DAYS }, (_, i) => addDays(from, i));
   const end = addDays(from, STRIP_DAYS - 1);
   const span = [from, end].map((d) => {
@@ -44,9 +38,11 @@ export function TripSearch({
 
   return (
     <div
+      id="dates"
+      ref={card}
       role="group"
       aria-label="Check dates"
-      className="grid gap-3.5 rounded-2xl border border-slate-300 bg-card p-4 shadow-[0_1px_2px_rgb(15_23_42/0.08),0_14px_40px_rgb(15_23_42/0.1)] sm:p-5"
+      className="grid scroll-mt-4 gap-3.5 rounded-2xl border border-slate-300 bg-card p-4 shadow-[0_1px_2px_rgb(15_23_42/0.08),0_14px_40px_rgb(15_23_42/0.1)] sm:p-5"
       data-testid="trip-search"
     >
       <div>
@@ -97,7 +93,7 @@ export function TripSearch({
                 aria-label={`${formatLocalDate(date)}${open ? '' : ', no trips'}`}
                 aria-pressed={date === day}
                 disabled={!open}
-                onClick={() => setDay(date)}
+                onClick={() => pickDay(date)}
                 className={cn(
                   'grid h-[62px] min-w-0 content-center rounded-[10px] border text-[13px] leading-[18px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
                   date === day
@@ -150,7 +146,7 @@ export function TripSearch({
         </div>
       </div>
       <Button asChild size="lg" className="h-[54px] rounded-xl text-base font-semibold">
-        <a href="#trips">See tours for {shortDay(day)}</a>
+        <a href="#trips">{seeToursText(freeCount, day)}</a>
       </Button>
     </div>
   );
